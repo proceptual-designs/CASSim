@@ -74,6 +74,7 @@ SYMBOL_GROUPS: tuple[tuple[str, tuple[Symbol, ...]], ...] = (
         (
             Symbol("π", "Pi"),
             Symbol("ⅇ", "Euler's number"),
+            Symbol("ⅈ", "Imaginary unit"),
             Symbol("∞", "Infinity"),
             # A way to write a number (2ᴇ3 is 2000), not a constant: set apart in the row
             Symbol("ᴇ", "Times ten to the power", label="□ᴇ□", separated=True),

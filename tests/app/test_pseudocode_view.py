@@ -1343,7 +1343,7 @@ def test_open_and_save_use_app_storage_and_files_are_import_and_export() -> None
     assert app.saved.name == "First steps"
 
     asyncio.run(app.export_file())
-    header = "// cassim: angle=radian language=pseudocode number=approx version=1"
+    header = "// cassim: angle=radian domain=real language=pseudocode number=approx version=1"
     assert shell.downloads[-1] == ("First steps.pseudo", f"{header}\nx ← 1\nprint x\n")
 
     shell.picked = "z ← 3\n"
@@ -1360,12 +1360,13 @@ def test_export_writes_the_settings_line_and_import_reads_it_back() -> None:
     app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
     app.saved.fresh()
     app.set_language("python")
-    app.set_modes("exact", "degree")
+    app.set_modes("exact", "degree", "complex")
     app.set_source("print(1)\n")
     asyncio.run(app.export_file())
     name, text = shell.downloads[-1]
     assert name == "untitled.py"
-    assert text == "# cassim: angle=degree language=python number=exact version=1\nprint(1)\n"
+    line = "# cassim: angle=degree domain=complex language=python number=exact version=1"
+    assert text == f"{line}\nprint(1)\n"
 
     other_shell = StoringShell()
     other = CodeApp(other_shell)  # ty: ignore[invalid-argument-type]
@@ -1490,17 +1491,37 @@ def test_number_and_angle_belong_to_the_program_and_live_on_the_toolbar() -> Non
     app.saved.fresh()
     app.cycle_number(None)  # ty: ignore[invalid-argument-type]
     app.toggle_angle(None)  # ty: ignore[invalid-argument-type]
+    app.toggle_domain(None)  # ty: ignore[invalid-argument-type]
     assert app.saved.dirty()  # a mode change is a change to the program
     text = app._dump("Modes")
     other = CodeApp(StoringShell())  # ty: ignore[invalid-argument-type]
     other._load_saved(text, "Modes")
     assert (other.number_mode, other.angle_mode) == ("auto", "degree")
     assert other.number_button.content == "Auto"
+    assert other.domain_button.content == "Complex"
+    assert other.settings().complex_domain
     app.open_settings()
     settings = shell.dialogs[-1]
     words = [c.value for c in settings.content.controls if isinstance(c, ft.Text)]
     assert "Number mode" not in words
     assert "Angle" not in words
+
+
+def test_real_or_complex_is_kept_only_when_complex_and_starts_real() -> None:
+    """FR-SET-003: Real by default; a program saved before the choice existed is unchanged."""
+    app = CodeApp(StoringShell())  # ty: ignore[invalid-argument-type]
+    assert app.domain_button.content == "Real"
+    assert not app.settings().complex_domain
+    old = app._dump("Old")
+    assert "domain" not in json.loads(old)
+    app.toggle_domain(None)  # ty: ignore[invalid-argument-type]
+    assert json.loads(app._dump("New"))["domain"] == "complex"
+    assert "domain=complex" in app.file_text()
+    app._load_saved(old, "Old")
+    assert app.domain_button.content == "Real"
+    app.toggle_domain(None)  # ty: ignore[invalid-argument-type]
+    app.toggle_domain(None)  # ty: ignore[invalid-argument-type]
+    assert app.domain_mode == "real"
 
 
 def test_a_share_link_opens_its_program_without_running_it() -> None:
@@ -1848,6 +1869,7 @@ def test_every_palette_symbol_is_accepted_by_the_pseudocode() -> None:
         "||": "print |-2|",
         "π": "print π",
         "ⅇ": "print ⅇ",
+        "ⅈ": "print 2ⅈ",
         "∞": "print ∞",
         "ᴇ": "print 2ᴇ3",
         "∧": "print true ∧ false",
@@ -1965,7 +1987,7 @@ def test_palette_hints_give_what_the_typing_aid_turns_into_each_symbol() -> None
     assert not any(char in "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ˣⁿ⁽⁾" for text in raised for char in text)
     # ᴇ writes a number, so a divider sets it apart from the constants
     constants = rows[3].controls  # ty: ignore[unresolved-attribute]
-    assert [type(c).__name__ for c in constants] == ["TextButton"] * 3 + ["Container", "TextButton"]
+    assert [type(c).__name__ for c in constants] == ["TextButton"] * 4 + ["Container", "TextButton"]
     assert constants[-1].content.value == "□ᴇ□"
 
 

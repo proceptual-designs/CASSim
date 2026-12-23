@@ -5,6 +5,7 @@ from typing import Literal
 
 type NumberMode = Literal["approx", "auto", "exact"]
 type AngleMode = Literal["radian", "degree"]
+type DomainMode = Literal["real", "complex"]  # complex_domain, as the app and its files name it
 
 
 @dataclass(frozen=True, slots=True)

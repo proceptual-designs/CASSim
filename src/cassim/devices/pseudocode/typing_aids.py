@@ -31,7 +31,7 @@ def in_code(source: str, end: int) -> bool:
 # is still typing. Anything longer is a paste and left alone.
 TYPED_BURST = 4
 OPERATORS = {"<-": "←", "<=": "≤", ">=": "≥", "!=": "≠"}
-ALIASES = (("@pi", "π"), ("@e", "ⅇ"))
+ALIASES = (("@pi", "π"), ("@e", "ⅇ"), ("@i", "ⅈ"))
 
 
 def typed_span(previous: str, current: str) -> tuple[int, int] | None:
@@ -172,6 +172,7 @@ def convert_symbols(source: str, style: str) -> str:
         ("<>", "≠"),
         ("@pi", "π"),
         ("@e", "ⅇ"),
+        ("@i", "ⅈ"),
     )
     unicode_to_ascii = (
         ("←", "<-"),
@@ -180,6 +181,7 @@ def convert_symbols(source: str, style: str) -> str:
         ("≠", "!="),
         ("π", "@pi"),
         ("ⅇ", "@e"),
+        ("ⅈ", "@i"),
         ("×", "*"),
         ("÷", "/"),
     )

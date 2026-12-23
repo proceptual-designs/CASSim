@@ -46,7 +46,7 @@ from cassim.runtime.pseudocode.tree import (
 )
 
 CONSTANT_NAMES = {"π", "pi", "ⅇ", "ⅈ"}
-_EXPLICIT_CONSTANTS = {"ⅇ", "π"}
+_EXPLICIT_CONSTANTS = {"ⅇ", "π", "ⅈ"}
 # Words that end an expression and so can never start an implicitly multiplied factor.
 _STOP_WORDS = {"then", "do", "to", "step", "times", "is", "and", "or", "not", "mod", "div", "from",
                "in", "until", "else"}  # fmt: skip

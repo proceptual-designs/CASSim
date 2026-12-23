@@ -4,8 +4,8 @@ Export writes the program's CASSim settings as the file's first line, a comment 
 own language, and Import reads them back and takes the line off, so the editor never shows it
 and it is never run or translated:
 
-    # cassim: angle=radian language=python number=approx version=1
-    // cassim: angle=degree language=pseudocode number=exact version=1
+    # cassim: angle=radian domain=real language=python number=approx version=1
+    // cassim: angle=degree domain=complex language=pseudocode number=exact version=1
 
 Pseudocode uses `//`, the comment every syntax preset accepts (Strict refuses `#`). The keys are
 sorted, one `key=value` each. A file with no such line opens with the default settings; a key
@@ -19,7 +19,7 @@ import re
 from dataclasses import dataclass
 from typing import Literal, cast
 
-from cassim.runtime.pseudocode.settings import AngleMode, NumberMode
+from cassim.runtime.pseudocode.settings import AngleMode, DomainMode, NumberMode
 
 type Language = Literal["pseudocode", "python"]
 
@@ -28,6 +28,7 @@ MARKS: dict[str, str] = {"python": "#", "pseudocode": "//"}
 _LINE = re.compile(r"^(#|//)\s*cassim:(.*)$", re.IGNORECASE)
 _NUMBERS = ("approx", "auto", "exact")
 _ANGLES = ("radian", "degree")
+_DOMAINS = ("real", "complex")
 
 
 @dataclass(frozen=True)
@@ -37,12 +38,14 @@ class FileSettings:
     language: Language = "pseudocode"
     number: NumberMode = "approx"
     angle: AngleMode = "radian"
+    domain: DomainMode = "real"
 
 
 def header(settings: FileSettings) -> str:
     """The settings line for a file in `settings.language`."""
     values = {
         "angle": settings.angle,
+        "domain": settings.domain,
         "language": settings.language,
         "number": settings.number,
         "version": VERSION,
@@ -69,15 +72,17 @@ def read_header(text: str) -> tuple[FileSettings | None, str]:
         key, equals, value = item.partition("=")
         if equals:
             values[key.lower()] = value.lower()
-    if not values.keys() & {"angle", "language", "number", "version"}:
+    if not values.keys() & {"angle", "domain", "language", "number", "version"}:
         return None, text  # an ordinary comment that starts `# cassim:` (batch review)
     marked: Language = "python" if mark == "#" else "pseudocode"
     language = values.get("language")
     number = values.get("number")
     angle = values.get("angle")
+    domain = values.get("domain")
     settings = FileSettings(
         language=cast("Language", language) if language in MARKS else marked,
         number=number if number in _NUMBERS else "approx",
         angle=angle if angle in _ANGLES else "radian",
+        domain=domain if domain in _DOMAINS else "real",
     )
     return settings, rest if newline else ""

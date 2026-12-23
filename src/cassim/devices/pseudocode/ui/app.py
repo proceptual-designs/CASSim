@@ -112,7 +112,7 @@ from cassim.runtime.pseudocode.autoformat import (
 )
 from cassim.runtime.pseudocode.colouring import Kind, colour
 from cassim.runtime.pseudocode.interp import WAITING_FOR_INPUT
-from cassim.runtime.pseudocode.settings import AngleMode, NumberMode
+from cassim.runtime.pseudocode.settings import AngleMode, DomainMode, NumberMode
 
 if TYPE_CHECKING:
     from cassim.app.shell import Shell
@@ -368,6 +368,7 @@ class CodeApp:
         self.language = "pseudocode"
         self.number_mode: NumberMode = "approx"
         self.angle_mode: AngleMode = "radian"
+        self.domain_mode: DomainMode = "real"
         # the shared theme, or one the dialog previews (a test may pass a shell without one)
         self.appearance: Appearance = getattr(shell, "appearance", None) or Appearance()
         self.cm = None
@@ -495,6 +496,12 @@ class CodeApp:
         )
         self.angle_button = ft.Button(
             "Radian", on_click=self.toggle_angle, style=_control_style(self.theme)
+        )
+        self.domain_button = ft.Button(
+            "Real",
+            on_click=self.toggle_domain,
+            style=_control_style(self.theme),
+            tooltip="Complex: roots and logs of negative numbers have answers",
         )
         self.cassim_menu = ft.SubmenuButton(content="CASSim")
         self.refresh_cassim_menu()
@@ -639,6 +646,7 @@ class CodeApp:
             self.number_button,
             self.angle_button,
             self.symbol_button,
+            self.domain_button,  # last: a phone's bar has room for √π, which is used more
         ]
         self.toolbar = ft.Row(
             list(self.toolbar_controls),
@@ -1103,6 +1111,7 @@ class CodeApp:
         return [
             self.number_button,
             self.angle_button,
+            self.domain_button,
             self.language_switch,
             self.symbol_button,
             self.trace_layout,
@@ -1140,7 +1149,11 @@ class CodeApp:
         self.page.update()
 
     def settings(self) -> Settings:
-        return Settings(number=self.number_mode, angle=self.angle_mode)
+        return Settings(
+            number=self.number_mode,
+            angle=self.angle_mode,
+            complex_domain=self.domain_mode == "complex",
+        )
 
     def source(self) -> str:
         if self.cm is not None:
@@ -1544,8 +1557,8 @@ class CodeApp:
     # (FR-EDT-003).
 
     def _dump(self, _name: str) -> str:
-        """The program as it is stored: its language and text (FR-EDT-002), and its number and
-        angle modes, which belong to the program (SDD-15 section 6)."""
+        """The program as it is stored: its language and text (FR-EDT-002), and its number,
+        angle and Real or Complex modes, which belong to the program (SDD-15 section 6)."""
         return json.dumps(
             {
                 "format": "cassim-code",
@@ -1556,6 +1569,8 @@ class CodeApp:
                 "source": self.python_translation_source()
                 if self.language == "python"
                 else self.source(),
+                # only when Complex, as for the columns below
+                **({"domain": "complex"} if self.domain_mode == "complex" else {}),
                 # only when arranged, so a program saved before keeps its saved state
                 **({"columns": self.columns_data()} if self.has_arranged_columns() else {}),
             },
@@ -1600,16 +1615,19 @@ class CodeApp:
         self.set_modes(
             cast(NumberMode, number) if number in ("approx", "auto", "exact") else "approx",
             cast(AngleMode, angle) if angle in ("radian", "degree") else "radian",
+            "complex" if data.get("domain") == "complex" else "real",
         )
         self.show_text(data["source"])
 
-    def set_modes(self, number: NumberMode, angle: AngleMode) -> None:
-        """Show the program's number and angle modes on the toolbar, their only place."""
-        self.number_mode, self.angle_mode = number, angle
+    def set_modes(self, number: NumberMode, angle: AngleMode, domain: DomainMode = "real") -> None:
+        """Show the program's number, angle and domain modes on the toolbar, their only place."""
+        self.number_mode, self.angle_mode, self.domain_mode = number, angle, domain
         self.number_button.content = number.title()
         self.angle_button.content = angle.title()
+        self.domain_button.content = domain.title()
         _safe_update(self.number_button)
         _safe_update(self.angle_button)
+        _safe_update(self.domain_button)
 
     def new_program(self, _: object = None) -> None:
         """Doc > New: a blank program, asking first if work would be lost (SDD-15 9.4)."""
@@ -1688,14 +1706,19 @@ class CodeApp:
         found, program = read_header(text)
         settings = found or FileSettings(language=cast("Language", self.language))
         self.set_language(settings.language)
-        self.set_modes(settings.number, settings.angle)
+        self.set_modes(settings.number, settings.angle, settings.domain)
         self.set_columns()
         self.show_text(program)
 
     def file_text(self) -> str:
         """The program as Export writes it: the settings line, then the text (decision 0049)."""
         language: Language = "python" if self.language == "python" else "pseudocode"
-        settings = FileSettings(language=language, number=self.number_mode, angle=self.angle_mode)
+        settings = FileSettings(
+            language=language,
+            number=self.number_mode,
+            angle=self.angle_mode,
+            domain=self.domain_mode,
+        )
         return with_header(self.source(), settings)
 
     async def export_file(self, _: object = None) -> None:
@@ -1715,7 +1738,7 @@ class CodeApp:
 
     def load_example(self, text: str, *, ask: bool = True, fresh: bool = False) -> None:
         """Doc > Examples: load one, asking first if work would be lost (SDD-15 section 9.4).
-        `fresh` (the menu): in Pseudocode, Approx and Radian, whatever was showing (Simon,
+        `fresh` (the menu): in Pseudocode, Approx, Radian and Real, whatever was showing (Simon,
         2026-12-21: exact Python's Fractions put students off; Newton's grow huge)."""
         try:
             source = (
@@ -2128,8 +2151,8 @@ window.CASSimTypingAids = function(editor, change) {
                         CodeMirror.Pos(change.from.line, end), "+typingAid");
     return;
   }
-  const aliases = {"@e": "ⅇ", "@pi": "π"};
-  const name = line.endsWith("@pi") ? "@pi" : line.endsWith("@e") ? "@e" : null;
+  const aliases = {"@e": "ⅇ", "@i": "ⅈ", "@pi": "π"};
+  const name = Object.keys(aliases).find((alias) => line.endsWith(alias));
   if (name) {
     const start = end - name.length;
     editor.replaceRange(aliases[name], CodeMirror.Pos(change.from.line, start),
@@ -2578,6 +2601,12 @@ window.CASSimTypingAids = function(editor, change) {
         self.angle_mode = "degree" if self.angle_mode == "radian" else "radian"
         self.angle_button.content = self.angle_mode.title()
         _safe_update(self.angle_button)
+
+    def toggle_domain(self, _: ft.Event[ft.Button]) -> None:
+        """Real or Complex (FR-SET-003): whether `sqrt(-4)` is an error or `2ⅈ`."""
+        self.domain_mode = "complex" if self.domain_mode == "real" else "real"
+        self.domain_button.content = self.domain_mode.title()
+        _safe_update(self.domain_button)
 
     def typing_aid_available(self) -> bool:
         """The typing aid (Settings) converts only Pseudocode written in Unicode symbols."""

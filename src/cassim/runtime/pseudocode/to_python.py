@@ -59,6 +59,11 @@ RANDOM_IMPORTS = frozenset({"random", "randint", "seed"})
 # Euler's e on). Kept apart from MATH_IMPORTS: a variable `e` is renamed only when the
 # program also needs Euler's e.
 MATH_CONSTANTS = {"π": "pi", "pi": "pi", "ⅇ": "e"}
+# What these are imported from when a program works with complex numbers: `cmath`'s take and
+# give them. `phase` is the pseudocode's `arg`.
+CMATH_IMPORTS = frozenset({"sqrt", "exp", "log", "log10", "phase"})
+_LOGS = {"ln": "log", "loge": "log"}  # the natural logarithm's name in Python
+_PARTS = {"re": "real", "im": "imag"}  # attributes of a Python number
 _RESERVED = frozenset(
     set(keyword.kwlist)
     | set(dir(builtins))
@@ -98,6 +103,19 @@ class _Translator:
     # Names the program assigns somewhere: there `pi` or `e` is a variable, not a constant.
     bound: set[str] = field(default_factory=set)
     real_names: set[str] = field(default_factory=set)  # variables ever given a decimal
+    # The Complex domain, or a program that writes a complex number: roots, logs and `exp`
+    # come from cmath, and a division is a Fraction only between plain numbers.
+    complex_values: bool = False
+    cmath_names: set[str] = field(default_factory=set)
+
+    def imaginary(self, expr: object) -> bool:
+        """Whether an expression is ⅈ itself: the symbol, or a plain `i` never assigned."""
+        return (isinstance(expr, Constant) and expr.name == "ⅈ") or (
+            isinstance(expr, Name) and expr.name == "i" and "i" not in self.bound
+        )
+
+    def built_in(self, name: str) -> bool:
+        return name not in self.defined and name not in self.bound
 
     def constant(self, name: str) -> str | None:
         """The math constant a name stands for, or None for an ordinary name."""
@@ -129,7 +147,17 @@ class _Translator:
     def call(self, expr: Call) -> ast.expr:
         name = self.rename(expr.name)
         args = [self.expression(a) for a in expr.args]
-        if name in MATH_IMPORTS:
+        if self.built_in(expr.name):
+            if expr.name in _PARTS and len(args) == 1:
+                return ast.Attribute(args[0], _PARTS[expr.name], ast.Load())
+            if expr.name == "conj" and len(args) == 1:
+                return ast.Call(ast.Attribute(args[0], "conjugate", ast.Load()), [], [])
+            name = _LOGS.get(expr.name, name)
+            if expr.name == "arg":
+                name = "phase"
+        if name in CMATH_IMPORTS and (self.complex_values or name == "phase"):
+            self.cmath_names.add(name)
+        elif name in MATH_IMPORTS:
             self.math_names.add(name)
         if expr.name in _RANDOM_CALLS and expr.name not in self.defined:
             # rand() is Python's random(); randominteger is randint, both ends included.
@@ -139,7 +167,8 @@ class _Translator:
             self.math_names.update({"radians"})
             args = [ast.Call(ast.Name("radians"), args, [])]
         result: ast.expr = ast.Call(ast.Name(name), args, [])
-        if self.settings.angle == "degree" and name in {"asin", "acos", "atan"} and len(args) == 1:
+        inverse = {"asin", "acos", "atan", "phase"}
+        if self.settings.angle == "degree" and name in inverse and len(args) == 1:
             self.math_names.update({"degrees"})
             result = ast.Call(ast.Name("degrees"), [result], [])
         return result
@@ -150,6 +179,8 @@ class _Translator:
                 return self.number(expr)
             case Str(value=value):
                 return ast.Constant(value)
+            case Constant() | Name() if self.imaginary(expr):
+                return ast.Constant(1j)
             case Constant(name=name):
                 return self.math_constant(MATH_CONSTANTS[name])
             case Name(name=name) if self.constant(name) is not None:
@@ -175,9 +206,14 @@ class _Translator:
                     return ast.UnaryOp(ast.Not(), value)
                 if op == "abs":
                     return ast.Call(ast.Name("abs"), [value], [])
+                if op == "sqrt" and self.complex_values:
+                    self.cmath_names.add("sqrt")
+                    return ast.Call(ast.Name("sqrt"), [value], [])
                 if op == "sqrt":
                     return ast.BinOp(value, ast.Pow(), ast.Constant(0.5))
                 raise self.fail(expr.line, f"unary {op!r}")
+            case Binary(op="*", left=Num(text=text), right=right) if self.imaginary(right):
+                return ast.Constant(complex(0, float(text.replace("ᴇ", "E"))))  # 2ⅈ is 2j
             case Binary(op=op, left=left, right=right):
                 lhs, rhs = self.expression(left), self.expression(right)
                 if op in {"and", "or"}:
@@ -188,6 +224,7 @@ class _Translator:
                     op in {"/", "÷"}
                     and self.settings.number in {"auto", "exact"}
                     and not (self.real(left) or self.real(right))
+                    and (not self.complex_values or (_plain_number(left) and _plain_number(right)))
                 ):
                     self.needs_fraction = True
                     lhs = ast.Call(ast.Name("Fraction"), [lhs], [])
@@ -501,6 +538,15 @@ class _Translator:
         )
 
 
+def _plain_number(expr: Expr) -> bool:
+    """A number written out, as the 1 and 2 of 1/2."""
+    if isinstance(expr, Paren):
+        return _plain_number(expr.inner)
+    if isinstance(expr, Unary) and expr.op == "-":
+        return _plain_number(expr.operand)
+    return isinstance(expr, Num)
+
+
 def _signed_one(expr: Expr) -> int | None:
     if isinstance(expr, Num):
         try:
@@ -690,7 +736,11 @@ def _bound_names(body: list[Stmt]) -> set[str]:
 
 def _constants_in(node: object) -> set[str]:
     """The math names of the explicit constants (π, ⅇ) in a tree."""
-    found = {MATH_CONSTANTS[node.name]} if isinstance(node, Constant) else set()
+    found: set[str] = set()
+    if isinstance(node, Constant) and node.name in MATH_CONSTANTS:
+        found.add(MATH_CONSTANTS[node.name])
+    if isinstance(node, Call) and node.name == "arg":
+        found.add("phase")  # its Python name
     for child in _children(node):
         found |= _constants_in(child)
     return found
@@ -724,7 +774,8 @@ def _surd(expr: Expr) -> bool:
     return math.isqrt(number) ** 2 != number
 
 
-_REAL_CALLS = MATH_IMPORTS - {"ceil", "floor"}  # math functions that always give a float
+# Math functions that always give a float
+_REAL_CALLS = (MATH_IMPORTS - {"ceil", "floor"}) | {"ln", "loge", "arg"}
 INDEX_FROM_1 = "index from 1"  # a comment that keeps a program's loops counting from 1
 _RANDOM_CALLS = {"rand", "randint", "randominteger", "seed"}  # the interpreter's built-ins
 
@@ -741,6 +792,18 @@ def pseudocode_to_python(
     translator = _Translator(settings or Settings(), _renames(program))
     translator.defined = {s.name for s in program.body if isinstance(s, Define)}
     translator.bound = _bound_names(program.body)
+    if any(
+        isinstance(node, Name) and node.name == "i"
+        for index in _walk(program.body)
+        if isinstance(index, Index)
+        for node in _walk(index.index)
+    ):
+        translator.bound.add("i")  # `a[i]`: a position, never ⅈ
+    translator.complex_values = translator.settings.complex_domain or any(
+        translator.imaginary(node)
+        or (isinstance(node, Call) and node.name == "complex" and translator.built_in("complex"))
+        for node in _walk(program.body)
+    )
     translator.find_real_names(program.body)
     found = comments.pseudocode_comments(program.lines, syntax.comments)
     translator.index_from_1 = any(
@@ -759,6 +822,8 @@ def pseudocode_to_python(
         header.append("from fractions import Fraction")
     if translator.math_names:
         header.append(f"from math import {', '.join(sorted(translator.math_names))}")
+    if translator.cmath_names:
+        header.append(f"from cmath import {', '.join(sorted(translator.cmath_names))}")
     if translator.random_names:
         header.append(f"from random import {', '.join(sorted(translator.random_names))}")
     if translator.needs_inclusive_range:

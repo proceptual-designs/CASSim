@@ -88,7 +88,7 @@ Every spelling in this section and in section 4 is the default of the user's syn
 | Return | `return e` | `return e` | `return e` |
 | Call | `y ← f(5)` or `f(5)` as a statement | | |
 
-**Input typing** (decided 2026-11-02, to be revisited after real use): `input x` reads a line and infers its type. Anything that can be a number is a number: `12` is an integer, `0.5` a real, `3/4` a fraction (a rational in Auto and Exact modes, the real 0.75 in Approx), a complex literal once Q28 is settled. Anything else is a string. Python's `input()` always returns text; the generated Python reads a number with `float(input("x = "))`, the variable's name as the prompt (Simon, 2026-12-01: a maths class reads numbers, and a slip is caught as an error, so the earlier `read_value` helper, which inferred numbers, fractions and text, is gone). Python to pseudocode turns `int(input())`, `float(input())` and `input()`, with or without a prompt, into `input x`, which is looser but safe.
+**Input typing** (decided 2026-11-02, to be revisited after real use): `input x` reads a line and infers its type. Anything that can be a number is a number: `12` is an integer, `0.5` a real, `3/4` a fraction (a rational in Auto and Exact modes, the real 0.75 in Approx), `1+2i` or `2ⅈ` a complex number. Anything else is a string. Python's `input()` always returns text; the generated Python reads a number with `float(input("x = "))`, the variable's name as the prompt (Simon, 2026-12-01: a maths class reads numbers, and a slip is caught as an error, so the earlier `read_value` helper, which inferred numbers, fractions and text, is gone). Python to pseudocode turns `int(input())`, `float(input())` and `input()`, with or without a prompt, into `input x`, which is looser but safe.
 
 `for` ranges are inclusive at both ends ("from 1 to 3" gives 1, 2, 3). `case of` is not used in VCE Maths and is not supported. The "post-condition" `repeat ... until c` stops when `c` becomes **true**.
 
@@ -118,18 +118,18 @@ bisection(2x-3, 0, 2, 0.1)
 
 ## 7 Built-ins and constants
 
-Numeric: `abs`, `sqrt`, `√`, `exp`, `loge` (natural log; `ln` also accepted), `log10`, `sin cos tan`, `asin acos atan` (angle setting applies), `floor`, `ceil`, `round`, `min`, `max`. Constants: `π`/`@pi`/`pi` for pi and `ⅇ`/`@e` for Euler's number. An assigned ordinary `pi` or `e` name shadows the plain spelling only; the explicit `@` and Unicode spellings remain constants. The bare `e` spelling is Euler's number only while the Euler toggle (FR-SET-008) is on, default on. Random numbers, needed by the simulation examples: `rand()` uniform on [0,1), `randint(a, b)` (also `randominteger`, the VCAA spelling) inclusive, `rand_norm()` (Could). Random calls use the seed setting so that a trace can be replayed (SRS FR-SET-003). Strings: `+`, `=`, `≠`, and `length(s)` if wanted (Q31).
+Numeric: `abs`, `sqrt`, `√`, `exp`, `loge` (natural log; `ln` also accepted), `log10`, `sin cos tan`, `asin acos atan` (angle setting applies), `floor`, `ceil`, `round`, `min`, `max`. Constants: `π`/`@pi`/`pi` for pi `ⅇ`/`@e` for Euler's number and `ⅈ`/`@i` for the imaginary unit. An assigned ordinary `pi` or `e` name shadows the plain spelling only; the explicit `@` and Unicode spellings remain constants. The bare `e` spelling is Euler's number only while the Euler toggle (FR-SET-008) is on, default on. Random numbers, needed by the simulation examples: `rand()` uniform on [0,1), `randint(a, b)` (also `randominteger`, the VCAA spelling) inclusive, `rand_norm()` (Could). Random calls use the seed setting so that a trace can be replayed (SRS FR-SET-003). Strings: `+`, `=`, `≠`, and `length(s)` if wanted (Q31).
 
 ## 8 Numbers and settings
 
-The settings bar (SRS FR-SET-001) has two controls, **Number mode** (Approx | Auto | Exact) and **Angle** (Radian | Degree), and a "…" menu for everything else. Settings are saved with the program and also affect translation and traces.
+The settings bar (SRS FR-SET-001) has three controls, **Number mode** (Approx | Auto | Exact), **Angle** (Radian | Degree) and **Domain** (Real | Complex), and a "…" menu for everything else. Settings are saved with the program and also affect translation and traces.
 
 | Setting | Values | Effect on a run | Effect on translation to Python |
 |---|---|---|---|
 | Number mode | **Approx** / **Auto** / **Exact** | **Approx**: `÷` and every non-integer operation give reals. **Auto** (the TI rule): integers and fractions stay exact, so integer ÷ integer is a rational, but any decimal literal makes its result real (`0.5 × 3/4` is real). **Exact**: like Auto, but decimal literals are read as exact fractions (`0.2` is 1/5), so a program of integers and decimals stays exact throughout. In every mode irrational results (`sqrt(2)`, `sin(1)`) are reals, since there is no symbolic algebra; `sqrt(4)` is the integer 2. Integer `+ - × DIV MOD` and `^` with a non-negative integer power stay integers. | Approx emits plain `/`; Auto and Exact emit `Fraction(...)` where a rational can arise |
 | Angle | **Radian** / **Degree** | `sin(30)` is 0.5 in Degree and -0.988... in Radian; inverse functions return degrees | wraps arguments: `sin(radians(x))`, `degrees(asin(x))` |
 | Display precision (… menu) | default **6 significant digits** (Mathematica style); also Fix n and Full | Reals print to the chosen precision, trailing zeros dropped (`1.2000000000000002` shows as `1.2`, `1/3` as `0.333333`). Integers and rationals always print exactly. The stored value never changes. Applies to output and to trace cells. | none: Python prints its own repr |
-| Domain (… menu, Could) | Real / Complex | Real: `sqrt(-4)` is an error; Complex: gives `2ⅈ` | complex-aware functions (`cmath`) |
+| Domain (toolbar) | Real / Complex | Real: `sqrt(-4)` is an error; Complex: gives `2ⅈ` | complex-aware functions (`cmath`) |
 | Gradian, random seed (… menu, Could) | | A seed makes a run and its trace repeatable | `random.seed(n)` |
 | Euler's number `e` (… menu, Should; FR-SET-008) | on / off (default on) | On: an unassigned `e` is 2.71828…; a program's own `e ← …` always shadows it | `math.e` when on |
 | Run limits (… menu, Should; FR-SET-009) | max loop iterations (default 10,000), max recursion depth (default 100); adjustable | Reaching one stops the run with a message naming the limit and line; output and trace so far are kept | none |
@@ -138,13 +138,15 @@ Defaults: **Approx, Radian, 6 digits** in the standalone Code view (integer ÷ i
 
 Exact values (Q41, decided 2026-11-04): in the first release `sqrt(2)`, `π` and similar are reals in every mode. Exact surd and index forms through the CAS engine, in Auto and Exact modes on CAS pages, are a Could (FR-PSE-012).
 
-**To do: complex numbers in the app (asked 2026-12-04).** The runtime already reads `1+2i`, `1+2ⅈ` and `complex(1,2)` and has the Real/Complex domain setting (`Settings.complex_domain`), but the app does not offer it, so this is half built. Still to do:
+**Complex numbers (built 2026-12-23; FR-PSE-011, FR-SET-003).**
 
-- A Real/Complex choice in the app's settings, beside Approx and Radian, kept with the document.
-- Exact complex arithmetic: `(1+2i)*(3-i)` prints `5.+5.ⅈ` now, where exact parts should give `5+5ⅈ`.
-- `ⅈ` in the √π palette, with what the typing aid turns into it.
-- The complex functions (`re`, `im`, `conj`, `arg`, the modulus by `| |`), and what they become in Python (`cmath`, `.real`, `.imag`).
-- Trace tables and the translation to Python for complex values, tests against the corpus, and the syntax help page.
+- **Values.** A complex number whose parts are integers or fractions is exact (`exact_complex.Gaussian`), so `(1+2i)*(3-i)` is `5+5ⅈ`; a decimal part makes it a pair of reals. A result with no imaginary part is a real number, so `z × conj(z)` can be compared with `<`. Division and negative powers follow the number mode.
+- **Display.** A zero part is left out, and so is a coefficient of 1: `ⅈ`, `-2ⅈ`, `1/2+3ⅈ/4`. A real part or an imaginary part under 10⁻¹⁴ of the other is rounding error and is not shown (`ⅇ^(ⅈπ)` prints `-1.`), except at full precision. The value is not changed.
+- **Domain.** The toolbar's Real/Complex button, kept with the program. It decides only what a real input gives: roots, logs and fractional powers of negative numbers. Complex numbers written in the program work in both.
+- **The symbol.** `ⅈ` is always a token of its own, so `a+bⅈ` is a + b × ⅈ; it cannot be assigned. A plain `i` is ⅈ only while the program has not given it a value, and never as a list position in the translation. `@i` is its ASCII spelling, and the typing aid turns it into `ⅈ`.
+- **Functions.** `re`, `im`, `conj`, `arg` (in the angle setting, from -π to π; an error at 0) and `| |`. The trigonometric functions take real numbers only.
+- **Input.** `input z` reads `1+2i`, `-ⅈ` or `1/2+3/4i`; a lone `i` is text.
+- **Python.** `2ⅈ` is `2j`, and the functions are `.real`, `.imag`, `.conjugate()` and `cmath.phase`. In the Complex domain, or when the program writes a complex number, `sqrt`, `exp`, `log` and `log10` come from `cmath`, and a division is a `Fraction` only between two written numbers (Python's `Fraction` refuses a complex number).
 
 ## 9 Diagnostics
 
