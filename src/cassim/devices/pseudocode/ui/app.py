@@ -645,8 +645,8 @@ class CodeApp:
             self.app_menu,
             self.number_button,
             self.angle_button,
-            self.domain_button,
             self.symbol_button,
+            self.domain_button,  # last: a phone's bar has room for √π, which is used more
         ]
         self.toolbar = ft.Row(
             list(self.toolbar_controls),

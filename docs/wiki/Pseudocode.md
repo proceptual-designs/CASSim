@@ -49,7 +49,7 @@ The **number mode** button on the toolbar (Approx, Auto or Exact) sets how numbe
 
 The **angle** button beside it is Radian or Degree.
 
-The button after that is **Real** or **Complex**, and is saved with the program too. In Real, the square root or logarithm of a negative number is an error. In Complex it has an answer: `√(-4)` is `2ⅈ`. You can write complex numbers such as `1+2ⅈ` in either (see [[Pseudocode syntax]]).
+The last button, after √π, is **Real** or **Complex**, and is saved with the program too. On a phone, slide the toolbar along to reach it. In Real, the square root or logarithm of a negative number is an error. In Complex it has an answer: `√(-4)` is `2ⅈ`. You can write complex numbers such as `1+2ⅈ` in either (see [[Pseudocode syntax]]).
 
 **CASSim ▸ Settings…** has:
 
