@@ -18,6 +18,8 @@ Export wrote calculator documents as `<name>.cassim.json` and programs as `<name
    // cassim: angle=radian language=pseudocode number=approx version=1
    ```
 
+   (From 2026-12-23 the line also has `domain=real` or `domain=complex`, the Real or Complex button; a file without it opens as Real.)
+
    The keys are sorted, one `key=value` each: the angle (`radian`, `degree`), the language (`pseudocode`, `python`), the number mode (`approx`, `auto`, `exact`) and the format version. These are the settings a program keeps; the syntax preset, Euler's `e` and the run limits are not settings a user changes in the app yet, so they are not written. A later key joins the sorted list.
 5. **Reading the line.** Import takes the line off and applies it: the editor never shows it, and it is never run or translated. Export writes it back, so a file round-trips. A file without the line (an old `.pseudo.txt`, a plain `.py`) opens in the language that is showing, with the default modes (Approx, Radian). A key CASSim does not know is ignored, and a value it does not accept falls back to the default, so an odd line never stops a file opening. A first line that starts `# cassim:` or `// cassim:` but has none of the known keys (angle, language, number, version) is the program's own comment and is kept. Nothing runs on import (decision 0040). Saved programs and share links keep their JSON form and are unchanged (`cassim.devices.pseudocode.file_header`).
 

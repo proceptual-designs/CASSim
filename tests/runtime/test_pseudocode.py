@@ -103,6 +103,7 @@ def test_constant_aliases_are_not_reinterpreted_in_text_or_comments() -> None:
         ("x !", "x !=", "x ≠"),
         ("print @", "print @e", "print ⅇ"),
         ("print @p", "print @pi", "print π"),
+        ("print 2@", "print 2@i", "print 2ⅈ"),
         ("print @e", "print @e ", "print @e "),
     ],
 )
@@ -275,7 +276,7 @@ def test_power_rules() -> None:
 
 def test_real_domain_rejects_roots_of_negatives() -> None:
     assert "negative" in (failure("print sqrt(-4)").error or "")
-    assert out("print sqrt(-4)", complex_domain=True) == ["0.+2.ⅈ"]
+    assert out("print sqrt(-4)", complex_domain=True) == ["2ⅈ"]
 
 
 def test_angle_mode() -> None:

@@ -45,7 +45,8 @@ _CANONICAL = {
     "⩽": "≤", "⩾": "≥", "**": "^", "−": "-", "–": "-", "×": "*", "·": "*", "∧": "and",
     "∨": "or", "¬": "not", "÷": "÷",
 }  # fmt: skip
-_CONSTANT_ALIASES = (("@pi", "π"), ("@e", "ⅇ"))
+_CONSTANT_ALIASES = (("@pi", "π"), ("@e", "ⅇ"), ("@i", "ⅈ"))
+_IMAGINARY = "ⅈ"  # always a word of its own, so `a+bⅈ` is a + b × ⅈ
 _QUOTES = {'"': '"', "“": "”", "”": "”"}
 
 
@@ -60,14 +61,16 @@ class Token:
 
 
 def _is_name_start(c: str) -> bool:
-    return (c.isalpha() and c not in SUPERSCRIPT_LETTERS) or c == "_" or c in "ⅇⅈ∞"
+    if c == _IMAGINARY:
+        return False
+    return (c.isalpha() and c not in SUPERSCRIPT_LETTERS) or c == "_" or c in "ⅇ∞"
 
 
 def _is_name_part(c: str) -> bool:
     return (
-        (c.isalnum() and c not in SUPERSCRIPT and c not in SUPERSCRIPT_LETTERS)
+        (c.isalnum() and c not in SUPERSCRIPT and c not in SUPERSCRIPT_LETTERS and c != _IMAGINARY)
         or c == "_"
-        or c in "ⅇⅈ'"
+        or c in "ⅇ'"
     )
 
 
@@ -151,6 +154,9 @@ def _tokenize_line(  # noqa: PLR0912
             i = run[-1].end
         elif c == "@":
             i = _scan_constant_alias(text, i, lineno, out)
+        elif c == _IMAGINARY:
+            out.append(Token("NAME", c, lineno, i, i + 1, c))
+            i += 1
         elif _is_name_start(c):
             j = i + 1
             while j < n and _is_name_part(text[j]):

@@ -19,7 +19,7 @@ class Str:
 
 @dataclass(frozen=True, slots=True)
 class Constant:
-    """An explicit mathematical constant: `ⅇ`, `π`, `@e` or `@pi`."""
+    """An explicit mathematical constant: `ⅇ`, `π`, `ⅈ`, `@e`, `@pi` or `@i`."""
 
     name: str
     line: int = 0

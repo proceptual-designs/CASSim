@@ -224,7 +224,7 @@ class Printer:
             case Str(value=v):
                 return self.string(v)
             case Constant(name=n):
-                return n if self.unicode else {"ⅇ": "@e", "π": "@pi"}[n]
+                return n if self.unicode else {"ⅇ": "@e", "π": "@pi", "ⅈ": "@i"}[n]
             case Name(name=n):
                 return n
             case Paren(inner=i):
@@ -310,6 +310,8 @@ class Printer:
             right.startswith("(") and isinstance(e.left, Num | Paren | Call | Index)
         )
         tight = tight or (left.endswith(")") and (right[:1].isalpha() or right.startswith("(")))
+        if isinstance(e.right, Constant) and e.right.name == "ⅈ":
+            tight = True  # `a + bⅈ`, as it is written by hand
         if isinstance(e.left, Binary) and e.left.op in ("mod", "div"):
             tight = False  # `a mod 2π` would absorb the π; a space keeps (a mod 2) × π
         join = "" if tight else " "
