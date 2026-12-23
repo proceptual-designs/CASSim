@@ -301,15 +301,14 @@ def test_long_press_still_opens_the_cell_menu(browser: Browser, site: tuple[Path
         session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
 
     app.until(hold, item.is_visible, "cell menu")
-    # The sheet says when C1 empties: the 9 has moved down. (This waited for another "ENGINE
-    # READY", which since decision 0053 is the spare engine's: on CI it came before the click.)
-    before = len(app.logs)
 
     def choose() -> None:  # under load a tap can be dropped: tap again only if the menu is open
         if item.is_visible():
             item.click()
 
-    app.until(choose, lambda: "CASSIM: SHEET C1" in app.logs[before:], "insert cell")
+    # The menu closes when the choice arrives. (C1 emptying does not show it: C1 is also blank for
+    # a moment while the engine catches up with the typing, and Down then went to the open menu.)
+    app.until(choose, lambda: not item.is_visible(), "insert cell")
     app.press("Down")
     sheet_line(app, "C2 9")
     # One tap is one cell: a release the app did not hear once let the cursor run on
