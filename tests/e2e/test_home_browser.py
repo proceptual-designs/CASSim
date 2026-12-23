@@ -113,8 +113,7 @@ def test_pseudocode_code_view_has_a_home_menu(browser: Browser, site) -> None:
         expect(page.get_by_role("button", name="Pseudocode", exact=True)).to_be_attached(
             timeout=10_000
         )
-        expect(page.get_by_role("button", name="Approx", exact=True)).to_be_attached()
-        expect(page.get_by_role("button", name="Radian", exact=True)).to_be_attached()
+        expect(page.get_by_role("button", name="Modes: Approx, Radian, Real")).to_be_attached()
         expect(page.get_by_text("Symbols", exact=True)).to_be_attached()
         expect(page.get_by_text("Trace Table", exact=True)).to_be_attached()
         assert "CASSIM: UI" not in logs

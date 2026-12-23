@@ -41,15 +41,17 @@ The trace table records every change to a variable, in order, as a desk check wo
 
 ## Settings
 
-The **number mode** button on the toolbar (Approx, Auto or Exact) sets how numbers are kept, and is saved with the program:
+The button beside **Doc** shows the program's modes, such as `Approx  Rad  ℝ`. Tap it to change them; they are saved with the program and hold from the next run.
+
+**Numbers** sets how numbers are kept:
 
 - **Approx:** division gives decimals, as in Python.
 - **Auto:** whole numbers and fractions stay exact.
 - **Exact:** decimals are also read as fractions.
 
-The **angle** button beside it is Radian or Degree.
+**Angle** is Radian or Degree.
 
-The last button, after √π, is **Real** or **Complex**, and is saved with the program too. On a phone, slide the toolbar along to reach it. In Real, the square root or logarithm of a negative number is an error. In Complex it has an answer: `√(-4)` is `2ⅈ`. You can write complex numbers such as `1+2ⅈ` in either (see [[Pseudocode syntax]]).
+**Domain** is Real (ℝ) or Complex (ℂ). In Real, the square root or logarithm of a negative number is an error. In Complex it has an answer: `√(-4)` is `2ⅈ`. You can write complex numbers such as `1+2ⅈ` in either (see [[Pseudocode syntax]]).
 
 **CASSim ▸ Settings…** has:
 

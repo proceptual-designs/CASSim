@@ -122,14 +122,14 @@ Numeric: `abs`, `sqrt`, `√`, `exp`, `loge` (natural log; `ln` also accepted), 
 
 ## 8 Numbers and settings
 
-The settings bar (SRS FR-SET-001) has three controls, **Number mode** (Approx | Auto | Exact), **Angle** (Radian | Degree) and **Domain** (Real | Complex), and a "…" menu for everything else. Settings are saved with the program and also affect translation and traces.
+The settings bar (SRS FR-SET-001) has one button that shows the three modes, **Number mode** (Approx | Auto | Exact), **Angle** (Radian | Degree) and **Domain** (Real | Complex), and opens a panel to change them, and a "…" menu for everything else. Settings are saved with the program and also affect translation and traces.
 
 | Setting | Values | Effect on a run | Effect on translation to Python |
 |---|---|---|---|
 | Number mode | **Approx** / **Auto** / **Exact** | **Approx**: `÷` and every non-integer operation give reals. **Auto** (the TI rule): integers and fractions stay exact, so integer ÷ integer is a rational, but any decimal literal makes its result real (`0.5 × 3/4` is real). **Exact**: like Auto, but decimal literals are read as exact fractions (`0.2` is 1/5), so a program of integers and decimals stays exact throughout. In every mode irrational results (`sqrt(2)`, `sin(1)`) are reals, since there is no symbolic algebra; `sqrt(4)` is the integer 2. Integer `+ - × DIV MOD` and `^` with a non-negative integer power stay integers. | Approx emits plain `/`; Auto and Exact emit `Fraction(...)` where a rational can arise |
 | Angle | **Radian** / **Degree** | `sin(30)` is 0.5 in Degree and -0.988... in Radian; inverse functions return degrees | wraps arguments: `sin(radians(x))`, `degrees(asin(x))` |
 | Display precision (… menu) | default **6 significant digits** (Mathematica style); also Fix n and Full | Reals print to the chosen precision, trailing zeros dropped (`1.2000000000000002` shows as `1.2`, `1/3` as `0.333333`). Integers and rationals always print exactly. The stored value never changes. Applies to output and to trace cells. | none: Python prints its own repr |
-| Domain (toolbar) | Real / Complex | Real: `sqrt(-4)` is an error; Complex: gives `2ⅈ` | complex-aware functions (`cmath`) |
+| Domain | Real / Complex | Real: `sqrt(-4)` is an error; Complex: gives `2ⅈ` | complex-aware functions (`cmath`) |
 | Gradian, random seed (… menu, Could) | | A seed makes a run and its trace repeatable | `random.seed(n)` |
 | Euler's number `e` (… menu, Should; FR-SET-008) | on / off (default on) | On: an unassigned `e` is 2.71828…; a program's own `e ← …` always shadows it | `math.e` when on |
 | Run limits (… menu, Should; FR-SET-009) | max loop iterations (default 10,000), max recursion depth (default 100); adjustable | Reaching one stops the run with a message naming the limit and line; output and trace so far are kept | none |

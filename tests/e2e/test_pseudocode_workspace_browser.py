@@ -85,8 +85,7 @@ def test_code_workspace_is_responsive_in_both_themes(
         top_controls = [
             page.get_by_role("button", name="CASSim", exact=True).bounding_box(),
             page.get_by_role("button", name="Doc", exact=True).bounding_box(),
-            page.get_by_role("button", name="Approx", exact=True).bounding_box(),
-            page.get_by_role("button", name="Radian", exact=True).bounding_box(),
+            page.get_by_role("button", name="Modes: Approx, Radian, Real").bounding_box(),
             page.get_by_role("button", name="√π", exact=True).bounding_box(),
         ]
         assert all(box is not None for box in top_controls)
@@ -340,7 +339,7 @@ def test_a_phone_on_its_side_has_run_in_the_top_bar_and_nothing_out_of_reach(
     browser: Browser, site, width: int, height: int
 ) -> None:
     """SDD-15 section 8.9 (Pixel 6, 2026-12-18): on its side, Run to Last sit in the top bar
-    beside Real, and the Console and the Trace Table are on screen or a swipe away."""
+    beside √π, and the Console and the Trace Table are on screen or a swipe away."""
     page, context = touch_code_app(browser, site[1], width, height)
     try:
         symbols = page.get_by_role("button", name="√π", exact=True).bounding_box()
@@ -357,11 +356,8 @@ def test_a_phone_on_its_side_has_run_in_the_top_bar_and_nothing_out_of_reach(
         title = page.get_by_text("Trace Table", exact=True).bounding_box()
         assert run is not None
         assert title is not None
-        domain = page.get_by_role("button", name="Real", exact=True).bounding_box()
-        assert domain is not None
-        assert run["x"] > domain["x"] + domain["width"]
-        if width > 800:  # narrower, the bar's own buttons reach the column: Run follows them
-            assert abs(run["x"] - (title["x"] - 9)) <= 2
+        assert abs(run["x"] - (title["x"] - 9)) <= 2
+        assert run["x"] > symbols["x"] + symbols["width"]
         for name in ("Console", "Trace Table"):
             box = page.get_by_text(name, exact=True).bounding_box()
             assert box is not None, name
