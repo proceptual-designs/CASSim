@@ -425,6 +425,19 @@ class CodeApp:
             left=0, right=0, top=0, height=ROW_HEIGHT, visible=False,
             bgcolor=self.theme.line_highlight, border_radius=3,
         )  # fmt: skip
+        # What is only seen, behind the field: hidden from screen readers, which have the code from
+        # the field. It leaves an empty neighbour of the field in the accessibility tree, so it
+        # always fills the field's own area: shrinking to nothing when the code was emptied, it
+        # changed places with the field, and the field, moved, lost the keyboard
+        self.behind_code = ft.Container(
+            ft.Semantics(
+                content=ft.Stack(
+                    [self.line_band, self.code_colours_box], clip_behavior=ft.ClipBehavior.NONE
+                ),
+                exclude_semantics=True,
+            ),
+            left=0, right=0, top=0, bottom=0,
+        )  # fmt: skip
         # A number per source line, in a box as tall as Flutter draws the line: a line with an
         # arrow or another symbol is a little taller than one without (its fallback font's
         # metrics), and a long line wraps onto more rows, so counting 20 px rows let the
@@ -441,7 +454,7 @@ class CodeApp:
                 self.gutter_box,
                 ft.Container(
                     # the band behind the text marks the line the trace has reached
-                    ft.Stack([self.line_band, self.code_colours_box, self.fallback_editor]),
+                    ft.Stack([self.behind_code, self.fallback_editor]),
                     expand=True,
                     # The text field does not report its size; this box is exactly its width.
                     on_size_change=self.on_editor_size,
@@ -1265,7 +1278,7 @@ class CodeApp:
         span = typed_span(previous, text)
         if span is None and end - start > TYPED_BURST:
             # A paste, or a long burst from a busy machine, is left as it is; what is typed after
-            # it still converts, even before the pause (PLAN.md A22)
+            # it still converts, even before the pause
             self.typed_region = None
             return
         if self.typed_region is None:
@@ -2663,8 +2676,9 @@ window.CASSimTypingAids = function(editor, change) {
         _safe_update(self.busy)
         self.run_button.disabled = False
         self.stop_button.visible = False
-        self.run_button.content = "Run"
-        self.dirty = False
+        # code changed since the run took it (while the page showed "Running...") still needs a run
+        self.dirty = self.source() != source
+        self.run_button.content = "Run *" if self.dirty else "Run"
         self.current_source = self.source()
         self.trace_source = trace_source
         self.result = result

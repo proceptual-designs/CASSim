@@ -361,6 +361,43 @@ def test_run_discovers_constants_and_starts_at_the_first_trace_step() -> None:
     assert app.console_pane.collapsed is False
 
 
+def test_code_changed_as_a_run_starts_still_needs_running() -> None:
+    """An edit that reaches the app while it shows "Running..." is not in that run, so Run
+    keeps its * and the change is not taken as run."""
+
+    async def edit_during_the_run() -> None:
+        running = asyncio.create_task(app.run_code(None))
+        await asyncio.sleep(0)  # the run has its code and is letting the page draw
+        app.fallback_editor.value = "print 2"
+        app.on_fallback_source(cast("Any", SimpleNamespace(control=app.fallback_editor)))
+        await running
+
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.set_source("print 1")
+    asyncio.run(edit_during_the_run())
+    assert app.result is not None
+    assert app.result.output == ["1"]
+    assert (app.dirty, app.run_button.content) == (True, "Run *")
+
+    asyncio.run(app.run_code(None))
+    assert app.result.output == ["2"]
+    assert (app.dirty, app.run_button.content) == (False, "Run")
+
+
+def test_the_coloured_copy_of_the_code_is_hidden_from_screen_readers() -> None:
+    """NFR-USE-002: the text box says the code; the copy in colour under it is only seen. The
+    hidden layer keeps the box's own area: when it shrank with the code the two changed places
+    in the accessibility tree, and the box, moved, lost the keyboard."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    layer = app.behind_code
+    assert (layer.left, layer.top, layer.right, layer.bottom) == (0, 0, 0, 0)
+    hidden = layer.content
+    assert isinstance(hidden, ft.Semantics)
+    assert hidden.exclude_semantics is True
+    assert isinstance(hidden.content, ft.Stack)
+    assert app.code_colours_box in hidden.content.controls
+
+
 def test_constant_toggle_changes_the_table_without_rerunning() -> None:
     app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
     app.result = run(BISECTION, Settings(), trace=True)
@@ -1104,7 +1141,7 @@ def test_typing_aid_converts_what_is_typed_straight_after_a_burst(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """FR-SYN-013: on a busy machine `print @` can reach Python as one change, which looks like a
-    paste; `pi` typed before the next pause was then left unconverted too (PLAN.md A22)."""
+    paste; `pi` typed before the next pause was then left unconverted too."""
     app, page = paused_app(monkeypatch)
     for value in ("print @", "print @pi"):
         control = SimpleNamespace(value=value, selection=None, update=lambda: None)
