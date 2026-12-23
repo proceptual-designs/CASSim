@@ -98,6 +98,8 @@ def test_stored_operations() -> None:
     assert answer(press(state, "4", "OP1")) == "n=1  11"  # a counter, as on SmartView (F2)
     assert answer(press(state, "6", "OP1")) == "n=1  15"
     assert answer(press(state, "OP1")) == "n=2  33"
+    press(state, SECOND, "OP2", k.ADD)
+    assert state.display().title == "op2="  # it stays while the operation is typed
 
 
 def test_an_operation_applies_again_to_its_answer() -> None:

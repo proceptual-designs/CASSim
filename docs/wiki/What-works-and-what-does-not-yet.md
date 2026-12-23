@@ -15,7 +15,7 @@ CASSim is still being built. This page says what you can use now, what is not bu
 - Save and open files, share links, autosave, install and offline use
 - Back on a phone closes what is open, then goes Home (see [[Getting started]])
 - The **Pseudocode & Python** app: run pseudocode, step through a trace table (including inside function calls, with a slider for long runs), insert symbols from the √π palette, and translate between pseudocode and Python (see [[Pseudocode]])
-- The **Scientific** app: natural display, statistics, tables and interactive tutorials, with the keys and key sequences of the fx-82, SX-II, EL-531 or 10s series, and (partly built) the TI-30X and TI-34 MultiView (see [[Scientific calculator]] and [[Choosing your calculator]]). Not built there: complex numbers and vectors (they need an fx-100 series layout), and on the TI keys the constant K and ▸simp. Its answers have not yet been checked against a physical calculator
+- The **Scientific** app: natural display, statistics, tables and interactive tutorials, with the keys and key sequences of the fx-82, SX-II, EL-531 or 10s series, and (partly built) the TI-30X and TI-34 MultiView (see [[Scientific calculator]] and [[Choosing your calculator]]). Not built there: complex numbers and vectors (they need an fx-100 series layout), and on the TI-34 ▸simp. Its answers have not yet been checked against a physical calculator
 - A site of its own for each app, as well as the all-in-one site (see [[Which site to use]])
 
 ## Not built yet (Noether)
