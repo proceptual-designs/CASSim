@@ -88,11 +88,29 @@ Superscripts: a run of superscript digits is a power (`x²`, `10⁻⁶`). A run 
 | Text | `"straight"` or `“curly”` quotes |
 | π | `π`, `pi`, `@pi` |
 | Euler's number | `ⅇ`, `@e`, and a plain `e` unless your program gives `e` its own value (Settings can turn this off) |
+| Imaginary unit | `ⅈ`, `@i`, and a plain `i` unless your program gives `i` its own value |
 | Infinity | `∞`, `inf` |
-| Functions | `sqrt`, `√`, `abs`, `exp`, `ln` or `loge`, `log10`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `floor`, `ceil`, `round`, `min`, `max`, `sum`, `len` |
+| Functions | `sqrt`, `√`, `abs`, `exp`, `ln` or `loge`, `log10`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `floor`, `ceil`, `round`, `min`, `max`, `sum`, `len`; for complex numbers `re`, `im`, `conj`, `arg` |
 | Random numbers | `rand()` (between 0 and 1), `randint(a, b)` or `randominteger(a, b)` (both ends included), `seed(n)` to repeat the same numbers |
 
-Angles are in radians unless Settings says Degree.
+Angles are in radians unless the toolbar says Degree.
+
+## Complex numbers
+
+| What | Recommended | Also accepted | Python |
+|---|---|---|---|
+| A complex number | `3+4ⅈ`, `a+bⅈ` | `3+4i`, `complex(3, 4)` | `3+4j`, `a + b*1j` |
+| Real and imaginary parts | `re(z)`, `im(z)` | | `z.real`, `z.imag` |
+| Conjugate | `conj(z)` | | `z.conjugate()` |
+| Modulus | `\|z\|` | `abs(z)` | `abs(z)` |
+| Argument, from -π to π | `arg(z)` | | `phase(z)`, from `cmath` |
+
+- Whole numbers stay exact: `(1+2ⅈ)(3-ⅈ)` is `5+5ⅈ`. Division follows the number mode: `(1+2ⅈ)÷(3-ⅈ)` is `0.1+0.7ⅈ` in Approx and `1/10+7ⅈ/10` in Auto and Exact.
+- The toolbar's **Real** or **Complex** button decides what the square root, logarithm or fractional power of a negative *real* number gives: an error in Real, a complex number in Complex. `(-8)^(1/3)` is then `1.+1.73205ⅈ`, the principal root, not `-2`.
+- `=` and `≠` compare complex numbers. `<` and `>` do not: they have no order.
+- `sin`, `cos`, `tan` and their inverses take real numbers only.
+- A part that is only rounding error is not shown: `ⅇ^(ⅈπ)` prints `-1.`
+- In Complex, **Translate** takes `sqrt`, `log` and `exp` from Python's `cmath`. Run outside CASSim, those print a real answer as `(2+0j)`, which cannot be compared with `<`.
 
 ## Functions as inputs
 

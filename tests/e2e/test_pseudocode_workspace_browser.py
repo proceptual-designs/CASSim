@@ -128,7 +128,7 @@ def test_mouse_clicks_reach_the_editor_and_checkboxes(browser: Browser, site) ->
         expect(page.locator("flt-semantics-placeholder")).to_be_attached(timeout=60_000)
         wait_until_drawn(page, RUN_BUTTON)
         page.mouse.click(300, 460)  # below the example in the Code pane: caret at the end
-        page.wait_for_timeout(1_000)  # let the field connect, or the first keys are lost (A13)
+        page.wait_for_timeout(1_000)  # let the field connect, or the first keys are lost
         page.keyboard.press("Enter")
         page.keyboard.type("print 7")
         page.mouse.click(596, 28)  # Run
@@ -263,11 +263,6 @@ ANDROID_UA = (
 )
 
 
-@pytest.mark.xfail(
-    strict=False,
-    reason="Flaky under load: Run once showed no steps within 15 s (2026-12-21). To fix and "
-    "un-mark: PLAN.md section 12, A22.",
-)
 def test_phone_opens_runs_and_traces_typed_pseudocode(browser: Browser, site) -> None:
     """FR-RUN-008, FR-PROF-014: on a touch phone Home opens Pseudocode, and code typed as an
     on-screen keyboard types it runs and traces. No request fails (fallback fonts are shipped)."""
@@ -345,7 +340,7 @@ def test_a_phone_on_its_side_has_run_in_the_top_bar_and_nothing_out_of_reach(
     browser: Browser, site, width: int, height: int
 ) -> None:
     """SDD-15 section 8.9 (Pixel 6, 2026-12-18): on its side, Run to Last sit in the top bar
-    beside √π, and the Console and the Trace Table are on screen or a swipe away."""
+    beside Real, and the Console and the Trace Table are on screen or a swipe away."""
     page, context = touch_code_app(browser, site[1], width, height)
     try:
         symbols = page.get_by_role("button", name="√π", exact=True).bounding_box()
@@ -362,8 +357,11 @@ def test_a_phone_on_its_side_has_run_in_the_top_bar_and_nothing_out_of_reach(
         title = page.get_by_text("Trace Table", exact=True).bounding_box()
         assert run is not None
         assert title is not None
-        assert abs(run["x"] - (title["x"] - 9)) <= 2
-        assert run["x"] > symbols["x"] + symbols["width"]
+        domain = page.get_by_role("button", name="Real", exact=True).bounding_box()
+        assert domain is not None
+        assert run["x"] > domain["x"] + domain["width"]
+        if width > 800:  # narrower, the bar's own buttons reach the column: Run follows them
+            assert abs(run["x"] - (title["x"] - 9)) <= 2
         for name in ("Console", "Trace Table"):
             box = page.get_by_text(name, exact=True).bounding_box()
             assert box is not None, name

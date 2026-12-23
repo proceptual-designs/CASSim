@@ -44,7 +44,7 @@ Both are emulators, not handhelds. Where they contradicted CASSim, CASSim now fo
 - **HP 10s Rec(2,60) shows 0.999999999** (C8). CASSim shows 1. The HP's own rounding cannot be found from one value; check 3 asks for more Pol( and Rec( values before CASSim copies it.
 - **The TI's look** (inverse video for the chosen setting, menu tab and cursor; the indicator line; four data rows in the editor; the foot line `L1(1)=`) waits for a screen redesign of the TI layouts (A1, A10, B1, B3, C1, C6). CASSim's `[ ]`, `▸` and lower-case tab names stand for inverse video until then.
 - **◂▸ on the TI makes a new history line** each press (A6); CASSim switches the answer in place. Also a history change.
-- **Not built yet:** the TI-34's MANSIMP (unsimplified fractions with `↓`, ▸simp and `Fac=`; A1, F3, F5, H2), list formulas and conversions (C7), the TI-30XS table and K constant (E1, E2), insert in the TI data editor (C5) and fractions kept in a list cell (C3). MANSIMP is the TI-34's default, so CASSim's TI-34 simplifies where the calculator would not; check 3 asks how unsimplified fractions add and multiply before it is built.
+- **Not built yet:** the TI-34's MANSIMP (unsimplified fractions with `↓`, ▸simp and `Fac=`; A1, F3, F5, H2), list formulas and conversions (C7), the TI-30XS table and K constant (E1, E2; both built since, K on 2026-12-23), insert in the TI data editor (C5) and fractions kept in a list cell (C3). MANSIMP is the TI-34's default, so CASSim's TI-34 simplifies where the calculator would not; check 3 asks how unsimplified fractions add and multiply before it is built.
 
 ## Consequences
 

@@ -95,6 +95,7 @@ DEFAULT_DATA: dict[str, Any] = {
         "sqrt": {"ascii": ["sqrt("], "unicode": ["√(", "√"]},
         "euler": {"ascii": ["@e"], "unicode": ["ⅇ"]},
         "pi": {"ascii": ["pi", "@pi"], "unicode": ["π"]},
+        "imaginary": {"ascii": ["@i"], "unicode": ["ⅈ"]},
         "infinity": {"ascii": ["inf"], "unicode": ["∞"]},
         "abs": {"ascii": ["abs("], "unicode": ["|x|"]},
         "power": {"ascii": ["^", "**"], "unicode": ["superscript integers"]},
@@ -104,7 +105,7 @@ DEFAULT_DATA: dict[str, Any] = {
     "palette": {
         "groups": {
             "arithmetic": ["×", "÷", "±", "≤", "≥", "≠", "←", "≈"],
-            "powers_roots": ["²", "³", "ⁿ", "⁻¹", "√", "^", "π", "ⅇ", "∞"],
+            "powers_roots": ["²", "³", "ⁿ", "⁻¹", "√", "^", "π", "ⅇ", "ⅈ", "∞"],
             "logic": ["∧", "∨", "¬"],
             "brackets": ["|x|", "( )", "[ ]"],
             "greek": ["θ", "α", "β", "δ", "λ", "μ", "σ"],

@@ -17,7 +17,7 @@ from difflib import get_close_matches
 from fractions import Fraction
 from typing import TypeGuard
 
-from cassim.runtime.pseudocode import arith
+from cassim.runtime.pseudocode import arith, exact_complex
 from cassim.runtime.pseudocode.errors import (
     PseudocodeError,
     PseudocodeRuntimeError,
@@ -62,6 +62,9 @@ _MISSING = object()
 _INT = re.compile(r"[+-]?\d+")
 _DECIMAL = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([Eeᴇ][+-]?\d+)?")
 _FRACTION = re.compile(r"([+-]?\d+)\s*/\s*(\d+)")
+# `1+2i`, `-ⅈ`, `1/2-0.5ⅈ`: an optional real part, then the imaginary one. A lone `i` is text.
+_PART = r"(?:\d+\s*/\s*\d+|(?:\d+\.?\d*|\.\d+)(?:[Eeᴇ][+-]?\d+)?)"
+_COMPLEX = re.compile(rf"([+-]?{_PART}(?=\s*[+-]))?\s*([+-]?)\s*({_PART})?\s*[iⅈ]")
 _MULTIPLY = {"*": "×", "/": "/", "÷": "÷", "+": " + ", "-": " − ", "^": "^", "div": " div ",
              "mod": " mod ", "and": " and ", "or": " or "}  # fmt: skip
 
@@ -145,6 +148,9 @@ type Function = UserFunc | ExprFunc | Builtin
 WAITING_FOR_INPUT = "waiting for a value for "
 
 
+_IMAGINARY_UNIT = exact_complex.Gaussian(0, 1)
+
+
 def infer_input(text: str, settings: Settings) -> object:
     """`input x` reads a line and infers its type: anything that can be a number is one."""
     s = text.strip()
@@ -157,6 +163,12 @@ def infer_input(text: str, settings: Settings) -> object:
         if settings.number == "approx":
             return int(m.group(1)) / int(m.group(2))
         return arith.norm(Fraction(int(m.group(1)), int(m.group(2))))
+    m = _COMPLEX.fullmatch(s.replace("−", "-"))
+    if m and s != "i":
+        re_part = infer_input(m.group(1) or "0", settings)
+        im_part = infer_input(m.group(2) + (m.group(3) or "1"), settings)
+        if arith.is_number(re_part) and arith.is_number(im_part):  # not 1/0
+            return arith.add(re_part, arith.mul(im_part, _IMAGINARY_UNIT))
     return text
 
 
@@ -582,6 +594,8 @@ class Interpreter:
                 return math.e
             case Constant(name="π"):
                 return math.pi
+            case Constant(name="ⅈ"):
+                return _IMAGINARY_UNIT
             case Name():
                 return self.eval_name(e)
             case Paren():
@@ -695,8 +709,8 @@ class Interpreter:
             return math.pi
         if name == "ⅇ" or (name == "e" and self.settings.euler_e):
             return math.e
-        if name in ("ⅈ", "i"):
-            return 1j
+        if name == "i":  # unassigned; `ⅈ` itself is a Constant
+            return _IMAGINARY_UNIT
         if name in ("∞", "inf"):
             return math.inf
         builtin = BUILTINS.get(lowered)
@@ -886,6 +900,14 @@ class Interpreter:
 
     # ------------------------------------------------------------------ rendering with values
 
+    def render_operand(self, e: Expr, op: str) -> str:
+        """A complex value in brackets where the operator would split it: `(1+2ⅈ)^2`."""
+        text = self.render(e)
+        value = self.memo.get(id(e))
+        if arith.is_complex(value) and op not in ("+", "and", "or"):
+            return f"({text})"
+        return text
+
     def render(self, e: Expr) -> str:  # noqa: PLR0911, PLR0912
         """The expression with the values of its variables and calls substituted (trace cells)."""
         if not self.trace:
@@ -905,12 +927,17 @@ class Interpreter:
                 return f"({self.render(e.inner)})"
             case Unary():
                 inner = self.render(e.operand)
+                if e.op in ("-", "not"):
+                    inner = self.render_operand(e.operand, e.op)
                 return {"-": f"−{inner}", "not": f"not {inner}", "abs": f"|{inner}|"}.get(
                     e.op, f"√({inner})"
                 )
             case Binary():
                 op = "×" if e.op == "*" else _MULTIPLY.get(e.op, e.op)
-                return f"{self.render(e.left)}{op}{self.render(e.right)}"
+                left, right = (self.render_operand(x, e.op) for x in (e.left, e.right))
+                if e.implicit and isinstance(e.left, Num) and right == "ⅈ":
+                    op = ""  # 2ⅈ, as it is written
+                return f"{left}{op}{right}"
             case Compare():
                 text = self.render(e.first)
                 for op, right in zip(e.ops, e.rest, strict=True):
@@ -952,31 +979,41 @@ def _number(name: str, v: object) -> arith.Number:
 def _sqrt(it: Interpreter, args: list[object]) -> object:
     _arity("sqrt", args, 1)
     x = _number("sqrt", args[0])
+    if isinstance(x, exact_complex.Gaussian):
+        found = exact_complex.complex_root(x)
+        return arith.norm(cmath.sqrt(complex(x))) if found is None else found
     if isinstance(x, complex):
-        return cmath.sqrt(x)
+        return arith.norm(cmath.sqrt(x))
     if x < 0:
         if it.settings.complex_domain:
-            return cmath.sqrt(x)
-        raise PseudocodeRuntimeError("sqrt of a negative number (Real domain)")
+            return arith.mul(_sqrt(it, [-x]), _IMAGINARY_UNIT)
+        raise PseudocodeRuntimeError(
+            f"sqrt of a negative number (Real domain{arith.CHOOSE_COMPLEX})"
+        )
     if isinstance(x, int | Fraction):
-        f = Fraction(x)
-        n, d = math.isqrt(f.numerator), math.isqrt(f.denominator)
-        if n * n == f.numerator and d * d == f.denominator:
-            return arith.norm(Fraction(n, d))
+        exact = exact_complex.root(x)
+        if exact is not None:
+            return exact
     return math.sqrt(x)
 
 
 def _abs(_: Interpreter, args: list[object]) -> object:
     _arity("abs", args, 1)
     x = _number("abs", args[0])
-    return abs(x) if isinstance(x, complex) else arith.norm(abs(x))
+    if isinstance(x, exact_complex.Gaussian):
+        size = x.modulus_squared()
+        exact = exact_complex.root(size)
+        return math.sqrt(size) if exact is None else exact
+    return arith.norm(abs(x))
 
 
 def _exp(it: Interpreter, args: list[object]) -> object:
     _arity("exp", args, 1)
     x = _number("exp", args[0])
     try:
-        return cmath.exp(x) if isinstance(x, complex) else math.exp(float(x))
+        if arith.is_complex(x):
+            return arith.norm(cmath.exp(complex(x)))
+        return math.exp(float(x))
     except OverflowError:
         raise PseudocodeRuntimeError("exp: the result is too large") from None
 
@@ -985,8 +1022,9 @@ def _log(name: str, fn: Callable[[float], float]) -> Callable[[Interpreter, list
     def run(it: Interpreter, args: list[object]) -> object:
         _arity(name, args, 1)
         x = _number(name, args[0])
-        if isinstance(x, complex) or (x <= 0 and it.settings.complex_domain):
-            return cmath.log(x) / (cmath.log(10) if name == "log10" else 1)
+        if arith.is_complex(x) or (x < 0 and it.settings.complex_domain):
+            z = complex(x)
+            return arith.norm(cmath.log10(z) if name == "log10" else cmath.log(z))
         if x <= 0:
             raise PseudocodeRuntimeError(f"{name} needs a positive number")
         return fn(float(x))
@@ -1106,7 +1144,36 @@ def _seed(it: Interpreter, args: list[object]) -> object:
 
 def _complex(_: Interpreter, args: list[object]) -> object:
     _arity("complex", args, 2)
-    return complex(_real("complex", args[0]), _real("complex", args[1]))
+    re_part, im_part = (arith.real_value("complex", x) for x in args)
+    if isinstance(re_part, float) or isinstance(im_part, float):
+        return arith.norm(complex(re_part, im_part))
+    return exact_complex.made(re_part, im_part)
+
+
+def _re(_: Interpreter, args: list[object]) -> object:
+    _arity("re", args, 1)
+    x = _number("re", args[0])
+    return x.re if isinstance(x, exact_complex.Gaussian) else x.real
+
+
+def _im(_: Interpreter, args: list[object]) -> object:
+    _arity("im", args, 1)
+    x = _number("im", args[0])
+    return x.im if isinstance(x, exact_complex.Gaussian) else x.imag
+
+
+def _conj(_: Interpreter, args: list[object]) -> object:
+    _arity("conj", args, 1)
+    return _number("conj", args[0]).conjugate()
+
+
+def _arg(it: Interpreter, args: list[object]) -> object:
+    _arity("arg", args, 1)
+    x = _number("arg", args[0])
+    if x == 0:
+        raise PseudocodeRuntimeError("arg of 0 is not defined")
+    angle = cmath.phase(complex(x))
+    return math.degrees(angle) if it.settings.angle == "degree" else angle
 
 
 def _builtins() -> dict[str, Builtin]:
@@ -1120,7 +1187,7 @@ def _builtins() -> dict[str, Builtin]:
         "floor": _floor_like("floor", math.floor), "ceil": _floor_like("ceil", math.ceil),
         "round": _round, "min": _min, "max": _max, "sum": _sum, "len": _len,
         "rand": _rand, "randint": _randint, "randominteger": _randint, "seed": _seed,
-        "complex": _complex,
+        "complex": _complex, "re": _re, "im": _im, "conj": _conj, "arg": _arg,
     }  # fmt: skip
     return {name: Builtin(name, fn) for name, fn in table.items()}
 

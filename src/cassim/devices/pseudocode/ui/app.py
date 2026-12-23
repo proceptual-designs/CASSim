@@ -112,7 +112,7 @@ from cassim.runtime.pseudocode.autoformat import (
 )
 from cassim.runtime.pseudocode.colouring import Kind, colour
 from cassim.runtime.pseudocode.interp import WAITING_FOR_INPUT
-from cassim.runtime.pseudocode.settings import AngleMode, NumberMode
+from cassim.runtime.pseudocode.settings import AngleMode, DomainMode, NumberMode
 
 if TYPE_CHECKING:
     from cassim.app.shell import Shell
@@ -138,10 +138,10 @@ COLUMN_GAP = 8  # between the panes of a column
 TUTORIALS_GAP = 12  # between the code's columns and the Tutorials panel beside them
 CODE_MINIMUM = 160  # the least the Code and Trace Table panes are fitted to on a phone
 TRACE_MINIMUM = 160
-# The top bar's CASSim, Doc, Approx, Radian and √π with their spacing, at their widest
-# (375 px with Approx and Radian in Chrome, 2026-12-18; their text keeps its size whatever
-# the Text size), with room for Degree
-TOOLBAR_SPAN = 385
+# The top bar's CASSim, Doc, Approx, Radian, √π and Real with their spacing, at their widest
+# (412 px with Approx, Degree and Complex in Edge, 2026-12-24; their text keeps its size
+# whatever the Text size), with some to spare
+TOOLBAR_SPAN = 440
 BODY_SPACING = 0  # between the columns and the gap or splitter of the body's row
 # The splitter between the columns in Computer view: as Noether's, a thin line with the
 # narrow and widen arrows at its top (Simon, 2026-12-20: a tighter layout)
@@ -368,6 +368,7 @@ class CodeApp:
         self.language = "pseudocode"
         self.number_mode: NumberMode = "approx"
         self.angle_mode: AngleMode = "radian"
+        self.domain_mode: DomainMode = "real"
         # the shared theme, or one the dialog previews (a test may pass a shell without one)
         self.appearance: Appearance = getattr(shell, "appearance", None) or Appearance()
         self.cm = None
@@ -424,6 +425,19 @@ class CodeApp:
             left=0, right=0, top=0, height=ROW_HEIGHT, visible=False,
             bgcolor=self.theme.line_highlight, border_radius=3,
         )  # fmt: skip
+        # What is only seen, behind the field: hidden from screen readers, which have the code from
+        # the field. It leaves an empty neighbour of the field in the accessibility tree, so it
+        # always fills the field's own area: shrinking to nothing when the code was emptied, it
+        # changed places with the field, and the field, moved, lost the keyboard
+        self.behind_code = ft.Container(
+            ft.Semantics(
+                content=ft.Stack(
+                    [self.line_band, self.code_colours_box], clip_behavior=ft.ClipBehavior.NONE
+                ),
+                exclude_semantics=True,
+            ),
+            left=0, right=0, top=0, bottom=0,
+        )  # fmt: skip
         # A number per source line, in a box as tall as Flutter draws the line: a line with an
         # arrow or another symbol is a little taller than one without (its fallback font's
         # metrics), and a long line wraps onto more rows, so counting 20 px rows let the
@@ -440,7 +454,7 @@ class CodeApp:
                 self.gutter_box,
                 ft.Container(
                     # the band behind the text marks the line the trace has reached
-                    ft.Stack([self.line_band, self.code_colours_box, self.fallback_editor]),
+                    ft.Stack([self.behind_code, self.fallback_editor]),
                     expand=True,
                     # The text field does not report its size; this box is exactly its width.
                     on_size_change=self.on_editor_size,
@@ -495,6 +509,12 @@ class CodeApp:
         )
         self.angle_button = ft.Button(
             "Radian", on_click=self.toggle_angle, style=_control_style(self.theme)
+        )
+        self.domain_button = ft.Button(
+            "Real",
+            on_click=self.toggle_domain,
+            style=_control_style(self.theme),
+            tooltip="Complex: roots and logs of negative numbers have answers",
         )
         self.cassim_menu = ft.SubmenuButton(content="CASSim")
         self.refresh_cassim_menu()
@@ -639,6 +659,7 @@ class CodeApp:
             self.number_button,
             self.angle_button,
             self.symbol_button,
+            self.domain_button,  # last: a phone's bar has room for √π, which is used more
         ]
         self.toolbar = ft.Row(
             list(self.toolbar_controls),
@@ -1103,6 +1124,7 @@ class CodeApp:
         return [
             self.number_button,
             self.angle_button,
+            self.domain_button,
             self.language_switch,
             self.symbol_button,
             self.trace_layout,
@@ -1140,7 +1162,11 @@ class CodeApp:
         self.page.update()
 
     def settings(self) -> Settings:
-        return Settings(number=self.number_mode, angle=self.angle_mode)
+        return Settings(
+            number=self.number_mode,
+            angle=self.angle_mode,
+            complex_domain=self.domain_mode == "complex",
+        )
 
     def source(self) -> str:
         if self.cm is not None:
@@ -1252,7 +1278,7 @@ class CodeApp:
         span = typed_span(previous, text)
         if span is None and end - start > TYPED_BURST:
             # A paste, or a long burst from a busy machine, is left as it is; what is typed after
-            # it still converts, even before the pause (PLAN.md A22)
+            # it still converts, even before the pause
             self.typed_region = None
             return
         if self.typed_region is None:
@@ -1544,8 +1570,8 @@ class CodeApp:
     # (FR-EDT-003).
 
     def _dump(self, _name: str) -> str:
-        """The program as it is stored: its language and text (FR-EDT-002), and its number and
-        angle modes, which belong to the program (SDD-15 section 6)."""
+        """The program as it is stored: its language and text (FR-EDT-002), and its number,
+        angle and Real or Complex modes, which belong to the program (SDD-15 section 6)."""
         return json.dumps(
             {
                 "format": "cassim-code",
@@ -1556,6 +1582,8 @@ class CodeApp:
                 "source": self.python_translation_source()
                 if self.language == "python"
                 else self.source(),
+                # only when Complex, as for the columns below
+                **({"domain": "complex"} if self.domain_mode == "complex" else {}),
                 # only when arranged, so a program saved before keeps its saved state
                 **({"columns": self.columns_data()} if self.has_arranged_columns() else {}),
             },
@@ -1600,16 +1628,19 @@ class CodeApp:
         self.set_modes(
             cast(NumberMode, number) if number in ("approx", "auto", "exact") else "approx",
             cast(AngleMode, angle) if angle in ("radian", "degree") else "radian",
+            "complex" if data.get("domain") == "complex" else "real",
         )
         self.show_text(data["source"])
 
-    def set_modes(self, number: NumberMode, angle: AngleMode) -> None:
-        """Show the program's number and angle modes on the toolbar, their only place."""
-        self.number_mode, self.angle_mode = number, angle
+    def set_modes(self, number: NumberMode, angle: AngleMode, domain: DomainMode = "real") -> None:
+        """Show the program's number, angle and domain modes on the toolbar, their only place."""
+        self.number_mode, self.angle_mode, self.domain_mode = number, angle, domain
         self.number_button.content = number.title()
         self.angle_button.content = angle.title()
+        self.domain_button.content = domain.title()
         _safe_update(self.number_button)
         _safe_update(self.angle_button)
+        _safe_update(self.domain_button)
 
     def new_program(self, _: object = None) -> None:
         """Doc > New: a blank program, asking first if work would be lost (SDD-15 9.4)."""
@@ -1688,14 +1719,19 @@ class CodeApp:
         found, program = read_header(text)
         settings = found or FileSettings(language=cast("Language", self.language))
         self.set_language(settings.language)
-        self.set_modes(settings.number, settings.angle)
+        self.set_modes(settings.number, settings.angle, settings.domain)
         self.set_columns()
         self.show_text(program)
 
     def file_text(self) -> str:
         """The program as Export writes it: the settings line, then the text (decision 0049)."""
         language: Language = "python" if self.language == "python" else "pseudocode"
-        settings = FileSettings(language=language, number=self.number_mode, angle=self.angle_mode)
+        settings = FileSettings(
+            language=language,
+            number=self.number_mode,
+            angle=self.angle_mode,
+            domain=self.domain_mode,
+        )
         return with_header(self.source(), settings)
 
     async def export_file(self, _: object = None) -> None:
@@ -1715,7 +1751,7 @@ class CodeApp:
 
     def load_example(self, text: str, *, ask: bool = True, fresh: bool = False) -> None:
         """Doc > Examples: load one, asking first if work would be lost (SDD-15 section 9.4).
-        `fresh` (the menu): in Pseudocode, Approx and Radian, whatever was showing (Simon,
+        `fresh` (the menu): in Pseudocode, Approx, Radian and Real, whatever was showing (Simon,
         2026-12-21: exact Python's Fractions put students off; Newton's grow huge)."""
         try:
             source = (
@@ -2128,8 +2164,8 @@ window.CASSimTypingAids = function(editor, change) {
                         CodeMirror.Pos(change.from.line, end), "+typingAid");
     return;
   }
-  const aliases = {"@e": "ⅇ", "@pi": "π"};
-  const name = line.endsWith("@pi") ? "@pi" : line.endsWith("@e") ? "@e" : null;
+  const aliases = {"@e": "ⅇ", "@i": "ⅈ", "@pi": "π"};
+  const name = Object.keys(aliases).find((alias) => line.endsWith(alias));
   if (name) {
     const start = end - name.length;
     editor.replaceRange(aliases[name], CodeMirror.Pos(change.from.line, start),
@@ -2573,11 +2609,20 @@ window.CASSimTypingAids = function(editor, change) {
         self.number_mode = modes[(index + 1) % len(modes)]
         self.number_button.content = self.number_mode.title()
         _safe_update(self.number_button)
+        self.show_name()  # the mode is part of the program: it is kept, and `*` shows
 
     def toggle_angle(self, _: ft.Event[ft.Button]) -> None:
         self.angle_mode = "degree" if self.angle_mode == "radian" else "radian"
         self.angle_button.content = self.angle_mode.title()
         _safe_update(self.angle_button)
+        self.show_name()
+
+    def toggle_domain(self, _: ft.Event[ft.Button]) -> None:
+        """Real or Complex (FR-SET-003): whether `sqrt(-4)` is an error or `2ⅈ`."""
+        self.domain_mode = "complex" if self.domain_mode == "real" else "real"
+        self.domain_button.content = self.domain_mode.title()
+        _safe_update(self.domain_button)
+        self.show_name()
 
     def typing_aid_available(self) -> bool:
         """The typing aid (Settings) converts only Pseudocode written in Unicode symbols."""
@@ -2623,19 +2668,24 @@ window.CASSimTypingAids = function(editor, change) {
         _safe_update(self.status)
         _safe_update(self.busy)
         await asyncio.sleep(0.02)  # let the page show it before the run holds Python up
-        result = run(
-            trace_source,
-            self.settings(),
-            trace=True,
-            cancelled=lambda: self.cancelled,
-        )
-        self.running = False
-        self.busy.visible = False
-        _safe_update(self.busy)
-        self.run_button.disabled = False
-        self.stop_button.visible = False
-        self.run_button.content = "Run"
-        self.dirty = False
+        try:
+            result = run(
+                trace_source,
+                self.settings(),
+                trace=True,
+                cancelled=lambda: self.cancelled,
+            )
+        finally:  # Run can always be pressed again, even after a fault in the run itself
+            self.running = False
+            self.busy.visible = False
+            _safe_update(self.busy)
+            self.run_button.disabled = False
+            self.stop_button.visible = False
+            _safe_update(self.run_button)
+            _safe_update(self.stop_button)
+        # code changed since the run took it (while the page showed "Running...") still needs a run
+        self.dirty = self.source() != source
+        self.run_button.content = "Run *" if self.dirty else "Run"
         self.current_source = self.source()
         self.trace_source = trace_source
         self.result = result

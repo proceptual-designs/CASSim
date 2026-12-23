@@ -9,7 +9,7 @@ Open it from the Home screen of <https://cassim.app/>, or use its own site, <htt
 
 ## Save and open
 
-**Doc ▸ New** starts a blank program. **Doc ▸ Save** keeps your program under a name in this browser, with its number mode and angle, and **Doc ▸ Open…** lists the programs you have saved, as in the other CASSim apps. The Code pane's title shows the name it is saved under, with `*` in front while it has changes you have not saved. Saved programs live on this device and browser only. To keep a copy elsewhere, **Doc ▸ Export file…** downloads the program as a text file (`.pseudo`, or `.py` for Python) and **Import file…** opens one. The file's first line is a comment such as `// cassim: angle=radian language=pseudocode number=approx version=1`: it keeps the program's language, number mode and angle, and Import reads it back without showing it. A file without that line, such as an older `.pseudo.txt`, opens with Approx and Radian. **Doc ▸ Share link…** makes a link that holds the program, so you can send it to a class; the link never sends anything to a server. New, Open, Import and an example ask first if your program has changes you have not saved. Nothing you open, import or follow a link to runs until you press Run.
+**Doc ▸ New** starts a blank program. **Doc ▸ Save** keeps your program under a name in this browser, with its number mode, angle and Real or Complex setting, and **Doc ▸ Open…** lists the programs you have saved, as in the other CASSim apps. The Code pane's title shows the name it is saved under, with `*` in front while it has changes you have not saved. Saved programs live on this device and browser only. To keep a copy elsewhere, **Doc ▸ Export file…** downloads the program as a text file (`.pseudo`, or `.py` for Python) and **Import file…** opens one. The file's first line is a comment such as `// cassim: angle=radian domain=real language=pseudocode number=approx version=1`: it keeps the program's language, number mode, angle and Real or Complex setting, and Import reads it back without showing it. A file without that line, such as an older `.pseudo.txt`, opens with Approx, Radian and Real. **Doc ▸ Share link…** makes a link that holds the program, so you can send it to a class; the link never sends anything to a server. New, Open, Import and an example ask first if your program has changes you have not saved. Nothing you open, import or follow a link to runs until you press Run.
 
 **Doc ▸ Autoformat** tidies the code's layout without changing what it does: each line indented by its block, one space around `←`, comparisons and the words between them, one after a comma and none inside brackets, `<-` written as `←` (and `>=`, `<=` and `!=` as their symbols), keywords in lower case and no more than one blank line in a row (two in Python, as Python's style guide has it). Arithmetic typed with no spaces, such as `x*x - 2`, stays as it is. A short note says what it changed, and Ctrl+Z puts the code back. A program with an error is left as it is until the error is fixed.
 
@@ -47,7 +47,11 @@ The **number mode** button on the toolbar (Approx, Auto or Exact) sets how numbe
 - **Auto:** whole numbers and fractions stay exact.
 - **Exact:** decimals are also read as fractions.
 
-The **angle** button beside it is Radian or Degree. **CASSim ▸ Settings…** has:
+The **angle** button beside it is Radian or Degree.
+
+The last button, after √π, is **Real** or **Complex**, and is saved with the program too. On a phone, slide the toolbar along to reach it. In Real, the square root or logarithm of a negative number is an error. In Complex it has an answer: `√(-4)` is `2ⅈ`. You can write complex numbers such as `1+2ⅈ` in either (see [[Pseudocode syntax]]).
+
+**CASSim ▸ Settings…** has:
 
 - the code style and symbols the translation writes;
 - line numbers;

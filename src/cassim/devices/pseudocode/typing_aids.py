@@ -1,6 +1,6 @@
 """Token-aware, single-keystroke convenience conversions for pseudocode source."""
 
-from cassim.runtime.pseudocode.lexer import SUPERSCRIPT_RUN
+from cassim.runtime.pseudocode.lexer import SUPERSCRIPT_RUN, is_name_part
 from cassim.runtime.pseudocode.typing_aid import LATEX_WORDS
 
 
@@ -31,7 +31,7 @@ def in_code(source: str, end: int) -> bool:
 # is still typing. Anything longer is a paste and left alone.
 TYPED_BURST = 4
 OPERATORS = {"<-": "←", "<=": "≤", ">=": "≥", "!=": "≠"}
-ALIASES = (("@pi", "π"), ("@e", "ⅇ"))
+ALIASES = (("@pi", "π"), ("@e", "ⅇ"), ("@i", "ⅈ"))
 
 
 def typed_span(previous: str, current: str) -> tuple[int, int] | None:
@@ -172,6 +172,7 @@ def convert_symbols(source: str, style: str) -> str:
         ("<>", "≠"),
         ("@pi", "π"),
         ("@e", "ⅇ"),
+        ("@i", "ⅈ"),
     )
     unicode_to_ascii = (
         ("←", "<-"),
@@ -180,6 +181,7 @@ def convert_symbols(source: str, style: str) -> str:
         ("≠", "!="),
         ("π", "@pi"),
         ("ⅇ", "@e"),
+        ("ⅈ", "@i"),
         ("×", "*"),
         ("÷", "/"),
     )
@@ -191,13 +193,13 @@ def convert_symbols(source: str, style: str) -> str:
             for old, new in replacements:
                 end = i + len(old)
                 macro_boundary = (
-                    not old.startswith("@")
-                    or end >= len(source)
-                    or not (source[end].isalnum() or source[end] == "_")
+                    not old.startswith("@") or end >= len(source) or not is_name_part(source[end])
                 )
                 if macro_boundary and source.startswith(old, i):
                     out.append(new)
                     i = end
+                    if new == "@i" and i < len(source) and is_name_part(source[i]):
+                        out.append(" ")  # ⅈsin(x): `@isin` would not be read as ⅈ
                     break
             else:
                 out.append(source[i])

@@ -12,9 +12,13 @@ PROGRAM = "x ← 1\nprint x\n"
 
 def test_python_and_pseudocode_lines_use_their_own_comment() -> None:
     python = FileSettings(language="python", number="exact", angle="degree")
-    assert header(python) == "# cassim: angle=degree language=python number=exact version=1"
-    pseudo = FileSettings()
-    assert header(pseudo) == "// cassim: angle=radian language=pseudocode number=approx version=1"
+    assert header(python) == (
+        "# cassim: angle=degree domain=real language=python number=exact version=1"
+    )
+    pseudo = FileSettings(domain="complex")  # FR-SET-003
+    assert header(pseudo) == (
+        "// cassim: angle=radian domain=complex language=pseudocode number=approx version=1"
+    )
 
 
 @pytest.mark.parametrize(
@@ -23,6 +27,7 @@ def test_python_and_pseudocode_lines_use_their_own_comment() -> None:
         FileSettings(),
         FileSettings(language="python", number="auto", angle="degree"),
         FileSettings(language="pseudocode", number="exact"),
+        FileSettings(domain="complex"),
     ],
 )
 def test_the_line_round_trips(settings: FileSettings) -> None:
@@ -37,6 +42,7 @@ def test_a_file_with_no_line_is_left_as_it_is() -> None:
 def test_unknown_keys_are_ignored_and_bad_values_fall_back() -> None:
     text = "// cassim: angle=gradian colour=red number=EXACT version=9 junk\nprint 1\n"
     assert read_header(text) == (FileSettings(number="exact"), "print 1\n")
+    assert read_header("// cassim: domain=quaternion\nx") == (FileSettings(), "x")
     # a line with no known setting is the program's own comment, kept (batch review)
     assert read_header("# cassim:\nprint(1)") == (None, "# cassim:\nprint(1)")
 

@@ -45,7 +45,8 @@ _CANONICAL = {
     "⩽": "≤", "⩾": "≥", "**": "^", "−": "-", "–": "-", "×": "*", "·": "*", "∧": "and",
     "∨": "or", "¬": "not", "÷": "÷",
 }  # fmt: skip
-_CONSTANT_ALIASES = (("@pi", "π"), ("@e", "ⅇ"))
+_CONSTANT_ALIASES = (("@pi", "π"), ("@e", "ⅇ"), ("@i", "ⅈ"))
+_IMAGINARY = "ⅈ"  # always a word of its own, so `a+bⅈ` is a + b × ⅈ
 _QUOTES = {'"': '"', "“": "”", "”": "”"}
 
 
@@ -60,14 +61,16 @@ class Token:
 
 
 def _is_name_start(c: str) -> bool:
-    return (c.isalpha() and c not in SUPERSCRIPT_LETTERS) or c == "_" or c in "ⅇⅈ∞"
+    if c == _IMAGINARY:
+        return False
+    return (c.isalpha() and c not in SUPERSCRIPT_LETTERS) or c == "_" or c in "ⅇ∞"
 
 
-def _is_name_part(c: str) -> bool:
+def is_name_part(c: str) -> bool:
     return (
-        (c.isalnum() and c not in SUPERSCRIPT and c not in SUPERSCRIPT_LETTERS)
+        (c.isalnum() and c not in SUPERSCRIPT and c not in SUPERSCRIPT_LETTERS and c != _IMAGINARY)
         or c == "_"
-        or c in "ⅇⅈ'"
+        or c in "ⅇ'"
     )
 
 
@@ -108,7 +111,7 @@ def _comment_marker(text: str, i: int, syntax: Syntax) -> str | None:
 def _scan_constant_alias(text: str, i: int, line: int, out: list[Token]) -> int:
     for alias, canonical in _CONSTANT_ALIASES:
         end = i + len(alias)
-        if text.startswith(alias, i) and (end == len(text) or not _is_name_part(text[end])):
+        if text.startswith(alias, i) and (end == len(text) or not is_name_part(text[end])):
             out.append(Token("NAME", canonical, line, i, end, alias))
             return end
     raise PseudocodeSyntaxError(f"unexpected character {text[i]!r}", line, i)
@@ -151,9 +154,12 @@ def _tokenize_line(  # noqa: PLR0912
             i = run[-1].end
         elif c == "@":
             i = _scan_constant_alias(text, i, lineno, out)
+        elif c == _IMAGINARY:
+            out.append(Token("NAME", c, lineno, i, i + 1, c))
+            i += 1
         elif _is_name_start(c):
             j = i + 1
-            while j < n and _is_name_part(text[j]):
+            while j < n and is_name_part(text[j]):
                 j += 1
             out.append(Token("NAME", text[i:j], lineno, i, j, text[i:j]))
             i = j

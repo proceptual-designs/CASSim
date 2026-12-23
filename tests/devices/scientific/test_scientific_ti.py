@@ -14,6 +14,8 @@ import pytest
 
 from cassim.devices.scientific import keys as k
 from cassim.devices.scientific import layouts as L
+from cassim.devices.scientific.editor import Editor, Tok
+from cassim.devices.scientific.layout import to_text
 from cassim.devices.scientific.state import ScientificState
 from cassim.devices.scientific.tutorials import layout_state
 
@@ -234,8 +236,92 @@ def test_the_settings_are_saved_with_the_calculator() -> None:
     assert again.ti_settings.notation == "ENG"
 
 
-def test_keys_not_built_yet_say_so() -> None:
-    state = press(ti(), SECOND, "DIV")  # K, the constant
-    assert state.display().title == "Not built yet"
-    press(state, k.AC)
+def shown_entry(state: ScientificState) -> str:
+    shown = state.display()
+    return shown.title + to_text(shown.input)
+
+
+def test_the_constant_applies_to_each_entry() -> None:
+    """2nd K ×3 enter; 2 enter is 2×3, 5 enter 5×3; 2nd K turns it off (TI-SmartView, E2)."""
+    state = press(ti(), SECOND, "DIV")
+    assert state.display().title == "K="
+    press(state, k.MUL, "3")
+    assert state.display().title == "K="
+    assert not state.annunciators()["K"]
+    press(state, k.EQ)
+    assert shown_entry(state) == "K=×3"
+    assert state.annunciators()["K"]
+    press(state, "2")
+    assert shown_entry(state).startswith("2")
+    press(state, k.EQ)
+    assert (shown_entry(state), answer(state)) == ("2×3", "6")
+    press(state, "5", k.EQ)
+    assert (shown_entry(state), answer(state)) == ("5×3", "15")
+    press(state, SECOND, "DIV")
+    assert not state.annunciators()["K"]
     assert state.screen == "calc"
+    assert answer(press(state, "2", k.EQ)) == "2"
+
+
+def test_the_constant_guidebook_examples() -> None:
+    """×2+3 on 4 and 6; reset to x² for 5 and 20; ×5−2 on −5 and −1 (guidebook, p. 35)."""
+    state = press(ti(), SECOND, "DIV", k.MUL, "2", k.ADD, "3", k.EQ)
+    assert answer(press(state, "4", k.EQ)) == "11"
+    assert answer(press(state, "6", k.EQ)) == "15"
+    press(state, SECOND, "DIV", SECOND, "DIV")
+    assert shown_entry(state).startswith("K=×2+3")  # the old one, to change or clear
+    press(state, k.AC, k.X2, k.EQ)
+    assert answer(press(state, "5", k.EQ)) == "25"
+    assert answer(press(state, "20", k.EQ)) == "400"
+    state = press(ti(), SECOND, "DIV", k.MUL, "5", k.SUB, "2", k.EQ)
+    assert answer(press(state, k.NEG, "5", k.EQ)) == "−27"
+    assert answer(press(state, k.NEG, "1", k.EQ)) == "−7"
+
+
+def test_the_constant_on_an_empty_line_uses_the_last_answer() -> None:
+    state = press(ti(), "7", k.EQ, SECOND, "DIV", k.ADD, "2", k.EQ)
+    assert answer(press(state, k.EQ)) == "9"
+    assert answer(press(state, k.EQ)) == "11"
+
+
+def test_the_constant_is_not_added_twice_after_an_error() -> None:
+    state = press(ti(), SECOND, "DIV", k.MUL, "3", k.EQ, "5", k.DIV, "0", k.EQ)
+    assert state.screen == "error"
+    press(state, k.AC, k.DEL, "5", k.EQ)
+    assert (shown_entry(state), answer(state)) == ("5÷5×3", "3")
+
+
+def test_an_empty_or_abandoned_constant_stays_off() -> None:
+    for last in ((k.EQ,), (SECOND, "DIV"), (SECOND, k.MODE)):
+        state = press(ti(), SECOND, "DIV", *last)
+        assert state.display().title == ""
+        assert not state.annunciators()["K"]
+        assert answer(press(state, "4", k.EQ)) == "4"
+
+
+def test_classic_reset_and_another_calculator_turn_the_constant_off() -> None:
+    def on() -> ScientificState:
+        return press(ti(), SECOND, "DIV", k.MUL, "3", k.EQ)
+
+    classic = press(on(), k.MODE, k.DOWN, k.DOWN, k.DOWN, k.EQ, k.AC)
+    assert classic.setup.input == "line"
+    reset = press(on(), SECOND, "0", "2")
+    for state in (classic, reset):
+        assert not state.annunciators()["K"]
+        assert answer(press(state, "4", k.EQ)) == "4"
+    for state in (on(), press(ti(), SECOND, "DIV", k.MUL)):
+        state.use_layout(L.TI34.modes, linear=False, dialect="ti", model="ti34")
+        assert (state.ti_k_on, state.ti_setting_op, state.display().title) == (False, 0, "")
+
+
+def test_the_constant_is_left_out_of_a_conversion() -> None:
+    """▸F◂▸D and ▸% change an answer's form; the constant would change its value (a guess, to
+    check on TI-SmartView: simulator-todo AR10)."""
+    state = press(ti(), SECOND, "DIV", k.MUL, "3", k.EQ, "2", k.EQ)
+    assert answer(state) == "6"
+    state.editor = Editor([Tok("Ans"), Tok("▸%")])
+    state.showing_result = False
+    press(state, k.EQ)
+    assert answer(state) == "600%"
+    assert state.annunciators()["K"]
+    assert answer(press(state, "2", k.EQ)) == "6"

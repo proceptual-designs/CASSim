@@ -132,6 +132,7 @@ from cassim.sheet.fileio import read_csv, read_xlsx, write_csv, write_xlsx
 
 TITLE_H = 20  # the screen's title bar, in the handheld's pixels
 TYPEAHEAD = 64  # keys kept while the engine works
+NATIVE_REPEAT = 0.1  # seconds: an arrow again sooner than this is the keyboard's own repeat
 COLUMN_HEADER_H = 32  # a column's header, if shown: its name, to drag
 # < and > either side of a resize bar: they fit the bar's width, and are tall for a finger
 COLUMN_ARROW_W, COLUMN_ARROW_H = 11, 40
@@ -240,6 +241,7 @@ class App:
 
     draining = False  # running the keys typed while the engine worked
     landscape: bool | None = None  # the window's shape at the last resize
+    key_last: tuple[str | None, float] = (None, 0.0)  # the last key the page reported, and when
     settle_at = 0.0  # graphs are drawn rough until this time (`rough_for_now`)
 
     def __init__(self, shell: Shell, state: AppState, runner: Runner | None = None) -> None:
@@ -272,6 +274,8 @@ class App:
         self.theme = shell.theme
         self.shift = False  # Flet sends no modifiers with a click, so remember the key
         self.arrow_event: ft.KeyboardEvent | None = None
+        self.arrow_heard: str | None = None  # the arrow the key listener has heard go down
+        self.releases_unheard = False  # it lacks the focus, so it hears no key go down or up
         self.pad_hold: str | None = None
         self.pad_hold_generation = 0
         self.view = self.new_view()
@@ -941,6 +945,8 @@ class App:
         if e.state is not ft.AppLifecycleState.RESUME:
             self.shift = False
             self.arrow_event = None
+            self.arrow_heard = None
+            self.releases_unheard = False
             self.pad_hold = None
             self.pad_hold_generation += 1
         if e.state in (ft.AppLifecycleState.HIDE, ft.AppLifecycleState.PAUSE) and self.save_waiting:
@@ -952,11 +958,16 @@ class App:
 
     def keyboard_down(self, key: str) -> None:
         self.track_shift(key, down=True)
+        self.releases_unheard = False
+        if key_name(key) in ARROW_KEYS:
+            self.arrow_heard = key_name(key)
         if any(modifier in key.lower() for modifier in ("shift", "control", "alt", "meta")):
             self.arrow_event = None
 
     def keyboard_up(self, key: str) -> None:
         self.track_shift(key, down=False)
+        if key_name(key) == self.arrow_heard:
+            self.arrow_heard = None
         released_arrow = self.arrow_event is not None and key_name(key) == key_name(
             self.arrow_event.key
         )
@@ -968,6 +979,15 @@ class App:
     async def repeat_arrow(self, event: ft.KeyboardEvent) -> None:
         started = time.monotonic()
         await asyncio.sleep(REPEAT_DELAY)
+        if self.arrow_event is not event:
+            return  # let go already, or another key is down
+        heard, self.arrow_heard = self.arrow_heard, None  # it vouches for this press alone
+        if heard != key_name(event.key):
+            # The listener reports releases only while it has the focus, which a menu can keep. It
+            # did not hear this press, so it would not hear the release: one tap would run away
+            # and later taps be taken for its repeats. The keyboard's own repeats count instead.
+            self.arrow_event = None
+            self.releases_unheard = True
         while self.arrow_event is event:
             if not self.busy:  # a held arrow does not pile up keys while the engine works
                 await self._handle_key(event)
@@ -980,7 +1000,12 @@ class App:
 
     async def on_key(self, e: ft.KeyboardEvent) -> None:
         key = key_name(e.key)
-        if key in ARROW_KEYS:
+        (last, at), now = self.key_last, time.monotonic()
+        self.key_last = (key, now)
+        repeated = last == key and now - at < NATIVE_REPEAT
+        if key in ARROW_KEYS and self.releases_unheard and self.busy and repeated:
+            return  # the keyboard's own repeats do not pile up while the engine works
+        if key in ARROW_KEYS and not self.releases_unheard:
             if self.arrow_event is not None and key_name(self.arrow_event.key) == key:
                 return  # native key-repeat must not restart our slower, accelerated repeat timer
             self.arrow_event = e
@@ -1088,6 +1113,11 @@ class App:
             if action == "graphs_gesture" and self.view.graphs_view.take_live_done():
                 # the page moved the plot, but the window stays: draw it again as it is
                 self.redraw_plot_soon()
+            elif action == "menu_pick" and self.state.menu is not None and not self.typeahead:
+                # A menu's row chosen while the engine works waits, as a key does. With something
+                # waiting already, the menu may have changed before its turn: that tap is dropped,
+                # like the others, which mean a place on a screen about to be redrawn.
+                self.keep(Binding(action, arg))
             return
         if action == "statistics_eval":
             self.page.run_task(self.run_statistics_eval, arg)

@@ -6,7 +6,7 @@ import re
 from cassim.runtime.pseudocode import comments
 from cassim.runtime.pseudocode.printer import print_program
 from cassim.runtime.pseudocode.syntax import DEFAULT, Syntax
-from cassim.runtime.pseudocode.to_python import MATH_IMPORTS, RANDOM_IMPORTS
+from cassim.runtime.pseudocode.to_python import CMATH_IMPORTS, MATH_IMPORTS, RANDOM_IMPORTS
 from cassim.runtime.pseudocode.translation_error import TranslationError
 from cassim.runtime.pseudocode.tree import (
     Append,
@@ -47,10 +47,15 @@ _RENAME = re.compile(
 
 _ALLOWED_IMPORTS = {
     "math": MATH_IMPORTS | {"radians", "degrees"} | {"pi", "e"},
+    "cmath": CMATH_IMPORTS | {"pi", "e"},
     "random": RANDOM_IMPORTS,
 }
 
 
+# Python's names for the pseudocode's functions: the natural log, and the argument of a
+# complex number; a number's `.real` and `.imag`.
+_FUNCTIONS = {"log": "ln", "phase": "arg"}
+_PARTS = {"real": "re", "imag": "im"}
 _CONSTANTS = {"pi": "π", "e": "ⅇ"}  # math's constants as the pseudocode writes them
 
 
@@ -59,7 +64,7 @@ def _imported_constants(nodes: list[ast.stmt]) -> dict[str, str]:
     return {
         alias.name: _CONSTANTS[alias.name]
         for node in nodes
-        if isinstance(node, ast.ImportFrom) and node.module == "math"
+        if isinstance(node, ast.ImportFrom) and node.module in ("math", "cmath")
         for alias in node.names
         if alias.name in _CONSTANTS and alias.asname is None
     }
@@ -106,6 +111,12 @@ class _Translator:
             return Num(str(value), node.lineno)
         if isinstance(value, float):
             return Num(repr(value), node.lineno)
+        if isinstance(value, complex):  # Python writes 2ⅈ as 2j: only the imaginary part
+            imaginary = Constant("ⅈ", node.lineno)
+            if value.imag == 1:
+                return imaginary
+            size = str(int(value.imag)) if value.imag.is_integer() else repr(value.imag)
+            return Binary("*", Num(size, node.lineno), imaginary, node.lineno, implicit=True)
         if isinstance(value, str):
             return Str(value, node.lineno)
         raise self.fail(
@@ -157,6 +168,8 @@ class _Translator:
             )
         if isinstance(node, ast.Call):
             return self.call(node)
+        if isinstance(node, ast.Attribute) and node.attr in _PARTS:
+            return Call(_PARTS[node.attr], (self.expression(node.value),), node.lineno)
         if isinstance(node, ast.Subscript):
             if isinstance(node.slice, ast.Slice):
                 raise self.fail(node, "slice")
@@ -187,7 +200,7 @@ class _Translator:
             return self.expression(node.left)
         return _fold(Binary("+", self.expression(node), Num("1", node.lineno), node.lineno))
 
-    def call(self, node: ast.Call) -> Expr:
+    def call(self, node: ast.Call) -> Expr:  # noqa: PLR0911
         if node.keywords:
             raise self.fail(node, "call with keyword arguments")
         if isinstance(node.func, ast.Name) and node.func.id == "Fraction" and len(node.args) == 1:
@@ -205,17 +218,23 @@ class _Translator:
                 node.func.id == "degrees"
                 and isinstance(inner, ast.Call)
                 and isinstance(inner.func, ast.Name)
-                and inner.func.id in {"asin", "acos", "atan"}
+                and inner.func.id in {"asin", "acos", "atan", "phase"}
                 and len(inner.args) == 1
             ):
-                return Call(inner.func.id, (self.expression(inner.args[0]),), node.lineno)
+                name = _FUNCTIONS.get(inner.func.id, inner.func.id)
+                return Call(name, (self.expression(inner.args[0]),), node.lineno)
             if node.func.id == "radians":
                 return self.expression(inner)
+        if isinstance(node.func, ast.Attribute) and node.func.attr == "conjugate" and not node.args:
+            return Call("conj", (self.expression(node.func.value),), node.lineno)
         if not isinstance(node.func, ast.Name):
             raise self.fail(node, "non-name call")
         # from random import random: unless the program has a `random` of its own
         if node.func.id == "random" and not node.args and "random" not in self.defined:
             return Call("rand", (), node.lineno)
+        known = _FUNCTIONS.get(node.func.id)
+        if known is not None and node.func.id not in self.defined | self.bound:
+            return Call(known, tuple(self.expression(a) for a in node.args), node.lineno)
         return Call(
             self.name(node.func.id),
             tuple(self.expression(a) for a in node.args),
@@ -532,6 +551,32 @@ def _bound_names(module: ast.Module) -> set[str]:
     return found
 
 
+def _shadowing_renames(
+    module: ast.Module, bound: set[str], renames: dict[str, str]
+) -> dict[str, str]:
+    """New names for variables that would hide a built-in the translation calls. Python's
+    `re = z.real` would become `re ← re(z)`, and every later `re(w)` a product with `re`."""
+    called: set[str] = set()
+    for node in ast.walk(module):
+        if isinstance(node, ast.Attribute) and node.attr in _PARTS:
+            called.add(_PARTS[node.attr])
+        elif isinstance(node, ast.Attribute) and node.attr == "conjugate":
+            called.add("conj")
+        elif isinstance(node, ast.Name) and node.id in _FUNCTIONS and node.id not in bound:
+            called.add(_FUNCTIONS[node.id])
+    taken = {node.id for node in ast.walk(module) if isinstance(node, ast.Name)}
+    taken |= bound | set(renames.values())
+    found: dict[str, str] = {}
+    for name in sorted(bound):
+        if renames.get(name, name) in called:
+            new = f"{renames.get(name, name)}_"
+            while new in taken:
+                new += "_"
+            taken.add(new)
+            found[name] = new
+    return found
+
+
 def _python_names(body: list[ast.stmt], *, skip: ast.AST) -> set[str]:
     """Every name used in `body`, leaving out the subtree `skip`."""
     found: set[str] = set()
@@ -718,6 +763,7 @@ def _python_program(
     translator.constants = _imported_constants(header)
     translator.defined = {n.name for n in ast.walk(module) if isinstance(n, ast.FunctionDef)}
     translator.bound = _bound_names(module)
+    renames.update(_shadowing_renames(module, translator.bound, renames))
     texts: list[str | None] = []
     trailing: list[int] = []
     if keep_comments:

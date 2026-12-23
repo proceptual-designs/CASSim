@@ -251,8 +251,10 @@ class ScientificState:
     ti_tap: int = -1  # the variable x yzt abc typed last, while it is pressed again
     ti_prev_exact: bool | None = None  # how the answer showed when f◂▸d was pressed on it
     ti_model: str = ""  # the TI layout's id: the TI-34 MultiView's menus and settings differ
-    ti_ops: dict[int, list[Item]] = field(default_factory=dict)  # the TI-34's op1 and op2
-    ti_setting_op: int = 0  # 1 or 2 while 2nd set op1 or set op2 is being typed
+    ti_ops: dict[int, list[Item]] = field(default_factory=dict)  # the TI-34's op1, op2; K
+    ti_setting_op: int = 0  # 1 or 2 while 2nd set op1 or set op2 is being typed, 3 for K=
+    ti_k_on: bool = False  # the TI-30XS's constant K: enter adds its operation to each entry
+    ti_k_kept: bool = False  # K= was just entered: its line stays until the next key
     ti_op_count: tuple[int, int] = (0, 0)  # the op last used and how many times in a row (n=)
     ti_menu_at: int = 0  # the line a TI menu's cursor is on
     ti_lists: list[list[Number]] = field(default_factory=lambda: [[], [], []])  # L1, L2, L3
@@ -1784,6 +1786,11 @@ class ScientificState:
         if changed and switch_display:
             self.setup = self.default_setup()
             self.ti_settings = ti.TiSettings()
+        if changed:
+            if self.ti_setting_op:
+                self.ti_setting_op, self.note = 0, ""
+                self.editor = Editor()
+            self.ti_k_on = self.ti_k_kept = False
         if dialect == "ti" and model == ti.TI34 and self.setup.angle == "GRA":
             self.setup.angle = "DEG"  # the TI-34 has no gradians
         if self.mode not in modes:
@@ -2013,6 +2020,7 @@ class ScientificState:
             "STO": self.sto,
             "RCL": self.rcl,
             "hyp": self.hyp_waiting,  # the 10s, EL-531 and TI-30XS prefix (FR-FX-UI-008)
+            "K": self.ti_k_on,  # the TI-30XS's constant (TI-SmartView, E2)
             "STAT": self.mode == "STAT",
             "D": self.setup.angle == "DEG",
             "R": self.setup.angle == "RAD",
@@ -2125,7 +2133,11 @@ class ScientificState:
                 )
             case "table":
                 return Display("grid", grid=self._table_grid())
-        title = "VERIFY" if self.mode == "VERIFY" else self.note
+        if self.ti_k_kept:
+            kept = Editor(self.ti_ops[ti.K_OP])
+            return Display("calc", title="K=", input=kept.layout(natural=natural, cursor=False))
+        # typing clears the note, but op1=, op2= or K= stays while its operation is typed
+        title = "VERIFY" if self.mode == "VERIFY" else ti.entry_title(self) or self.note
         return Display(
             "calc",
             title=title,

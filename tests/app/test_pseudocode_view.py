@@ -361,6 +361,43 @@ def test_run_discovers_constants_and_starts_at_the_first_trace_step() -> None:
     assert app.console_pane.collapsed is False
 
 
+def test_code_changed_as_a_run_starts_still_needs_running() -> None:
+    """An edit that reaches the app while it shows "Running..." is not in that run, so Run
+    keeps its * and the change is not taken as run."""
+
+    async def edit_during_the_run() -> None:
+        running = asyncio.create_task(app.run_code(None))
+        await asyncio.sleep(0)  # the run has its code and is letting the page draw
+        app.fallback_editor.value = "print 2"
+        app.on_fallback_source(cast("Any", SimpleNamespace(control=app.fallback_editor)))
+        await running
+
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.set_source("print 1")
+    asyncio.run(edit_during_the_run())
+    assert app.result is not None
+    assert app.result.output == ["1"]
+    assert (app.dirty, app.run_button.content) == (True, "Run *")
+
+    asyncio.run(app.run_code(None))
+    assert app.result.output == ["2"]
+    assert (app.dirty, app.run_button.content) == (False, "Run")
+
+
+def test_the_coloured_copy_of_the_code_is_hidden_from_screen_readers() -> None:
+    """NFR-USE-002: the text box says the code; the copy in colour under it is only seen. The
+    hidden layer keeps the box's own area: when it shrank with the code the two changed places
+    in the accessibility tree, and the box, moved, lost the keyboard."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    layer = app.behind_code
+    assert (layer.left, layer.top, layer.right, layer.bottom) == (0, 0, 0, 0)
+    hidden = layer.content
+    assert isinstance(hidden, ft.Semantics)
+    assert hidden.exclude_semantics is True
+    assert isinstance(hidden.content, ft.Stack)
+    assert app.code_colours_box in hidden.content.controls
+
+
 def test_constant_toggle_changes_the_table_without_rerunning() -> None:
     app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
     app.result = run(BISECTION, Settings(), trace=True)
@@ -1104,7 +1141,7 @@ def test_typing_aid_converts_what_is_typed_straight_after_a_burst(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """FR-SYN-013: on a busy machine `print @` can reach Python as one change, which looks like a
-    paste; `pi` typed before the next pause was then left unconverted too (PLAN.md A22)."""
+    paste; `pi` typed before the next pause was then left unconverted too."""
     app, page = paused_app(monkeypatch)
     for value in ("print @", "print @pi"):
         control = SimpleNamespace(value=value, selection=None, update=lambda: None)
@@ -1343,7 +1380,7 @@ def test_open_and_save_use_app_storage_and_files_are_import_and_export() -> None
     assert app.saved.name == "First steps"
 
     asyncio.run(app.export_file())
-    header = "// cassim: angle=radian language=pseudocode number=approx version=1"
+    header = "// cassim: angle=radian domain=real language=pseudocode number=approx version=1"
     assert shell.downloads[-1] == ("First steps.pseudo", f"{header}\nx ← 1\nprint x\n")
 
     shell.picked = "z ← 3\n"
@@ -1360,12 +1397,13 @@ def test_export_writes_the_settings_line_and_import_reads_it_back() -> None:
     app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
     app.saved.fresh()
     app.set_language("python")
-    app.set_modes("exact", "degree")
+    app.set_modes("exact", "degree", "complex")
     app.set_source("print(1)\n")
     asyncio.run(app.export_file())
     name, text = shell.downloads[-1]
     assert name == "untitled.py"
-    assert text == "# cassim: angle=degree language=python number=exact version=1\nprint(1)\n"
+    line = "# cassim: angle=degree domain=complex language=python number=exact version=1"
+    assert text == f"{line}\nprint(1)\n"
 
     other_shell = StoringShell()
     other = CodeApp(other_shell)  # ty: ignore[invalid-argument-type]
@@ -1490,17 +1528,64 @@ def test_number_and_angle_belong_to_the_program_and_live_on_the_toolbar() -> Non
     app.saved.fresh()
     app.cycle_number(None)  # ty: ignore[invalid-argument-type]
     app.toggle_angle(None)  # ty: ignore[invalid-argument-type]
+    app.toggle_domain(None)  # ty: ignore[invalid-argument-type]
     assert app.saved.dirty()  # a mode change is a change to the program
     text = app._dump("Modes")
     other = CodeApp(StoringShell())  # ty: ignore[invalid-argument-type]
     other._load_saved(text, "Modes")
     assert (other.number_mode, other.angle_mode) == ("auto", "degree")
     assert other.number_button.content == "Auto"
+    assert other.domain_button.content == "Complex"
+    assert other.settings().complex_domain
     app.open_settings()
     settings = shell.dialogs[-1]
     words = [c.value for c in settings.content.controls if isinstance(c, ft.Text)]
     assert "Number mode" not in words
     assert "Angle" not in words
+
+
+@pytest.mark.parametrize("button", ["cycle_number", "toggle_angle", "toggle_domain"])
+def test_a_mode_change_is_kept_at_once_and_marks_the_program_changed(button: str) -> None:
+    """FR-SET-003: chosen last and then reloaded, the mode was lost, and no `*` showed."""
+    app = CodeApp(StoringShell())  # ty: ignore[invalid-argument-type]
+    app.saved.fresh()
+    named: list[bool] = []
+    app.show_name = lambda: named.append(app.saved.dirty())  # ty: ignore[invalid-assignment]
+    getattr(app, button)(None)
+    assert named == [True]
+
+
+def test_run_can_be_pressed_again_after_a_fault_in_the_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app = CodeApp(StoringShell())  # ty: ignore[invalid-argument-type]
+
+    def fault(*_: object, **__: object) -> None:
+        raise ValueError("a fault")
+
+    monkeypatch.setattr("cassim.devices.pseudocode.ui.app.run", fault)
+    with pytest.raises(ValueError, match="a fault"):
+        asyncio.run(app._run_code())
+    assert not app.running
+    assert not app.run_button.disabled
+    assert not app.stop_button.visible
+
+
+def test_real_or_complex_is_kept_only_when_complex_and_starts_real() -> None:
+    """FR-SET-003: Real by default; a program saved before the choice existed is unchanged."""
+    app = CodeApp(StoringShell())  # ty: ignore[invalid-argument-type]
+    assert app.domain_button.content == "Real"
+    assert not app.settings().complex_domain
+    old = app._dump("Old")
+    assert "domain" not in json.loads(old)
+    app.toggle_domain(None)  # ty: ignore[invalid-argument-type]
+    assert json.loads(app._dump("New"))["domain"] == "complex"
+    assert "domain=complex" in app.file_text()
+    app._load_saved(old, "Old")
+    assert app.domain_button.content == "Real"
+    app.toggle_domain(None)  # ty: ignore[invalid-argument-type]
+    app.toggle_domain(None)  # ty: ignore[invalid-argument-type]
+    assert app.domain_mode == "real"
 
 
 def test_a_share_link_opens_its_program_without_running_it() -> None:
@@ -1681,7 +1766,7 @@ def _right_column_offset(app: CodeApp) -> float:
     return offset
 
 
-@pytest.mark.parametrize(("width", "height"), [(915, 412), (800, 360)])
+@pytest.mark.parametrize(("width", "height"), [(915, 412), (930, 430)])
 @pytest.mark.parametrize("scale", [1.0, 1.5])
 def test_run_lines_up_with_the_right_column_on_a_phone_on_its_side(
     width: int, height: int, scale: float
@@ -1693,11 +1778,19 @@ def test_run_lines_up_with_the_right_column_on_a_phone_on_its_side(
     assert _run_group_offset(app) == right
     assert app.left_host is not None
     assert right == right_column_left(app.left_host.width or 0, splitter=False)
-    assert right >= TOOLBAR_SPAN + 8  # clear of √π
+    assert right >= TOOLBAR_SPAN + 8  # clear of Real or Complex
 
     app.page.width = width + 60  # a resize keeps it lined up
     app.on_resize(SimpleNamespace())  # ty: ignore[invalid-argument-type]
     assert _run_group_offset(app) == _right_column_offset(app)
+
+
+def test_run_follows_the_top_bar_on_a_narrow_phone_on_its_side() -> None:
+    """800 px wide, Complex would reach 18 px past the right column's left edge."""
+    app = sized_app(800, 360)
+    body_of(app)
+    assert app.toolbar_lead is None
+    assert app.toolbar.controls[-1] is app.run_row
 
 
 def test_run_follows_the_top_bar_when_the_left_column_is_too_narrow() -> None:
@@ -1848,6 +1941,7 @@ def test_every_palette_symbol_is_accepted_by_the_pseudocode() -> None:
         "||": "print |-2|",
         "π": "print π",
         "ⅇ": "print ⅇ",
+        "ⅈ": "print 2ⅈ",
         "∞": "print ∞",
         "ᴇ": "print 2ᴇ3",
         "∧": "print true ∧ false",
@@ -1965,7 +2059,7 @@ def test_palette_hints_give_what_the_typing_aid_turns_into_each_symbol() -> None
     assert not any(char in "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ˣⁿ⁽⁾" for text in raised for char in text)
     # ᴇ writes a number, so a divider sets it apart from the constants
     constants = rows[3].controls  # ty: ignore[unresolved-attribute]
-    assert [type(c).__name__ for c in constants] == ["TextButton"] * 3 + ["Container", "TextButton"]
+    assert [type(c).__name__ for c in constants] == ["TextButton"] * 4 + ["Container", "TextButton"]
     assert constants[-1].content.value == "□ᴇ□"
 
 

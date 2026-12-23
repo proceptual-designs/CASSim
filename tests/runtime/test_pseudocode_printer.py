@@ -251,7 +251,7 @@ def test_emit_entries_are_validated(bad: dict[str, Any]) -> None:
 
 NAMES = st.sampled_from(["x", "y", "n", "total", "a1", "pi"])
 NUMS = st.sampled_from(["0", "1", "2", "10", "3.5", ".5", "2E3"])
-CONSTANTS = st.sampled_from(["ⅇ", "π"])
+CONSTANTS = st.sampled_from(["ⅇ", "π", "ⅈ"])
 
 
 def leaf() -> st.SearchStrategy[Expr]:

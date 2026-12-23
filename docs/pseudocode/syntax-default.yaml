@@ -47,6 +47,7 @@ symbols:                                 # ASCII <-> Unicode equivalents (SRS FR
   sqrt:          {ascii: ["sqrt("], unicode: ["√(", "√"]}
   euler:         {ascii: ["@e"], unicode: ["ⅇ"]}
   pi:            {ascii: ["pi", "@pi"], unicode: ["π"]}     # @pi is unambiguous; plain pi may be a name
+  imaginary:     {ascii: ["@i"], unicode: ["ⅈ"]}     # a plain i is ⅈ too, unless the program assigns i
   infinity:      {ascii: ["inf"], unicode: ["∞"]}
   abs:           {ascii: ["abs("], unicode: ["|x|"]}
   power:         {ascii: ["^", "**"], unicode: ["superscript integers"]}   # integer exponents only; x^(n+1) has no superscript form
@@ -56,7 +57,7 @@ symbols:                                 # ASCII <-> Unicode equivalents (SRS FR
 palette:                                 # shown by the symbol palette (FR-EDT-006); only symbols accepted above are listed
   groups:
     arithmetic: ["×", "÷", "±", "≤", "≥", "≠", "←", "≈"]
-    powers_roots: ["²", "³", "ⁿ", "⁻¹", "√", "^", "π", "ⅇ", "∞"]
+    powers_roots: ["²", "³", "ⁿ", "⁻¹", "√", "^", "π", "ⅇ", "ⅈ", "∞"]
     logic: ["∧", "∨", "¬"]
     brackets: ["|x|", "( )", "[ ]"]
     greek: ["θ", "α", "β", "δ", "λ", "μ", "σ"]
