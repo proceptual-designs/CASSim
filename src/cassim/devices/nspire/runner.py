@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 from cassim.core.results import Result
 from cassim.core.settings import Settings
-from cassim.device.engine import Engine, EngineError, RemoteSession, Reply, eval_op
+from cassim.device.engine import Engine, EngineError, Op, RemoteSession, Reply, eval_op
 from cassim.doc.serialize import parse, replay_steps
 
 if TYPE_CHECKING:
@@ -33,7 +33,8 @@ class Runner:
         self.engine = engine
         self.status = Status.IDLE
         self.sessions: list[RemoteSession] = []  # every one made, so a rebuild keeps them all
-        self._task: asyncio.Future[Reply] | None = None
+        self._task: asyncio.Future[Reply | None] | None = None
+        self._sending = asyncio.Lock()  # one send at a time (`_send`)
 
     def new_session(self, settings: Settings) -> RemoteSession:
         """The `Document` session factory."""
@@ -52,15 +53,28 @@ class Runner:
 
     # ---- running ----------------------------------------------------------------------------
 
+    async def _send(self, session: RemoteSession, *ops: Op) -> Reply | None:
+        """Send the session's queued ops, then `ops`, and take the engine's changes; None if
+        there is nothing to send. Queued ops stay queued until the reply, so a second send
+        meanwhile would send them again, and an Insert cell sent twice inserts two: it waits,
+        then sends only what is still queued."""
+        async with self._sending:
+            sent = [*session.take(), *ops]
+            if not sent:
+                return None
+            reply = await self.engine.run(session.id, sent)
+            session.accept(sent, reply)
+            return reply
+
     async def evaluate(self, calculator: Calculator) -> bool:
         """Send the Calculator's pending entry to the engine and finish it. False if cancelled."""
         pending = calculator.pending
         session = calculator.session
         if pending is None or not isinstance(session, RemoteSession):
             return True
-        sent = [*session.take(), eval_op(pending.text, approximate=pending.approximate)]
+        entry = eval_op(pending.text, approximate=pending.approximate)
         self.status = Status.BUSY
-        self._task = asyncio.ensure_future(self.engine.run(session.id, sent))
+        self._task = asyncio.ensure_future(self._send(session, entry))
         try:
             reply = await self._task
         except asyncio.CancelledError:
@@ -73,8 +87,7 @@ class Runner:
             self._task = None
             if self.status is Status.BUSY:
                 self.status = Status.IDLE
-        session.accept(sent, reply)
-        found = reply["result"]
+        found = None if reply is None else reply["result"]
         if found is None:  # an eval op always has a result; a crashed engine has none
             msg = "the engine sent no result"
             raise EngineError(msg)
@@ -104,8 +117,7 @@ class Runner:
         for problem in document.problems:
             session = problem.session
             if isinstance(session, RemoteSession) and session.outbox:
-                sent = session.take()
-                session.accept(sent, await self.engine.run(session.id, sent))
+                await self._send(session)
 
     # ---- cancel -----------------------------------------------------------------------------
 

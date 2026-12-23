@@ -8,16 +8,19 @@ import pytest
 from playwright.sync_api import Browser, expect
 from tests.e2e.test_flows_browser import AppPage
 
+from cassim.app.keyboard import REPEAT_FAST_INTERVAL
+
 pytestmark = pytest.mark.e2e
 
-ENTRY = "123456789" * 2
+HOLD = 2.5  # seconds
+# Longer than a hold can cross at the fastest repeat. In a sheet a caret that passes the `=` puts
+# the minus sign before it, which is no formula: 18 digits were too few once repeats sped up.
+ENTRY = "123456789" * 10
+assert len(ENTRY) > HOLD / REPEAT_FAST_INTERVAL
 
 
 def _repeated_results(entry: str) -> set[str]:
-    return {
-        *(str(int(entry[:-moves]) - int(entry[-moves:])) for moves in range(2, len(entry))),
-        str(-int(entry)),
-    }
+    return {str(int(entry[:-moves]) - int(entry[-moves:])) for moves in range(2, len(entry))}
 
 
 REPEATED_RESULTS = _repeated_results(ENTRY)
@@ -25,16 +28,11 @@ REPEATED_RESULTS = _repeated_results(ENTRY)
 
 def _hold(app: AppPage, key: str) -> None:
     app.page.keyboard.down(key)
-    app.page.wait_for_timeout(2500)
+    app.page.wait_for_timeout(HOLD * 1000)
     app.page.keyboard.up(key)
     app.page.wait_for_timeout(500)
 
 
-@pytest.mark.xfail(
-    strict=False,
-    reason="Flaky under load: a held arrow sometimes moves the caret fewer than 2 places during "
-    "the full suite (passes alone). To fix and un-mark: PLAN.md section 12, A13.",
-)
 def test_arrow_repeat_moves_calculator_caret_and_sheet_cursor(
     browser: Browser, site: tuple[Path, str]
 ) -> None:
@@ -116,5 +114,6 @@ def test_held_on_screen_arrow_repeats_and_stops(browser: Browser, site: tuple[Pa
     app.type_text("-")
     app.press("Enter")
     app.wait(lambda: bool(app.results), "calculator result")
-    assert app.results[-1] in _repeated_results(entry), app.results
+    # this short entry can be crossed: the caret stops at its start
+    assert app.results[-1] in {*_repeated_results(entry), str(-int(entry))}, app.results
     app.page.close()

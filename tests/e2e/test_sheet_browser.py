@@ -70,14 +70,10 @@ def check_shared_column(app: AppPage) -> None:
     app.press("Right")
     for _ in range(3):
         app.press("Up")  # B3 to B1 to the formula row
-
-    def enter_formula() -> None:
-        sheet = [line for line in app.logs if line.startswith("CASSIM: SHEET ")]
-        if sheet and sheet[-1].startswith("CASSIM: SHEET B1"):
-            app.press("Up")  # a dropped key left B1 empty: back to the formula row
-        enter(app, "=a[]^2")
-
-    app.until(enter_formula, lambda: "CASSIM: SHEET B1 4" in app.logs, "SHEET B1 4")
+    # The page's log can be a key behind: one more Up sent on what it said went to the name row
+    sheet_line(app, "B=")
+    enter(app, "=a[]^2")
+    sheet_line(app, "B1 4")
     app.press("Down")
     sheet_line(app, "B2 16")
     # name column A `xs`, then store to it from the Calculator page
@@ -150,11 +146,6 @@ def check_clicked_reference(app: AppPage) -> None:
     app.wait(lambda: "CASSIM: SHEET E1 11" in app.logs, "E1 11", seconds=20)
 
 
-@pytest.mark.xfail(
-    strict=False,
-    reason="Flaky under load: waits for SHEET B1 4 in check_shared_column while typed sheet keys "
-    "are dropped (failed on main 2026-11-22). To fix and un-mark: PLAN.md section 12, A13.",
-)
 def test_sheet_formula_journeys(browser: Browser, site: tuple[Path, str]) -> None:
     _, url = site
     app = AppPage(browser.new_page(viewport={"width": 1100, "height": 700}), url)
@@ -199,11 +190,6 @@ def test_drag_shift_click_and_headings_select_ranges(
     app.page.close()
 
 
-@pytest.mark.xfail(
-    strict=False,
-    reason="Flaky under load: typed sheet keys can be dropped (after a page switch, or while "
-    "entering =a[]^2). To fix and un-mark: PLAN.md section 12, A13.",
-)
 def test_sorter_shows_sheet_column_names(browser: Browser, site: tuple[Path, str]) -> None:
     """FR-DOC-001: the sheet's column names appear in its page-sorter preview."""
     app = ready(AppPage(browser.new_page(viewport={"width": 1100, "height": 700}), site[1]))
@@ -287,11 +273,6 @@ def test_right_click_context_menus(browser: Browser, site: tuple[Path, str]) -> 
     app.page.close()
 
 
-@pytest.mark.xfail(
-    strict=False,
-    reason="Flaky under load: a hold can arrive as taps, and a key after Insert cell can be "
-    "dropped (four full runs, 2026-12-21). To fix and un-mark: PLAN.md section 12, A22.",
-)
 def test_long_press_still_opens_the_cell_menu(browser: Browser, site: tuple[Path, str]) -> None:
     _, url = site
     context = browser.new_context(viewport={"width": 1100, "height": 700}, has_touch=True)
@@ -320,15 +301,19 @@ def test_long_press_still_opens_the_cell_menu(browser: Browser, site: tuple[Path
         session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
 
     app.until(hold, item.is_visible, "cell menu")
-    # The sheet says when C1 empties: the 9 has moved down. (This waited for another "ENGINE
-    # READY", which since decision 0053 is the spare engine's: on CI it came before the click.)
-    before = len(app.logs)
 
     def choose() -> None:  # under load a tap can be dropped: tap again only if the menu is open
         if item.is_visible():
             item.click()
 
-    app.until(choose, lambda: "CASSIM: SHEET C1" in app.logs[before:], "insert cell")
-    # Under load the first key after the menu closes can be dropped (2026-12-02): press again
-    app.until(lambda: app.press("Down"), lambda: "CASSIM: SHEET C2 9" in app.logs, "SHEET C2 9")
+    # The menu closes when the choice arrives. (C1 emptying does not show it: C1 is also blank for
+    # a moment while the engine catches up with the typing, and Down then went to the open menu.)
+    app.until(choose, lambda: not item.is_visible(), "insert cell")
+    app.press("Down")
+    sheet_line(app, "C2 9")
+    # One tap is one cell: a release the app did not hear once let the cursor run on
+    app.page.wait_for_timeout(1000)
+    assert [line for line in app.logs if line.startswith("CASSIM: SHEET ")][-1].startswith(
+        "CASSIM: SHEET C2"
+    ), app.logs
     context.close()

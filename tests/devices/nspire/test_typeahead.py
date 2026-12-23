@@ -100,3 +100,26 @@ def test_the_on_screen_keyboards_enter_is_kept_after_its_characters() -> None:
     assert [k.action for k in app.typeahead if not isinstance(k, str)][-1:] == ["enter"]
     for task in page.tasks:
         task.close()
+
+
+def test_a_menu_choice_while_busy_is_kept_and_later_keys_follow_it() -> None:
+    """A menu's row tapped while the engine works is chosen when it is free, before the keys
+    pressed after it. It was dropped: Insert cell did nothing if the sheet was still working."""
+    app, page = handheld_app()
+    app.act("open_menu", "menu")
+    menu = app.state.menu
+    assert menu is not None
+    app.starting = True
+    app.act("menu_pick", "0:0")  # Actions, which opens its submenu
+    key(app, "Escape")  # Esc still drops what waits
+    assert not app.typeahead
+    app.act("menu_pick", "0:0")
+    app.act("menu_pick", "0:1")  # a second tap of a menu not yet changed
+    assert len(menu.levels) == 1
+    assert len(app.typeahead) == 1
+    app.starting = False
+    app.refresh()
+    assert len(menu.levels) == 2
+    assert not app.typeahead
+    for task in page.tasks:
+        task.close()

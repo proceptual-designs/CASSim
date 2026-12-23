@@ -128,7 +128,7 @@ def test_mouse_clicks_reach_the_editor_and_checkboxes(browser: Browser, site) ->
         expect(page.locator("flt-semantics-placeholder")).to_be_attached(timeout=60_000)
         wait_until_drawn(page, RUN_BUTTON)
         page.mouse.click(300, 460)  # below the example in the Code pane: caret at the end
-        page.wait_for_timeout(1_000)  # let the field connect, or the first keys are lost (A13)
+        page.wait_for_timeout(1_000)  # let the field connect, or the first keys are lost
         page.keyboard.press("Enter")
         page.keyboard.type("print 7")
         page.mouse.click(596, 28)  # Run
@@ -263,11 +263,6 @@ ANDROID_UA = (
 )
 
 
-@pytest.mark.xfail(
-    strict=False,
-    reason="Flaky under load: Run once showed no steps within 15 s (2026-12-21). To fix and "
-    "un-mark: PLAN.md section 12, A22.",
-)
 def test_phone_opens_runs_and_traces_typed_pseudocode(browser: Browser, site) -> None:
     """FR-RUN-008, FR-PROF-014: on a touch phone Home opens Pseudocode, and code typed as an
     on-screen keyboard types it runs and traces. No request fails (fallback fonts are shipped)."""
