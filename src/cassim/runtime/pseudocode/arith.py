@@ -276,6 +276,13 @@ def _format_complex(z: Complex, display: int | str) -> str:
 
 def format_value(v: object, settings: Settings, *, minus: str = "-") -> str:
     """`v` as text. `minus` is the sign written on numbers (text is never altered)."""
+    try:
+        return _format_value(v, settings, minus)
+    except ValueError:  # Python writes out whole numbers of up to 4,300 digits
+        raise PseudocodeRuntimeError("a number is too large") from None
+
+
+def _format_value(v: object, settings: Settings, minus: str) -> str:
     if isinstance(v, bool):
         return "TRUE" if v else "FALSE"
     if isinstance(v, str):

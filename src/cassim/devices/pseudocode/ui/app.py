@@ -138,10 +138,10 @@ COLUMN_GAP = 8  # between the panes of a column
 TUTORIALS_GAP = 12  # between the code's columns and the Tutorials panel beside them
 CODE_MINIMUM = 160  # the least the Code and Trace Table panes are fitted to on a phone
 TRACE_MINIMUM = 160
-# The top bar's CASSim, Doc, Approx, Radian and √π with their spacing, at their widest
-# (375 px with Approx and Radian in Chrome, 2026-12-18; their text keeps its size whatever
-# the Text size), with room for Degree
-TOOLBAR_SPAN = 385
+# The top bar's CASSim, Doc, Approx, Radian, √π and Real with their spacing, at their widest
+# (412 px with Approx, Degree and Complex in Edge, 2026-12-24; their text keeps its size
+# whatever the Text size), with some to spare
+TOOLBAR_SPAN = 440
 BODY_SPACING = 0  # between the columns and the gap or splitter of the body's row
 # The splitter between the columns in Computer view: as Noether's, a thin line with the
 # narrow and widen arrows at its top (Simon, 2026-12-20: a tighter layout)
@@ -2609,17 +2609,20 @@ window.CASSimTypingAids = function(editor, change) {
         self.number_mode = modes[(index + 1) % len(modes)]
         self.number_button.content = self.number_mode.title()
         _safe_update(self.number_button)
+        self.show_name()  # the mode is part of the program: it is kept, and `*` shows
 
     def toggle_angle(self, _: ft.Event[ft.Button]) -> None:
         self.angle_mode = "degree" if self.angle_mode == "radian" else "radian"
         self.angle_button.content = self.angle_mode.title()
         _safe_update(self.angle_button)
+        self.show_name()
 
     def toggle_domain(self, _: ft.Event[ft.Button]) -> None:
         """Real or Complex (FR-SET-003): whether `sqrt(-4)` is an error or `2ⅈ`."""
         self.domain_mode = "complex" if self.domain_mode == "real" else "real"
         self.domain_button.content = self.domain_mode.title()
         _safe_update(self.domain_button)
+        self.show_name()
 
     def typing_aid_available(self) -> bool:
         """The typing aid (Settings) converts only Pseudocode written in Unicode symbols."""
@@ -2665,17 +2668,21 @@ window.CASSimTypingAids = function(editor, change) {
         _safe_update(self.status)
         _safe_update(self.busy)
         await asyncio.sleep(0.02)  # let the page show it before the run holds Python up
-        result = run(
-            trace_source,
-            self.settings(),
-            trace=True,
-            cancelled=lambda: self.cancelled,
-        )
-        self.running = False
-        self.busy.visible = False
-        _safe_update(self.busy)
-        self.run_button.disabled = False
-        self.stop_button.visible = False
+        try:
+            result = run(
+                trace_source,
+                self.settings(),
+                trace=True,
+                cancelled=lambda: self.cancelled,
+            )
+        finally:  # Run can always be pressed again, even after a fault in the run itself
+            self.running = False
+            self.busy.visible = False
+            _safe_update(self.busy)
+            self.run_button.disabled = False
+            self.stop_button.visible = False
+            _safe_update(self.run_button)
+            _safe_update(self.stop_button)
         # code changed since the run took it (while the page showed "Running...") still needs a run
         self.dirty = self.source() != source
         self.run_button.content = "Run *" if self.dirty else "Run"

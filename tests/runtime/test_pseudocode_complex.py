@@ -8,7 +8,8 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from cassim.runtime.pseudocode import Settings, arith, run
+from cassim.devices.pseudocode.typing_aids import convert_symbols
+from cassim.runtime.pseudocode import Settings, TranslationError, arith, run
 from cassim.runtime.pseudocode.exact_complex import Gaussian, made
 from cassim.runtime.pseudocode.from_python import python_to_pseudocode
 from cassim.runtime.pseudocode.interp import infer_input
@@ -231,3 +232,101 @@ def test_a_complex_program_comes_back_from_python_the_same(settings: Settings) -
     back = python_to_pseudocode(pseudocode_to_python(source, settings))
     assert run(back, settings).output == run(source, settings).output
     assert "0.5ⅈ" in back
+
+
+@pytest.mark.parametrize("number", ["approx", "auto", "exact"])
+@pytest.mark.parametrize(
+    "program",
+    [
+        "z ← 0\nfor n from 1 to 20\n  z ← z^2 + 1 + ⅈ\nend for",
+        "print (1+ⅈ)^30000",
+        "print 7^30000",
+        "x ← 1/3\nx ← x^10000\nprint [x]",
+    ],
+)
+def test_a_number_too_long_to_write_is_an_error_not_a_crash(program: str, number: str) -> None:
+    """Whole parts double in length each time a complex number is squared, and Python refuses to
+    write a whole number of more than 4,300 digits."""
+    result = run(program, updated(Settings(), {"number": number}), trace=True)
+    if number == "approx" and "1/3" in program:
+        assert result.error is None  # a decimal, rounded to 0
+    else:
+        assert "too large" in (result.error or "")
+
+
+@pytest.mark.parametrize(
+    "program",
+    [
+        "for ⅈ from 1 to 3\n  print ⅈ\nend for",
+        "for each ⅈ in [1, 2]\n  print ⅈ\nend for",
+        "f(ⅈ) ← ⅈ + 1",
+        "define f(ⅈ)\n  return ⅈ\nend define",
+        "ⅈ ← 3",
+        "input ⅈ",
+    ],
+)
+def test_the_imaginary_unit_cannot_be_a_variable(program: str) -> None:
+    assert "ⅈ is a constant and cannot be a variable" in (run(program).error or "")
+
+
+@pytest.mark.parametrize(
+    ("python", "printed"),
+    [
+        ("z = 3 + 4j\nw = 5 + 1j\nre = z.real\nprint(w.real)", "5"),
+        ("z = 3 + 4j\nfor k in range(3):\n    im = z.imag\nprint(im)", "4"),
+        ("z = 1 + 2j\nconj = z.conjugate()\nprint(conj.conjugate())", "1+2ⅈ"),
+        ("from cmath import phase\nz = 1j\narg = phase(z)\nprint(phase(1))", "0"),
+        ("from math import log\nln = log(1)\nprint(log(1))", "0"),
+        ("z = 1 + 2j\ndef f(re):\n    return re + z.real\nprint(f(4))", "5"),
+        ("z = 1 + 2j\nre = z.real\nre_ = 7\nprint(z.real + re_)", "8"),
+        ("re = 3\nprint(re)", "3"),
+    ],
+)
+def test_python_variables_do_not_hide_the_functions_translate_writes(
+    python: str, printed: str
+) -> None:
+    result = run(python_to_pseudocode(python))
+    assert result.error is None
+    assert result.output[0].rstrip(".") == printed
+    assert python_to_pseudocode("re = 3\nprint(re)") == "re ← 3\nprint re\n"
+
+
+@pytest.mark.parametrize(
+    ("program", "expected"),
+    [
+        ("z ← 3+4ⅈ\nre ← re(z)\nprint re", "re = z.real"),
+        ("arg ← arg(1+ⅈ)\nprint arg", "arg = phase(1 + 1j)"),
+        ("ln ← ln(2)\nprint ln", "ln = log(2)"),
+        ("sqrt ← sqrt(4)\nprint sqrt", "sqrt_ = sqrt(4)"),
+        ("x ← 1\nif x > ln(2) then\n  ln ← ln(3)\nend if", "ln = log(3)"),
+    ],
+)
+def test_a_result_named_after_its_function_translates(program: str, expected: str) -> None:
+    python = pseudocode_to_python(program)
+    assert expected in python
+    code = python_to_pseudocode(python)
+    assert run(code).output == run(program).output
+
+
+@pytest.mark.parametrize(
+    "program",
+    [
+        "z ← 3+4ⅈ\nre ← re(z)\nprint re(z)",
+        "z ← 3+4ⅈ\nfor k from 1 to 2\n  re ← re(z)\nend for",
+        "define f(z)\n  return re(z)\nend define\nre ← f(3)",
+    ],
+)
+def test_a_call_that_may_mean_the_variable_is_refused(program: str) -> None:
+    """The pseudocode reads `re(z)` as a product once `re` has a value; Python would not."""
+    with pytest.raises(TranslationError, match="rename the variable"):
+        pseudocode_to_python(program)
+
+
+def test_ascii_symbols_keep_the_imaginary_unit_apart_from_a_name() -> None:
+    source = "x ← 1\nprint cos(x)+ⅈsin(x)\nprint ⅈ²+ⅈ_a+ⅈ3"
+    ascii_source = convert_symbols(source, "ascii")
+    assert "@i sin(x)" in ascii_source
+    assert "@i²+@i _a+@i 3" in ascii_source
+    first = "print cos(1)+ⅈsin(1)+ⅈ²"
+    assert run(convert_symbols(first, "ascii")).output == run(first).output
+    assert convert_symbols("@i²", "unicode") == "ⅈ²"
