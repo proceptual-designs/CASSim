@@ -3,14 +3,16 @@
 import asyncio
 from types import SimpleNamespace
 
+import flet as ft
 import pytest
 
 from cassim.app import shell as shell_module
 from cassim.app.shell import Shell
 
 
-def shell_reading(get: object) -> Shell:
+def shell_reading(get: object, platform: ft.PagePlatform = ft.PagePlatform.ANDROID) -> Shell:
     shell = Shell.__new__(Shell)
+    shell.page = SimpleNamespace(platform=platform)  # ty: ignore[invalid-assignment]
     shell.clipboard = SimpleNamespace(get=get)  # ty: ignore[invalid-assignment]
     return shell
 
@@ -30,6 +32,19 @@ def test_a_read_that_never_answers_gives_nothing_in_time(monkeypatch: pytest.Mon
         return "late"
 
     assert asyncio.run(shell_reading(get).pasted()) == ""
+
+
+def test_a_computer_waits_for_the_answer_to_the_browsers_question(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Chrome asks before the first read; the user's Allow can take longer than a phone's limit."""
+    monkeypatch.setattr(shell_module, "PASTE_TIMEOUT", 0.01)
+
+    async def get() -> str:
+        await asyncio.sleep(0.1)
+        return "copied"
+
+    assert asyncio.run(shell_reading(get, ft.PagePlatform.LINUX).pasted()) == "copied"
 
 
 def test_a_refused_read_gives_nothing() -> None:
