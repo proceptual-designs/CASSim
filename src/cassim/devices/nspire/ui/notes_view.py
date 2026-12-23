@@ -49,9 +49,12 @@ class NotesView:
             border_color=self.theme.graph_red,
             hint_text="Math box" if block.math else ("Type a note" if index == 0 else None),
             autocorrect=False,
-            keyboard_type=ft.KeyboardType.NONE
-            if self.device_keys()
-            else (ft.KeyboardType.TEXT if block.math else ft.KeyboardType.MULTILINE),
+            keyboard_type=ft.KeyboardType.TEXT if block.math else ft.KeyboardType.MULTILINE,
+            # Flet ignores `keyboard_type` on a multiline box, so with the device's keys the box
+            # is read-only: it takes taps and shows the cursor, and the phone's keyboard stays
+            # down. The page's own text changes with each key.
+            read_only=self.device_keys(),
+            show_cursor=True,
             text_size=14 * scale,
             color=self.theme.graph_blue if block.math else self.theme.screen_text,
             cursor_color=self.theme.screen_accent,
@@ -60,9 +63,16 @@ class NotesView:
                 "notes_text", f"{i}:{event.control.value or ''}"
             ),
             on_selection_change=lambda event, i=index: self._selected(i, event),
-            on_focus=lambda _, i=index: self.on_action("notes_focus", str(i)),
+            on_focus=lambda _, i=index: self._focused(i),
             on_blur=lambda _: self.on_action("notes_focus", "-1"),
         )  # Enter in a Math Box reaches the page as a key, so the box sends nothing itself
+
+    def _focused(self, index: int) -> None:
+        """The box tapped has the cursor. With the device's keys it does not type itself, so the
+        page keeps every key (Enter's new line too)."""
+        self.on_action("notes_focus", str(index))
+        if self.device_keys():
+            self.on_action("notes_focus", "-1")
 
     def _selected(self, index: int, event: ft.TextSelectionChangeEvent) -> None:
         start, end = event.selection.start, event.selection.end
@@ -104,6 +114,6 @@ class NotesView:
             box.value = block.text
             if index == notes.current:
                 box.selection = ft.TextSelection(base_offset=notes.start, extent_offset=notes.end)
-                box.autofocus = notes.focused or block.math
+                box.autofocus = notes.focused or block.math or keys
         notes.pushed = False
         self._shown, self._ids, self._scale, self._keys = notes, ids, scale, keys
