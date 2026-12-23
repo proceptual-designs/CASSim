@@ -206,7 +206,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-TRC-005 | Should | `tests/runtime/test_pseudocode.py` |
 | FR-TRC-008 | Should | `tests/runtime/test_pseudocode.py` |
 | FR-TRC-013 | Should | `tests/app/test_pseudocode_view.py`, `tests/runtime/test_pseudocode.py` |
-| FR-SET-001 | Should | `corpus/pseudocode/seed.yaml`, `tests/runtime/test_pseudocode_corpus.py` |
+| FR-SET-001 | Should | `corpus/pseudocode/seed.yaml`, `tests/app/test_pseudocode_view.py`, `tests/runtime/test_pseudocode_corpus.py` |
 | FR-SET-003 | Could | `tests/app/test_pseudocode_view.py`, `tests/devices/pseudocode/test_file_header.py`, `tests/runtime/test_pseudocode_complex.py` |
 | FR-SET-006 | Should | `tests/runtime/test_pseudocode.py` |
 | FR-SET-008 | Should | `tests/runtime/test_pseudocode.py` |
