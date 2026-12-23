@@ -35,6 +35,7 @@ from cassim.devices.pseudocode.ui.app import (
     LINE_COLUMN_WIDTH,
     ROW_HEIGHT,
     SPLITTER_STEP,
+    SYMBOLS_HEIGHT,
     TOOLBAR_SPAN,
     TRACE_PASS_WINDOW,
     TRACE_ROW_WINDOW,
@@ -739,6 +740,93 @@ def test_a_call_windows_symbols_are_shared_by_every_call_of_the_function() -> No
         assert ticks == {"total": False, "k": True}
 
 
+def window_app(source: str, width: float = 1100) -> CodeApp:
+    shell = DummyShell()
+    shell.page = SimpleNamespace(overlay=[], update=lambda: None, width=width, height=760)
+    app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
+    app.trace_source = source
+    app.result = run(source, Settings())
+    app.cursor = len(app.result.steps)
+    return app
+
+
+def tick(app: CodeApp, window: int, name: str, *, on: bool) -> None:
+    box = next(
+        c
+        for c in _controls(app.call_windows[window].frame)
+        if isinstance(c, ft.Checkbox) and c.label == name
+    )
+    cast(Any, box.on_change)(SimpleNamespace(control=SimpleNamespace(value=on)))
+
+
+def test_unticking_a_variable_hides_no_other_calls_variables() -> None:
+    """A variable that only another call sets was hidden too, as this call did not show it."""
+    app = window_app(
+        "define f(n)\n  a ← n\n  if n > 1 then\n    b ← 5\n  end if\n  return a\nend\n"
+        "print f(1)\nprint f(2)\n"
+    )
+    first, second = calls_of(app)
+    app.show_call(first)
+    tick(app, 0, "a", on=False)
+    app.show_call(second)
+    headings = texts(app.call_windows[1].frame)
+    assert "b" in headings
+    assert "a" not in headings
+    app.fallback_editor.update = lambda: None  # ty: ignore[invalid-assignment]
+    app.set_source("print 1")
+    assert app.call_hidden == {}  # another program's f starts with every variable
+
+
+def test_a_call_windows_own_variables_move() -> None:
+    app = sum_window_app()
+    app.column_order = ("z", "y")  # the program's own order, which stays
+    app.show_call(calls_of(app)[1])
+    items = [
+        item
+        for c in _controls(app.call_windows[0].frame)
+        if isinstance(c, ft.PopupMenuButton) and c.tooltip == "Column k"
+        for item in c.items or []
+    ]
+    first = next(item for item in items if item.content == "Move to first")
+    cast(Any, first.on_click)(None)
+    source = cast(Any, app.call_windows[0].refresh).__self__
+    assert source.chosen() == ["k", "total"]
+    assert [name for name in app.column_order if name in "zy"] == ["z", "y"]
+
+
+def test_a_call_that_fails_on_its_first_line_still_opens() -> None:
+    app = window_app("define f(x)\n  return 1 / x\nend\nprint f(0)\n")
+    app.show_call(calls_of(app)[0])
+    shown = texts(app.call_windows[0].frame)
+    assert {"define f(x)", "  return 1 / x", "0 / 0 steps"} <= set(shown)
+    assert "x = 0" in shown[0]
+
+
+def test_a_long_symbols_list_scrolls_in_a_call_window() -> None:
+    lines = "".join(f"  v{n} ← {n}\n" for n in range(8))
+    app = window_app(f"define f(x)\n{lines}  return x\nend\nprint f(1)\n", width=390)
+    app.show_call(calls_of(app)[0])
+    symbols = cast(Any, app.call_windows[0].refresh).__self__.symbols
+    assert symbols.scroll == ft.ScrollMode.AUTO
+    assert symbols.height == SYMBOLS_HEIGHT
+
+
+def test_a_switch_that_springs_back_sends_both_choices(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The browser moved the switch itself: sending only the value it had here changes nothing."""
+    app = call_window_app()
+    app.show_call(1)
+    view = window_view(app)
+    sent: list[list[str]] = []
+
+    def record(control: ft.Control) -> None:
+        if control is view.switch:
+            sent.append(list(view.switch.selected))
+
+    monkeypatch.setattr("cassim.devices.pseudocode.ui.trace_view.safe_update", record)
+    view.set_layout("horizontal")
+    assert sent == [["horizontal"], ["vertical"]]
+
+
 def test_a_renamed_column_shows_in_a_call_window() -> None:
     app = sum_window_app()
     app.show_call(calls_of(app)[0])
@@ -1010,6 +1098,19 @@ def test_typing_aid_leaves_a_paste_and_strings_alone(monkeypatch: pytest.MonkeyP
     type_keys(app, pasted + '\nprint "<-"')
     pause(page)
     assert app.current_source.endswith('print "<-"')
+
+
+def test_typing_aid_converts_what_is_typed_straight_after_a_burst(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """FR-SYN-013: on a busy machine `print @` can reach Python as one change, which looks like a
+    paste; `pi` typed before the next pause was then left unconverted too (PLAN.md A22)."""
+    app, page = paused_app(monkeypatch)
+    for value in ("print @", "print @pi"):
+        control = SimpleNamespace(value=value, selection=None, update=lambda: None)
+        app.on_fallback_source(SimpleNamespace(control=control))  # ty: ignore[invalid-argument-type]
+    pause(page)
+    assert app.current_source == "print π"
 
 
 def test_a_typed_name_starting_with_e_is_not_an_alias(monkeypatch: pytest.MonkeyPatch) -> None:

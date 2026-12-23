@@ -153,6 +153,16 @@ def test_the_lowest_and_highest_turning_points_are_found(
         assert find(function, lower, upper) == (x, y)
 
 
+def test_a_turning_point_narrower_than_a_sample_step_is_found() -> None:
+    """The cubic is 0 at the upper bound, and its highest value, about 3e-6, is between the zeros
+    -1/32 and 0: Maximum gave the bound (found by the test above, 2026-12-23)."""
+    function = _polynomial([-0.03125, 0.0, 9.0], 1 / 729)
+    x, y = find_maximum(function, -2.03125, 9)
+    assert x == pytest.approx(-0.015625, abs=1e-4)
+    assert y == pytest.approx(3.0188e-6, rel=1e-3)
+    assert find_maximum(math.sin, 0, 20)[1] == pytest.approx(1)
+
+
 @settings(max_examples=150, deadline=None)
 @given(roots, scales, st.floats(-3, 3), st.data())
 def test_a_tangential_intersection_is_found(

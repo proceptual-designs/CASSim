@@ -329,19 +329,26 @@ def call_horizontal(  # noqa: PLR0913
     """The desk-check layout of one function call (its window), as `horizontal` lays out the
     run: None unless the call's own lines run exactly one loop, once, with none inside it.
     The `define` row's Init holds the call and the values its parameters start with."""
-    every = call_steps(result, call)
-    looped = [s for s in every if s.loop is not None]
-    loops = {s.loop[0] for s in looped if s.loop is not None}
-    entries = sum(1 for s in looped if s.loop is not None and s.loop[1] == 1 and s.kind == "loop")
-    if len(loops) != 1 or entries != 1 or not every:
+
+    def own(upto: int | None = None) -> list[Step]:
+        """The call's own lines. A call made inside it is left out: its parameters belong to
+        that call, and the line that makes it shows the value it gave."""
+        return [s for s in call_steps(result, call, cursor=upto) if s.kind != "call"]
+
+    every = own()
+    loops = [s.loop for s in every if s.loop is not None]
+    numbers = [number for _, number in loops]
+    # one loop, run once: its pass numbers never go back to an earlier one
+    if len({line for line, _ in loops}) != 1 or numbers != sorted(numbers):
         return None
-    function = every[0].function
+    function = result.steps[call].function
     define = _find_define(program.body, function)
     if define is None:
         return None
-    start = replace(result.steps[call], function=function)  # the call fills the define row
+    # The call fills the define row's Init; the loop it was made in is its caller's.
+    start = replace(result.steps[call], loop=None)
     return _horizontal_table(
-        [start, *call_steps(result, call, cursor=cursor)],
+        [start, *own(cursor)],
         [start, *every],
         [define],
         function,

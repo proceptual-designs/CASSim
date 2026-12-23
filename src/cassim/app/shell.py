@@ -152,8 +152,10 @@ UPDATE_MESSAGES = {
 # greys out a file whose extension it does not know (`.cassim`, `.pseudo`) when the picker filters
 # by extension, so it is not asked to filter for those (decision 0049): the app checks what it
 # reads anyway. An iPad's Safari says it is a Mac, so Macs are treated the same way.
-# a phone can hold the clipboard read for a prompt it never shows (Pixel, 2026-12-21)
+# An Android phone can hold the clipboard read for a prompt it never shows (Pixel, 2026-12-21).
+# Elsewhere the browser asks and the user needs time to answer (Chrome's prompt, Safari's Paste).
 PASTE_TIMEOUT = 1.5
+PASTE_ANSWER_TIMEOUT = 30.0
 KNOWN_EXTENSIONS = frozenset({"csv", "xlsx", "json", "txt"})
 APPLE_PLATFORMS = (ft.PagePlatform.IOS, ft.PagePlatform.MACOS)
 HANDHELD_PLATFORMS = (ft.PagePlatform.ANDROID, ft.PagePlatform.IOS)
@@ -401,8 +403,10 @@ class Shell:
         """The system clipboard's text, or "" when the browser refuses or never answers (a
         phone may hold the read for a permission prompt that does not show): the caller then
         pastes from the device's own clipboard, so ctrl+v never hangs."""
+        android = getattr(self.page, "platform", None) == ft.PagePlatform.ANDROID
+        limit = PASTE_TIMEOUT if android else PASTE_ANSWER_TIMEOUT
         try:
-            return await asyncio.wait_for(self.clipboard.get(), PASTE_TIMEOUT) or ""
+            return await asyncio.wait_for(self.clipboard.get(), limit) or ""
         except TimeoutError, RuntimeError, ValueError:
             return ""
 

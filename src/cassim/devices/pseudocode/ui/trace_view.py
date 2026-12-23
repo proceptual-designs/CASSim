@@ -71,6 +71,15 @@ def layout_switch(
     )
 
 
+def spring_back(switch: ft.SegmentedButton, tapped: str, real: str) -> None:
+    """Put a switch back on `real` after a tap on `tapped` that did not take. It moved itself in
+    the browser but never changed here, so setting the same value sends nothing: send the tapped
+    choice, then the real one (Simon, 2026-12-21)."""
+    for value in (tapped, real):
+        switch.selected = [value]
+        safe_update(switch)
+
+
 @dataclass
 class Drawn:
     """A table to draw: its columns, rows, the rows that open a call, and a note above it.
@@ -196,9 +205,10 @@ class TraceView:
             self.notice(HORIZONTAL_TITLE, self.source.unavailable)
             self.layout = "vertical"
             drawn = self.source.table(self.cursor, self.layout)
-        # sent twice when it springs back, as the browser moved it itself (see `undo_switch`)
-        self.switch.selected = [self.layout]
-        safe_update(self.switch)
+            spring_back(self.switch, "horizontal", self.layout)
+        else:
+            self.switch.selected = [self.layout]
+            safe_update(self.switch)
         drawn = drawn or Drawn([], [])
         if drawn.frozen:
             grid = self.grid.build_frozen(drawn.columns, drawn.rows)

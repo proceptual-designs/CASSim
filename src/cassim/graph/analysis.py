@@ -338,11 +338,17 @@ def derivative(function: Function, x: float) -> float:
     return (_evaluate(function, x + step) - _evaluate(function, x - step)) / (2 * step)
 
 
+_DIPS = 8  # how many more dips among the samples Minimum and Maximum refine
+_ROUNDING = 1e-9  # a dip must be lower than the best by this share of the values' size
+
+
 def _extremum(
     function: Function, lower: float, upper: float, *, maximum: bool, tolerance: float
 ) -> Point:
     """The least (greatest) value between the bounds: the best sample, refined between its
-    neighbours by golden section."""
+    neighbours by golden section. A narrow turning point can hide between two samples, so the
+    next best dips among the samples are refined too, and one of them is the answer when it is
+    lower by more than rounding (equal turning points keep the best sample's)."""
     _validate_interval(lower, upper, tolerance)
     sign = -1.0 if maximum else 1.0
     points = _samples(function, lower, upper)
@@ -350,12 +356,28 @@ def _extremum(
     if not defined:
         msg = "graph function is undefined between the bounds"
         raise GraphEvaluationError(msg)
-    best_value, best = min(defined)  # the leftmost of equals
-    left = points[max(best - 1, 0)][0]
-    right = points[min(best + 1, SCAN)][0]
-    x, value = _golden(lambda t: sign * function(t), left, right, tolerance)
-    if value > best_value:  # the sample itself was better (an end, a corner)
-        x = points[best][0]
+    values = {index: value for value, index in defined}
+
+    def refined(index: int) -> Point:
+        left = points[max(index - 1, 0)][0]
+        right = points[min(index + 1, SCAN)][0]
+        x, value = _golden(lambda t: sign * function(t), left, right, tolerance)
+        if value > values[index]:  # the sample itself was better (an end, a corner)
+            return points[index][0], values[index]
+        return x, value
+
+    ranked = sorted(defined)  # the leftmost of equals first
+    x, least = refined(ranked[0][1])
+    dips = [
+        index
+        for value, index in ranked[1:]
+        if all(value <= values.get(near, math.inf) for near in (index - 1, index + 1))
+    ]
+    rounding = _ROUNDING * max(abs(value) for value in values.values())
+    for index in dips[:_DIPS]:
+        other, value = refined(index)
+        if value < least - rounding:
+            x, least = other, value
     x = min(max(x, lower), upper)
     return x, _evaluate(function, x)
 
