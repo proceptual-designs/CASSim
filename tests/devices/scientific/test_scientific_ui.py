@@ -667,6 +667,32 @@ def test_dialogs_open() -> None:
     assert len(page.dialogs) == 4
 
 
+def test_the_saved_calculator_shows_from_the_first_drawing() -> None:
+    """FR-FX-UI-005: the page is first sent with the saved calculator's name and keys, not with
+    the default fx-82's, which flashed before them."""
+    sent: list[tuple[str, bool]] = []
+    built: list[ScientificApp] = []
+
+    class SendingPage(FakePage):
+        def add(self, control: ft.Control) -> None:
+            super().add(control)
+            self.update()
+
+        def update(self) -> None:
+            if self.controls:
+                app = built[0]
+                sent.append((str(app.model_label.value), "SETUP" in app.key_controls))
+
+    page = SendingPage()
+    shell = FakeShell(page)
+    shell.store["prefs"] = json.dumps({"layout": "el531"})
+    built.append(ScientificApp(shell))  # ty: ignore[invalid-argument-type]
+    asyncio.run(built[0].start())
+    assert built[0].model_label.value != "fx-82"
+    assert sent
+    assert set(sent) == {(built[0].model_label.value, True)}
+
+
 def test_appearance_chooses_a_calculator() -> None:
     """FR-FX-UI-005: the choice draws that calculator's keys, switches a linear calculator's
     display, and is remembered."""
