@@ -14,6 +14,7 @@ import pytest
 
 from cassim.devices.scientific import keys as k
 from cassim.devices.scientific import layouts as L
+from cassim.devices.scientific.editor import Editor, Tok
 from cassim.devices.scientific.layout import to_text
 from cassim.devices.scientific.state import ScientificState
 from cassim.devices.scientific.tutorials import layout_state
@@ -311,3 +312,16 @@ def test_classic_reset_and_another_calculator_turn_the_constant_off() -> None:
     for state in (on(), press(ti(), SECOND, "DIV", k.MUL)):
         state.use_layout(L.TI34.modes, linear=False, dialect="ti", model="ti34")
         assert (state.ti_k_on, state.ti_setting_op, state.display().title) == (False, 0, "")
+
+
+def test_the_constant_is_left_out_of_a_conversion() -> None:
+    """▸F◂▸D and ▸% change an answer's form; the constant would change its value (a guess, to
+    check on TI-SmartView: simulator-todo AR10)."""
+    state = press(ti(), SECOND, "DIV", k.MUL, "3", k.EQ, "2", k.EQ)
+    assert answer(state) == "6"
+    state.editor = Editor([Tok("Ans"), Tok("▸%")])
+    state.showing_result = False
+    press(state, k.EQ)
+    assert answer(state) == "600%"
+    assert state.annunciators()["K"]
+    assert answer(press(state, "2", k.EQ)) == "6"

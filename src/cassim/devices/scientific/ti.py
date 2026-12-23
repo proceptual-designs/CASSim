@@ -394,7 +394,7 @@ def _operations(state: ScientificState, key: str, counted: tuple[int, int]) -> b
                 state.ti_op_count = (n, counted[1] + 1 if again else 1)
         case k.EQ if state.ti_setting_op == K_OP:
             _keep_constant(state)
-        case k.EQ if state.ti_k_on:
+        case k.EQ if state.ti_k_on and not _converting(state):
             _apply_constant(state)
         case k.EQ if state.ti_setting_op:
             state.ti_ops[state.ti_setting_op] = copy.deepcopy(state.editor.items)
@@ -495,6 +495,14 @@ def _keep_constant(state: ScientificState) -> None:
         state.ti_k_on = state.ti_k_kept = True
     else:
         state.ti_ops.pop(K_OP, None)
+
+
+def _converting(state: ScientificState) -> bool:
+    """Whether the entry ends in a conversion (▸F◂▸D, ▸%): it changes an answer's form, so the
+    constant is left out, or the value would change instead (a guess: simulator-todo AR10)."""
+    items = state.editor.items
+    last = items[-1] if items and not state.showing_result else None
+    return isinstance(last, Tok) and last.id in CONVERSION_MARKS
 
 
 def _apply_constant(state: ScientificState) -> None:
