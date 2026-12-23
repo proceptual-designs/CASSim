@@ -42,7 +42,7 @@ test = [
     "pytest-playwright",
     "pillow",
     "pytest-xdist>=3.8.0",
-    "filelock>=4.2.5",
+    "filelock>=4.3.0",
     "jsonschema>=4.26.0",
 ]
 web = [
