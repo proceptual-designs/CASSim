@@ -35,7 +35,7 @@ APP_HINTS = {
 }
 APP_GLYPHS = {
     "nspire": "ℕ",  # noqa: RUF001 - requested double-struck N
-    "classpad": "ℂ",  # noqa: RUF001 - requested double-struck C
+    "classpad": "ℂ",
     "prime": "ℙ",  # noqa: RUF001 - requested double-struck P
 }
 # The letters' font. Noto Sans Math has them (Noto Sans Symbols 2 does not, so they once came

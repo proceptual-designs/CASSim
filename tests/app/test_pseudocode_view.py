@@ -1520,22 +1520,54 @@ def test_an_example_asks_before_replacing_unsaved_work() -> None:
     assert app.source() == "x ← 1\n"  # not replaced: the answer was not given
 
 
+def mode_words(app: CodeApp) -> tuple[object, object]:
+    """What the Modes button shows, and what a screen reader says for it."""
+    text = app.mode_button.content
+    assert isinstance(text, ft.Text)
+    return text.value, text.semantics_label
+
+
+def test_the_modes_panel_offers_every_mode_and_each_choice_holds_at_once() -> None:
+    """FR-SET-001, FR-SET-003: one button shows the modes, and its panel has them in words
+    (Simon, 2026-12-24)."""
+    shell = StoringShell()
+    app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
+    app.choose_mode("angle_mode", "degree")
+    app.open_modes()
+    panel = shell.dialogs[-1]
+    rows = [c for c in panel.content.controls if isinstance(c, ft.Row)]
+    switches = [cast("ft.SegmentedButton", row.controls[1]) for row in rows]
+    assert [[cast("ft.Text", s.label).value for s in switch.segments] for switch in switches] == [
+        ["Approx", "Auto", "Exact"],
+        ["Radian", "Degree"],
+        ["ℝ Real", "ℂ Complex"],
+    ]
+    assert [switch.selected for switch in switches] == [["approx"], ["degree"], ["real"]]
+    for switch, value in zip(switches, ("exact", "radian", "complex"), strict=True):
+        switch.selected = [value]
+        cast("Any", switch.on_change)(SimpleNamespace(control=switch))
+    assert (app.number_mode, app.angle_mode, app.domain_mode) == ("exact", "radian", "complex")
+    assert mode_words(app) == ("Exact  Rad  ℂ", "Modes: Exact, Radian, Complex")
+    assert app.settings().complex_domain
+    panel.actions[0].on_click(None)
+    assert shell.dialogs == []
+
+
 def test_number_and_angle_belong_to_the_program_and_live_on_the_toolbar() -> None:
     """SDD-15 section 6: one place for each setting. The toolbar sets them; a saved program
     keeps them; Settings no longer repeats them."""
     shell = StoringShell()
     app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
     app.saved.fresh()
-    app.cycle_number(None)  # ty: ignore[invalid-argument-type]
-    app.toggle_angle(None)  # ty: ignore[invalid-argument-type]
-    app.toggle_domain(None)  # ty: ignore[invalid-argument-type]
+    app.choose_mode("number_mode", "auto")
+    app.choose_mode("angle_mode", "degree")
+    app.choose_mode("domain_mode", "complex")
     assert app.saved.dirty()  # a mode change is a change to the program
     text = app._dump("Modes")
     other = CodeApp(StoringShell())  # ty: ignore[invalid-argument-type]
     other._load_saved(text, "Modes")
     assert (other.number_mode, other.angle_mode) == ("auto", "degree")
-    assert other.number_button.content == "Auto"
-    assert other.domain_button.content == "Complex"
+    assert mode_words(other) == ("Auto  Deg  ℂ", "Modes: Auto, Degree, Complex")
     assert other.settings().complex_domain
     app.open_settings()
     settings = shell.dialogs[-1]
@@ -1544,14 +1576,19 @@ def test_number_and_angle_belong_to_the_program_and_live_on_the_toolbar() -> Non
     assert "Angle" not in words
 
 
-@pytest.mark.parametrize("button", ["cycle_number", "toggle_angle", "toggle_domain"])
-def test_a_mode_change_is_kept_at_once_and_marks_the_program_changed(button: str) -> None:
+@pytest.mark.parametrize(
+    ("attribute", "value"),
+    [("number_mode", "exact"), ("angle_mode", "degree"), ("domain_mode", "complex")],
+)
+def test_a_mode_change_is_kept_at_once_and_marks_the_program_changed(
+    attribute: str, value: str
+) -> None:
     """FR-SET-003: chosen last and then reloaded, the mode was lost, and no `*` showed."""
     app = CodeApp(StoringShell())  # ty: ignore[invalid-argument-type]
     app.saved.fresh()
     named: list[bool] = []
     app.show_name = lambda: named.append(app.saved.dirty())  # ty: ignore[invalid-assignment]
-    getattr(app, button)(None)
+    app.choose_mode(attribute, value)
     assert named == [True]
 
 
@@ -1574,17 +1611,17 @@ def test_run_can_be_pressed_again_after_a_fault_in_the_run(
 def test_real_or_complex_is_kept_only_when_complex_and_starts_real() -> None:
     """FR-SET-003: Real by default; a program saved before the choice existed is unchanged."""
     app = CodeApp(StoringShell())  # ty: ignore[invalid-argument-type]
-    assert app.domain_button.content == "Real"
+    assert mode_words(app)[0] == "Approx  Rad  ℝ"
     assert not app.settings().complex_domain
     old = app._dump("Old")
     assert "domain" not in json.loads(old)
-    app.toggle_domain(None)  # ty: ignore[invalid-argument-type]
+    app.choose_mode("domain_mode", "complex")
     assert json.loads(app._dump("New"))["domain"] == "complex"
     assert "domain=complex" in app.file_text()
     app._load_saved(old, "Old")
-    assert app.domain_button.content == "Real"
-    app.toggle_domain(None)  # ty: ignore[invalid-argument-type]
-    app.toggle_domain(None)  # ty: ignore[invalid-argument-type]
+    assert mode_words(app)[0] == "Approx  Rad  ℝ"
+    app.choose_mode("domain_mode", "complex")
+    app.choose_mode("domain_mode", "real")
     assert app.domain_mode == "real"
 
 
@@ -1597,7 +1634,7 @@ def test_a_share_link_opens_its_program_without_running_it() -> None:
     shell.share_link = lambda url, what, width=420: shared.append(url)  # ty: ignore[unresolved-attribute]
     app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
     app.set_source("print 6 × 7\n")
-    app.toggle_angle(None)  # ty: ignore[invalid-argument-type]
+    app.choose_mode("angle_mode", "degree")
     app.open_share_link()
     (url,) = shared
     fragment = url.split("#", 1)[1]
@@ -1766,7 +1803,7 @@ def _right_column_offset(app: CodeApp) -> float:
     return offset
 
 
-@pytest.mark.parametrize(("width", "height"), [(915, 412), (930, 430)])
+@pytest.mark.parametrize(("width", "height"), [(915, 412), (800, 360)])
 @pytest.mark.parametrize("scale", [1.0, 1.5])
 def test_run_lines_up_with_the_right_column_on_a_phone_on_its_side(
     width: int, height: int, scale: float
@@ -1778,19 +1815,11 @@ def test_run_lines_up_with_the_right_column_on_a_phone_on_its_side(
     assert _run_group_offset(app) == right
     assert app.left_host is not None
     assert right == right_column_left(app.left_host.width or 0, splitter=False)
-    assert right >= TOOLBAR_SPAN + 8  # clear of Real or Complex
+    assert right >= TOOLBAR_SPAN + 8  # clear of √π
 
     app.page.width = width + 60  # a resize keeps it lined up
     app.on_resize(SimpleNamespace())  # ty: ignore[invalid-argument-type]
     assert _run_group_offset(app) == _right_column_offset(app)
-
-
-def test_run_follows_the_top_bar_on_a_narrow_phone_on_its_side() -> None:
-    """800 px wide, Complex would reach 18 px past the right column's left edge."""
-    app = sized_app(800, 360)
-    body_of(app)
-    assert app.toolbar_lead is None
-    assert app.toolbar.controls[-1] is app.run_row
 
 
 def test_run_follows_the_top_bar_when_the_left_column_is_too_narrow() -> None:
@@ -2631,7 +2660,7 @@ def test_an_example_from_the_menu_opens_in_pseudocode_approx_and_radian() -> Non
     assert app.language == "pseudocode"
     assert (app.number_mode, app.angle_mode) == ("approx", "radian")
     assert app.source() == POLYNOMIAL_NEWTON
-    assert app.number_button.content == "Approx"
+    assert mode_words(app)[0] == "Approx  Rad  ℝ"
 
 
 def test_the_horizontal_trace_keeps_its_code_column_in_view() -> None:
