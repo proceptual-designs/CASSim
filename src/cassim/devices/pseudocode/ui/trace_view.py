@@ -2,7 +2,7 @@
 the slider and step count, Vertical | Horizontal, and the grid. A `TraceSource` says where
 Step stops and what the table holds at a cursor, so the same view can show any part of a run.
 
-The style, the update guard and the row and pass windows are the main trace pane's too
+The style and the update guard are the main trace pane's too
 (`cassim.devices.pseudocode.ui.app` imports them from here).
 """
 
@@ -18,10 +18,6 @@ import flet as ft
 from cassim.app.theme import Theme
 from cassim.devices.pseudocode.ui.trace_grid import Column, TraceGrid
 
-# Drawing every row of a long trace made each Step slow (Flet sends every cell): the table
-# draws the last rows and loop passes up to the cursor, and the slider reaches earlier ones.
-TRACE_ROW_WINDOW = 200
-TRACE_PASS_WINDOW = 40
 SCRUBBER_TICKS = 50  # a slider with more steps than this has no tick marks
 HORIZONTAL_TITLE = "Horizontal trace needs one loop"
 
@@ -82,14 +78,15 @@ def spring_back(switch: ft.SegmentedButton, tapped: str, real: str) -> None:
 
 @dataclass
 class Drawn:
-    """A table to draw: its columns, rows, the rows that open a call, and a note above it.
-    `frozen` keeps the first column in view (the horizontal layout's Code)."""
+    """A table to draw: its columns, rows and the rows that open a call.
+    `frozen` keeps the first column in view (the horizontal layout's Code), and `reached` is
+    the pass the cursor is in."""
 
     columns: list[Column]
     rows: list[list[str]]
     calls: dict[int, int] = field(default_factory=dict)
-    note: str = ""
     frozen: bool = False
+    reached: int = 0
 
 
 class TraceSource(Protocol):
@@ -142,7 +139,6 @@ class TraceView:
         )
         self.switch = layout_switch(theme, self.choose_layout)
         self.switch.selected = [layout]
-        self.note = ft.Text("", size=12, italic=True, visible=False)
         self.host = ft.Column([], expand=True, spacing=4)
         self.button_row = ft.Row([*self.buttons, self.switch], spacing=6, wrap=True, run_spacing=6)
         self.step_row = ft.Row(
@@ -211,22 +207,10 @@ class TraceView:
             safe_update(self.switch)
         drawn = drawn or Drawn([], [])
         if drawn.frozen:
-            grid = self.grid.build_frozen(drawn.columns, drawn.rows)
-            note = drawn.note
+            grid = self.grid.build_frozen(drawn.columns, drawn.rows, drawn.reached)
         else:
-            rows, calls = drawn.rows, drawn.calls
-            hidden = max(0, len(rows) - TRACE_ROW_WINDOW)
-            if hidden:
-                rows = rows[hidden:]
-                calls = {row - hidden: step for row, step in calls.items() if row >= hidden}
-            grid = self.grid.build(drawn.columns, rows, calls, first_step=hidden + 1)
-            note = drawn.note or (
-                f"Rows 1 to {hidden} are hidden; drag the slider back to see them."
-                if hidden
-                else ""
-            )
-        self.note.value, self.note.visible = note, bool(note)
-        self.host.controls = [self.note, grid]
+            grid = self.grid.build(drawn.columns, drawn.rows, drawn.calls)
+        self.host.controls = [grid]
         safe_update(self.host)
         stops = self.source.stops()
         reached = self.reached()

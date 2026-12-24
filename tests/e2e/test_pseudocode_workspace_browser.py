@@ -5,6 +5,8 @@ import time
 from collections.abc import Generator
 from contextlib import contextmanager
 from io import BytesIO
+from itertools import pairwise
+from typing import cast
 
 import pytest
 from PIL import Image
@@ -230,6 +232,47 @@ def test_workspace_and_trace_columns_resize(browser: Browser, site) -> None:
         assert locked_header is not None
         assert abs(locked_header["y"] - original_header_y) < 2
         expect(page.get_by_text("Resize a column", exact=True)).to_be_attached()
+
+
+def test_a_long_trace_scrolls_through_the_whole_run(browser: Browser, site) -> None:
+    """FR-TRC-002: rows are built as they come near the view, so after Last, a jump to the top,
+    one to the middle and a Back the table must be full of rows, never blank space. (Which rows
+    they are is in tests/app: a cell's text is not in the accessibility tree.)"""
+    with code_app(browser, site[1], 1100, 760) as page:
+        editor = page.locator("textarea").first
+        clear_editor(page, editor)
+        page.keyboard.insert_text("t ← 0\nfor i from 1 to 300\n  t ← t + i\nend for")
+        page.wait_for_timeout(AID_WAIT)
+        page.get_by_role("button", name=re.compile("^Run")).dispatch_event("click")
+        expect(page.get_by_text("0 / 601 steps", exact=True)).to_be_attached(timeout=15_000)
+        header = page.get_by_text("Calcs / Output", exact=True).bounding_box()
+        assert header is not None
+        x, top = int(header["x"]) + 40, int(header["y"] + header["height"])
+
+        def rows_in_view() -> int:
+            """The horizontal lines between rows, down one column of the table's pixels."""
+            shot = Image.open(BytesIO(page.screenshot())).convert("L")
+            column = [cast("int", shot.getpixel((x, y))) for y in range(top + 20, top + 300)]
+            return sum(1 for a, b in pairwise(column) if b - a > 40)
+
+        def wait_for_rows() -> None:
+            deadline = time.monotonic() + 15
+            while rows_in_view() < 5 and time.monotonic() < deadline:
+                page.wait_for_timeout(200)
+            assert rows_in_view() >= 5
+
+        assert rows_in_view() == 0  # First: no row yet
+        page.get_by_role("button", name="Last", exact=True).dispatch_event("click")
+        expect(page.get_by_text("601 / 601 steps", exact=True)).to_be_attached(timeout=15_000)
+        wait_for_rows()
+        page.mouse.move(x, top + 120)
+        for distance in (-100_000, 300 * 38, -100_000):  # the top, the middle, the top again
+            page.mouse.wheel(0, distance)
+            page.wait_for_timeout(REDRAW)
+            wait_for_rows()
+        page.get_by_role("button", name="Back", exact=True).dispatch_event("click")
+        expect(page.get_by_text("600 / 601 steps", exact=True)).to_be_attached(timeout=15_000)
+        wait_for_rows()
 
 
 def test_settings_hold_line_numbers_and_typing_aid(browser: Browser, site) -> None:
