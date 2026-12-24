@@ -101,9 +101,12 @@ def _solve(host: Host, args: tuple[ast.Expr, ...], *, complex_roots: bool) -> Va
     else:
         unit = host.settings.angle
         system = [angles.trig_to_radians(equation, unit) for equation in equations]
+        limits = [angles.trig_to_radians(each, unit) for each in host.constraints]
         condition = cas.solve_system(system, symbols)
+        if condition is not None:
+            condition = cas.within(condition, limits)
         if condition is None and not complex_roots:
-            condition = cas.numeric_system(system, symbols)
+            condition = cas.numeric_system(system, symbols, limits)
             if condition is not None:
                 host.warn(errors.NUMERIC_SOLUTION)
         if condition is not None:

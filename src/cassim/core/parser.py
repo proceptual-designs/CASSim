@@ -236,8 +236,8 @@ class _Parser:
         if op in POSTFIX_OPS:
             self._advance()
             name = _primed_name(left) if op == "'" else ""
-            if name and self._accept("("):  # `y'(0)`, deSolve's second condition
-                return Call(name + op, self._items(")", MISSING_CLOSE_PAREN))
+            if name and self._accept("("):
+                return self._primed_call(left, name + op)
             return Postfix(op, left)
         if op == "[":
             return self._index(left)
@@ -246,6 +246,24 @@ class _Parser:
         if op == "▶":
             return self._convert(left)
         return self._compare(left) if op in COMPARE_OPS else self._binary(left)
+
+    def _primed_call(self, left: Expr, name: str) -> Expr:
+        """`y'(0)`, deSolve's second condition. But `y'(x+1)^2` is y' times (x+1)^2: the power
+        is the bracket's."""
+        items = self._items(")", MISSING_CLOSE_PAREN)
+        if len(items) != 1 or not self._binds_tightly():
+            return Call(name, items)
+        factor = items[0]
+        while (extended := self._extend(factor, Prec.MUL + 1)) is not None:
+            factor = extended
+        return Binary("*", Postfix("'", left), factor)
+
+    def _binds_tightly(self) -> bool:
+        """Whether a power or a postfix operator follows, which goes with what is just before."""
+        if self._tok.kind is not Kind.OP or self._starts_next_element(self._tok):
+            return False
+        op = self._tok.text
+        return op in POSTFIX_OPS or op in {"^", ".^"}
 
     def _binary(self, left: Expr) -> Binary:
         op = self._advance().text

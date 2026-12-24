@@ -1,5 +1,7 @@
 """Conversions between the document's angle unit and radians."""
 
+from collections.abc import Callable
+
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.settings import Angle
 from cassim.core.values import Raw
@@ -27,6 +29,12 @@ def trig_to_radians(raw: Raw, unit: Angle) -> Raw:
 def trig_from_radians(raw: Raw, unit: Angle) -> Raw:
     half_turn = _HALF_TURN.get(unit)
     return raw if half_turn is None else cas.trig_from_radians(raw, half_turn)
+
+
+def in_typed_unit(raw: Raw, unit: Angle, function: Callable[[Raw], Raw]) -> Raw:
+    """`function(raw)` for one that splits or joins angles (`tExpand`, `tCollect`)."""
+    half_turn = _HALF_TURN.get(unit)
+    return function(raw) if half_turn is None else cas.in_typed_unit(raw, half_turn, function)
 
 
 def substitute(raw: Raw, variable: Raw, value: Raw, unit: Angle) -> Raw:
