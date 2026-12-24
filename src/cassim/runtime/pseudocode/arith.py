@@ -117,7 +117,7 @@ def div(a: object, b: object, settings: Settings) -> object:
         if isinstance(x, int | Fraction) and isinstance(y, int | Fraction):
             return norm(Fraction(x) / Fraction(y))
         return _combine(x, y, exact_complex.div, operator.truediv)
-    return norm(operator.truediv(_plain(x), _plain(y)))
+    return norm(_plain(x) / _plain(y))
 
 
 def floordiv(a: object, b: object) -> object:
@@ -164,7 +164,7 @@ def _power(a: Number, b: Number, settings: Settings) -> Number:
     if isinstance(a, Gaussian) and isinstance(b, int) and (b >= 0 or settings.number != "approx"):
         return exact_complex.power(a, b)
     real_inputs = not (is_complex(a) or is_complex(b))
-    result = operator.pow(_plain(a), _plain(b))
+    result = _plain(a) ** _plain(b)
     if isinstance(result, complex) and real_inputs and not settings.complex_domain:
         raise PseudocodeRuntimeError(
             f"the result is not a real number (Real domain{CHOOSE_COMPLEX})"

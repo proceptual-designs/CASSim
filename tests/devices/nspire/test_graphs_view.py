@@ -1120,7 +1120,7 @@ def test_by_touch_a_hold_on_a_curve_takes_it_and_a_still_hold_opens_its_menu() -
         graph_tools.perform(graphs, argument)
     assert graphs.functions[0].expression != "x^2"
     actions.clear()
-    arm = graphs.window.to_screen(-2.5, graphs.functions[0].compiled(-2.5), 400, 440)  # ty: ignore[call-non-callable]
+    arm = graphs.window.to_screen(-2.5, graphs.functions[0].compiled(-2.5), 400, 440)  # ty: ignore[not-callable]
     view.refresh(graphs, 400, 440)
     _long(view, *arm)
     view._hold_end()  # it did not move

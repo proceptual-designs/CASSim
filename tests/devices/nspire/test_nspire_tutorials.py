@@ -48,7 +48,7 @@ def found(control: object, kind: type) -> list:
 
 
 def typed(app: object, text: str) -> None:
-    app.state.run_action("insert_linear", text)  # ty: ignore[unresolved-attribute]
+    app.state.run_action("insert_linear", text)  # ty: ignore[missing-attribute]
 
 
 def test_tutorials_goes_to_handheld_view_and_back_to_the_view_before() -> None:
@@ -220,13 +220,13 @@ CLOSES = {
 
 def close_by_the_cassim_key(app: object) -> None:
     """CASSim key, then Tutorials, on the handheld: the menu a student uses in a lesson."""
-    app.press_cassim()  # ty: ignore[unresolved-attribute]
-    state = app.state  # ty: ignore[unresolved-attribute]
+    app.press_cassim()  # ty: ignore[missing-attribute]
+    state = app.state  # ty: ignore[missing-attribute]
     assert state.menu is not None
     assert state.menu.open  # the gate lets CASSim's own menu open (SDD-17 section 6.1)
     labels = [item.label for item in state.menu.root.items]
-    app.press(str(labels.index("Tutorials") + 1))  # ty: ignore[unresolved-attribute]
-    app.refresh()  # ty: ignore[unresolved-attribute]
+    app.press(str(labels.index("Tutorials") + 1))  # ty: ignore[missing-attribute]
+    app.refresh()  # ty: ignore[missing-attribute]
 
 
 CLOSES["the CASSim key"] = close_by_the_cassim_key
@@ -235,13 +235,13 @@ CLOSES["the CASSim key"] = close_by_the_cassim_key
 def usable(app: object) -> None:
     """The student's calculator works: their document, no gate, no dialog, keys that type and
     calculate, and the view laid out for the window."""
-    state = app.state  # ty: ignore[unresolved-attribute]
-    assert not app.tutorials.on  # ty: ignore[unresolved-attribute]
+    state = app.state  # ty: ignore[missing-attribute]
+    assert not app.tutorials.on  # ty: ignore[missing-attribute]
     assert state.gate is None
     assert state.form is None
     assert state.menu is None
     for key in ("7", "times", "6", "enter"):
-        app.press(key)  # ty: ignore[unresolved-attribute]
+        app.press(key)  # ty: ignore[missing-attribute]
     calculator = calculator_of(state.document.current)
     assert calculator is not None
     assert calculator.history[-1].result.text == "42"
@@ -274,11 +274,11 @@ def test_closing_tutorials_part_way_through_a_lesson_gives_the_calculator_back(
     mine = app.state.document
     app.set_mode(view)
     app.show_dialog("panel:tutorials")
-    app.tutorials.pick(lesson.id)  # ty: ignore[unresolved-attribute]
+    app.tutorials.pick(lesson.id)  # ty: ignore[missing-attribute]
     app.tutorials.start()
     run = app.tutorials.run
     assert run is not None
-    for step in lesson.steps[:steps]:  # ty: ignore[unresolved-attribute]
+    for step in lesson.steps[:steps]:  # ty: ignore[missing-attribute]
         for act in step.do:
             run.perform(act)
     app.refresh()
@@ -304,7 +304,8 @@ def test_an_expected_result_is_drawn_as_the_history_draws_it() -> None:
     assert isinstance(line, cv.Canvas)
     assert line.height is not None
     assert drawn.height > line.height  # taller than a line: stacked
-    assert [node.kind for node in result_row("1/2") or ()] == [Kind.FRACTION]  # ty: ignore[unresolved-attribute]
+    kinds = [getattr(node, "kind", node) for node in result_row("1/2") or ()]
+    assert kinds == [Kind.FRACTION]
     assert app.tutorials.expected("Done") is None  # a message stays as text
 
 
@@ -413,7 +414,7 @@ def test_test_me_leaves_the_keys_free_and_checks_the_answer() -> None:
 
 def ringed(app: object) -> list[str]:
     """The keypad keys drawn with the lesson's ring."""
-    keypad = app.keypad  # ty: ignore[unresolved-attribute]
+    keypad = app.keypad  # ty: ignore[missing-attribute]
     accent = keypad.theme.panel_accent
     found = []
     for row, keys in zip(keypad.control.controls, keypad.state.keypad, strict=True):
@@ -511,16 +512,16 @@ def test_the_doc_key_glows_for_a_doc_menu_and_right_to_leave_a_power() -> None:
 
 def _at_ctrl_enter(app: object) -> lessons.LessonRun:
     """The definite-integral lesson at its last step, the integral brought down."""
-    app.show_dialog("panel:tutorials")  # ty: ignore[unresolved-attribute]
-    app.tutorials.pick(lessons.DEFINITE_INTEGRAL.id)  # ty: ignore[unresolved-attribute]
-    app.tutorials.start()  # ty: ignore[unresolved-attribute]
-    run = app.tutorials.run  # ty: ignore[unresolved-attribute]
+    app.show_dialog("panel:tutorials")  # ty: ignore[missing-attribute]
+    app.tutorials.pick(lessons.DEFINITE_INTEGRAL.id)  # ty: ignore[missing-attribute]
+    app.tutorials.start()  # ty: ignore[missing-attribute]
+    run = app.tutorials.run  # ty: ignore[missing-attribute]
     assert run is not None
     for step in lessons.DEFINITE_INTEGRAL.steps[:3]:
         for act in step.do:
             run.perform(act)
     for key in ("up", "up", "enter"):
-        app.press(key)  # ty: ignore[unresolved-attribute]
+        app.press(key)  # ty: ignore[missing-attribute]
     return run
 
 
@@ -584,14 +585,14 @@ def test_every_combination_a_lesson_asks_for_can_be_pressed_key_by_key(
     the [ctrl] tap is never refused."""
     app, _ = handheld_app(1200, 800)
     app.show_dialog("panel:tutorials")
-    app.tutorials.pick(lesson.id)  # ty: ignore[unresolved-attribute]
+    app.tutorials.pick(lesson.id)  # ty: ignore[missing-attribute]
     app.tutorials.start()
     run = app.tutorials.run
     assert run is not None
-    for step in lesson.steps[:number]:  # ty: ignore[unresolved-attribute]
+    for step in lesson.steps[:number]:  # ty: ignore[missing-attribute]
         for act in step.do:
             run.perform(act)
-    acts = lesson.steps[number].do  # ty: ignore[unresolved-attribute]
+    acts = lesson.steps[number].do  # ty: ignore[missing-attribute]
     for act in acts[: acts.index(lessons.Key(combo))]:
         run.perform(act)
     app.refresh()
@@ -703,18 +704,18 @@ CHIP_MOST = 24  # characters: the Next chip on the tucked tab fits a phone (Simo
 def _menu_by_keys(app: object, chip: str) -> None:
     """A menu step done as a student does it: the key that glows opens the menu, then each
     level's item by the number the Next chip shows (only the next level's)."""
-    glow = app.tutorials.glowing()  # ty: ignore[unresolved-attribute]
-    menu = app.state.menu  # ty: ignore[unresolved-attribute]
+    glow = app.tutorials.glowing()  # ty: ignore[missing-attribute]
+    menu = app.state.menu  # ty: ignore[missing-attribute]
     if not glow and menu is not None and menu.open:
         labels = [row.label for row in menu.view().rows]
         if chip in labels:  # a list with no keys: its item is tapped
-            app.state.run_action("menu_pick", f"{len(menu.levels) - 1}:{labels.index(chip)}")  # ty: ignore[unresolved-attribute]
-            app.refresh()  # ty: ignore[unresolved-attribute]
+            app.state.run_action("menu_pick", f"{len(menu.levels) - 1}:{labels.index(chip)}")  # ty: ignore[missing-attribute]
+            app.refresh()  # ty: ignore[missing-attribute]
             return
     keys = glow.split("+") if glow else [chip.split(maxsplit=1)[0].lower()]
     for key in keys:
-        app.press(key)  # ty: ignore[unresolved-attribute]
-    app.refresh()  # ty: ignore[unresolved-attribute]
+        app.press(key)  # ty: ignore[missing-attribute]
+    app.refresh()  # ty: ignore[missing-attribute]
 
 
 def _guided(lesson: object, choose: str) -> str:
@@ -724,7 +725,7 @@ def _guided(lesson: object, choose: str) -> str:
     the lesson finishes, else where it stuck."""
     app, _ = handheld_app(1200, 800)
     app.show_dialog("panel:tutorials")
-    app.tutorials.pick(lesson.id)  # ty: ignore[unresolved-attribute]
+    app.tutorials.pick(lesson.id)  # ty: ignore[missing-attribute]
     app.tutorials.start()
     run = app.tutorials.run
     assert run is not None
@@ -773,13 +774,13 @@ def _guided(lesson: object, choose: str) -> str:
 def _choose_listed(app: object, target: object, choose: str) -> str:
     """With a list open, the item the panel names chosen from it; "" when done or no list
     is open, else what is wrong."""
-    state = app.state  # ty: ignore[unresolved-attribute]
+    state = app.state  # ty: ignore[missing-attribute]
     menu = state.menu
     if menu is None or not menu.open:
         return ""
-    named = app.tutorials.target_text(target)  # ty: ignore[unresolved-attribute]
+    named = app.tutorials.target_text(target)  # ty: ignore[missing-attribute]
     labels = [row.label for row in menu.view().rows]
-    if app.tutorials.glowing() or named not in labels:  # ty: ignore[unresolved-attribute]
+    if app.tutorials.glowing() or named not in labels:  # ty: ignore[missing-attribute]
         return f"opened a list without {named!r}, or a key still glows"
     index = labels.index(named)
     if choose == "tap":
@@ -787,9 +788,9 @@ def _choose_listed(app: object, target: object, choose: str) -> str:
     else:  # a grid goes cell by cell to the right, a list down
         step = "right" if menu.level.item.columns else "down"
         while menu.level.index != index:
-            app.press(step)  # ty: ignore[unresolved-attribute]
-        app.press("enter")  # ty: ignore[unresolved-attribute]
-    app.refresh()  # ty: ignore[unresolved-attribute]
+            app.press(step)  # ty: ignore[missing-attribute]
+        app.press("enter")  # ty: ignore[missing-attribute]
+    app.refresh()  # ty: ignore[missing-attribute]
     return ""
 
 
@@ -832,8 +833,8 @@ def test_the_pi_key_opens_its_list_in_a_typing_step_and_the_panel_names_i() -> N
 
 def _tap_down_arrow(app: object, name: str) -> None:
     """A finger down on a keypad arrow (its lift may never come: see below)."""
-    key = next(k for row in app.state.keypad for k in row if k.name == name)  # ty: ignore[unresolved-attribute]
-    control = app.keypad._key(key)  # ty: ignore[unresolved-attribute]
+    key = next(k for row in app.state.keypad for k in row if k.name == name)  # ty: ignore[missing-attribute]
+    control = app.keypad._key(key)  # ty: ignore[missing-attribute]
     assert isinstance(control, ft.GestureDetector)
     control.on_tap_down(None)
 

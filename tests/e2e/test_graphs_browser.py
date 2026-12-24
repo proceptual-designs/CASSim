@@ -144,6 +144,8 @@ def test_the_mouse_cursor_shows_what_a_drag_would_do(
     app.type_text("x^2")
     app.press("ArrowRight")
     app.press("Enter")
+    # there is nothing to trace until f1 is defined, about half a second after Enter
+    expect(app.page.get_by_text("Untitled*").first).to_be_visible(timeout=30000)
     expect(app.page.get_by_text("Plotting…")).to_be_hidden(timeout=30000)
     # A traced point at (1, 1). On a loaded machine the spare engine (a second Pyodide worker,
     # booted a few seconds after the first: decision 0053) took the trace's keys' time: they

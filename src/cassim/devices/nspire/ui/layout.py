@@ -109,7 +109,7 @@ def handheld_plan(
     viewport_h: float | None,
     width_units: float,
     height_units: float,
-    sizing: Sizing = Sizing(),  # noqa: B008 - frozen, so one shared default is safe
+    sizing: Sizing = Sizing(),
 ) -> HandheldPlan:
     """The arrangement and scales for the window. By default each part is as large as the window
     allows across the split (so a phone in portrait has the screen and the keys full width), and

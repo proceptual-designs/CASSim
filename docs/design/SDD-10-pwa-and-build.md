@@ -15,7 +15,7 @@ A folder of static files that any free host can serve at the root (the default, 
 | `stage` | Copies the `cassim` package (without `assets`) and a generated `main.py` into a temp folder (`%TEMP%/cassim_web_app`), with `src/assets` holding the app's assets (fonts, CodeMirror, the local-run icons, without the desktop window's `.ico`) and a generated `pyproject.toml` that names only `flet`. | `flet publish` reads a self-contained app folder. The staged `main.py` imports `cassim.app.main.main` and starts it; it never imports SymPy (0027). |
 | `flet publish src/main.py --distpath DIST [--base-url B] [--no-cdn]` | Flet's static web build: Flutter app, CanvasKit, Pyodide core, Python worker. | The base build (decision 0002). |
 | `patch_index` | Adds the manifest and meta tags, loading screen and browser status, install and fullscreen bridge to `index.html`. | FR-PWA-001, FR-PWA-003. |
-| `disable_unused_rive` | Disables the unused Rive initializer in Flet 1.0.5's JavaScript CanvasKit build, and fails the build if its expected version or generated code changes. | FR-PWA-002: no Rive CDN request. |
+| `check_renderer` | Fails the build unless it uses CanvasKit, as the files of Flutter's other renderers are removed. | FR-PWA-002 |
 | `vendor_pyodide` | Copies the packages Pyodide still loads at run time (`RUNTIME_PACKAGES`: msgpack, pyyaml) into `pyodide/`. | `flet publish --no-cdn` self-hosts Pyodide core but not its packages (0002). |
 | `write_app_archive` | Replaces Flet's `app.tar.gz` with one holding `main.py`, `cassim` and, under `__pypackages__`, Flet, repath and six, compiled to bytecode. | No micropip and no compiling at start-up (0027). |
 | `vendor_fallback_fonts` | Copies `tools/fallback_fonts/` into `assets/fonts/`. | Flutter fetches Noto fallback fonts for glyphs Roboto lacks; they are committed so the build needs no Google request. |
@@ -57,15 +57,17 @@ An offline Edge run recovered a saved document and settings, switched views and 
 Two instrumented offline cancellations terminated the worker within one second and restored
 variables, but earlier experiments also observed cancellations exceeding one second; those
 samples do not establish compliance with NFR-PERF-004.
-The font test checks views at 1280 x 720, 390 x 844 and 844 x 390 for 404s. If it names a new
+The font test checks views at 1280 x 720, 390 x 844 and 844 x 390 for 404s, and every browser test
+fails if the site was asked for a font it lacks. If it names a new
 font, download it from `https://fonts.gstatic.com/s/<path>` into `tools/fallback_fonts/` with the
 same path.
 
 On reopening, navigations use the cached page without waiting for the site. The browser checks the
 site's service-worker script for updates; the
 `version.json` request is served from the cache when available. Other cached app resources are
-loaded from the service worker, with a network request on a cache miss. Flutter also attempts to
-initialize an unused Rive plugin; the build disables this in the supported Flet JavaScript build.
+loaded from the service worker, with a network request on a cache miss. Flet (since
+1.1.3) loads its Rive engine from a CDN only when an app shows a Rive control, which CASSim never does
+(`tests/e2e/test_pwa.py` checks that it is not asked for).
 The first visit and precache require access to the site. Wait for “Offline: ready” in the CASSim menu before
 disconnecting.
 
@@ -88,7 +90,7 @@ The gate is `uv run python -m tools.local_ci`, run locally before a branch merge
 | Cold start, CDN build | about 35 s |
 | Cold start, vendored | about 15 s |
 | Download | CDN 22 MB dist plus about 33 MB fetched; vendored 73 MB plus 21.7 MB packages (spike) |
-| Current site | 94 precached files, 90 MB (2026-11-12) |
+| Current site | 94 precached files, 68 MB (2026-12-24, Flet 1.1.4) |
 | Start-up, current site (0027, desktop Chromium) | first screen 4.9 s cold, 2.6 s warm; engine ready 6.7 s cold, 4.3 s warm |
 
 No fixed budgets exist (SRS); NFR-PERF-001 and NFR-PERF-005 ask only that they are measured and reported.
@@ -99,8 +101,6 @@ No fixed budgets exist (SRS); NFR-PERF-001 and NFR-PERF-005 ask only that they a
 - One root-hosted Edge run populated the cache but did not acquire a controller within 150 seconds
   while other builds and browser tests were running. An isolated retry succeeded; the cause of the
   timeout is unconfirmed.
-- The Flet 1.0.5 Rive workaround patches generated JavaScript and must be reviewed on a Flet
-  upgrade; the build deliberately fails if its expected version or code changes.
 - The build downloads Pyodide packages and two PyPI wheels at build time; a download failure fails the build. They are cached in `%TEMP%`, not in the repo.
 - `RUNTIME_PACKAGES` and `ENGINE_PACKAGES` must match what Flet and the engine import; a missing one fails only at run time in the browser (the e2e tests catch it).
 - Pyodide upgrade procedure (NFR-MAINT-005) is not written down: bump the version, rebuild, run the e2e suite.

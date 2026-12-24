@@ -71,7 +71,7 @@ def test_a_kept_paste_reads_the_clipboard_when_it_runs() -> None:
     async def pasted() -> str:
         return "42"
 
-    app.shell.pasted = pasted  # ty: ignore[invalid-assignment]
+    app.shell.pasted = pasted
     app.starting = True
     ctrl_v = SimpleNamespace(key="V", shift=False, ctrl=True, alt=False, meta=False)
     asyncio.run(app.on_key(ctrl_v))  # ty: ignore[invalid-argument-type]
@@ -88,7 +88,9 @@ def test_the_queue_refuses_keys_when_full_rather_than_losing_the_first() -> None
     for _ in range(100):
         key(app, "2")
     assert len(app.typeahead) == 64
-    assert app.typeahead[0].arg == "1"  # ty: ignore[unresolved-attribute]
+    first = app.typeahead[0]
+    assert not isinstance(first, str)
+    assert first.arg == "1"
     for task in page.tasks:
         task.close()
 

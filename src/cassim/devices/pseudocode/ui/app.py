@@ -1006,7 +1006,7 @@ class CodeApp:
         # goes (code review, 2026-12-19)
         self.tutorials.stop()
         if self.cm is not None:
-            import js  # ty: ignore[unresolved-import]  # noqa: PLC0415
+            import js  # ty: ignore[import-not-found]  # noqa: PLC0415
 
             host = js.document.getElementById("cassim-codemirror")
             if host:
@@ -1022,7 +1022,7 @@ class CodeApp:
         """True only with a page document: the web build's UI runs in a worker, which has `js`
         but no `document`, so CodeMirror cannot be mounted there."""
         try:
-            import js  # ty: ignore[unresolved-import]  # noqa: PLC0415
+            import js  # ty: ignore[import-not-found]  # noqa: PLC0415
         except ImportError:
             return False
         return hasattr(js, "document")
@@ -2034,8 +2034,8 @@ class CodeApp:
         return f"{source}\nprint {stripped}"
 
     async def start_codemirror(self) -> None:
-        import js  # ty: ignore[unresolved-import]  # noqa: PLC0415
-        from pyodide.ffi import create_proxy, to_js  # ty: ignore[unresolved-import]  # noqa: PLC0415
+        import js  # ty: ignore[import-not-found]  # noqa: PLC0415
+        from pyodide.ffi import create_proxy, to_js  # ty: ignore[import-not-found]  # noqa: PLC0415
 
         document = js.document
         for url in (
@@ -2134,7 +2134,7 @@ if (!window.CASSimPseudocodeModeDefined) {
         self.position_codemirror()
 
     def install_typing_aids(self) -> None:
-        import js  # ty: ignore[unresolved-import]  # noqa: PLC0415
+        import js  # ty: ignore[import-not-found]  # noqa: PLC0415
 
         assert self.cm is not None
 
@@ -2178,7 +2178,7 @@ window.CASSimTypingAids = function(editor, change) {
     def position_codemirror(self) -> None:
         if self.cm is None:
             return
-        import js  # ty: ignore[unresolved-import]  # noqa: PLC0415
+        import js  # ty: ignore[import-not-found]  # noqa: PLC0415
 
         host = js.document.getElementById("cassim-codemirror")
         if not host:
@@ -2211,7 +2211,7 @@ window.CASSimTypingAids = function(editor, change) {
         self.left_scroll = max(0.0, float(event.pixels))
         if self.cm is None:
             return
-        import js  # ty: ignore[unresolved-import]  # noqa: PLC0415
+        import js  # ty: ignore[import-not-found]  # noqa: PLC0415
 
         host = js.document.getElementById("cassim-codemirror")
         if host:
@@ -2534,7 +2534,7 @@ window.CASSimTypingAids = function(editor, change) {
     def replace_code(self, text: str) -> None:
         """All the code replaced as one edit, which Ctrl+Z undoes; the caret stays on its line."""
         if self.cm is not None:
-            from pyodide.ffi import to_js  # ty: ignore[unresolved-import]  # noqa: PLC0415
+            from pyodide.ffi import to_js  # ty: ignore[import-not-found]  # noqa: PLC0415
 
             line = int(self.cm.getCursor().line)
             last = int(self.cm.lastLine())
@@ -3539,8 +3539,8 @@ window.CASSimTypingAids = function(editor, change) {
         self.highlight_line(reached[-1].line if reached else 0)
         if self.cm is not None and vertical is not None and vertical.rows:
             line = vertical.rows[-1].line
-            import js  # ty: ignore[unresolved-import]  # noqa: PLC0415
-            from pyodide.ffi import to_js  # ty: ignore[unresolved-import]  # noqa: PLC0415
+            import js  # ty: ignore[import-not-found]  # noqa: PLC0415
+            from pyodide.ffi import to_js  # ty: ignore[import-not-found]  # noqa: PLC0415
 
             self.cm.setCursor(
                 to_js(

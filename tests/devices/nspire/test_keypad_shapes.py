@@ -18,7 +18,7 @@ def drawn_keys(keypad: Keypad) -> list[tuple[Any, Any]]:
     """Every key piece and the control drawn for it, in order."""
     found = []
     for drawn_row, row in zip(keypad.control.controls, keypad.state.keypad, strict=True):
-        found.extend(zip(row, drawn_row.controls, strict=True))  # ty: ignore[unresolved-attribute]
+        found.extend(zip(row, drawn_row.controls, strict=True))  # ty: ignore[missing-attribute]
     return found
 
 

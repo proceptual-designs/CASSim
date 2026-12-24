@@ -63,7 +63,7 @@ def allowed(theme: Theme) -> set[str]:
 def app_in(name: str) -> CodeApp:
     shell = DummyShell()
     shell.page = SimpleNamespace(width=1200, height=800, padding=0, update=lambda: None)
-    shell.appearance = Appearance(name)  # ty: ignore[unresolved-attribute]
+    shell.appearance = Appearance(name)  # ty: ignore[missing-attribute]
     app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
     app.page.controls = []
     app.arrange()

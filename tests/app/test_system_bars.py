@@ -214,7 +214,7 @@ def test_a_report_with_nothing_held_waits_for_the_resize_that_comes_with_it() ->
     is held, and the report waits with it. Laid out at once (a Pixel 6, 2026-12-17), the layout
     ran between the menu the bars closed and their resize, and Back went Home."""
     page, resize, laid = held()
-    page.on_resize = resize.handle  # ty: ignore[unresolved-attribute]
+    page.on_resize = resize.handle  # ty: ignore[missing-attribute]
     looked: list[str] = []
     waited: list[float] = []
 
@@ -284,12 +284,12 @@ def test_a_closed_apps_held_work_does_not_run_after_it_has_gone(how: str) -> Non
     does). When the hold's time is up, neither the old app's layout nor its report runs."""
     page, resize, laid = held()
     looked: list[str] = []
-    page.on_resize = resize.handle  # ty: ignore[unresolved-attribute]
+    page.on_resize = resize.handle  # ty: ignore[missing-attribute]
     asyncio.run(resize.handle(page.resize(WITH_BARS)))
     assert resize.waits(lambda: looked.append("again"))
     if how == "stop":
         resize.stop()
-    page.on_resize = None  # ty: ignore[unresolved-attribute]
+    page.on_resize = None  # ty: ignore[missing-attribute]
     asyncio.run(run_held(page))
     assert laid == []
     assert looked == []

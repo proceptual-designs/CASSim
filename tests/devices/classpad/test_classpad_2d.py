@@ -332,7 +332,7 @@ def test_edit_menu_items_act_on_the_2d_line() -> None:
     assert app.entry_text() == ""
     shell.clipboard = "x^2+1"
     app.edit_action("paste")
-    app.page.run_tasks()  # ty: ignore[unresolved-attribute]
+    app.page.run_tasks()  # ty: ignore[missing-attribute]
     assert app.entry_text() == "x^(2)+1"
     assert Kind.POWER in [getattr(n, "kind", n) for n in app.entry2d.editor.root]
 
@@ -342,13 +342,13 @@ def test_interactive_takes_the_2d_selection_or_the_place_of_the_cursor() -> None
     key(app, "x", "shift+6", "2", "-", "1")
     app.edit_action("select_all")
     app.interact("factor")
-    app.page.run_tasks()  # ty: ignore[unresolved-attribute]
+    app.page.run_tasks()  # ty: ignore[missing-attribute]
     assert last(app) == ("factor(x^(2)-1)", "(x+1)*(x-1)")  # in this order (check 2, K11)
     key(app, "2", "×")
     key(app, "x", "+", "x")
     key(app, "shift+Arrow Left", "shift+Arrow Left", "shift+Arrow Left")
     app.interact("simplify")
-    app.page.run_tasks()  # ty: ignore[unresolved-attribute]
+    app.page.run_tasks()  # ty: ignore[missing-attribute]
     assert last(app)[0] == "2*simplify(x+x)"  # read back through the parser: its own `*`
 
 
@@ -519,7 +519,7 @@ def test_interactive_on_a_template_beside_a_term_keeps_the_product() -> None:
     key(app, "y", "Arrow Right", "Backspace")  # Backspace highlights the template
     assert app.entry2d.around_selection() == ("x*", "abs(y)", "")
     app.interact("simplify")
-    app.page.run_tasks()  # ty: ignore[unresolved-attribute]
+    app.page.run_tasks()  # ty: ignore[missing-attribute]
     assert last(app)[0] == "x*simplify(abs(y))"
 
 
