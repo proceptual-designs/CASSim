@@ -1070,7 +1070,7 @@ class Frame:
         """Scroll the words on the page to the step's heading, once the redraws of the step's
         start have settled; again if a redraw replaced them while the scroll was on its way.
         Never sent to words a redraw has taken off the page (Flet 1.0.5's answer to it killed
-        the app: `flet_events.guard_invoke_results`), and given up when the step has moved on.
+        the app; mended in 1.1), and given up when the step has moved on.
         When the words never stay on the page through the tries (a slow phone), the step is
         left unscrolled, so the next redraw of it tries again."""
         for _ in range(SCROLL_TRIES):

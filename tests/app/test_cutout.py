@@ -112,7 +112,7 @@ def test_noether_offers_it_in_every_view_and_keeps_clear_when_on(mode: Mode) -> 
     assert isinstance(padding, ft.Padding)
     assert padding.top == 0  # drawn into the strip by the camera
     app.page.update = lambda: None  # ty: ignore[invalid-assignment]
-    app.refresh = lambda: None  # ty: ignore[invalid-assignment]
+    app.refresh = lambda: None
     app.show_dialog("cutout")
     assert shell.avoid_cutout
     item = next(i for i in app.cassim_menu().items if i.arg == "cutout")
@@ -175,7 +175,7 @@ def test_pseudocode_offers_it_and_keeps_clear_when_on() -> None:
     app.apply_insets()
     app.refresh_cassim_menu()
     assert cutout_item(app.cassim_menu) is None
-    shell.offers = INSTALLED  # ty: ignore[unresolved-attribute]
+    shell.offers = INSTALLED  # ty: ignore[missing-attribute]
     app.on_bridge()
     item = cutout_item(app.cassim_menu)
     assert item is not None
@@ -195,7 +195,7 @@ def test_pseudocode_opened_directly_keeps_clear_as_saved(monkeypatch: pytest.Mon
     """The batch review of 2026-12-19: opened without Home, Pseudocode lays itself out before
     the saved choice is read, so it lays itself out again once the appearance is loaded."""
     shell = DummyShell()
-    shell.offers = INSTALLED  # ty: ignore[unresolved-attribute]
+    shell.offers = INSTALLED  # ty: ignore[missing-attribute]
     shell.page = SimpleNamespace(
         width=390, height=844, padding=0, update=lambda: None, add=lambda *_: None
     )
@@ -207,7 +207,7 @@ def test_pseudocode_opened_directly_keeps_clear_as_saved(monkeypatch: pytest.Mon
     async def nothing(*_args: object) -> None:
         return None
 
-    shell.load_appearance = load_appearance  # ty: ignore[unresolved-attribute]
+    shell.load_appearance = load_appearance  # ty: ignore[missing-attribute]
     app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
     monkeypatch.setattr(app, "load_editor_settings", nothing)
     monkeypatch.setattr(app, "apply_theme", lambda *_: None)

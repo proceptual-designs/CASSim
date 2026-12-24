@@ -87,7 +87,7 @@ def test_alt_page_up_and_down_still_go_to_the_first_and_last_step() -> None:
 def test_a_macs_command_key_counts_as_ctrl() -> None:
     app, _ = started()
     calls: list[str] = []
-    app.saved.save = lambda _=None: calls.append("save")  # ty: ignore[invalid-assignment]
+    app.saved.save = lambda _=None: calls.append("save")
     event = SimpleNamespace(key="S", shift=False, ctrl=False, alt=False, meta=True)  # Cmd+S
     app.on_keyboard(cast("ft.KeyboardEvent", event))
     assert calls == ["save"]
@@ -185,7 +185,7 @@ def test_the_plain_arrows_are_left_to_the_code() -> None:
     """Step and Back took the plain arrows, which also move the caret in the code."""
     app, _ = started()
     moved: list[str] = []
-    app.step_forward = lambda _: moved.append("step")  # ty: ignore[invalid-assignment]
+    app.step_forward = lambda _: moved.append("step")
     event = SimpleNamespace(key="Arrow Right", shift=False, ctrl=False, alt=False, meta=False)
     app.on_keyboard(cast("ft.KeyboardEvent", event))
     assert moved == []
@@ -197,8 +197,8 @@ def test_ctrl_s_saves_and_ctrl_o_opens() -> None:
     for a name otherwise; a key pressed while a dialog is open does nothing more."""
     app, _ = started()
     calls: list[str] = []
-    app.saved.save = lambda _=None: calls.append("save")  # ty: ignore[invalid-assignment]
-    app.saved.open = lambda _=None: calls.append("open")  # ty: ignore[invalid-assignment]
+    app.saved.save = lambda _=None: calls.append("save")
+    app.saved.open = lambda _=None: calls.append("open")
     press(app, "save")
     press(app, "open")
     assert calls == ["save", "open"]
@@ -255,8 +255,8 @@ def test_option_arrows_edit_the_text_they_are_in_on_a_mac(
     app, _ = started()
     app.page.platform = platform
     moved: list[str] = []
-    app.step_forward = lambda _=None: moved.append("step")  # ty: ignore[invalid-assignment]
-    app.to_end = lambda _=None: moved.append("last")  # ty: ignore[invalid-assignment]
+    app.step_forward = lambda _=None: moved.append("step")
+    app.to_end = lambda _=None: moved.append("last")
     if in_code:
         app.set_insert_target("code")
     press(app, "step")
@@ -278,6 +278,6 @@ def test_escape_leaves_the_code_for_run() -> None:
     assert tasks == [app.run_button.focus]
     assert app.typing_in is None
     moved: list[str] = []
-    app.step_forward = lambda _=None: moved.append("step")  # ty: ignore[invalid-assignment]
+    app.step_forward = lambda _=None: moved.append("step")
     press(app, "step")
     assert moved == ["step"]

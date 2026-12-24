@@ -247,7 +247,7 @@ def label_width(labels: Iterable[str]) -> float:
 
 def with_key(label: str, key: str, width: float, theme: Theme) -> ft.Control:
     """A menu item's label with its shortcut after it, in the hint colour, as a desktop app's
-    menus show them (Simon, 2026-12-20). Flet 1.0.5 draws no `MenuItemButton.trailing`, so
+    menus show them (Simon, 2026-12-20). Flet 1.0.5 drew no `MenuItemButton.trailing`, so
     the F1 and Alt+Shift+C kept for these items had never shown; the key is in the content."""
     return ft.Row(
         [

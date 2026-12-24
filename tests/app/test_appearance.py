@@ -21,6 +21,7 @@ from cassim.app.appearance import (
     Appearance,
     AppearanceDialog,
     appearance_dialog,
+    flet_theme,
     load_appearance,
 )
 from cassim.app.shell import Shell
@@ -140,7 +141,7 @@ def test_material_button_order():
     left, right = dialog.dialog.actions
     assert left is dialog.reset
     assert isinstance(right, ft.Row)
-    assert [b.content for b in right.controls] == ["Cancel", "Save"]  # ty: ignore[unresolved-attribute]
+    assert [b.content for b in right.controls] == ["Cancel", "Save"]  # ty: ignore[missing-attribute]
     assert dialog.dialog.actions_alignment == ft.MainAxisAlignment.SPACE_BETWEEN
 
 
@@ -408,3 +409,11 @@ def test_every_colour_can_show_only_the_custom_ones():
     cast("Any", dialog.only_custom).on_change(None)
     shown = [n for n, row in dialog.rows.items() if row in dialog.every.controls and row.visible]
     assert shown == ["key_outline"]
+
+
+def test_dialogs_keep_their_tinted_surfaces_and_text_its_own_styles() -> None:
+    """NFR-USE-003: Flet 1.1 made the default surfaces plain greys. A text style given here would
+    replace Flet's whole style, so its colour would no longer follow Light and Dark."""
+    theme = flet_theme()
+    assert theme.surfaces is ft.ThemeSurfaces.TONAL
+    assert theme.text_theme is None

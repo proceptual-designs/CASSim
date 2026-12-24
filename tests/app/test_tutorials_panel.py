@@ -135,7 +135,7 @@ def test_before_a_lesson_it_offers_the_lessons_the_modes_and_a_start() -> None:
     assert said[2:5] == ["Guide me", "Show me", "Test me"]
     assert "Work out 1 + 2." in said
     assert "Start lesson" in said
-    picker = next(c for c in view.controls if isinstance(c, ft.Dropdown))  # ty: ignore[unresolved-attribute]
+    picker = next(c for c in view.controls if isinstance(c, ft.Dropdown))  # ty: ignore[missing-attribute]
     assert [option.text for option in picker.options] == [
         "Getting started: A first calculation",
         "✓ Getting started: Fix a mistake",
@@ -907,7 +907,7 @@ def test_over_the_device_each_new_step_opens_scrolled_to_its_heading() -> None:
     frame.place(beside=False, width=400, height=800, cover=320)
     frame.visible = True
     scrolled: list[object] = []
-    frame._later = lambda work, *args: scrolled.append(frame._words_now)  # ty: ignore[invalid-assignment]
+    frame._later = lambda work, *args: scrolled.append(frame._words_now)
     followed = SimpleNamespace(step=0, finished=False, mode=Mode.GUIDE)
     frame.follow(followed)
     frame.fill(view, DARK)
@@ -921,7 +921,7 @@ def test_over_the_device_each_new_step_opens_scrolled_to_its_heading() -> None:
 
     beside = panel.Frame(on_resized=lambda: None)
     beside.place(beside=True, width=500, height=700)
-    beside._later = lambda work, *args: scrolled.append(beside._words_now)  # ty: ignore[invalid-assignment]
+    beside._later = lambda work, *args: scrolled.append(beside._words_now)
     beside.follow(followed)
     beside.fill(view, DARK)  # beside the device the column is tall: it is left alone
     assert len(scrolled) == 2
@@ -941,7 +941,7 @@ def test_a_step_scrolls_the_words_on_the_page_not_words_a_redraw_replaced(monkey
     frame.place(beside=False, width=400, height=800, cover=320)
     frame.visible = True
     later: list[tuple[int, int]] = []
-    frame._later = lambda work, *args: later.append(args[0])  # ty: ignore[invalid-assignment]
+    frame._later = lambda work, *args: later.append(args[0])
     frame.follow(SimpleNamespace(step=0, finished=False, mode=Mode.GUIDE))
     drawn = [panel.build(shown, built_actions(), look) for _ in range(3)]
     words = [panel._words(view) for view in drawn]

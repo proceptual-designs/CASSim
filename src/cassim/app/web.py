@@ -16,8 +16,8 @@ import json
 from collections.abc import Callable
 from typing import Any
 
-import js  # ty: ignore[unresolved-import]
-from pyodide.ffi import create_proxy, to_js  # ty: ignore[unresolved-import]
+import js  # ty: ignore[import-not-found]
+from pyodide.ffi import create_proxy, to_js  # ty: ignore[import-not-found]
 
 from cassim.app.spare_engine import SpareEngine
 from cassim.app.worker_script import worker_source

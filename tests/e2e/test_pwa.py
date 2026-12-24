@@ -773,10 +773,16 @@ def test_no_view_needs_the_network_for_fonts(
     page = context.new_page()
     missing: list[str] = []
     page.on("response", lambda r: missing.append(r.url) if r.status == 404 else None)
+    rive: list[str] = []  # Flet asks a CDN for it, but only when an app shows a Rive control
+    page.on("request", lambda r: rive.append(r.url) if "rive_native" in r.url else None)
+    maths: list[str] = []  # KaTeX's fonts, for the maths we draw on a canvas ourselves
+    page.on("request", lambda r: maths.append(r.url) if "KaTeX_Main-Regular" in r.url else None)
     logs: list[str] = []
     page.on("console", lambda m: logs.append(m.text) if m.text.startswith("CASSIM:") else None)
     page.goto(url, wait_until="load")
     assert wait_for(page, "!document.getElementById('cassim-splash')")
     home_ready(page, logs)
-    assert not [m for m in missing if "rive" not in m], missing
+    assert not missing
+    assert not rive
+    assert maths
     context.close()

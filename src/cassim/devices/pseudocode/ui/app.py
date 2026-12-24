@@ -138,10 +138,10 @@ COLUMN_GAP = 8  # between the panes of a column
 TUTORIALS_GAP = 12  # between the code's columns and the Tutorials panel beside them
 CODE_MINIMUM = 160  # the least the Code and Trace Table panes are fitted to on a phone
 TRACE_MINIMUM = 160
-# The top bar's CASSim, Doc, Approx, Radian, √π and Real with their spacing, at their widest
-# (412 px with Approx, Degree and Complex in Edge, 2026-12-24; their text keeps its size
-# whatever the Text size), with some to spare
-TOOLBAR_SPAN = 440
+# The top bar's CASSim, Doc, modes and √π with their spacing, at their widest (about 320 px with
+# Approx, Deg and ℂ in Edge, 2026-12-24; their text keeps its size whatever the Text size),
+# with some to spare
+TOOLBAR_SPAN = 370
 BODY_SPACING = 0  # between the columns and the gap or splitter of the body's row
 # The splitter between the columns in Computer view: as Noether's, a thin line with the
 # narrow and widen arrows at its top (Simon, 2026-12-20: a tighter layout)
@@ -187,6 +187,25 @@ def right_column_left(left_width: float, *, splitter: bool) -> float:
     (Tablet) or the splitter (Computer), with the row's spacing either side."""
     middle = COLUMN_SPLITTER if splitter else TABLET_GAP
     return left_width + 2 * BODY_SPACING + middle
+
+
+# The program's modes: the panel's heading, the app's attribute, and the values with their words
+MODES = (
+    ("Numbers", "number_mode", (("approx", "Approx"), ("auto", "Auto"), ("exact", "Exact"))),
+    ("Angle", "angle_mode", (("radian", "Radian"), ("degree", "Degree"))),
+    ("Domain", "domain_mode", (("real", "ℝ Real"), ("complex", "ℂ Complex"))),
+)
+
+
+def _mode_text(text: str, name: str | None = None) -> ft.Text:
+    """A mode's words, with ℝ and ℂ from the maths font; `name` is what a screen reader says."""
+    return ft.Text(
+        text,
+        no_wrap=True,
+        font_family="Roboto",  # unnamed, the first fallback would draw every letter
+        font_family_fallback=[MATH_FONT],
+        semantics_label=name,
+    )
 
 
 def run_group_left(right_left: float) -> float | None:
@@ -504,18 +523,8 @@ class CodeApp:
             spacing=0,
         )
 
-        self.number_button = ft.Button(
-            "Approx", on_click=self.cycle_number, style=_control_style(self.theme)
-        )
-        self.angle_button = ft.Button(
-            "Radian", on_click=self.toggle_angle, style=_control_style(self.theme)
-        )
-        self.domain_button = ft.Button(
-            "Real",
-            on_click=self.toggle_domain,
-            style=_control_style(self.theme),
-            tooltip="Complex: roots and logs of negative numbers have answers",
-        )
+        self.mode_button = ft.Button("", on_click=self.open_modes, style=_control_style(self.theme))
+        self.show_modes()
         self.cassim_menu = ft.SubmenuButton(content="CASSim")
         self.refresh_cassim_menu()
         examples = self.build_examples_menu()
@@ -656,10 +665,8 @@ class CodeApp:
         )
         self.toolbar_controls: list[ft.Control] = [
             self.app_menu,
-            self.number_button,
-            self.angle_button,
+            self.mode_button,
             self.symbol_button,
-            self.domain_button,  # last: a phone's bar has room for √π, which is used more
         ]
         self.toolbar = ft.Row(
             list(self.toolbar_controls),
@@ -999,7 +1006,7 @@ class CodeApp:
         # goes (code review, 2026-12-19)
         self.tutorials.stop()
         if self.cm is not None:
-            import js  # ty: ignore[unresolved-import]  # noqa: PLC0415
+            import js  # ty: ignore[import-not-found]  # noqa: PLC0415
 
             host = js.document.getElementById("cassim-codemirror")
             if host:
@@ -1015,7 +1022,7 @@ class CodeApp:
         """True only with a page document: the web build's UI runs in a worker, which has `js`
         but no `document`, so CodeMirror cannot be mounted there."""
         try:
-            import js  # ty: ignore[unresolved-import]  # noqa: PLC0415
+            import js  # ty: ignore[import-not-found]  # noqa: PLC0415
         except ImportError:
             return False
         return hasattr(js, "document")
@@ -1122,9 +1129,7 @@ class CodeApp:
     def styled_buttons(self) -> list[ft.Button | ft.SegmentedButton]:
         """The buttons drawn in the theme's key and accent colours."""
         return [
-            self.number_button,
-            self.angle_button,
-            self.domain_button,
+            self.mode_button,
             self.language_switch,
             self.symbol_button,
             self.trace_layout,
@@ -1635,12 +1640,7 @@ class CodeApp:
     def set_modes(self, number: NumberMode, angle: AngleMode, domain: DomainMode = "real") -> None:
         """Show the program's number, angle and domain modes on the toolbar, their only place."""
         self.number_mode, self.angle_mode, self.domain_mode = number, angle, domain
-        self.number_button.content = number.title()
-        self.angle_button.content = angle.title()
-        self.domain_button.content = domain.title()
-        _safe_update(self.number_button)
-        _safe_update(self.angle_button)
-        _safe_update(self.domain_button)
+        self.show_modes()
 
     def new_program(self, _: object = None) -> None:
         """Doc > New: a blank program, asking first if work would be lost (SDD-15 9.4)."""
@@ -2034,8 +2034,8 @@ class CodeApp:
         return f"{source}\nprint {stripped}"
 
     async def start_codemirror(self) -> None:
-        import js  # ty: ignore[unresolved-import]  # noqa: PLC0415
-        from pyodide.ffi import create_proxy, to_js  # ty: ignore[unresolved-import]  # noqa: PLC0415
+        import js  # ty: ignore[import-not-found]  # noqa: PLC0415
+        from pyodide.ffi import create_proxy, to_js  # ty: ignore[import-not-found]  # noqa: PLC0415
 
         document = js.document
         for url in (
@@ -2134,7 +2134,7 @@ if (!window.CASSimPseudocodeModeDefined) {
         self.position_codemirror()
 
     def install_typing_aids(self) -> None:
-        import js  # ty: ignore[unresolved-import]  # noqa: PLC0415
+        import js  # ty: ignore[import-not-found]  # noqa: PLC0415
 
         assert self.cm is not None
 
@@ -2178,7 +2178,7 @@ window.CASSimTypingAids = function(editor, change) {
     def position_codemirror(self) -> None:
         if self.cm is None:
             return
-        import js  # ty: ignore[unresolved-import]  # noqa: PLC0415
+        import js  # ty: ignore[import-not-found]  # noqa: PLC0415
 
         host = js.document.getElementById("cassim-codemirror")
         if not host:
@@ -2211,7 +2211,7 @@ window.CASSimTypingAids = function(editor, change) {
         self.left_scroll = max(0.0, float(event.pixels))
         if self.cm is None:
             return
-        import js  # ty: ignore[unresolved-import]  # noqa: PLC0415
+        import js  # ty: ignore[import-not-found]  # noqa: PLC0415
 
         host = js.document.getElementById("cassim-codemirror")
         if host:
@@ -2534,7 +2534,7 @@ window.CASSimTypingAids = function(editor, change) {
     def replace_code(self, text: str) -> None:
         """All the code replaced as one edit, which Ctrl+Z undoes; the caret stays on its line."""
         if self.cm is not None:
-            from pyodide.ffi import to_js  # ty: ignore[unresolved-import]  # noqa: PLC0415
+            from pyodide.ffi import to_js  # ty: ignore[import-not-found]  # noqa: PLC0415
 
             line = int(self.cm.getCursor().line)
             last = int(self.cm.lastLine())
@@ -2603,26 +2603,75 @@ window.CASSimTypingAids = function(editor, change) {
             dialog_width(self.page, 460),
         )
 
-    def cycle_number(self, _: ft.Event[ft.Button]) -> None:
-        modes = ("approx", "auto", "exact")
-        index = modes.index(self.number_mode)
-        self.number_mode = modes[(index + 1) % len(modes)]
-        self.number_button.content = self.number_mode.title()
-        _safe_update(self.number_button)
-        self.show_name()  # the mode is part of the program: it is kept, and `*` shows
+    def open_modes(self, _: object = None) -> None:
+        """The Modes panel (Simon, 2026-12-24): every mode in words. A choice holds at once."""
+        # each name beside its choices: all three fit a phone on its side
+        choices = [
+            ft.Row(
+                [
+                    ft.Text(name, weight=ft.FontWeight.BOLD, width=72),
+                    ft.SegmentedButton(
+                        segments=[
+                            ft.Segment(value=value, label=_mode_text(label))
+                            for value, label in options
+                        ],
+                        selected=[getattr(self, attribute)],
+                        show_selected_icon=False,
+                        style=_control_style(self.theme),
+                        on_change=lambda e, a=attribute: self.choose_mode(
+                            a, str(e.control.selected[0])
+                        ),
+                    ),
+                ],
+                spacing=8,
+                tight=True,
+            )
+            for name, attribute, options in MODES
+        ]
+        self.page.show_dialog(
+            ft.AlertDialog(
+                title=ft.Text("Modes"),
+                scrollable=True,
+                content=ft.Column(
+                    [
+                        ft.Text(
+                            "Saved with this program. Changes apply from the next run.", size=12
+                        ),
+                        *choices,
+                        ft.Text(
+                            "Complex gives roots and logs of negative numbers an answer: "
+                            "√(-4) is 2ⅈ. In Real it is an error.",
+                            size=12,
+                            font_family="Roboto",
+                            font_family_fallback=[MATH_FONT],
+                        ),
+                    ],
+                    tight=True,
+                    spacing=8,
+                ),
+                actions=[ft.TextButton("Close", on_click=lambda _: self.page.pop_dialog())],
+            )
+        )
 
-    def toggle_angle(self, _: ft.Event[ft.Button]) -> None:
-        self.angle_mode = "degree" if self.angle_mode == "radian" else "radian"
-        self.angle_button.content = self.angle_mode.title()
-        _safe_update(self.angle_button)
+    def choose_mode(self, attribute: str, value: str) -> None:
+        """One mode of the program changed: it is kept, and `*` shows."""
+        setattr(self, attribute, value)
+        self.show_modes()
         self.show_name()
 
-    def toggle_domain(self, _: ft.Event[ft.Button]) -> None:
-        """Real or Complex (FR-SET-003): whether `sqrt(-4)` is an error or `2ⅈ`."""
-        self.domain_mode = "complex" if self.domain_mode == "real" else "real"
-        self.domain_button.content = self.domain_mode.title()
-        _safe_update(self.domain_button)
-        self.show_name()
+    def show_modes(self) -> None:
+        """The modes on the toolbar's button, short; its name says them in full."""
+        full = [
+            next(label for value, label in options if value == getattr(self, attribute))
+            for _, attribute, options in MODES
+        ]
+        words = ", ".join(label.split()[-1] for label in full)
+        short = {"Radian": "Rad", "Degree": "Deg", "ℝ Real": "ℝ", "ℂ Complex": "ℂ"}
+        self.mode_button.content = _mode_text(
+            "  ".join(short.get(label, label) for label in full), f"Modes: {words}"
+        )
+        self.mode_button.tooltip = f"Modes of this program: {words}"
+        _safe_update(self.mode_button)
 
     def typing_aid_available(self) -> bool:
         """The typing aid (Settings) converts only Pseudocode written in Unicode symbols."""
@@ -3490,8 +3539,8 @@ window.CASSimTypingAids = function(editor, change) {
         self.highlight_line(reached[-1].line if reached else 0)
         if self.cm is not None and vertical is not None and vertical.rows:
             line = vertical.rows[-1].line
-            import js  # ty: ignore[unresolved-import]  # noqa: PLC0415
-            from pyodide.ffi import to_js  # ty: ignore[unresolved-import]  # noqa: PLC0415
+            import js  # ty: ignore[import-not-found]  # noqa: PLC0415
+            from pyodide.ffi import to_js  # ty: ignore[import-not-found]  # noqa: PLC0415
 
             self.cm.setCursor(
                 to_js(

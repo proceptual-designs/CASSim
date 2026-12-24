@@ -5,6 +5,7 @@ import hashlib
 import json
 import shutil
 import urllib.error
+import zipfile
 from email.message import Message
 from io import BytesIO
 from pathlib import Path
@@ -226,8 +227,8 @@ def test_files_a_canvaskit_build_never_loads_are_removed(tmp_path: Path) -> None
         "canvaskit/skwasm.wasm",
         "canvaskit/wimp.js",
         "canvaskit/skwasm_heavy.wasm",
-        "canvaskit/experimental_webparagraph/canvaskit.wasm",
-        "canvaskit/experimental_webparagraph/chromium/canvaskit.wasm",  # the whole folder goes
+        "canvaskit/webparagraph/canvaskit.wasm",
+        "canvaskit/webparagraph/chromium/canvaskit.wasm",  # the whole folder goes
         "canvaskit/canvaskit.js.symbols",
         "canvaskit/chromium/canvaskit.js.symbols",
         "pyodide/python.exe",
@@ -303,7 +304,8 @@ def test_homes_letters_are_in_a_font_loaded_before_the_first_frame(tmp_path: Pat
 def test_the_beta_mark_is_copied_into_the_text_font(tmp_path: Path) -> None:
     """Simon, 2026-12-19: the beta mark after CASSim showed as a box until a fallback font
     came. The build copies its glyph into Roboto, which Flutter loads before the first frame,
-    scaled to Roboto's units; a second run leaves it as it is."""
+    scaled to Roboto's units; a second run leaves it as it is. So it does the symbols Flutter
+    3.47 would take from a colour emoji font (FR-PWA-002)."""
     fonts = tmp_path / "assets" / "fonts"
     fonts.mkdir(parents=True)
     roboto = fonts / "roboto.woff2"
@@ -311,35 +313,64 @@ def test_the_beta_mark_is_copied_into_the_text_font(tmp_path: Path) -> None:
     shutil.copyfile(
         Path(flet_web.__file__).parent / "web" / "assets" / "fonts" / roboto.name, roboto
     )
-    code = ord(BETA_MARK)
-    assert code not in (TTFont(roboto).getBestCmap() or {})
-    publish.add_beta_glyph(tmp_path)
+    codes = [ord(char) for char in BETA_MARK + publish.TEXT_SYMBOLS]
+    old = TTFont(roboto)
+    assert not set(codes) & set(old.getBestCmap() or {})
+    publish.add_text_glyphs(tmp_path)
     font = TTFont(roboto)
-    name = (font.getBestCmap() or {})[code]
-    width, _ = font["hmtx"][name]
-    zero, _ = font["hmtx"][(font.getBestCmap() or {})[ord("0")]]
-    assert 0.5 * zero < width < 1.5 * zero  # in Roboto's units, not Noto's
+    cmap = font.getBestCmap() or {}
+    zero, _ = font["hmtx"][cmap[ord("0")]]
+    assert zero == old["hmtx"][(old.getBestCmap() or {})[ord("0")]][0]  # the rest is untouched
+    for code in codes:
+        width, _ = font["hmtx"][cmap[code]]
+        assert 0.5 * zero < width < 2.6 * zero, chr(code)  # in Roboto's units, not Noto's
     before = roboto.read_bytes()
-    publish.add_beta_glyph(tmp_path)
+    publish.add_text_glyphs(tmp_path)
     assert roboto.read_bytes() == before
 
 
-def test_unused_rive_initializer_is_removed_or_build_fails(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """FR-PWA-002: unexpected generated code must not silently restore external requests."""
-    monkeypatch.setattr(publish, "flet_version", lambda: "1.0.5")
-    (tmp_path / "index.html").write_text('flet.webRenderer="canvaskit"', encoding="utf-8")
-    main = tmp_path / "main.dart.js"
-    original = 'case 0:s=3\nreturn A.p(A.b2F("wasm/rive_native.js","RiveNative"),$async$b34)'
-    main.write_text(original, encoding="utf-8")
-    publish.disable_unused_rive(tmp_path)
-    assert "rive_native.js" not in main.read_text(encoding="utf-8")
-    with pytest.raises(SystemExit, match="Rive initializer changed"):
-        publish.disable_unused_rive(tmp_path)
-    monkeypatch.setattr(publish, "flet_version", lambda: "1.1.0")
-    with pytest.raises(SystemExit, match="Review Rive initialization"):
-        publish.disable_unused_rive(tmp_path)
+def test_the_maths_fonts_load_before_the_first_frame(tmp_path: Path) -> None:
+    """FR-PWA-002: Flet 1.1 loads KaTeX's fonts for its own Markdown only, and our maths is drawn
+    on a canvas. They join the fonts loaded at the start, once; without them the build stops."""
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    katex = {"family": "packages/flutter_math_fork/KaTeX_Main", "fonts": [{"asset": "main.ttf"}]}
+    first, later = assets / "FontManifest.json", assets / "DeferredFontManifest.json"
+    first.write_text('[{"family": "Roboto", "fonts": []}]', encoding="utf-8")
+    later.write_text(json.dumps([katex, {"family": "Lucide", "fonts": []}]), encoding="utf-8")
+    for _ in range(2):
+        publish.load_maths_fonts_first(tmp_path)
+        families = json.loads(first.read_text(encoding="utf-8"))
+        assert [f["family"] for f in families] == ["Roboto", katex["family"]]
+    first.write_text("[]", encoding="utf-8")
+    later.write_text("[]", encoding="utf-8")
+    with pytest.raises(SystemExit, match="KaTeX"):
+        publish.load_maths_fonts_first(tmp_path)
+
+
+def test_the_standard_library_is_compressed_whole(tmp_path: Path) -> None:
+    """FR-PWA-002: the site keeps every file of Flet's stored library, in a smaller zip."""
+    path = tmp_path / "pyodide" / "python_stdlib.zip"
+    path.parent.mkdir()
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("ast.pyc", b"code " * 1000)
+        archive.writestr("asyncio/__init__.pyc", b"more " * 1000)
+    before = path.stat().st_size
+    publish.compress_stdlib(tmp_path)
+    assert path.stat().st_size < before / 4
+    with zipfile.ZipFile(path) as archive:
+        assert archive.namelist() == ["ast.pyc", "asyncio/__init__.pyc"]
+        assert archive.read("ast.pyc") == b"code " * 1000
+
+
+def test_a_build_without_canvaskit_is_refused(tmp_path: Path) -> None:
+    """FR-PWA-002: the files of Flutter's other renderers are removed from every site."""
+    index = tmp_path / "index.html"
+    index.write_text('flet.webRenderer="canvaskit"', encoding="utf-8")
+    publish.check_renderer(tmp_path)
+    index.write_text('flet.webRenderer="auto"', encoding="utf-8")
+    with pytest.raises(SystemExit, match="CanvasKit"):
+        publish.check_renderer(tmp_path)
 
 
 def test_offline_manifest_hashes_the_published_files(tmp_path: Path) -> None:

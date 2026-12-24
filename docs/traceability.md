@@ -164,7 +164,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-DEV-008 | Should | `tests/app/test_cassim_menu.py`, `tests/devices/classpad/test_classpad_graph_feedback.py`, `tests/devices/nspire/test_calculator_menus.py` and 2 more |
 | FR-DEV-009 | Should | `tests/app/test_screen_form_drawing.py`, `tests/device/test_screen_form.py`, `tests/device/test_wizard.py` and 6 more |
 | FR-PWA-001 | Must | `tests/app/test_home.py`, `tests/app/test_install_steps.py`, `tests/devices/nspire/test_full_screen.py` and 2 more |
-| FR-PWA-002 | Must | `tests/devices/nspire/test_full_screen.py`, `tests/e2e/test_cauchy_keyboard_browser.py`, `tests/e2e/test_pwa.py` and 2 more |
+| FR-PWA-002 | Must | `tests/devices/nspire/test_full_screen.py`, `tests/e2e/conftest.py`, `tests/e2e/test_cauchy_keyboard_browser.py` and 3 more |
 | FR-PWA-003 | Must | `tests/e2e/test_pwa.py` |
 | FR-PWA-004 | Should | `tests/app/test_cassim_menu.py`, `tests/devices/nspire/test_full_screen.py`, `tests/e2e/test_pwa.py` |
 | FR-PROF-001 | Could | `tests/device/test_devices.py`, `tests/unit/test_classpad_dialect.py`, `tests/unit/test_dialect.py` |
@@ -206,7 +206,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-TRC-005 | Should | `tests/runtime/test_pseudocode.py` |
 | FR-TRC-008 | Should | `tests/runtime/test_pseudocode.py` |
 | FR-TRC-013 | Should | `tests/app/test_pseudocode_view.py`, `tests/runtime/test_pseudocode.py` |
-| FR-SET-001 | Should | `corpus/pseudocode/seed.yaml`, `tests/runtime/test_pseudocode_corpus.py` |
+| FR-SET-001 | Should | `corpus/pseudocode/seed.yaml`, `tests/app/test_pseudocode_view.py`, `tests/runtime/test_pseudocode_corpus.py` |
 | FR-SET-003 | Could | `tests/app/test_pseudocode_view.py`, `tests/devices/pseudocode/test_file_header.py`, `tests/runtime/test_pseudocode_complex.py` |
 | FR-SET-006 | Should | `tests/runtime/test_pseudocode.py` |
 | FR-SET-008 | Should | `tests/runtime/test_pseudocode.py` |

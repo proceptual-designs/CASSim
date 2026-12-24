@@ -147,6 +147,12 @@ def read_text_size(value: object) -> float | None:
     return round(float(value), 2)
 
 
+def flet_theme() -> ft.Theme:
+    """What every page asks of Flet's own theme: the tinted surfaces for dialogs and menus, which
+    Flet 1.1 made plain greys. (No `text_theme`: a style there replaces Flet's, colour and all.)"""
+    return ft.Theme(surfaces=ft.ThemeSurfaces.TONAL)
+
+
 def theme_mode(name: str) -> ft.ThemeMode:
     """Flet's light or dark mode for a preset: only Light is light."""
     return ft.ThemeMode.LIGHT if name == "Light" else ft.ThemeMode.DARK

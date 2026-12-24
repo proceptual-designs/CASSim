@@ -106,7 +106,7 @@ Angles are in radians unless the toolbar says Degree.
 | Argument, from -π to π | `arg(z)` | | `phase(z)`, from `cmath` |
 
 - Whole numbers stay exact: `(1+2ⅈ)(3-ⅈ)` is `5+5ⅈ`. Division follows the number mode: `(1+2ⅈ)÷(3-ⅈ)` is `0.1+0.7ⅈ` in Approx and `1/10+7ⅈ/10` in Auto and Exact.
-- The toolbar's **Real** or **Complex** button decides what the square root, logarithm or fractional power of a negative *real* number gives: an error in Real, a complex number in Complex. `(-8)^(1/3)` is then `1.+1.73205ⅈ`, the principal root, not `-2`.
+- The **Domain** mode, **Real** or **Complex** (the button beside **Doc**), decides what the square root, logarithm or fractional power of a negative *real* number gives: an error in Real, a complex number in Complex. `(-8)^(1/3)` is then `1.+1.73205ⅈ`, the principal root, not `-2`.
 - `=` and `≠` compare complex numbers. `<` and `>` do not: they have no order.
 - `sin`, `cos`, `tan` and their inverses take real numbers only.
 - A part that is only rounding error is not shown: `ⅇ^(ⅈπ)` prints `-1.`

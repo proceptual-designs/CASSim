@@ -668,7 +668,7 @@ def test_a_call_row_opens_its_code_and_trace_in_a_window() -> None:
 
     find_labels(window.frame)
     assert "Expand f(2)" in labels
-    body = window.frame.content.controls[0].controls[1].content  # ty: ignore[unresolved-attribute]
+    body = window.frame.content.controls[0].controls[1].content  # ty: ignore[missing-attribute]
     assert isinstance(body, ft.Row)  # code beside trace on a desktop
 
     window.close()
@@ -809,7 +809,7 @@ def test_unticking_a_variable_hides_no_other_calls_variables() -> None:
     headings = texts(app.call_windows[1].frame)
     assert "b" in headings
     assert "a" not in headings
-    app.fallback_editor.update = lambda: None  # ty: ignore[invalid-assignment]
+    app.fallback_editor.update = lambda: None
     app.set_source("print 1")
     assert app.call_hidden == {}  # another program's f starts with every variable
 
@@ -898,7 +898,7 @@ def test_a_call_window_stacks_code_over_trace_on_a_phone() -> None:
     app = call_window_app(width=390)
     app.show_call(1)
     window = app.call_windows[-1]
-    body = window.frame.content.controls[0].controls[1].content  # ty: ignore[unresolved-attribute]
+    body = window.frame.content.controls[0].controls[1].content  # ty: ignore[missing-attribute]
     assert isinstance(body, ft.Column)
     assert (window.left, window.width) == (8.0, 390 - 16)
 
@@ -1027,7 +1027,7 @@ def test_wrapped_rows_follows_word_wrapping(line: str, columns: int, rows: int) 
 def gutter(app: CodeApp) -> list[tuple[str, float]]:
     """The gutter's numbers, each with the height of its box."""
     return [
-        (str(box.content.value), box.height)  # ty: ignore[unresolved-attribute]
+        (str(box.content.value), box.height)  # ty: ignore[missing-attribute]
         for box in app.line_number_gutter.controls
     ]
 
@@ -1089,7 +1089,7 @@ def paused_app(monkeypatch: pytest.MonkeyPatch) -> tuple[CodeApp, PausePage]:
     page = PausePage()
     shell.page = page
     app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
-    app.fallback_editor.update = lambda: None  # ty: ignore[invalid-assignment]
+    app.fallback_editor.update = lambda: None
     app.current_source = ""
     return app, page
 
@@ -1224,7 +1224,7 @@ def test_a_call_window_divider_resizes_its_columns() -> None:
     window = app.call_windows[-1]
     assert "Resize columns" in [
         control.tooltip
-        for control in window.body.content.controls  # ty: ignore[unresolved-attribute]
+        for control in window.body.content.controls  # ty: ignore[missing-attribute]
         if isinstance(control, ft.GestureDetector)
         for control in [control.content]
     ]
@@ -1251,7 +1251,7 @@ def test_a_call_window_divider_resizes_its_columns() -> None:
 def test_help_opens_the_pseudocode_page_of_the_wiki() -> None:
     shell = DummyShell()
     asked: list[tuple[str, str]] = []
-    shell.menu_action = lambda action, page="": asked.append((action, page)) or True  # ty: ignore[unresolved-attribute]
+    shell.menu_action = lambda action, page="": asked.append((action, page)) or True  # ty: ignore[missing-attribute]
     app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
 
     app.cassim_action("help")  # CASSim > Help (wiki)…, which the shell opens for every app
@@ -1480,12 +1480,12 @@ def test_appearance_is_saved_for_every_app() -> None:
     app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
     app.cassim_action("appearance")
     (shown,) = shell.dialogs
-    assert shown.title.value == "Appearance"  # ty: ignore[unresolved-attribute]
-    choice = next(c for c in shown.content.controls if isinstance(c, ft.SegmentedButton))  # ty: ignore[unresolved-attribute]
+    assert shown.title.value == "Appearance"  # ty: ignore[missing-attribute]
+    choice = next(c for c in shown.content.controls if isinstance(c, ft.SegmentedButton))  # ty: ignore[missing-attribute]
     choice.selected = ["Light"]
     choice.on_change(None)
     assert shell.page.theme_mode == ft.ThemeMode.LIGHT  # previewed
-    save = shown.actions[-1].controls[-1]  # ty: ignore[unresolved-attribute]
+    save = shown.actions[-1].controls[-1]  # ty: ignore[missing-attribute]
     save.on_click(None)
     assert [a.theme_name for a in shell.saved_appearances] == ["Light"]
     assert app.appearance.theme_name == "Light"
@@ -1520,22 +1520,54 @@ def test_an_example_asks_before_replacing_unsaved_work() -> None:
     assert app.source() == "x ← 1\n"  # not replaced: the answer was not given
 
 
+def mode_words(app: CodeApp) -> tuple[object, object]:
+    """What the Modes button shows, and what a screen reader says for it."""
+    text = app.mode_button.content
+    assert isinstance(text, ft.Text)
+    return text.value, text.semantics_label
+
+
+def test_the_modes_panel_offers_every_mode_and_each_choice_holds_at_once() -> None:
+    """FR-SET-001, FR-SET-003: one button shows the modes, and its panel has them in words
+    (Simon, 2026-12-24)."""
+    shell = StoringShell()
+    app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
+    app.choose_mode("angle_mode", "degree")
+    app.open_modes()
+    panel = shell.dialogs[-1]
+    rows = [c for c in panel.content.controls if isinstance(c, ft.Row)]
+    switches = [cast("ft.SegmentedButton", row.controls[1]) for row in rows]
+    assert [[cast("ft.Text", s.label).value for s in switch.segments] for switch in switches] == [
+        ["Approx", "Auto", "Exact"],
+        ["Radian", "Degree"],
+        ["ℝ Real", "ℂ Complex"],
+    ]
+    assert [switch.selected for switch in switches] == [["approx"], ["degree"], ["real"]]
+    for switch, value in zip(switches, ("exact", "radian", "complex"), strict=True):
+        switch.selected = [value]
+        cast("Any", switch.on_change)(SimpleNamespace(control=switch))
+    assert (app.number_mode, app.angle_mode, app.domain_mode) == ("exact", "radian", "complex")
+    assert mode_words(app) == ("Exact  Rad  ℂ", "Modes: Exact, Radian, Complex")
+    assert app.settings().complex_domain
+    panel.actions[0].on_click(None)
+    assert shell.dialogs == []
+
+
 def test_number_and_angle_belong_to_the_program_and_live_on_the_toolbar() -> None:
     """SDD-15 section 6: one place for each setting. The toolbar sets them; a saved program
     keeps them; Settings no longer repeats them."""
     shell = StoringShell()
     app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
     app.saved.fresh()
-    app.cycle_number(None)  # ty: ignore[invalid-argument-type]
-    app.toggle_angle(None)  # ty: ignore[invalid-argument-type]
-    app.toggle_domain(None)  # ty: ignore[invalid-argument-type]
+    app.choose_mode("number_mode", "auto")
+    app.choose_mode("angle_mode", "degree")
+    app.choose_mode("domain_mode", "complex")
     assert app.saved.dirty()  # a mode change is a change to the program
     text = app._dump("Modes")
     other = CodeApp(StoringShell())  # ty: ignore[invalid-argument-type]
     other._load_saved(text, "Modes")
     assert (other.number_mode, other.angle_mode) == ("auto", "degree")
-    assert other.number_button.content == "Auto"
-    assert other.domain_button.content == "Complex"
+    assert mode_words(other) == ("Auto  Deg  ℂ", "Modes: Auto, Degree, Complex")
     assert other.settings().complex_domain
     app.open_settings()
     settings = shell.dialogs[-1]
@@ -1544,14 +1576,19 @@ def test_number_and_angle_belong_to_the_program_and_live_on_the_toolbar() -> Non
     assert "Angle" not in words
 
 
-@pytest.mark.parametrize("button", ["cycle_number", "toggle_angle", "toggle_domain"])
-def test_a_mode_change_is_kept_at_once_and_marks_the_program_changed(button: str) -> None:
+@pytest.mark.parametrize(
+    ("attribute", "value"),
+    [("number_mode", "exact"), ("angle_mode", "degree"), ("domain_mode", "complex")],
+)
+def test_a_mode_change_is_kept_at_once_and_marks_the_program_changed(
+    attribute: str, value: str
+) -> None:
     """FR-SET-003: chosen last and then reloaded, the mode was lost, and no `*` showed."""
     app = CodeApp(StoringShell())  # ty: ignore[invalid-argument-type]
     app.saved.fresh()
     named: list[bool] = []
-    app.show_name = lambda: named.append(app.saved.dirty())  # ty: ignore[invalid-assignment]
-    getattr(app, button)(None)
+    app.show_name = lambda: named.append(app.saved.dirty())
+    app.choose_mode(attribute, value)
     assert named == [True]
 
 
@@ -1574,17 +1611,17 @@ def test_run_can_be_pressed_again_after_a_fault_in_the_run(
 def test_real_or_complex_is_kept_only_when_complex_and_starts_real() -> None:
     """FR-SET-003: Real by default; a program saved before the choice existed is unchanged."""
     app = CodeApp(StoringShell())  # ty: ignore[invalid-argument-type]
-    assert app.domain_button.content == "Real"
+    assert mode_words(app)[0] == "Approx  Rad  ℝ"
     assert not app.settings().complex_domain
     old = app._dump("Old")
     assert "domain" not in json.loads(old)
-    app.toggle_domain(None)  # ty: ignore[invalid-argument-type]
+    app.choose_mode("domain_mode", "complex")
     assert json.loads(app._dump("New"))["domain"] == "complex"
     assert "domain=complex" in app.file_text()
     app._load_saved(old, "Old")
-    assert app.domain_button.content == "Real"
-    app.toggle_domain(None)  # ty: ignore[invalid-argument-type]
-    app.toggle_domain(None)  # ty: ignore[invalid-argument-type]
+    assert mode_words(app)[0] == "Approx  Rad  ℝ"
+    app.choose_mode("domain_mode", "complex")
+    app.choose_mode("domain_mode", "real")
     assert app.domain_mode == "real"
 
 
@@ -1592,17 +1629,17 @@ def test_a_share_link_opens_its_program_without_running_it() -> None:
     """FR-DOC-007, FR-EDT-004: Doc > Share link… puts the program in the link; opening the
     link loads it, saved nowhere here, and nothing runs until Run."""
     shell = StoringShell()
-    shell.link = lambda fragment: f"https://example.test/#/{fragment}"  # ty: ignore[unresolved-attribute]
+    shell.link = lambda fragment: f"https://example.test/#/{fragment}"  # ty: ignore[missing-attribute]
     shared: list[str] = []
-    shell.share_link = lambda url, what, width=420: shared.append(url)  # ty: ignore[unresolved-attribute]
+    shell.share_link = lambda url, what, width=420: shared.append(url)  # ty: ignore[missing-attribute]
     app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
     app.set_source("print 6 × 7\n")
-    app.toggle_angle(None)  # ty: ignore[invalid-argument-type]
+    app.choose_mode("angle_mode", "degree")
     app.open_share_link()
     (url,) = shared
     fragment = url.split("#", 1)[1]
     opened = StoringShell()
-    opened.route = fragment  # ty: ignore[unresolved-attribute]
+    opened.route = fragment  # ty: ignore[missing-attribute]
     other = CodeApp(opened)  # ty: ignore[invalid-argument-type]
     other.open_route()
     assert other.source() == "print 6 × 7\n"
@@ -1766,7 +1803,7 @@ def _right_column_offset(app: CodeApp) -> float:
     return offset
 
 
-@pytest.mark.parametrize(("width", "height"), [(915, 412), (930, 430)])
+@pytest.mark.parametrize(("width", "height"), [(915, 412), (800, 360)])
 @pytest.mark.parametrize("scale", [1.0, 1.5])
 def test_run_lines_up_with_the_right_column_on_a_phone_on_its_side(
     width: int, height: int, scale: float
@@ -1778,19 +1815,11 @@ def test_run_lines_up_with_the_right_column_on_a_phone_on_its_side(
     assert _run_group_offset(app) == right
     assert app.left_host is not None
     assert right == right_column_left(app.left_host.width or 0, splitter=False)
-    assert right >= TOOLBAR_SPAN + 8  # clear of Real or Complex
+    assert right >= TOOLBAR_SPAN + 8  # clear of √π
 
     app.page.width = width + 60  # a resize keeps it lined up
     app.on_resize(SimpleNamespace())  # ty: ignore[invalid-argument-type]
     assert _run_group_offset(app) == _right_column_offset(app)
-
-
-def test_run_follows_the_top_bar_on_a_narrow_phone_on_its_side() -> None:
-    """800 px wide, Complex would reach 18 px past the right column's left edge."""
-    app = sized_app(800, 360)
-    body_of(app)
-    assert app.toolbar_lead is None
-    assert app.toolbar.controls[-1] is app.run_row
 
 
 def test_run_follows_the_top_bar_when_the_left_column_is_too_narrow() -> None:
@@ -1870,7 +1899,7 @@ def test_a_long_trace_draws_only_the_rows_up_to_the_cursor() -> None:
     app.to_end(None)
 
     grid = app.trace.controls[-1]
-    body = grid.controls[0].content.controls[1]  # ty: ignore[unresolved-attribute]
+    body = grid.controls[0].content.controls[1]  # ty: ignore[missing-attribute]
     assert len(body.controls) == TRACE_ROW_WINDOW
     assert app.trace_note.visible is True
     assert "hidden" in str(app.trace_note.value)
@@ -1982,7 +2011,7 @@ def test_the_palette_button_replaces_the_trace_toggle_on_the_toolbar() -> None:
     app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
     assert app.symbol_button in app.toolbar.controls
     assert app.trace_layout not in app.toolbar.controls
-    first_row = app.trace_controls.controls[0].controls  # ty: ignore[unresolved-attribute]
+    first_row = app.trace_controls.controls[0].controls  # ty: ignore[missing-attribute]
     assert first_row[0] is app.run_button  # Run, then First | Back | Step | Last
     assert app.trace_layout not in first_row
     # the layout button is in the Trace Table pane's title (Simon, 2026-12-01)
@@ -2045,7 +2074,7 @@ def test_palette_hints_give_what_the_typing_aid_turns_into_each_symbol() -> None
                     == f"x{symbol.text[:1] if symbol.caret else symbol.text} "
                 ), typed
     rows = palette(lambda _: None, "f", []).controls[1::2]
-    buttons = [b for row in rows for b in row.controls if isinstance(b, ft.TextButton)]  # ty: ignore[unresolved-attribute]
+    buttons = [b for row in rows for b in row.controls if isinstance(b, ft.TextButton)]  # ty: ignore[missing-attribute]
     # wide: the templates, and ᴇ, shown between two boxes
     templates = sum(1 for _, group in SYMBOL_GROUPS for symbol in group if symbol.caret)
     assert sum(1 for b in buttons if b.width == TEMPLATE_WIDTH) == templates + 1
@@ -2058,7 +2087,7 @@ def test_palette_hints_give_what_the_typing_aid_turns_into_each_symbol() -> None
     assert raised[-1] == "(□)"
     assert not any(char in "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ˣⁿ⁽⁾" for text in raised for char in text)
     # ᴇ writes a number, so a divider sets it apart from the constants
-    constants = rows[3].controls  # ty: ignore[unresolved-attribute]
+    constants = rows[3].controls  # ty: ignore[missing-attribute]
     assert [type(c).__name__ for c in constants] == ["TextButton"] * 4 + ["Container", "TextButton"]
     assert constants[-1].content.value == "□ᴇ□"
 
@@ -2102,13 +2131,13 @@ def test_the_gutter_uses_each_lines_measured_rows_over_the_estimate() -> None:
     app.set_source("// sums of big and of big²\nprint 1")
     assert gutter(app) == [("1", 2 * ROW_HEIGHT), ("2", ROW_HEIGHT)]  # 26 characters, 200 px
     probes = app.line_probes.controls
-    assert [p.content.value for p in probes] == ["// sums of big and of big²", "print 1"]  # ty: ignore[unresolved-attribute]
-    assert {p.width for p in probes} == {200}  # ty: ignore[unresolved-attribute]
+    assert [p.content.value for p in probes] == ["// sums of big and of big²", "print 1"]  # ty: ignore[missing-attribute]
+    assert {p.width for p in probes} == {200}  # ty: ignore[missing-attribute]
 
-    measured = probes[0].on_size_change  # ty: ignore[unresolved-attribute]
+    measured = probes[0].on_size_change  # ty: ignore[missing-attribute]
     measured(SimpleNamespace(width=200, height=3 * ROW_HEIGHT))
     assert gutter(app) == [("1", 3 * ROW_HEIGHT), ("2", ROW_HEIGHT)]
-    probes[1].on_size_change(SimpleNamespace(width=200, height=ROW_HEIGHT))  # ty: ignore[unresolved-attribute]
+    probes[1].on_size_change(SimpleNamespace(width=200, height=ROW_HEIGHT))  # ty: ignore[missing-attribute]
     app.highlight_line(2)
     assert app.line_band.top == EDITOR_TOP + 3 * ROW_HEIGHT
 
@@ -2122,14 +2151,15 @@ def test_a_line_with_a_symbol_gets_the_height_flutter_draws_it() -> None:
     app.editor_width = EDITOR_SIDE_PADDING + 400
     app.set_source("a ← 0\nb ← 1\nprint a")
     for probe, height in zip(app.line_probes.controls, (20.75, 20.75, 20.0), strict=True):
-        probe.on_size_change(SimpleNamespace(width=400, height=height))  # ty: ignore[unresolved-attribute]
+        probe.on_size_change(SimpleNamespace(width=400, height=height))  # ty: ignore[missing-attribute]
     assert gutter(app) == [("1", 20.75), ("2", 20.75), ("3", 20.0)]
     app.highlight_line(3)
     assert app.line_band.top == EDITOR_TOP + 41.5
     assert app.line_band.height == 20.0
     # the code in colour wraps where the text field does, so the heights hold for both
     padding = app.code_colours_box.padding
-    assert padding.left + padding.right == EDITOR_SIDE_PADDING  # ty: ignore[unresolved-attribute]
+    assert isinstance(padding, ft.Padding)
+    assert padding.left + padding.right == EDITOR_SIDE_PADDING
 
 
 def test_the_root_finding_and_monte_carlo_examples_find_their_answers() -> None:
@@ -2300,11 +2330,11 @@ def test_a_changed_line_keeps_its_measured_height_until_a_new_one_comes() -> Non
     app.editor_width = EDITOR_SIDE_PADDING + 400
     app.set_source("x ← 1\nprint x")
     for probe, height in zip(app.line_probes.controls, (20.75, 20.0), strict=True):
-        probe.on_size_change(SimpleNamespace(width=400, height=height))  # ty: ignore[unresolved-attribute]
+        probe.on_size_change(SimpleNamespace(width=400, height=height))  # ty: ignore[missing-attribute]
     app.set_source("x ← 12\nprint x")
     assert gutter(app) == [("1", 20.75), ("2", 20.0)]
     app.set_source("x ← 12\nprint x\nprint x")  # a new line: its probe reports its first size
-    app.line_probes.controls[2].on_size_change(SimpleNamespace(width=400, height=20.0))  # ty: ignore[unresolved-attribute]
+    app.line_probes.controls[2].on_size_change(SimpleNamespace(width=400, height=20.0))  # ty: ignore[missing-attribute]
     assert gutter(app) == [("1", 20.75), ("2", 20.0), ("3", 20.0)]
 
 
@@ -2612,7 +2642,7 @@ def test_dragging_the_trace_pane_does_not_redraw_the_trace() -> None:
     redraws the trace (a long run's table would make a drag stutter)."""
     app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
     calls: list[int] = []
-    app.update_trace = lambda: calls.append(1)  # ty: ignore[invalid-assignment]
+    app.update_trace = lambda: calls.append(1)
     app.trace_pane_changed()  # a drag
     assert calls == []
     app.trace_pane.collapsed = True
@@ -2631,7 +2661,7 @@ def test_an_example_from_the_menu_opens_in_pseudocode_approx_and_radian() -> Non
     assert app.language == "pseudocode"
     assert (app.number_mode, app.angle_mode) == ("approx", "radian")
     assert app.source() == POLYNOMIAL_NEWTON
-    assert app.number_button.content == "Approx"
+    assert mode_words(app)[0] == "Approx  Rad  ℝ"
 
 
 def test_the_horizontal_trace_keeps_its_code_column_in_view() -> None:
@@ -2649,7 +2679,7 @@ def test_the_horizontal_trace_keeps_its_code_column_in_view() -> None:
     first, rest = row.controls
     assert isinstance(rest, ft.Row)
     assert first is app.trace_grid.frozen
-    assert first.controls[0].content.controls[0].value == "Code"  # ty: ignore[unresolved-attribute]
+    assert first.controls[0].content.controls[0].value == "Code"  # ty: ignore[missing-attribute]
     assert rest.scroll == ft.ScrollMode.AUTO  # sideways: the passes only
 
 

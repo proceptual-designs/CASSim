@@ -116,7 +116,7 @@ SHOWN = (("CASSim", "cassim"), ("Flet", "flet"), ("SymPy", "sympy"), ("mpmath", 
 
 
 # The testing site's mark after the name. Roboto, the app's text font, has no glyph for it, so a
-# site's build copies one in (`tools.publish.add_beta_glyph`): drawn from a fallback font, it
+# site's build copies one in (`tools.publish.add_text_glyphs`): drawn from a fallback font, it
 # showed as a box until that font arrived.
 BETA_MARK = "ᵝ"
 

@@ -78,6 +78,7 @@ The unsaved-work question belongs in `Shell.activate_update`. The app passes in 
 | Toolbar toggle button | The same panels, on a toolbar | `accent` fill when on, `key` fill when off; the same label both ways | The tooltip says what a click does ("Hide the keypad"). Screen readers announce it as a toggle with its state. |
 | Segmented choice | Two to four named options seen together: Handheld \| Computer, Pseudocode \| Python, Guide me \| Show me \| Test me | The selected segment has the `accent` fill and no tick icon | Each segment is a word. |
 | Cycle chip | A mode with a short value: Rad/Deg, Auto/Approx, Math/Line, Trace | Shows the current value as an outlined chip | Tooltip: "Angle: radian. Click for degree." It must take keyboard focus. |
+| Modes button | Several modes saved with a document that are seldom changed while working: Pseudocode & Python's number mode, angle and domain (Simon, 2026-12-24: three chips crowded a phone's toolbar) | One outlined button with every current value, short: `Approx  Rad  ℝ` | It opens a "Modes" panel with a segmented choice for each, in full words; a choice holds at once. Screen readers hear "Modes: Approx, Radian, Real". |
 
 A setting appears in one place only. Remembered states:
 

@@ -63,7 +63,7 @@ def allowed(theme: Theme) -> set[str]:
 def app_in(name: str) -> CodeApp:
     shell = DummyShell()
     shell.page = SimpleNamespace(width=1200, height=800, padding=0, update=lambda: None)
-    shell.appearance = Appearance(name)  # ty: ignore[unresolved-attribute]
+    shell.appearance = Appearance(name)  # ty: ignore[missing-attribute]
     app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
     app.page.controls = []
     app.arrange()
@@ -73,7 +73,8 @@ def app_in(name: str) -> CodeApp:
 def check(app: CodeApp, theme: Theme) -> None:
     found = buttons(app)
     names = {str(getattr(b, "content", "")) for b in found}
-    assert {"Approx", "Radian", "√π", "Run", "First", "Step"} <= names
+    assert {"√π", "Run", "First", "Step"} <= names
+    assert app.mode_button in found
     assert app.trace_layout in found
     for button in found:
         assert colours(button.style) <= allowed(theme), (button, theme)

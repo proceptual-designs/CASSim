@@ -259,7 +259,7 @@ def test_cauchy_settings_show_spare_engine_then_it() -> None:
     shell.turn_field = lambda: field
     shell.spare_field = lambda: spare
     app.cassim_action("settings")
-    dialog = app.page.dialogs[-1]  # ty: ignore[unresolved-attribute]
+    dialog = app.page.dialogs[-1]  # ty: ignore[missing-attribute]
     assert dialog.scrollable
     assert dialog.content.controls == [spare.control, field.control]
     confirm(dialog, "OK")
@@ -287,7 +287,7 @@ def test_cauchy_offers_settings_when_the_shell_has_the_choice() -> None:
     shell: Any = app.shell
     shell.turn_field = lambda: field
     app.cassim_action("settings")
-    dialog = app.page.dialogs[-1]  # ty: ignore[unresolved-attribute]
+    dialog = app.page.dialogs[-1]  # ty: ignore[missing-attribute]
     assert last_control(dialog) is field.control
     confirm(dialog, "OK")
     assert chosen == [True]

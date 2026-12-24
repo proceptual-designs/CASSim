@@ -199,9 +199,9 @@ def test_the_students_document_is_put_aside_and_comes_back() -> None:
     assert app.area.pairs == []
     do(app, Type("5⇒a"))
     do(app, Key("EXE"))
-    before = dict(app.shell.store)  # ty: ignore[unresolved-attribute]
+    before = dict(app.shell.store)  # ty: ignore[missing-attribute]
     app.keep_now()
-    assert app.shell.store == before  # ty: ignore[unresolved-attribute]  (not the lesson's)
+    assert app.shell.store == before  # ty: ignore[missing-attribute]  (not the lesson's)
     app.new_document()  # not during a lesson
     assert len(app.area.pairs) == 1
     app.tutorials.stop()
@@ -251,7 +251,7 @@ def test_the_panel_sits_beside_the_device_and_the_device_gives_it_room() -> None
     app.tutorials.toggle()
     assert app.tutorials.beside
     assert app.plan.px(100) <= wide
-    row = app.root.content.controls[-1]  # ty: ignore[unresolved-attribute]
+    row = app.root.content.controls[-1]  # ty: ignore[missing-attribute]
     assert row.controls[-1] is app.tutorials.box
     assert row.alignment == ft.MainAxisAlignment.CENTER  # the device's neighbour
     box = app.tutorials.box

@@ -115,7 +115,7 @@ def test_pseudocode_has_its_code_colours_in_a_section_of_their_own():
     dialog = CodeAppearanceDialog(
         cast("ft.Page", page), Appearance("Light"), saved.append, on_preview=seen.append
     )
-    own = [str(row.controls[0].label) for row in dialog.own.controls]  # ty: ignore[unresolved-attribute]
+    own = [str(row.controls[0].label) for row in dialog.own.controls]  # ty: ignore[missing-attribute]
     assert own == ["Keywords", "Functions", "Numbers", "Strings", "Comments", "Operators"]
     assert dialog.rows["code_keyword"] in dialog.own.controls
     assert dialog.rows["code_keyword"] not in dialog.every.controls  # not twice

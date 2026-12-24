@@ -1327,7 +1327,7 @@ def copy_glyph(target: TTFont, source: TTFont, code: int) -> None:
     from fontTools.pens.ttGlyphPen import TTGlyphPen
 
     found = (source.getBestCmap() or {})[code]
-    scale = target["head"].unitsPerEm / source["head"].unitsPerEm  # ty: ignore[unresolved-attribute]
+    scale = target["head"].unitsPerEm / source["head"].unitsPerEm  # ty: ignore[missing-attribute]
     outline = DecomposingRecordingPen(source.getGlyphSet())
     source.getGlyphSet()[found].draw(outline)
     pen = TTGlyphPen(None)
@@ -1375,48 +1375,63 @@ def add_code_font(dist: Path) -> None:
     code_font.save(target)
 
 
-def add_beta_glyph(dist: Path) -> None:
-    """Copy the testing site's mark (cassim.app.about.BETA_MARK) into Roboto, the text font
-    Flutter loads before its first frame, from the Noto Sans slice that has it. Roboto has no
-    such glyph, so Flutter fetched that slice when it first met the mark and drew a box until it
-    came. The glyph is scaled to Roboto's units and added with its width and character."""
+# Symbols in ordinary text that Roboto lacks and a colour emoji font has: left to its own font
+# fallback, Flutter 3.47 asks for that font, which the site does not ship, and draws a box.
+TEXT_SYMBOLS = "↔▶◀☑⚙✔"
+
+
+def add_text_glyphs(dist: Path) -> None:
+    """Copy the testing site's mark (cassim.app.about.BETA_MARK) and `TEXT_SYMBOLS` into Roboto,
+    the text font Flutter loads before its first frame, from the Noto fonts that have them. For
+    the mark, Flutter fetched its Noto Sans slice when it first met it and drew a box until it
+    came. Each glyph is scaled to Roboto's units and added with its width and character."""
     from fontTools.ttLib import TTFont  # only a build needs it
 
     from cassim.app.about import BETA_MARK
 
-    code = ord(BETA_MARK)
     roboto_file = dist / "assets" / "fonts" / "roboto.woff2"
     roboto = TTFont(roboto_file)
-    if code in (roboto.getBestCmap() or {}):
-        return  # a later Roboto has it, or this build has it already
-    noto = next(
-        font
-        for path in sorted((FALLBACK_FONTS / "notosans").rglob("*.woff2"))
-        if code in ((font := TTFont(path)).getBestCmap() or {})
-    )
-    copy_glyph(roboto, noto, code)
+    have = roboto.getBestCmap() or {}
+    wanted = [code for code in map(ord, BETA_MARK + TEXT_SYMBOLS) if code not in have]
+    if not wanted:
+        return  # a later Roboto has them, or this build has them already
+    sources = [
+        *(TTFont(path) for path in sorted((FALLBACK_FONTS / "notosans").rglob("*.woff2"))),
+        TTFont(APP_ASSETS / "fonts" / "NotoSansSymbols2-Regular.ttf"),
+        TTFont(APP_ASSETS / "fonts" / "NotoSansMath-Regular.ttf"),
+        *(TTFont(path) for path in sorted((FALLBACK_FONTS / "notosanssymbols").rglob("*.woff2"))),
+    ]
+    for code in wanted:
+        copy_glyph(roboto, next(f for f in sources if code in (f.getBestCmap() or {})), code)
     if "hdmx" in roboto:
-        del roboto["hdmx"]  # device widths per glyph, optional; the new glyph has none
+        del roboto["hdmx"]  # device widths per glyph, optional; the new glyphs have none
     roboto.save(roboto_file)
 
 
-def disable_unused_rive(dist: Path) -> None:
-    """Disable the unused Rive initializer in Flet 1.0.5's JavaScript web build."""
-    if flet_version() != "1.0.5":
-        raise SystemExit("Review Rive initialization before publishing this Flet version")
+def load_maths_fonts_first(dist: Path) -> None:
+    """List the KaTeX fonts with those Flutter loads before its first frame. Flet 1.1 loads them
+    when a Markdown control first draws LaTeX, but our own maths (cassim.app.math_canvas) names
+    them on a canvas, which loads nothing: it would be drawn in Roboto, at KaTeX's widths."""
+    assets = dist / "assets"
+    manifest = assets / "FontManifest.json"
+    families = json.loads(manifest.read_text(encoding="utf-8"))
+    later = json.loads((assets / "DeferredFontManifest.json").read_text(encoding="utf-8"))
+    listed = {f["family"] for f in families}
+    families += [f for f in later if "/KaTeX_" in f["family"] and f["family"] not in listed]
+    if not any("/KaTeX_" in f["family"] for f in families):
+        raise SystemExit("Flet's KaTeX fonts have moved; our own maths needs them")
+    manifest.write_text(json.dumps(families, indent=2), encoding="utf-8")
+
+
+def check_renderer(dist: Path) -> None:
+    """Fail the build unless it uses CanvasKit, the one renderer `remove_unused_files` keeps."""
     if 'flet.webRenderer="canvaskit"' not in (dist / "index.html").read_text(encoding="utf-8"):
-        raise SystemExit("The Rive workaround requires the JavaScript CanvasKit renderer")
-    main = dist / "main.dart.js"
-    text = main.read_text(encoding="utf-8")
-    old = 'case 0:s=3\nreturn A.p(A.b2F("wasm/rive_native.js","RiveNative"),$async$b34)'
-    if text.count(old) != 1:
-        raise SystemExit("Flet's Rive initializer changed; refusing to publish")
-    main.write_text(text.replace(old, "case 0:q=null\ns=1\nbreak"), encoding="utf-8", newline="")
+        raise SystemExit("The build must use the CanvasKit renderer; the others are removed")
 
 
 # Files `flet publish` writes that a CanvasKit build never loads, yet the service worker would
 # download at install: Flutter's other renderers (skwasm with the WebAssembly build of the app,
-# wimp, the experimental paragraph CanvasKit), every debug symbol file, and Pyodide's
+# wimp, the web paragraph CanvasKit), every debug symbol file, and Pyodide's
 # command-line launchers and TypeScript declarations. About 35 MB of every site (2026-12-03).
 UNUSED_FILES = (
     "main.dart.wasm",
@@ -1430,7 +1445,12 @@ UNUSED_FILES = (
     "pyodide/python_cli_entry.mjs",
     "pyodide/*.d.ts",
 )
-UNUSED_FOLDERS = ("canvaskit/experimental_webparagraph",)  # removed with all they hold
+UNUSED_FOLDERS = (  # removed with all they hold
+    "canvaskit/webparagraph",
+    # Flet's shadcn components, which CASSim has none of: fonts fetched only when one is shown
+    "assets/packages/lucide_icons_flutter",
+    "assets/packages/shadcn_ui",
+)
 SKWASM_BUILD = (
     '{"compileTarget":"dart2wasm","renderer":"skwasm","mainWasmPath":"main.dart.wasm",'
     '"jsSupportRuntimePath":"main.dart.mjs"},'
@@ -1440,7 +1460,7 @@ SKWASM_BUILD = (
 def remove_unused_files(dist: Path) -> float:
     """Delete `UNUSED_FILES`, `UNUSED_FOLDERS` and the skwasm build from Flutter's build list,
     so the loader can never ask for them; return the MB removed. CanvasKit is forced
-    (`disable_unused_rive` checks), and keeps both of its variants: chromium for Chrome and
+    (`check_renderer` checks), and keeps both of its variants: chromium for Chrome and
     Edge, full for the rest."""
     bootstrap = dist / "flutter_bootstrap.js"
     boot = bootstrap.read_text(encoding="utf-8")
@@ -1458,6 +1478,18 @@ def remove_unused_files(dist: Path) -> float:
             removed += sum(f.stat().st_size for f in folder.rglob("*") if f.is_file())
             shutil.rmtree(folder)
     return removed / 1e6
+
+
+def compress_stdlib(dist: Path) -> None:
+    """Compress Python's standard library. Flet 1.1 ships it precompiled, which starts faster,
+    but stored as it is: 10.6 MB to download where 4 will do."""
+    path = dist / "pyodide" / "python_stdlib.zip"
+    with zipfile.ZipFile(path) as archive:
+        files = [(info, archive.read(info)) for info in archive.infolist()]
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+        for info, data in files:
+            info.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(info, data)
 
 
 def precache_files(dist: Path) -> list[str]:
@@ -1576,11 +1608,13 @@ def build(
     run(*cmd, cwd=STAGE)
     patch_index(dist, bundle, cdn=cdn)
     add_home_font(dist)
-    add_beta_glyph(dist)
+    load_maths_fonts_first(dist)
+    add_text_glyphs(dist)
     add_code_font(dist)
-    disable_unused_rive(dist)
+    check_renderer(dist)
     print(f"removed {remove_unused_files(dist):.1f} MB that a CanvasKit build never loads")
     if not cdn:
+        compress_stdlib(dist)
         vendor_pyodide(dist)
         vendor_fallback_fonts(dist)
     write_licence(dist)
