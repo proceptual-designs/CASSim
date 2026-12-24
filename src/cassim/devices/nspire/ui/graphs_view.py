@@ -31,6 +31,7 @@ from cassim.devices.nspire.pages import (
     graph_sliders,
     graph_tools,
 )
+from cassim.devices.nspire.pages.graph_curves import DIFFEQ, SEQUENCE
 from cassim.devices.nspire.pages.graphs import (
     AXIS_ORIGIN_GAP,
     AXIS_REACH,
@@ -42,6 +43,7 @@ from cassim.devices.nspire.pages.graphs import (
     function_colour,
 )
 from cassim.devices.nspire.ui.graph_table_view import GraphTableView
+from cassim.graph.diffeq import RUNGE_KUTTA
 from cassim.graph.sampling import Viewport, Window
 from cassim.graph.scene import Layer
 
@@ -421,6 +423,13 @@ class GraphsView:
                 color=self.theme.screen_text,
                 no_wrap=True,
             )
+            if entry.kind == DIFFEQ and line == 2:  # noqa: PLR2004 (y₀ goes beside x₀)
+                row = cast("ft.Row", rows[-1])
+                row.controls += [prompt, area]
+                taller = max(line_height, row.height or 0)
+                height += taller - (row.height or 0)
+                row.height = taller
+                continue
             rows.append(
                 ft.Row(
                     [prompt, area],
@@ -432,16 +441,21 @@ class GraphsView:
             height += line_height
         low, high, step = (_span_text(value) for value in entry.span)
         variable = entry.variable
-        span_height = 22 * scale if entry.has_span else 0.0  # parametric and polar only
+        span_height = 22 * scale if entry.has_span else 0.0
+        span_text = f"{low}≤{variable}≤{high}  {variable}step={step}"
+        tip = f"Change the {variable} range"
+        if entry.kind == DIFFEQ:
+            method = "Runge-Kutta" if entry.solving.method == RUNGE_KUTTA else "Euler"
+            span_text, tip = f"{method}  {span_text}  …", "Differential equation settings"
         rows.append(
             ft.GestureDetector(
                 ft.Container(
                     ft.Text(
-                        f"{low}≤{variable}≤{high}  {variable}step={step}",
+                        span_text,
                         size=12 * scale,
                         color=self.theme.screen_text,
                         no_wrap=True,
-                        tooltip=f"Change the {variable} range",
+                        tooltip=tip,
                     ),
                     height=span_height,
                     alignment=ft.Alignment.CENTER_LEFT,
@@ -989,12 +1003,10 @@ class GraphsView:
         labels: list[ft.Control] = []
         drawn: set[str] = set()
         for entry in graphs.functions:
-            if not entry.visible or entry.compiled is None or not entry.latex:
-                continue
-            if entry.name in graphs.hidden_labels:
-                continue  # deleted from its own menu, or Label off in the graph's
+            if not entry.visible or not entry.latex or entry.name in graphs.hidden_labels:
+                continue  # hidden: deleted from its own menu, or Label off in the graph's
             live = graphs.held_label(graphs.functions.index(entry))  # held: shown as it goes
-            point = self._label_point((live and live[1]) or entry.compiled, graphs.window)
+            point = self._label_start(graphs, entry, (live and live[1]) or entry.compiled)
             if point is None:
                 continue
             x, y = point
@@ -1324,6 +1336,17 @@ class GraphsView:
             return
         self._act("graphs", "cancel:")
         self._context(cast("ft.TapEvent", _At(ft.Offset(*start))), empty=empty)
+
+    def _label_start(
+        self, graphs: Graphs, entry: FunctionEntry, function: Callable[[float], float] | None
+    ) -> tuple[float, float] | None:
+        """Where a graph's label goes: by a function's curve, or a sequence's first dot."""
+        if function is not None:
+            return self._label_point(function, graphs.window)
+        first = graphs.first_dot(entry) if entry.kind == SEQUENCE else None
+        if first is None:
+            return None
+        return graphs.window.to_screen(*first, self._width, self._plot_height)
 
     def _label_point(
         self, function: Callable[[float], float], window: Window

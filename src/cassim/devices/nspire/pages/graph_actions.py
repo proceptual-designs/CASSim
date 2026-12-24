@@ -117,6 +117,9 @@ def label_latex(entry: FunctionEntry, style: int, body: str | None = None) -> st
     (R8-B2: `f1(x)=x²`, style 3 of 5); `body` in place of its function (a held curve's, R9-G2)."""
     name = rf"\mathbf{{{entry.name}}}"
     latex = entry.latex if body is None else body
+    if entry.kind == "sequence":  # `u1(n)=…` (emulator run 12, R12-AF1)
+        styles = {1: name, 2: f"{name}(n)", 4: f"y={name}(n)", 5: f"y={latex}"}
+        return styles.get(style, f"{name}(n)={latex}")
     return {
         1: name,
         2: f"{name}(x)",

@@ -279,9 +279,8 @@ EQUATION_TEMPLATES = {
 
 
 def _graph_entry_menu() -> MenuItem:
-    """Menu > 3 Graph entry/edit, numbered as on the device (R7-B9). CASSim plots functions,
-    parametric and polar graphs and scatter plots; the other entry types and the Equation
-    templates keep their places, greyed."""
+    """Menu > 3 Graph entry/edit, numbered as on the device (R7-B9). CASSim plots
+    every type but Custom (one sequence against another), which keeps its place, greyed."""
 
     def templates(label: str, key: str, *forms: str) -> MenuItem:
         return MenuItem(
@@ -334,8 +333,15 @@ def _graph_entry_menu() -> MenuItem:
             MenuItem("Parametric", "graphs", "kind:parametric", key="4"),
             MenuItem("Polar", "graphs", "kind:polar", key="5"),
             MenuItem("Scatter plot", "graphs", "kind:scatter", key="6"),
-            todo("Sequence", "7"),
-            todo("Diff eq", "8"),
+            MenuItem(
+                "Sequence",
+                key="7",
+                items=(
+                    MenuItem("Sequence", "graphs", "kind:sequence", key="1"),
+                    MenuItem("Custom", key="2", enabled=False),
+                ),
+            ),
+            MenuItem("Diff eq", "graphs", "kind:diffeq", key="8"),
         ),
     )
 
