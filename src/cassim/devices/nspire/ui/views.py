@@ -34,6 +34,7 @@ from cassim.devices.nspire.pages.calculator import calculator_of
 from cassim.devices.nspire.pages.spreadsheet import AreaPane, ShadePane, Spreadsheet, pane_boxes
 from cassim.devices.nspire.screen import Line, Screen, Tile
 from cassim.devices.nspire.statistics_plot import area_scene, p_value_scene
+from cassim.devices.nspire.ui.graph_table_view import GraphTableView
 from cassim.devices.nspire.ui.graphs_view import GraphsView
 from cassim.devices.nspire.ui.layout import COMPUTER_COLUMN_PADDING, SCREEN_H, SCREEN_W
 from cassim.devices.nspire.ui.notes_view import NotesView
@@ -803,6 +804,11 @@ class CalculatorView:
 
     def _refresh_sheet(self, sheet: Spreadsheet) -> None:
         width, height = self.body_size()
+        table = self.state.sheet_table()
+        if table is not None:
+            self.function_table_view.refresh(table, width, height)
+            self.body.controls = [self.function_table_view.control]
+            return
         boxes = pane_boxes(1 + len(sheet.panes), width, height)
         self.pane_boxes_shown = boxes
         _, _, pane_width, pane_height = boxes[0]
@@ -1016,6 +1022,8 @@ class CalculatorView:
         sheet = self.state.sheet
         if sheet is not None and self.body.controls == [self.sheet_panes]:
             return self._pane_click(sheet, x, y)
+        if self.body.controls == [self.function_table_view.control]:
+            return True  # its cells take their own clicks
         if self.state.statistics is not None and self.body.controls == [
             self.statistics_view.control
         ]:
@@ -1262,6 +1270,7 @@ class CalculatorView:
         self.on_action("drop", format_target(path, pos))
 
     def _graphs_view(self, theme: Theme, on_action: Callable[[Action, str], None]) -> GraphsView:
+        self.function_table_view = GraphTableView(theme, on_action, lambda: self.state.scale)
         state = self.state
         view = GraphsView(
             theme, on_action, lambda: state.scale, lambda: state.math_size, self._graph_extend

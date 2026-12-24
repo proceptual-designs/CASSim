@@ -1184,7 +1184,7 @@ cases:
     reviewed_by: claude (transcribed from docs/testing/emulator-papers-results.md); human review pending
     evidence: ../docs/testing/pages-shots-6/K6-p1.1-01.png
   status: xfail
-  xfail_reason: expand does not divide out the polynomial part of a quotient (not in plan B)
+  xfail_reason: 'the same terms in another order: the device puts the two over b·x+c together'
 - id: papers.sm2025e2a.p1-1.solve-complex-conjugate-roots
   course: specialist
   tier: 1

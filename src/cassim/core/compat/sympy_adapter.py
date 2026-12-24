@@ -1708,6 +1708,55 @@ def with_trig_in_radians(raw: Raw, to_radians: Callable[[Raw], Raw]) -> Raw:
     return raw.replace(lambda e: isinstance(e, trig) and bool(e.args[0].free_symbols), convert)
 
 
+_FORWARD = (sp.sin, sp.cos, sp.tan, sp.sec, sp.csc, sp.cot)
+_INVERSE = (sp.asin, sp.acos, sp.atan, sp.asec, sp.acsc, sp.acot)
+
+
+def _rescaled(raw: Raw, forward: Raw, inverse: Raw, *, numbers: bool) -> Raw:
+    """`raw` with its trig functions' arguments times `forward` and its inverse ones' values
+    times `inverse`: those of a number, or (not `numbers`) those of a variable."""
+    if not isinstance(raw, sp.Basic) or not raw.has(*_FORWARD, *_INVERSE):
+        return raw
+
+    def visit(part: Raw) -> Raw:
+        if not part.args or not part.has(*_FORWARD, *_INVERSE):
+            return part
+        args = [visit(arg) for arg in part.args]
+        wanted = isinstance(part, _FORWARD + _INVERSE) and numbers is not bool(part.free_symbols)
+        if wanted and isinstance(part, _FORWARD):
+            turned = args[0] * forward
+            turned = sp.expand(turned) if isinstance(args[0], sp.Add) else turned
+            return part.func(turned, evaluate=False) if numbers else part.func(turned)
+        if tuple(args) != part.args:
+            part = part.func(*args)
+        return part * inverse if wanted else part
+
+    return visit(raw)
+
+
+def trig_to_radians(raw: Raw, half_turn: int) -> Raw:
+    """Trig of a variable is held in the document's angle unit, so that `sin(x)` prints as it
+    was typed; calculus needs it in radians. `half_turn` is 180 or 200. Trig of a number was
+    converted when it was entered and is left alone."""
+    return _rescaled(raw, sp.pi / half_turn, half_turn / sp.pi, numbers=False)
+
+
+def trig_from_radians(raw: Raw, half_turn: int) -> Raw:
+    """The opposite of `trig_to_radians`, for a result: d/dx(sin(x)) in Degree mode is
+    `π·cos(x)/180` (emulator run 4, D17)."""
+    turned = _rescaled(raw, half_turn / sp.pi, sp.pi / half_turn, numbers=False)
+    if turned is raw or turned == raw or not isinstance(turned, sp.Mul):
+        return turned
+    # `180·(sin(x)·cos(x)/2+π·x/360)/π` is written without the bracket
+    return sp.expand_mul(turned) if turned.has(1 / sp.pi) else turned
+
+
+def number_trig_as_typed(raw: Raw, half_turn: int) -> Raw:
+    """For showing only: `sin(1)+1` in Degree mode, held as sin(π/180)+1 (check 6), and
+    `tan⁻¹(3/4)`, held as 180·tan⁻¹(3/4)/π."""
+    return _rescaled(raw, half_turn / sp.pi, sp.pi / half_turn, numbers=True)
+
+
 def _real_key(root: Raw) -> tuple[float, float]:
     """Sort numbers by real part, then imaginary part descending; symbolic roots go last."""
     if not root.is_number:
@@ -2014,6 +2063,32 @@ def _needs_nonnegative(root: Raw) -> list[Raw]:
     return conditions
 
 
+def _general_quadratic_roots(equation: Raw, variable: Raw) -> list[Raw] | None:
+    """The two roots of `a·x²+b·x+c=0` with a letter in it and b not 0. The device gives them
+    with no condition on b²-4·a·c (check 5, C3), though those of `x²=a` do have one. None for
+    any other equation, and where b²-4·a·c is a square."""
+    expression = equation.lhs - equation.rhs if isinstance(equation, sp.Eq) else equation
+    if not isinstance(expression, sp.Expr) or not expression.free_symbols - {variable}:
+        return None
+    try:
+        polynomial = sp.Poly(expression, variable)
+    except sp.PolynomialError:
+        return None
+    if polynomial.degree() != _QUADRATIC_DEGREE:
+        return None
+    a, b, c = polynomial.all_coeffs()
+    if b == 0 or not _needs_nonnegative(sp.sqrt(sp.factor(b**2 - 4 * a * c))):
+        return None
+    root = sp.sqrt(sp.expand(b**2 - 4 * a * c))
+    return [
+        sp.Eq(variable, value, evaluate=False)
+        for value in (
+            sp.factor_terms(root - b) / (2 * a),
+            -sp.factor_terms(root + b) / (2 * a),
+        )
+    ]
+
+
 def _numeric_root_objects(raw: Raw) -> Raw:
     """A root SymPy can only name (`CRootOf(x**7+...)`) as its decimal value, as TI gives it."""
     return raw.replace(lambda e: isinstance(e, sp.CRootOf), lambda e: e.evalf(15))
@@ -2057,7 +2132,8 @@ def _as_condition(
             if _plausibly_real(r, complex_roots=complex_roots)
         ]
         roots = [r for r in _sorted_roots(candidates) if _holds(equation, variable, r)]
-        clauses = [
+        general = _general_quadratic_roots(equation, variable) if len(roots) == 2 else None  # noqa: PLR2004
+        clauses = general or [
             sp.And(sp.Eq(variable, r, evaluate=False), *_needs_nonnegative(r)) for r in roots
         ]
         return sp.Or(*clauses) if clauses else sp.false
@@ -2222,6 +2298,29 @@ def solve_system(equations: list[Raw], variables: list[Raw]) -> Raw | None:
         for solution in (_with_free_parameters(s, variables) for s in solutions)
     ]
     return sp.Or(*cases)
+
+
+_SYSTEM_STARTS = ((0.5, 0.5), (1, 1), (1, -1), (-1, 1), (-1, -1), (2, 1), (1, 2), (0.1, 0.1))
+
+
+def numeric_system(equations: list[Raw], variables: list[Raw]) -> Raw | None:
+    """One decimal solution of as many equations as unknowns with no exact answer, or None:
+    `solve({sin(x)=y,cos(y)=x},{x,y})` (check 6)."""
+    system = [e.lhs - e.rhs if isinstance(e, sp.Eq) else e for e in equations]
+    letters = set().union(*(e.free_symbols for e in system))
+    if len(system) != len(variables) or not letters <= set(variables):
+        return None
+    for pair in _SYSTEM_STARTS:
+        start = [pair[n % 2] for n in range(len(variables))]
+        try:
+            found = sp.nsolve(system, variables, start)
+        except ValueError, ZeroDivisionError, NotImplementedError, TypeError:
+            continue
+        if all(value.is_real for value in found):
+            return sp.And(
+                *[sp.Eq(v, x, evaluate=False) for v, x in zip(variables, found, strict=True)]
+            )
+    return None
 
 
 def _with_free_parameters(solution: dict[Raw, Raw], variables: list[Raw]) -> dict[Raw, Raw]:
@@ -2901,14 +3000,14 @@ def numeric_solutions(equation: Raw, variable: Raw) -> Raw | None:
     return sp.Or(*clauses)
 
 
-_GUESSES = (1, 0, -1, 2, -2, 10, -10)
+_GUESSES = (0, 1, -1, 2, -2, 10, -10)  # from 0: `nSolve(x^3-x=0,x)` is 0. (check 6)
 
 
 def numerical_root(equation: Raw, variable: Raw, guess: Raw | None) -> Raw | None:
     expression = equation.lhs - equation.rhs if isinstance(equation, sp.Eq) else equation
     for start in (guess,) if guess is not None else _GUESSES:
         try:
-            return sp.nsolve(expression, variable, start)
+            return sp.Float(sp.nsolve(expression, variable, start))
         except ValueError, ZeroDivisionError, NotImplementedError:
             continue
     return None
@@ -3414,6 +3513,11 @@ def derivative_at(name: str, variable: Raw, order: int, point: Raw) -> Raw:
     return sp.Subs(function.diff(variable, order), variable, point)
 
 
+def function_at(derivative: Raw, point: Raw) -> Raw:
+    """`y'(0)`, given what `y'` stands for in a differential equation."""
+    return sp.Subs(derivative, derivative.variables[0], point)
+
+
 def solve_recurrence(equation: Raw, initial: list[Raw]) -> Raw | None:
     """`a(n)=…` from a recurrence such as `a(n+1)=3*a(n)` and its first terms `a(1)=2`, or None.
     The sequence is the one undefined function in the equation; its variable is in its
@@ -3487,8 +3591,24 @@ def nearby_fraction(raw: Raw, tolerance: float) -> Raw:
 
 
 def polar_parts(raw: Raw) -> tuple[Raw, Raw]:
-    """(modulus, argument in radians) of a complex number."""
-    return sp.Abs(raw), sp.arg(raw)
+    """(modulus, argument in radians) of a complex number. An argument with no exact value is
+    written from the imaginary axis, `π/2-tan⁻¹(3/4)` for 3+4ⅈ, as the device writes it."""
+    argument = sp.arg(raw)
+    real, imaginary = raw.as_real_imag()
+    if argument.has(sp.atan) and imaginary.is_nonzero:
+        argument = sp.sign(imaginary) * sp.pi / 2 - sp.atan(real / imaginary)
+    return sp.Abs(raw), argument
+
+
+def polar_number(modulus: Raw, argument: Raw) -> Raw:
+    """`(r∠θ)`, θ in radians: exact as a+bⅈ where the angle is a known one, else `r·ⅇ^(ⅈ·θ)`."""
+    turned = sp.exp(sp.I * argument)
+    return modulus * turned if turned.has(sp.exp) else sp.expand(modulus * turned)
+
+
+def names_in(raw: Raw) -> set[str]:
+    """The names of the variables a result still holds."""
+    return {s.name for s in getattr(raw, "free_symbols", ())}
 
 
 def polar_expression(modulus: Raw, argument: Raw) -> Raw:

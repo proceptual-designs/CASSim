@@ -394,8 +394,9 @@ def _check_graph_calc_op(raw: dict[str, object]) -> GraphCalcOp:
 def _check_graph_compile_op(raw: dict[str, object]) -> GraphCompileOp:
     graph_name = _text(raw.get("name"), "the graph function name")
     # f1 to f99 on the Nspire's Graphs page, y1 to y99 in the ClassPad's Graph & Table, and its
-    # other line types' r, x, xt and yt
-    if not re.fullmatch(r"(?:[fyrx]|xt|yt|rel|seq)[1-9]\d?", graph_name):
+    # other line types' r, x, xt and yt; d and u are the Nspire's differential equations and
+    # sequences
+    if not re.fullmatch(r"(?:[fyrxdu]|xt|yt|rel|seq)[1-9]\d?", graph_name):
         msg = f"invalid graph function name {graph_name!r}"
         raise EngineError(msg)
     op: GraphCompileOp = {

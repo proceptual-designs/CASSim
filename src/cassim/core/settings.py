@@ -49,6 +49,14 @@ class Ascii(StrEnum):
     ON = "on"
 
 
+class VectorFormat(StrEnum):
+    """How a vector of two or three parts is shown: `[x y z]`, `[r ∠θ z]` or `[r ∠θ ∠φ]`."""
+
+    RECTANGULAR = "rectangular"
+    CYLINDRICAL = "cylindrical"
+    SPHERICAL = "spherical"
+
+
 class Logic(StrEnum):
     """How a result joins conditions: the words `and`, `or` (as the handheld) or `∧`, `∨`."""
 
@@ -58,7 +66,7 @@ class Logic(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class Settings:
-    """Document settings. `digits` is `floatN` or `fixN`, as in the corpus."""
+    """Document settings. `digits` is `float`, `floatN` or `fixN`, as in the corpus."""
 
     angle: Angle = Angle.RADIAN
     calc: Calc = Calc.AUTO
@@ -70,6 +78,7 @@ class Settings:
     pretty: Pretty = Pretty.OFF
     ascii: Ascii = Ascii.OFF
     logic: Logic = Logic.WORDS
+    vector: VectorFormat = VectorFormat.RECTANGULAR
 
 
 PRESETS = {
@@ -108,6 +117,7 @@ def updated(settings: Settings, changes: dict[str, str]) -> Settings:
         pretty=Pretty(changes.get("pretty", settings.pretty)),
         ascii=Ascii(changes.get("ascii", settings.ascii)),
         logic=Logic(changes.get("logic", settings.logic)),
+        vector=VectorFormat(changes.get("vector", settings.vector)),
     )
 
 

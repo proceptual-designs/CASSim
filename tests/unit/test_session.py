@@ -231,7 +231,7 @@ def test_digits_setting_reaches_latex_results(digits, line, latex):
         ("[1,2]+[1;2]", "Dimension mismatch"),
         ("[1,2]*[3,4]", "Dimension mismatch"),
         ("[1,2;3]", "Invalid list or matrix"),
-        ('"a"+1', "Data type"),
+        ('"a"*2', "Data type"),
         ("5@t", "Data type"),
         ("{1,2}[3]", "Dimension error"),
         ("{1,2}[1.5]", "Domain error"),

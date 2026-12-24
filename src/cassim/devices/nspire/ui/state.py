@@ -9,7 +9,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Protocol
 
 from cassim.app.keyboard import key_name
-from cassim.core.settings import Angle, Ascii, Calc, Case, Domain, Settings, updated
+from cassim.core.settings import Angle, Ascii, Calc, Case, Domain, Settings, VectorFormat, updated
 from cassim.device.editor import MARK
 from cassim.device.engine import RemoteSession, local_session
 from cassim.device.keys import Action, Binding, Keyboard, Keypad
@@ -45,6 +45,7 @@ from cassim.devices.nspire.pages.notes import Notes, notes_of
 from cassim.devices.nspire.pages.spreadsheet import (
     NAME_ROW,
     SHEET_ACTIONS,
+    Dialog,
     Spreadsheet,
     spreadsheet_of,
 )
@@ -279,9 +280,8 @@ EQUATION_TEMPLATES = {
 
 
 def _graph_entry_menu() -> MenuItem:
-    """Menu > 3 Graph entry/edit, numbered as on the device (R7-B9). CASSim plots functions,
-    parametric and polar graphs and scatter plots; the other entry types and the Equation
-    templates keep their places, greyed."""
+    """Menu > 3 Graph entry/edit, numbered as on the device (R7-B9). CASSim plots
+    every type but Custom (one sequence against another), which keeps its place, greyed."""
 
     def templates(label: str, key: str, *forms: str) -> MenuItem:
         return MenuItem(
@@ -334,8 +334,15 @@ def _graph_entry_menu() -> MenuItem:
             MenuItem("Parametric", "graphs", "kind:parametric", key="4"),
             MenuItem("Polar", "graphs", "kind:polar", key="5"),
             MenuItem("Scatter plot", "graphs", "kind:scatter", key="6"),
-            todo("Sequence", "7"),
-            todo("Diff eq", "8"),
+            MenuItem(
+                "Sequence",
+                key="7",
+                items=(
+                    MenuItem("Sequence", "graphs", "kind:sequence", key="1"),
+                    MenuItem("Custom", key="2", enabled=False),
+                ),
+            ),
+            MenuItem("Diff eq", "graphs", "kind:diffeq", key="8"),
         ),
     )
 
@@ -370,7 +377,9 @@ def _choices(enum: type[StrEnum]) -> tuple[tuple[str, str], ...]:
 
 
 _DIGITS = tuple(
-    (d, d.title()) for d in [f"float{n}" for n in range(1, 13)] + [f"fix{n}" for n in range(10)]
+    # Float, Float1 to Float12, Fix0 to Fix12 (emulator run 9, the setMode menu)
+    (d, d.title())
+    for d in ["float", *(f"float{n}" for n in range(1, 13)), *(f"fix{n}" for n in range(13))]
 )
 # Document Settings' boxes, as the dialog shows them ("Radian", "Auto"): name, label, choices
 _SETTINGS = (
@@ -378,6 +387,12 @@ _SETTINGS = (
     ("calc", "Calculation mode", _choices(Calc)),
     ("domain", "Real or complex", _choices(Domain)),
     ("digits", "Display digits", _DIGITS),
+    (
+        "exp_format",
+        "Exponential format",
+        tuple((name, name.title()) for name in ("normal", "scientific", "engineering")),
+    ),
+    ("vector", "Vector format", _choices(VectorFormat)),
     ("case", "Letter case", _choices(Case)),
     ("ascii", "Results as keyboard text", _choices(Ascii)),
     ("logic", "Join conditions with", (("words", "and, or"), ("symbols", "∧, ∨"))),
@@ -811,7 +826,8 @@ class AppState:
             return
         sheet = self.sheet
         if sheet is not None:
-            self._sheet_key(sheet, binding)
+            if not self._sheet_table_key(sheet, binding):
+                self._sheet_key(sheet, binding)
             return
         statistics = self.statistics
         graphs = self.graphs
@@ -945,6 +961,40 @@ class AppState:
             self._open_menu(graph_table.CHOOSE_MENU)
             return True
         return False
+
+    def sheet_table(self) -> Graphs | None:
+        """The function table shown over the current sheet, if it is (ctrl+T)."""
+        sheet = self.sheet
+        if sheet is None or sheet.function_table is None:
+            return None
+        problem = self.document.problems[self.document.problem]
+        sheet.function_table = graph_table.for_sheet(problem, sheet.function_table)
+        return sheet.function_table
+
+    def _sheet_table_key(self, sheet: Spreadsheet, binding: Binding) -> bool:
+        """ctrl+T on a sheet shows the Problem's functions in a table, and goes back; while it
+        shows, the keys are the table's. Returns whether the key was taken."""
+        table = self.sheet_table()
+        if binding == Binding("graphs", "table"):
+            if table is not None:
+                sheet.function_table = None
+                return True
+            problem = self.document.problems[self.document.problem]
+            sheet.function_table = graph_table.for_sheet(problem)
+            if sheet.function_table is None:
+                sheet.dialogs.append(Dialog("Table", graph_table.NO_FUNCTIONS))
+            return True
+        if table is None:
+            return binding.action == "graphs"
+        if binding.action == "graphs" and binding.arg == "dialog:table":
+            self._show_wizard(graph_table.settings_wizard(table))
+        elif binding.action == "graphs":
+            graph_table.perform(table, binding.arg)
+        elif binding.action == "context_menu":
+            self._open_menu(graph_table.MENU)
+        else:
+            self._graph_table_key(table, binding)
+        return True
 
     def _graphs_entry_key(self, graphs: Graphs, binding: Binding) -> bool:
         """The keys that hide the entry line or bring it back, and those that do nothing while
@@ -1350,7 +1400,7 @@ class AppState:
     def _menu_root(self, name: str) -> MenuItem | None:
         if name == "menu":
             if self.sheet is not None:
-                name = "menu_sheet"
+                name = "menu_sheet" if self.sheet_table() is None else graph_table.MENU
             elif self.statistics is not None:
                 name = "menu_statistics"
             elif self.graphs is not None:
@@ -1373,8 +1423,8 @@ class AppState:
         }.get(name)
         if name.startswith(graph_context.PREFIX):
             built = self._graphs_context_menu
-        if name in (graph_table.MENU, graph_table.CHOOSE_MENU) and self.graphs is not None:
-            graphs = self.graphs
+        graphs = self.graphs or self.sheet_table()
+        if name in (graph_table.MENU, graph_table.CHOOSE_MENU) and graphs is not None:
             built = (
                 (lambda: graph_table.menu(graphs))
                 if name == graph_table.MENU

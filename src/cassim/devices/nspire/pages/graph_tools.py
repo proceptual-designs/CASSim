@@ -109,6 +109,7 @@ class ToolState:
     pointer: tuple[float, float] | None = None  # the zoom pointer, in screen pixels
     corner: tuple[float, float] | None = None  # Zoom - Box's first corner, in graph units
     trace_index: int = 0  # which function the trace is on
+    trace_at: tuple[float, float] | None = None  # where the last traced point was
     trace_x: float | None = None  # the traced x; a new trace starts where the last one left
     trace_step: float | None = None  # None is Automatic
     typed: str = ""  # an x being typed during a trace
@@ -154,6 +155,50 @@ def plotted(graphs: Graphs) -> list[int]:
     ]
 
 
+def trace_points(graphs: Graphs, index: int) -> list[tuple[float, float, float]]:
+    """The points a trace steps through on graph `index` if it is not a function."""
+    from cassim.devices.nspire.pages import graph_curves  # noqa: PLC0415
+
+    entry = graphs.functions[index]
+    return [] if entry.compiled is not None else graph_curves.trace_points(graphs, entry)
+
+
+def traceable(graphs: Graphs) -> list[int]:
+    """The graphs a trace can visit: the functions plotted, and the shown graphs with points."""
+    functions = set(plotted(graphs))
+    return [
+        index
+        for index, entry in enumerate(graphs.functions)
+        if index in functions or (entry.visible and trace_points(graphs, index))
+    ]
+
+
+def _nearest(points: list[tuple[float, float, float]], at: float) -> int:
+    return min(range(len(points)), key=lambda n: abs(points[n][0] - at))
+
+
+def _here(graphs: Graphs, index: int, points: list[tuple[float, float, float]]) -> int:
+    """Which of a graph's points the trace is on: by its parameter, but on a relation, whose
+    points are numbered afresh when the window changes, the one nearest where it was."""
+    state = graphs.tools
+    if graphs.functions[index].kind != "relation":
+        return _nearest(points, state.trace_x or 0.0)
+    x, y = state.trace_at or (state.trace_x or 0.0, 0.0)
+    return min(range(len(points)), key=lambda n: math.hypot(points[n][1] - x, points[n][2] - y))
+
+
+def trace_place(graphs: Graphs, index: int) -> tuple[float, float, float] | None:
+    """Where the trace is on graph `index`: its parameter (x on a function), x and y."""
+    at = graphs.tools.trace_x
+    if at is None:
+        return None
+    points = trace_points(graphs, index)
+    if points:
+        return points[_here(graphs, index, points)]
+    y = _value(graphs.functions[index], at)
+    return None if y is None else (at, at, y)
+
+
 def set_window(graphs: Graphs, window: Window, *, user: bool = False) -> None:
     """Change the window; Window Settings, Box, In and Out also set the window Zoom - User
     returns to (graphs2 D8: User went back to the window after Zoom - In)."""
@@ -177,7 +222,7 @@ def zoom(graphs: Graphs, kind: str) -> None:
             graphs.window,
             [f for f in functions if f is not None],
             width,
-            graphs.scatter_points(),
+            graphs.scatter_points() + graphs.sequence_points(),
         )
     elif kind == "square":
         graphs.window = zoom_square(graphs.window, *graphs.viewport_size)
@@ -195,7 +240,7 @@ def start(graphs: Graphs, tool: Tool) -> None:
     state.grab = None  # a held curve is let go, unchanged
     graphs.selected.clear()  # choosing a tool drops a Region selection (R8-FU-3)
     if tool in TRACE_TOOLS:
-        indices = plotted(graphs)
+        indices = traceable(graphs)
         if not indices:
             state.tool = None
             return
@@ -211,7 +256,7 @@ def start(graphs: Graphs, tool: Tool) -> None:
                 0.0 if window.x_min <= 0 <= window.x_max else (window.x_min + window.x_max) / 2
             )
         state.tool = tool
-        _trace_to(graphs, state.trace_x)
+        _trace_on(graphs)
         return
     width, height = graphs.viewport_size
     state.pointer = state.pointer or (width / 2, height / 2)
@@ -242,12 +287,19 @@ def _trace_to(graphs: Graphs, x: float) -> None:
     """Move the trace to x, panning the window to keep the point in view (R5-D11: the window
     follows at either edge, and up or down when the point leaves the top or the bottom)."""
     state = graphs.tools
-    state.trace_x = x
+    points = trace_points(graphs, state.trace_index)
+    y: float | None
+    if points:  # x is the parameter: the nearest point's t, θ or n, or a relation's number
+        state.trace_x, x, y = points[_nearest(points, x)]
+        state.trace_at = x, y
+    else:
+        state.trace_x = x
+        y = _value(graphs.functions[state.trace_index], x)
+        state.trace_at = None if y is None else (x, y)
     window = graphs.window
     shift = x - window.x_max if x > window.x_max else x - window.x_min if x < window.x_min else 0
     if shift:
         window = Window(window.x_min + shift, window.x_max + shift, window.y_min, window.y_max)
-    y = _value(graphs.functions[state.trace_index], x)
     if y is not None:
         height = window.y_max - window.y_min
         margin = height * _TRACE_MARGIN
@@ -260,14 +312,26 @@ def _trace_to(graphs: Graphs, x: float) -> None:
 
 def _switch_graph(graphs: Graphs, step: int) -> None:
     state = graphs.tools
-    indices = plotted(graphs)
+    indices = traceable(graphs)
     if not indices:
         leave(graphs)
         return
     position = indices.index(state.trace_index) if state.trace_index in indices else 0
     state.trace_index = indices[(position + step) % len(indices)]
     if state.trace_x is not None:
-        _trace_to(graphs, state.trace_x)
+        _trace_on(graphs)
+
+
+def _trace_on(graphs: Graphs) -> None:
+    """The trace has come to a graph: go to its point nearest where the trace was."""
+    state = graphs.tools
+    points = trace_points(graphs, state.trace_index)
+    if points and graphs.functions[state.trace_index].kind == "relation":
+        _trace_to(graphs, points[_here(graphs, state.trace_index, points)][0])
+        return
+    if not points and state.trace_at is not None:
+        state.trace_x = state.trace_at[0]  # to a function: the same x, not a t, θ or n
+    _trace_to(graphs, state.trace_x or 0.0)
 
 
 def key(graphs: Graphs, binding: Binding) -> bool:
@@ -283,13 +347,18 @@ def key(graphs: Graphs, binding: Binding) -> bool:
 def _trace_key(graphs: Graphs, binding: Binding) -> bool:
     state = graphs.tools
     action = binding.action
-    if plotted(graphs) == []:
+    if state.trace_index not in traceable(graphs):  # deleted or hidden meanwhile
         leave(graphs)
         return False
     if action in ("left", "right"):
         state.typed = ""
-        step = trace_step(graphs)
-        _trace_to(graphs, (state.trace_x or 0.0) + (step if action == "right" else -step))
+        points = trace_points(graphs, state.trace_index)
+        if points:
+            at = _here(graphs, state.trace_index, points) + (1 if action == "right" else -1)
+            _trace_to(graphs, points[min(max(at, 0), len(points) - 1)][0])
+        else:
+            step = trace_step(graphs)
+            _trace_to(graphs, (state.trace_x or 0.0) + (step if action == "right" else -step))
     elif action in ("up", "down"):
         # Up goes to the previous graph, wrapping (G-D11d: Up from f1 went to f3)
         _switch_graph(graphs, -1 if action == "up" else 1)
@@ -319,6 +388,10 @@ def _typed_key(graphs: Graphs, binding: Binding) -> bool:
         except ValueError:
             x = None
         if x is not None:
+            if graphs.functions[state.trace_index].kind == "relation":  # the nearest at that x
+                _, old = state.trace_at or (0.0, 0.0)
+                points = trace_points(graphs, state.trace_index)
+                x = min(points, key=lambda p: (abs(p[1] - x), abs(p[2] - old)))[0]
             _trace_to(graphs, x)
         elif not typed:
             # Enter with nothing typed leaves a point with its coordinates (R6-A3)
@@ -379,7 +452,14 @@ def click(graphs: Graphs, x: float, y: float) -> None:
         state.pointer = (width / 2, height / 2)
     elif state.tool in TRACE_TOOLS:
         state.typed = ""
-        _trace_to(graphs, point[0])
+        points = trace_points(graphs, state.trace_index)
+        if points:
+            width, height = graphs.viewport_size
+            shown = [graphs.window.to_screen(px, py, width, height) for _, px, py in points]
+            nearest = min(range(len(points)), key=lambda n: math.dist(shown[n], (x, y)))
+            _trace_to(graphs, points[nearest][0])
+        else:
+            _trace_to(graphs, point[0])
     else:
         _action_click(graphs, x, y, point)
 
@@ -449,13 +529,20 @@ def readout(graphs: Graphs) -> str:
     state = graphs.tools
     if state.tool not in TRACE_TOOLS or state.trace_x is None:
         return ""
+    from cassim.devices.nspire.pages import graph_curves  # noqa: PLC0415
+
     entry = graphs.functions[state.trace_index]
+    name = graph_curves.trace_name(entry)
     if state.typed:
-        return f"{entry.name}: x = {state.typed}"
-    x = state.trace_x
+        return f"{name}: {entry.variable} = {state.typed}"
     digits = graphs.label_digits
-    y = _value(entry, x)
-    return f"{entry.name}: ({coordinate_text(x, digits)}, {coordinate_text(y, digits)})"
+    place = trace_place(graphs, state.trace_index)
+    at, x, y = place or (state.trace_x, state.trace_x, None)
+    text = f"{name}: ({coordinate_text(x, digits)}, {coordinate_text(y, digits)})"
+    if entry.variable == "x":
+        return text
+    # `u1: ( 3 , 3.08 ), n= 3` (emulator run 12, R12-AF5)
+    return f"{text}, {entry.variable}={coordinate_text(at, digits)}"
 
 
 def shapes(graphs: Graphs, viewport: Viewport, colour: Callable[[str], str]) -> tuple[Shape, ...]:
@@ -497,15 +584,16 @@ def shapes(graphs: Graphs, viewport: Viewport, colour: Callable[[str], str]) -> 
         return tuple(found)
     if state.tool not in TRACE_TOOLS or state.trace_x is None:
         return ()
-    x_screen = window.to_screen(state.trace_x, 0, width, height)[0]
-    indices = plotted(graphs) if state.tool is Tool.TRACE_ALL else [state.trace_index]
+    here = trace_place(graphs, state.trace_index)
+    x_screen = window.to_screen(here[1] if here else state.trace_x, 0, width, height)[0]
+    indices = traceable(graphs) if state.tool is Tool.TRACE_ALL else [state.trace_index]
     if state.tool is Tool.TRACE_ALL:
         found.append(Segments(((x_screen, 0), (x_screen, height)), Stroke("ink", 2)))
     for index in indices:
         entry = graphs.functions[index]
-        value = _value(entry, state.trace_x)
-        if value is not None:
-            point = window.to_screen(state.trace_x, value, width, height)
+        place = trace_place(graphs, index)
+        if place is not None:
+            point = window.to_screen(place[1], place[2], width, height)
             found.append(Dots((point,), colour(entry.name), 9))
     current = graphs.functions[state.trace_index]
     found.append(

@@ -15,7 +15,7 @@ This page is a plain summary of what CASSim has, what comes next and what is pla
 - **Cauchy:** share links, the Catalog and Advance keyboards, template (2D) input, Graph & Table's other line types, and the Statistics, Sequence, Spreadsheet and Financial applications, with lessons in each
 - Smaller single-app sites: each holds only what its app needs
 - **Scientific:** the TI-30X MultiView (TI-30XS and TI-30XB) and TI-34 MultiView keys, the TI-30X's table and lessons in their keys
-- **Noether:** more of Graphs: scatter plots, relations and the equation templates, parametric and polar graphs and sliders; more Calculator menu tools
+- **Noether:** more of Graphs: scatter plots, relations and the equation templates, parametric and polar graphs, sequences, differential equations and slope fields, and sliders; more Calculator menu tools
 - **Noether Data & Statistics:** several lists on an axis (stacked box and dot plots, several scatter plots), axis ends and tick spacing typed in place, and bolder box plots
 - More tutorial lessons, including General Mathematics ones for Noether and Cauchy, a filter by topic, and on a phone a lesson box that slides away while you press keys
 - Back on a phone closes what is open, then goes Home
@@ -42,7 +42,7 @@ This page is a plain summary of what CASSim has, what comes next and what is pla
 - **Cauchy:** the rest of Graph & Table (the other sheets, Link Trace, the summary table), the χ² tests and ANOVAs, and Financial's bonds; clearer arrows on menus that open further menus
 - **Pseudocode & Python:** complex numbers (a Real or Complex setting, exact answers such as `5+5ⅈ`, and ⅈ in the symbol palette)
 - **Scientific:** the constant K and ▸simp; the saved calculator model shown from the start (not the fx-82 first), the button that brings the menu bar back kept clear of the "Two-line display" label, no stray orange icon beside the short lesson tab, and no Skip step once a lesson is complete
-- **Noether:** sequence graphs and more of Notes
+- **Noether:** more of Notes
 - Start-up: Home's icons drawn once, without a flash, and Fullscreen and Avoid cutout applied together
 - Checking on real iPhones, iPads and Chromebooks
 

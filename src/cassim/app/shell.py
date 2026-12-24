@@ -255,6 +255,10 @@ class Shell:
         self.changed: Callable[[], None] = lambda: None
         # Set by the device's UI: whether its work has changes not saved, so Reload asks first.
         self.has_unsaved: Callable[[], bool] = lambda: False
+        # Set by the device's UI: its Export, offered when the storage refuses its work
+        self.export_work: Callable[[], Coroutine[Any, Any, None]] | None = None
+        self._writing = 0  # texts on their way to the storage
+        self._refused: set[str] = set()  # keys whose last write the storage refused
         # Set by the device's UI (and Home): close the topmost thing it has open (a dialog on its
         # screen, a device menu, a panel over it, its keyboard) for Back; False if none is open.
         self.close_topmost: Callable[[], bool] = lambda: False
@@ -312,7 +316,11 @@ class Shell:
     async def read_global(self, full: str) -> str | None:
         """Read a shell-wide storage key without adding a device namespace."""
         if self.texts is not None:
-            found = await self.texts.get(full)
+            try:
+                found = await self.texts.get(full)
+            except Exception as error:
+                print(f"CASSIM: STORAGE read {error}", flush=True)
+                found = None
             if found is not None:
                 return found
         saved = await self.prefs.get(full)
@@ -322,17 +330,54 @@ class Shell:
         self.write_global(self.active_device.storage + key, text)
 
     def write_global(self, full: str, text: str) -> None:
-        """Write a shell-wide storage key without adding a device namespace."""
-        if self.texts is None:
-            self.page.run_task(self.prefs.set, full, text)
-            return
+        """Write a shell-wide storage key without adding a device namespace. A write the
+        browser refuses is reported (NFR-REL-003)."""
 
         async def put() -> None:
-            assert self.texts is not None
-            await self.texts.put(full, text)
-            await self.prefs.remove(full)  # the copy an earlier build left in localStorage
+            try:
+                if self.texts is None:
+                    await self.prefs.set(full, text)
+                else:
+                    await self.texts.put(full, text)
+                    await self.prefs.remove(full)  # an earlier build's copy, in localStorage
+            except Exception as error:
+                print(f"CASSIM: STORAGE write {error}", flush=True)
+                self._report_storage(full)
+            else:
+                self._refused.discard(full)
+            finally:
+                self._writing -= 1
 
+        self._writing += 1
         self.page.run_task(put)
+
+    async def written(self) -> bool:
+        """Wait for the writes on their way; whether all is kept."""
+        while self._writing:
+            await asyncio.sleep(0.02)
+        return not self._refused
+
+    def _report_storage(self, full: str) -> None:
+        """Say once, until what was refused is kept after all, that work is being lost, and
+        offer Export."""
+        told = bool(self._refused)
+        self._refused.add(full)
+        if told:
+            return
+        message = (
+            "This browser refused to save your work in CASSim: its storage may be full, or "
+            "turned off (a private window, for example). Anything you do now is lost when "
+            "this page closes."
+        )
+        if self.export_work is None:
+            self.notice("Your work is not being saved", message)
+        else:
+            self.confirm(
+                "Your work is not being saved",
+                message + " Export keeps it in a file.",
+                "Export",
+                self.export_work,
+            )
 
     def remove(self, key: str) -> None:
         """Forget the text saved under `key` (a deleted document)."""

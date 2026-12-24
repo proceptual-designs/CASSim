@@ -284,8 +284,7 @@ cases:
     reviewed_by: claude (transcribed from Cowork's check 6 run 4 results); human review pending
     evidence: ../docs/testing/pages-shots-6/R4-D17a-derivative-sin-degree.png, ../docs/testing/pages-shots-6/R4-D17b-integral-sin-0-90-degree.png,
       ../docs/testing/pages-shots-6/R4-D17c-derivative-at-90-degree.png
-  status: xfail
-  xfail_reason: CASSim treats trig as radians inside calculus in Degree mode (simulator-todo D17).
+  status: pass
 - id: c6r4.vars.recursion-depth
   course: none
   settings: *id002
@@ -308,8 +307,7 @@ cases:
     captured: '2026-11-14'
     reviewed_by: claude (transcribed from Cowork's check 6 run 4 results); human review pending
     evidence: ../docs/testing/pages-shots-6/R4-C2d-recursion-f254-ok.png, ../docs/testing/pages-shots-6/R4-C2e-recursion-f255-dialog.png
-  status: xfail
-  xfail_reason: CASSim stops at depth 50 (simulator-todo C2).
+  status: pass
 - id: c6r4.units.constants
   course: none
   settings: *id001

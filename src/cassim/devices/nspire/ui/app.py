@@ -310,7 +310,9 @@ class App:
             on_blur=lambda _: setattr(self, "sink_focused", False),
         )
         self.sink_focused = False
-        self.sink_box = ft.Container(self.sink, width=1, height=1, opacity=0)
+        # Not quite invisible: Flutter leaves a control with no opacity at all out of the
+        # accessibility tree, and with that tree on (a screen reader) typing went nowhere
+        self.sink_box = ft.Container(self.sink, width=1, height=1, opacity=0.01)
         self.frame = ft.Column([self.toolbar, self.layout], expand=True)
         # Handheld in full screen or the installed app: the screen fills the height, there is no
         # toolbar row, and a status message (Calculating..., Saved) shows in the title bar
@@ -329,6 +331,7 @@ class App:
         self.save_now()
         self.shell.changed = lambda: None
         self.shell.has_unsaved = lambda: False
+        self.shell.export_work = None
         self.page.on_keyboard_event = None
         self.page.on_resize = None
         if self.steady is not None:
@@ -342,6 +345,7 @@ class App:
         state.show_dialog = self.show_dialog
         state.cassim_menu = self.cassim_menu
         shell.has_unsaved = self.has_unsaved  # a reload for an update asks first
+        shell.export_work = self.export_file
         shell.close_topmost = self.close_topmost  # Back (SDD-15 section 8.5)
         state.show_wizard = self.show_wizard
         state.request_paste = self.request_paste

@@ -211,10 +211,11 @@ class Binary(Node):
 
     @property
     def prec(self) -> int:
-        return BINARY_PREC[self.op]
+        # `(0 and 0∠1)` is one polar number, so a ∠ inside anything else has its own brackets
+        return 0 if self.op == "∠" else BINARY_PREC[self.op]
 
     def __str__(self) -> str:
-        prec = self.prec
+        prec = BINARY_PREC[self.op]
         right_assoc = self.op in RIGHT_ASSOCIATIVE
         left = _wrap(self.left, prec + 1 if right_assoc else prec)
         negated = right_assoc and isinstance(self.right, Unary) and self.right.op == "-"

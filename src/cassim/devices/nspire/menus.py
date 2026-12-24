@@ -1299,7 +1299,11 @@ SHEET_MENU = MenuItem(
                 todo("ANOVA 2-way…", "D"),
             ),
         ),
-        todo("Table", "5"),
+        sub(
+            "Table",
+            "5",
+            MenuItem("Switch to table", "graphs", "table", key="1", hint="Ctrl+T"),
+        ),
     ),
 )
 

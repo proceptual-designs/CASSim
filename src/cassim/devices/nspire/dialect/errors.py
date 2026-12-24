@@ -8,6 +8,7 @@ CASSim's own where the device's are not known.
 from cassim.core.errors import (
     ARGUMENT,
     CAS_RESTRICTED,
+    CIRCULAR,
     DATA_TYPE,
     DIMENSION,
     DIMENSION_MISMATCH,
@@ -53,6 +54,7 @@ MESSAGES: dict[int, str] = {
     CAS_RESTRICTED: "CAS computations are restricted in CAS Off and Exact Arithmetic modes.",
     RESERVED_NAME: "Invalid variable or function name",
     RECURSION: "Recursion too deep",
+    CIRCULAR: "A variable is defined in terms of itself",  # CASSim's own wording
     NOT_A_FUNCTION: "Name is not a function",
     MEMORY: "Memory",
     SINGULAR: "Singular matrix",

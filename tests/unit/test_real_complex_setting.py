@@ -115,7 +115,7 @@ def test_rectangular_gives_the_principal_complex_value(line: str, wanted: str) -
         ("1/@i", "ⅇ^(-ⅈ*π/2)"),
         ("1+@i", "ⅇ^(ⅈ*π/4)*√(2)"),
         ("-1-@i", "ⅇ^(-ⅈ*3*π/4)*√(2)"),
-        ("conj(3+4*@i)", "ⅇ^(-ⅈ*tan⁻¹(4/3))*5"),
+        ("conj(3+4*@i)", "ⅇ^(ⅈ*(-π/2+tan⁻¹(3/4)))*5"),  # from the device's form for 3+4ⅈ
         ("cZeros(x^2+1,x)", "{ⅇ^(ⅈ*π/2),ⅇ^(-ⅈ*π/2)}"),
         ("{1,sqrt(-1)}", "{1,ⅇ^(ⅈ*π/2)}"),
         ("-3", "-3"),  # real numbers are left alone

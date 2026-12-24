@@ -1,5 +1,8 @@
 """Calculus: derivatives, integrals, limits, series, extrema, tangents and ODEs."""
 
+import functools
+from collections.abc import Callable
+
 from cassim.core import angles, ast, errors
 from cassim.core.catalog.registry import Host, lazy
 from cassim.core.compat import sympy_adapter as cas
@@ -26,17 +29,38 @@ def _name_of(host: Host, node: ast.Expr) -> str:
 
 
 def _expression(host: Host, node: ast.Expr, names: list[str]) -> Raw:
-    """Evaluate `node` with the variables of the calculation left symbolic."""
-    symbols: dict[str, Value] = {name: Expr(cas.symbol(name)) for name in names}
-    with host.bound(symbols):
-        return raw_of(host.expr(node))
+    """Evaluate `node` with the variables of the calculation left symbolic, its trig in
+    radians: the functions here work in radians, and `_in_unit` writes their results in the
+    document's unit (d/dx(sin(x)) is `π·cos(x)/180` in Degree mode)."""
+    return raw_of(_value(host, node, names))
 
 
 def _value(host: Host, node: ast.Expr, names: list[str]) -> Value:
     """Like `_expression`, but a list or matrix stays one, for calculus element by element."""
     symbols: dict[str, Value] = {name: Expr(cas.symbol(name)) for name in names}
     with host.bound(symbols):
-        return host.expr(node)
+        value = host.expr(node)
+    return _converted(value, lambda raw: angles.trig_to_radians(raw, host.settings.angle))
+
+
+def _converted(value: Value, convert: Callable[[Raw], Raw]) -> Value:
+    return map_value(
+        lambda item: Expr(convert(item.raw)) if isinstance(item, Expr) else item, value
+    )
+
+
+type _Lazy = Callable[[Host, tuple[ast.Expr, ...]], Value]
+
+
+def _in_unit(function: _Lazy) -> _Lazy:
+    """A function whose result has its trig in radians, giving it in the document's unit."""
+
+    @functools.wraps(function)
+    def run(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+        found = function(host, args)
+        return _converted(found, lambda raw: angles.trig_from_radians(raw, host.settings.angle))
+
+    return run
 
 
 def _count(host: Host, node: ast.Expr) -> int:
@@ -61,6 +85,7 @@ def _result(raw: Raw | None, call: str, expression: Raw, name: str) -> Value:
 
 
 @lazy("derivative", 2, 3)
+@_in_unit
 def derivative(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     """`derivative(expr, x[, n])`. A value the variable already has is put in afterwards, so that
     `df(x):=derivative(f(x),x)` gives `df(3)=6`, as TI does."""
@@ -83,6 +108,7 @@ def derivative(host: Host, args: tuple[ast.Expr, ...]) -> Value:
 
 @lazy("integral", 2, 4)
 @lazy("∫", 2, 4)
+@_in_unit
 def integral(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     """`integral(expr, x)` or `integral(expr, x, lower, upper)`, element by element for a list
     or matrix."""
@@ -116,6 +142,7 @@ def _series(host: Host, args: tuple[ast.Expr, ...], call: str, *, product: bool)
 @lazy("sumSeq", 4)
 @lazy("Σ", 4)
 @lazy("∑", 4)
+@_in_unit
 def sum_seq(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     """`sumSeq(expr, k, low, high)`: the template `Σ(expr, k, low, high)`; `high` may be `∞`."""
     return _series(host, args, "sumSeq", product=False)
@@ -124,6 +151,7 @@ def sum_seq(host: Host, args: tuple[ast.Expr, ...]) -> Value:
 @lazy("prodSeq", 4)
 @lazy("Π", 4)
 @lazy("∏", 4)
+@_in_unit
 def prod_seq(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     """`prodSeq(expr, k, low, high)`: the template `Π(expr, k, low, high)`."""
     return _series(host, args, "prodSeq", product=True)
@@ -131,6 +159,7 @@ def prod_seq(host: Host, args: tuple[ast.Expr, ...]) -> Value:
 
 @lazy("limit", 3, 4, cas=True)
 @lazy("lim", 3, 4, cas=True)
+@_in_unit
 def limit(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     """`limit(expr, x, point[, direction])`: direction 1 is from the right, -1 from the left."""
     name = _name_of(host, args[1])
@@ -147,6 +176,7 @@ def limit(host: Host, args: tuple[ast.Expr, ...]) -> Value:
 
 
 @lazy("taylor", 3, 4, cas=True)
+@_in_unit
 def taylor(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     """`taylor(expr, x, order[, point])`."""
     name = _name_of(host, args[1])
@@ -176,32 +206,34 @@ def _numeric_extremum(host: Host, args: tuple[ast.Expr, ...], *, maximum: bool) 
     if cas.has_other_variables(expression, cas.symbol(name)):
         # a variable with no value besides x: no single decimal answer (emulator run 11, U3)
         raise TIError(errors.ARGUMENT)
-    unit = host.settings.angle  # the search reads trig in radians: `nfMax(sin(x),x,0,180)` is 90.
-    searched = cas.with_trig_in_radians(expression, lambda raw: angles.to_radians(raw, unit))
     found = cas.numeric_extremum(
-        searched, cas.symbol(name), host.constraints, bounds, maximum=maximum
+        expression, cas.symbol(name), host.constraints, bounds, maximum=maximum
     )
-    if found is not None and cas.approaches_a_limit(searched, cas.symbol(name), found):
+    if found is not None and cas.approaches_a_limit(expression, cas.symbol(name), found):
         host.warn(errors.NOT_REACHED)  # `nfMax(-ⅇ^(-x),x)` (emulator run 11, Q6)
     return _result(found, "nfMax" if maximum else "nfMin", expression, name)
 
 
 @lazy("nfMax", 2, 4)
+@_in_unit
 def nf_max(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     return _numeric_extremum(host, args, maximum=True)
 
 
 @lazy("nfMin", 2, 4)
+@_in_unit
 def nf_min(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     return _numeric_extremum(host, args, maximum=False)
 
 
 @lazy("fMax", 2, cas=True)
+@_in_unit
 def f_max(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     return _extremum(host, args, maximum=True)
 
 
 @lazy("fMin", 2, cas=True)
+@_in_unit
 def f_min(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     return _extremum(host, args, maximum=False)
 
@@ -215,16 +247,19 @@ def _line(host: Host, args: tuple[ast.Expr, ...], *, tangent: bool) -> Value:
 
 
 @lazy("tangentLine", 3, cas=True)
+@_in_unit
 def tangent_line(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     return _line(host, args, tangent=True)
 
 
 @lazy("normalLine", 3, cas=True)
+@_in_unit
 def normal_line(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     return _line(host, args, tangent=False)
 
 
 @lazy("impDif", 3, cas=True)
+@_in_unit
 def implicit_derivative(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     """`impDif(equation, x, y)`: dy/dx."""
     x, y = _name_of(host, args[1]), _name_of(host, args[2])
@@ -240,6 +275,7 @@ def _point(host: Host, node: ast.Expr) -> tuple[str, Raw | None]:
 
 
 @lazy("nDerivative", 2, 3)
+@_in_unit
 def n_derivative(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     """`nDerivative(expr, x=value[, order])`, as a decimal."""
     name, point = _point(host, args[1])
@@ -257,6 +293,7 @@ _DEFAULT_STEP = 0.001
 
 
 @lazy("avgRC", 2, 3)
+@_in_unit
 def avg_rc(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     """`avgRC(expr, x[=value][, step])`: the average rate of change from x to x+step."""
     name, point = _point(host, args[1])
@@ -275,6 +312,7 @@ def avg_rc(host: Host, args: tuple[ast.Expr, ...]) -> Value:
 
 
 @lazy("nInt", 4)
+@_in_unit
 def n_int(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     """`nInt(expr, x, lower, upper)`, as a decimal."""
     name = _name_of(host, args[1])
@@ -284,6 +322,7 @@ def n_int(host: Host, args: tuple[ast.Expr, ...]) -> Value:
 
 
 @lazy("nSolve", 2, 3)
+@_in_unit
 def n_solve(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     """`nSolve(equation, x[=guess])`: one real root near the guess, as a decimal."""
     name, guess = _point(host, args[1])
@@ -295,6 +334,7 @@ def n_solve(host: Host, args: tuple[ast.Expr, ...]) -> Value:
 
 
 @lazy("deSolve", 3, cas=True)
+@_in_unit
 def de_solve(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     """`deSolve(ode, x, y)`, with `y'=...` and optionally `and y(a)=b`."""
     x, y = _name_of(host, args[1]), _name_of(host, args[2])
@@ -305,6 +345,7 @@ def de_solve(host: Host, args: tuple[ast.Expr, ...]) -> Value:
         bindings[y + "'" * order] = Expr(derivative_of_y)
     with host.bound(bindings):
         conditions = raw_of(host.expr(args[0]))
+    conditions = angles.trig_to_radians(conditions, host.settings.angle)
     solution = cas.solve_ode(conditions, symbol, y)
     if solution is None:
         raise TIError(errors.NO_SOLUTION)
@@ -312,6 +353,7 @@ def de_solve(host: Host, args: tuple[ast.Expr, ...]) -> Value:
 
 
 @lazy("domain", 2, cas=True)
+@_in_unit
 def domain(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     """`domain(expr, x)`: where `expr` is defined in the reals, as a condition on `x` (`-∞<x<∞`,
     `-∞<x<-1`, `x≠0`). Echoed if it cannot be found."""
