@@ -57,7 +57,8 @@ An offline Edge run recovered a saved document and settings, switched views and 
 Two instrumented offline cancellations terminated the worker within one second and restored
 variables, but earlier experiments also observed cancellations exceeding one second; those
 samples do not establish compliance with NFR-PERF-004.
-The font test checks views at 1280 x 720, 390 x 844 and 844 x 390 for 404s. If it names a new
+The font test checks views at 1280 x 720, 390 x 844 and 844 x 390 for 404s, and every browser test
+fails if the site was asked for a font it lacks. If it names a new
 font, download it from `https://fonts.gstatic.com/s/<path>` into `tools/fallback_fonts/` with the
 same path.
 

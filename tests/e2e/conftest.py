@@ -2,6 +2,7 @@
 
 import functools
 import gzip
+import http
 import http.server
 import json
 import os
@@ -9,7 +10,7 @@ import threading
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 from unittest.mock import patch
 from urllib.parse import urlparse
 
@@ -121,6 +122,8 @@ TYPES = {
 
 
 class PagesHandler(http.server.SimpleHTTPRequestHandler):
+    missing_fonts: ClassVar[list[str]] = []  # asked for and not there, by any site
+
     def translate_path(self, path: str) -> str:
         p = urlparse(path).path
         if not p.startswith(f"/{BASE}/") and p != f"/{BASE}":
@@ -132,6 +135,20 @@ class PagesHandler(http.server.SimpleHTTPRequestHandler):
 
     def log_message(self, format: str, *args: object) -> None:
         pass
+
+    def send_error(self, code: int, message: str | None = None, explain: str | None = None) -> None:
+        if code == http.HTTPStatus.NOT_FOUND and "/fonts/" in self.path:
+            self.missing_fonts.append(self.path)
+        super().send_error(code, message, explain)
+
+
+@pytest.fixture(autouse=True)
+def _no_missing_font() -> Iterator[None]:
+    """FR-PWA-002: a glyph our fonts lack makes Flutter ask for one of Google's, which draws as a
+    box when the site does not ship it. A new Flutter can ask for others than the last did."""
+    PagesHandler.missing_fonts.clear()
+    yield
+    assert PagesHandler.missing_fonts == [], "ship it (`tools/fallback_fonts`) or name a font"
 
 
 def _published(factory: pytest.TempPathFactory, name: str, base: str) -> Path:

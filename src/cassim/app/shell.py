@@ -19,7 +19,7 @@ import flet as ft
 
 from cassim import bundle
 from cassim.app import about
-from cassim.app.appearance import APPEARANCE_KEY, Appearance, load_appearance
+from cassim.app.appearance import APPEARANCE_KEY, Appearance, flet_theme, load_appearance
 from cassim.app.back import without_guard
 from cassim.app.cutout import CUTOUT_KEY, read_avoid
 from cassim.app.orientation import OFF, ON, TURN_KEY, TurnField, read_turn, unavailable_reason
@@ -243,8 +243,7 @@ class Shell:
 
     def __init__(self, page: ft.Page, device: Device | None = None) -> None:
         self.page = page
-        # Flet 1.1 made the default surfaces (dialogs, menus) plain greys: keep the tinted ones
-        page.theme = page.dark_theme = ft.Theme(surfaces=ft.ThemeSurfaces.TONAL)
+        page.theme = page.dark_theme = flet_theme()
         self.device = device
         self.available_devices: tuple[str, ...] = tuple(bundle.DEVICES)
         self.home: Callable[[], None] | None = None

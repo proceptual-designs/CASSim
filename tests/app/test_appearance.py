@@ -3,6 +3,7 @@
 every app, persistence shell-wide, and contrast."""
 
 import asyncio
+import dataclasses
 import json
 from types import SimpleNamespace
 from typing import Any, cast
@@ -21,8 +22,10 @@ from cassim.app.appearance import (
     Appearance,
     AppearanceDialog,
     appearance_dialog,
+    flet_theme,
     load_appearance,
 )
+from cassim.app.cassim_menu import MARK_FONTS
 from cassim.app.shell import Shell
 from cassim.app.theme import (
     DEFAULT_THEME,
@@ -408,3 +411,13 @@ def test_every_colour_can_show_only_the_custom_ones():
     cast("Any", dialog.only_custom).on_change(None)
     shown = [n for n, row in dialog.rows.items() if row in dialog.every.controls and row.visible]
     assert shown == ["key_outline"]
+
+
+def test_every_text_style_can_draw_a_symbol_roboto_lacks() -> None:
+    """FR-PWA-002: without a font of ours to try, Flutter 3.47 asked for a colour emoji font for a
+    ▶ in a lesson's words, which the site does not ship. Dialogs keep their tinted colour."""
+    theme = flet_theme()
+    assert theme.surfaces is ft.ThemeSurfaces.TONAL
+    styles = [getattr(theme.text_theme, field.name) for field in dataclasses.fields(ft.TextTheme)]
+    assert len(styles) == 15
+    assert all(style.font_family_fallback == MARK_FONTS for style in styles)
