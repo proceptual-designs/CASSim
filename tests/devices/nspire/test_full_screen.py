@@ -99,6 +99,8 @@ def test_the_app_grows_the_screen_and_moves_the_status_in_full_screen() -> None:
 
 def test_the_published_page_covers_the_cutout() -> None:
     assert "viewport-fit=cover" in publish.HEAD_TAGS
+    # a sideways swipe with nothing left to scroll must not go back out of the app
+    assert "overscroll-behavior-x:none" in publish.HEAD_TAGS
     assert "viewport-fit=cover" in publish.BODY_TAGS
 
 
