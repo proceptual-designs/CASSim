@@ -2077,13 +2077,15 @@ def _general_quadratic_roots(equation: Raw, variable: Raw) -> list[Raw] | None:
     if polynomial.degree() != _QUADRATIC_DEGREE:
         return None
     a, b, c = polynomial.all_coeffs()
-    root = sp.sqrt(sp.factor(b**2 - 4 * a * c))
-    if b == 0 or not root.is_Pow or not root.free_symbols:
+    if b == 0 or not _needs_nonnegative(sp.sqrt(sp.factor(b**2 - 4 * a * c))):
         return None
     root = sp.sqrt(sp.expand(b**2 - 4 * a * c))
     return [
         sp.Eq(variable, value, evaluate=False)
-        for value in ((root - b) / (2 * a), -(root + b) / (2 * a))
+        for value in (
+            sp.factor_terms(root - b) / (2 * a),
+            -sp.factor_terms(root + b) / (2 * a),
+        )
     ]
 
 

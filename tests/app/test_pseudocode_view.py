@@ -90,6 +90,9 @@ class DummyShell:
     def say(self, text: str) -> None:
         self.said.append(text)
 
+    async def written(self) -> bool:
+        return True
+
     def write(self, key: str, text: str) -> None:
         """Storage is not kept here (StoringShell keeps it)."""
 

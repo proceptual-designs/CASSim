@@ -53,7 +53,6 @@ NFR-PERF-001: "measured and reported by tools/loadtime.py (decision 0027), not a
 NFR-PERF-002: "measured and reported by tools/loadtime.py (decision 0027), not asserted (SRS: no fixed budgets)"
 NFR-PERF-003: "measured and reported, not asserted (SRS: no fixed budgets)"
 NFR-PERF-005: "measured and reported, not asserted (SRS: no fixed budgets)"
-NFR-REL-003: "autosave failure reporting is not built"
 NFR-SEC-002: "not built yet (pages with user code, text-size setting, localisation, native builds)"
 NFR-SEC-004: "unverified: no eval of document strings is used, but no test asserts it"
 NFR-USE-004: "not built yet (pages with user code, text-size setting, localisation, native builds)"

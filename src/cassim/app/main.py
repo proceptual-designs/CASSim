@@ -182,6 +182,7 @@ class Application:
         # A reload for an update asks about the open app's unsaved work only: Home has none,
         # and an app that has gone (the Cauchy's unmount left its own) is not asked about
         self.shell.has_unsaved = lambda: False
+        self.shell.export_work = None
         self.back.menus.clear()
 
     def request_home(self) -> None:

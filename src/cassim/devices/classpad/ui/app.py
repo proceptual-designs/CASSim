@@ -4000,6 +4000,7 @@ class ClassPadApp:
         if error:
             self.shell.notice("Appearance", error)
         self.shell.has_unsaved = self.saved.dirty  # a reload for an update asks first
+        self.shell.export_work = self.export_file
         self.shell.close_topmost = self.close_topmost  # Back (SDD-15 section 8.5)
         self.shell.changed = self._browser_changed  # the page reports touch, Install, updates
         chosen = None if settings is None else basic_format.from_core(settings)

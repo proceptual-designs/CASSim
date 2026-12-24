@@ -368,6 +368,7 @@ class CodeApp:
             noun="program",
         )
         shell.has_unsaved = self.saved.dirty  # a reload for an update asks first
+        shell.export_work = self.export_file
         shell.close_topmost = self.close_topmost  # Back (SDD-15 section 8.5)
         # Computer, Tablet or Handheld (SDD-15 section 8.1); a phone follows its orientation,
         # and elsewhere the size picks until a view is chosen; Settings > Start in is kept
@@ -1019,6 +1020,7 @@ class CodeApp:
                 host.remove()
         self.shell.changed = lambda: None
         self.shell.has_unsaved = lambda: False
+        self.shell.export_work = None
         self.page.on_keyboard_event = None
         self.page.on_resize = None
         self.page.controls.clear()

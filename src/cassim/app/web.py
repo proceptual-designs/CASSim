@@ -253,6 +253,31 @@ async def _request(request: js.IDBRequest) -> object:
         on_failed.destroy()
 
 
+async def _finished(transaction: js.IDBTransaction) -> None:
+    """Wait until an IndexedDB transaction is kept; OSError if the browser gave it up."""
+    future: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+
+    def kept(_event: object) -> None:
+        if not future.done():
+            future.set_result(None)
+
+    def lost(_event: object) -> None:
+        if not future.done():
+            future.set_exception(OSError(str(transaction.error)))
+
+    on_kept, on_lost = create_proxy(kept), create_proxy(lost)
+    transaction.oncomplete = on_kept
+    transaction.onabort = on_lost
+    transaction.onerror = on_lost
+    try:
+        await future
+    finally:
+        # an error is followed by an abort: nothing may be left to call a destroyed proxy
+        transaction.oncomplete = transaction.onabort = transaction.onerror = None
+        on_kept.destroy()
+        on_lost.destroy()
+
+
 class TextStore:
     """Texts by key in IndexedDB (FR-DOC-003, decision 0031): unlike localStorage it holds far more
     than 5 MB and writes without blocking. One transaction per request, never held across an
@@ -283,10 +308,12 @@ class TextStore:
         return found if isinstance(found, str) else None
 
     async def put(self, key: str, text: str) -> None:
+        """Returns once the text is kept: a full disk can refuse a transaction whose request
+        was accepted, so the wait is for the transaction (NFR-REL-003)."""
         db = await self._open()
-        await _request(
-            db.transaction(self.STORE, "readwrite").objectStore(self.STORE).put(text, key)
-        )
+        transaction = db.transaction(self.STORE, "readwrite")
+        transaction.objectStore(self.STORE).put(text, key)
+        await _finished(transaction)
 
     async def delete(self, key: str) -> None:
         db = await self._open()

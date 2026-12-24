@@ -1476,6 +1476,7 @@ class ScientificApp:
         self.page.on_resize = self.steady.handle
         self.shell.changed = self.on_bridge
         self.shell.has_unsaved = self.saved.dirty  # a reload for an update asks first
+        self.shell.export_work = self.export_file
         self.shell.close_topmost = self.close_topmost  # Back (SDD-15 section 8.5)
         error = await self.shell.load_appearance()
         await self._load_prefs()
@@ -1514,6 +1515,7 @@ class ScientificApp:
             self.steady.stop()  # a resize held for the bars, and a report waiting with it
         self.shell.changed = lambda: None
         self.shell.has_unsaved = lambda: False
+        self.shell.export_work = None
         self.page.controls.clear()
 
     def on_bridge(self) -> None:

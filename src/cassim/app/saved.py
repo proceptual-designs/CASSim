@@ -118,6 +118,8 @@ class SavedDocuments:
 
     async def store_as(self, name: str) -> None:
         await self.store.save(name, self.dump(name))
+        if not await self.shell.written():
+            return  # the shell has said so: the work stays marked as not saved
         self.remember(Current(name, self.mark()))
         self.changed()
         self.said(f"Saved “{name}” in this app.")

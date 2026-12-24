@@ -117,6 +117,9 @@ class FakeShell:
         self.appearance, self.appearance_saved = appearance, True
         self.shared[APPEARANCE_KEY] = appearance.dumps()
 
+    async def written(self) -> bool:
+        return True
+
     def write(self, key: str, text: str) -> None:
         self.store[key] = text
 
