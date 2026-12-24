@@ -8,6 +8,7 @@ import flet as ft
 
 from cassim.app.saved import SavedDocuments
 from cassim.app.shell import Shell
+from cassim.doc.library import DOC_PREFIX
 
 
 class Texts:
@@ -149,5 +150,99 @@ def test_save_does_not_say_saved_when_it_was_not() -> None:
         texts.room = 10_000
         await saved.store_as("work")
         assert said == ["Saved “work” in this app."]
+
+    asyncio.run(run())
+
+
+def _saved(shell: Any, page: Page, document: list[str]) -> tuple[SavedDocuments, list[str]]:
+    said: list[str] = []
+
+    def load(text: str, _: str) -> None:
+        document[0] = text
+
+    saved = SavedDocuments(
+        cast("ft.Page", page), shell, dump=lambda _: document[0], load=load, said=said.append
+    )
+    return saved, said
+
+
+def test_work_typed_while_a_save_is_written_stays_unsaved() -> None:
+    async def run() -> None:
+        shell, page, _ = _shell()
+        document = ["one"]
+        saved, _ = _saved(shell, page, document)
+        await saved.start()
+        saving = asyncio.create_task(saved.store_as("work"))
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        document[0] = "one and two"
+        await saving
+        assert saved.current.stored == "work"
+        assert saved.dirty()
+        document[0] = "one"
+        assert not saved.dirty()
+
+    asyncio.run(run())
+
+
+def test_a_document_opened_during_a_save_does_not_take_its_name() -> None:
+    async def run() -> None:
+        shell, page, texts = _shell()
+        document = ["one"]
+        saved, _ = _saved(shell, page, document)
+        await saved.start()
+        saving = asyncio.create_task(saved.store_as("work"))
+        await asyncio.sleep(0)
+        document[0] = "another"
+        saved.unsaved()
+        await saving
+        assert saved.current.stored is None
+        assert texts.kept["t." + DOC_PREFIX + "work"] == "one"
+
+    asyncio.run(run())
+
+
+def test_after_a_refusal_each_save_says_how_it_went() -> None:
+    async def run() -> None:
+        shell, page, texts = _shell()
+        document: list[str] = ["x" * 5000]
+        saved, said = _saved(shell, page, document)
+        await saved.start()
+        texts.room = 1000
+        await saved.store_as("Big")
+        assert (len(page.dialogs), said) == (1, [])
+        await saved.store_as("Big")  # refused again, and said again
+        assert (len(page.dialogs), said) == (2, [])
+        document[0] = "small"
+        await saved.store_as("Small")  # Big's refusal is not Small's
+        assert said == ["Saved “Small” in this app."]
+        assert not saved.dirty()
+
+    asyncio.run(run())
+
+
+def test_an_index_that_cannot_be_read_is_never_written_over() -> None:
+    async def run() -> None:
+        shell, page, texts = _shell()
+        saved, _ = _saved(shell, page, ["one"])
+        await saved.start()
+        await saved.store_as("first")
+        assert await shell.written()
+        index = dict(texts.kept)
+
+        again, said = _saved(shell, page, ["two"])
+        texts.full = True  # reads fail at start-up
+        await again.start()
+        await again.store_as("second")
+        assert said == []
+        assert len(page.dialogs) == 1
+        again.open()
+        await page.task
+        assert _title(page.dialogs[-1]) == "Cannot read the saved documents"
+        assert {key: texts.kept[key] for key in index} == index
+        texts.full = False  # and then work
+        await again.store_as("second")
+        names = [item.name for item in (await again.store.index()).items]
+        assert sorted(names) == ["first", "second"]
 
     asyncio.run(run())

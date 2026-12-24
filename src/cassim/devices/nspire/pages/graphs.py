@@ -361,7 +361,11 @@ class Graphs:
         self.worked_out: dict[object, graph_analyze.Result | None] = {}
         # Scatter plots' list expressions: the variables' revisions they were asked for at,
         # and their numbers
-        self._lists: dict[str, tuple[object, tuple[float | None, ...]]] = {}
+        # In the browser the Problem's pages share them: whichever page is shown takes the
+        # engine's replies.
+        self._lists: dict[str, tuple[object, tuple[float | None, ...]]] = (
+            session.worked_lists if isinstance(session, RemoteSession) else {}
+        )
         # Actions (emulator run 7, R7-B8, R7-B10): each graph's attributes by name, and text
         self.attributes: dict[str, graph_actions.Attributes] = {}
         self.texts: list[graph_actions.TextObject] = []
@@ -829,6 +833,15 @@ class Graphs:
         for entry in self.functions:
             if entry.kind != FUNCTION:
                 self._take_curve_replies(entry, self.session)
+        self.take_functions()
+
+    def take_functions(self) -> None:
+        """The engine's compiled functions, alone: a sheet's function table shows those of
+        Graphs pages that are not on the screen."""
+        if not isinstance(self.session, RemoteSession):
+            return
+        for entry in self.functions:
+            if entry.kind != FUNCTION:
                 continue
             replies = self.session.graph_inbox.pop(entry.name, [])
             if not replies:
@@ -1208,10 +1221,11 @@ class Graphs:
                 # one number for each expression: a scatter plot's reply names it
                 numbers = [*dict.fromkeys([*self._lists, text])]
                 index = SCATTER_REPLIES + numbers.index(text)
-                session.outbox.append(graph_calc_op(index, line))
+                session.outbox.append(graph_calc_op(index, line, full=True))
             else:
                 done = session.preview(line)
-                values = _list_numbers(done.text if done.error is None else None)
+                # every digit, whatever Display digits shows
+                values = _list_numbers(done.full if done.error is None else None)
             self._lists[text] = (key, values)
         return values
 
@@ -1241,7 +1255,8 @@ class Graphs:
                 if saved["name"] != name:
                     kept.append(saved)
                 elif before:  # the old text, not the typed one; a new function is left out
-                    kept.append({**saved, "nodes": None})  # (an empty entry again)
+                    # what is in its boxes is the typed text: they show the old one again
+                    kept.append({**saved, "nodes": None, "nodes2": None, "nodes3": None})
             step["functions"] = kept
             step["entering"] = name
         self._history.append(step)

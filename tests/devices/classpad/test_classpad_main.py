@@ -184,7 +184,10 @@ class FakeShell:
     async def read(self, key: str) -> str | None:
         return self.store.get(key)
 
-    async def written(self) -> bool:
+    def read_failed(self, key: str) -> bool:
+        return False
+
+    async def written(self, *keys: str) -> bool:
         return True
 
     def write(self, key: str, text: str) -> None:

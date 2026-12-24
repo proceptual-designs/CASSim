@@ -81,6 +81,7 @@ class GraphCalcOp(TypedDict):
     index: int
     line: str
     approximate: NotRequired[bool]  # ctrl+Enter in a Notes page's Math Box
+    full: NotRequired[bool]  # every digit, for a scatter plot's list
 
 
 type SheetAction = Literal[
@@ -388,6 +389,8 @@ def _check_graph_calc_op(raw: dict[str, object]) -> GraphCalcOp:
     }
     if raw.get("approximate") is True:
         op["approximate"] = True
+    if raw.get("full") is True:
+        op["full"] = True
     return op
 
 
@@ -530,20 +533,25 @@ def graph_compile_op(
     return op
 
 
-def graph_calc_op(index: int, line: str, *, approximate: bool = False) -> GraphCalcOp:
+def graph_calc_op(
+    index: int, line: str, *, approximate: bool = False, full: bool = False
+) -> GraphCalcOp:
+    """`full`: the answer with every digit, not as Display digits shows it."""
     op: GraphCalcOp = {"op": "graph_calc", "index": index, "line": line}
     if approximate:
         op["approximate"] = True
+    if full:
+        op["full"] = True
     return op
 
 
 def graph_calc(
-    session: Session, index: int, line: str, *, approximate: bool = False
+    session: Session, index: int, line: str, *, approximate: bool = False, full: bool = False
 ) -> GraphCalcReply:
     """Text object `index`'s `line` worked out without changing Ans (R7-B10: `12` gives 12)."""
     done = session.preview(line, approximate=approximate)
     if done.error is None:
-        return {"index": index, "text": done.text}
+        return {"index": index, "text": done.full if full else done.text}
     return {"index": index, "text": None, "error": done.error}
 
 
@@ -740,6 +748,7 @@ class EngineCore:
                             op["index"],
                             op["line"],
                             approximate=op.get("approximate", False),
+                            full=op.get("full", False),
                         )
                     )
                 case "sheet":
@@ -895,6 +904,9 @@ class RemoteSession:
         self.sheet_inbox: dict[int, list[SheetReply]] = {}
         self.graph_inbox: dict[str, list[GraphCompileReply]] = {}
         self.graph_calc_inbox: list[GraphCalcReply] = []  # until the Graphs page takes them
+        # The lists the Problem's scatter plots worked out from expressions: for each, what it
+        # was asked for and its numbers (`pages.graphs`)
+        self.worked_lists: dict[str, tuple[object, tuple[float | None, ...]]] = {}
         if self._settings != Settings():
             self.outbox.append(settings_op(self._settings))
 

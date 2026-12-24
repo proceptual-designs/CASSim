@@ -15,6 +15,8 @@ MAX_USED = 7  # terms one rule can use (the engine's limit on a compiled graph's
 MAX_TERMS = 1000
 # u1(n), u1(n-1), u2(n − 2); u1(n+1) is read so it can be refused
 _TERM = re.compile(r"\bu([1-9]\d?)\(\s*n\s*(?:([-−+])\s*(\d+)\s*)?\)", re.IGNORECASE)
+# a number typed straight before a term: 0.8u1(n-1)
+_NUMBER_BEFORE = re.compile(r"(?<![\w.])(\d+\.?\d*|\.\d+)(?=u[1-9]\d?\()", re.IGNORECASE)
 _ANY_TERM = re.compile(r"\bu[1-9]\d?\(", re.IGNORECASE)
 
 
@@ -51,7 +53,7 @@ def read_rule(number: int, text: str) -> tuple[str, tuple[tuple[int, int], ...]]
             uses.append((which, by))
         return f"(uterm{uses.index((which, by)) + 1})"
 
-    found = _TERM.sub(argument, text)
+    found = _TERM.sub(argument, _NUMBER_BEFORE.sub(r"\1*", text))
     if _ANY_TERM.search(found):
         raise SequenceError(f"Write a term as u{number}(n-1) or u{number}(n-2).")
     if len(uses) > MAX_USED:

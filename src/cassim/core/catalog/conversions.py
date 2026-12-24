@@ -185,6 +185,27 @@ def to_rectangular(host: Host, value: Value, args: list[Value]) -> Value:
     return map_value(lambda v: Expr(cas.rectangular(raw_of(v))), value)
 
 
+def asks_for_parts(line: ast.Line) -> bool:
+    """Whether the entry ends in ▶Rect: a vector is then shown by its parts, whatever the
+    Vector format."""
+    last: ast.Node | None = line.statements[-1] if line.statements else None
+    if isinstance(last, ast.Assign | ast.Store):
+        last = last.value
+    return (
+        isinstance(last, ast.Convert)
+        and isinstance(last.target, ast.Name)
+        and last.target.text.casefold() == "rect"
+    )
+
+
+def _is_vector(value: Value) -> bool:
+    """One row or one column of two or three numbers."""
+    if not isinstance(value, MatrixValue):
+        return False
+    sizes = sorted((len(value.rows), len(value.rows[0])))
+    return sizes[0] == 1 and sizes[1] in (2, _SPACE_VECTOR_PARTS)
+
+
 def _vector_row(texts: list[str]) -> str:
     return "[" + " ".join(texts) + "]"
 
@@ -224,12 +245,11 @@ def in_vector_format(host: Host, value: Value) -> Value:
     two or three parts by its length and angles. Only the display changes. Two parts are
     `[r ∠θ]` in both formats (a guess: `simulator-todo.md`, AS4)."""
     vector = host.settings.vector
-    if vector is VectorFormat.RECTANGULAR or not isinstance(value, MatrixValue):
+    if vector is VectorFormat.RECTANGULAR or not _is_vector(value):
         return value
+    assert isinstance(value, MatrixValue)
     column = len(value.rows) > 1
     cells = [row[0] for row in value.rows] if column else list(value.rows[0])
-    if (column and len(value.rows[0]) > 1) or len(cells) not in (2, _SPACE_VECTOR_PARTS):
-        return value
     if not all(isinstance(cell, Expr) for cell in cells):
         return value  # an empty element, say
     parts = [raw_of(cell) for cell in cells]

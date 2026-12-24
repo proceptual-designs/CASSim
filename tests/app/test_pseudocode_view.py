@@ -90,7 +90,10 @@ class DummyShell:
     def say(self, text: str) -> None:
         self.said.append(text)
 
-    async def written(self) -> bool:
+    def read_failed(self, key: str) -> bool:
+        return False
+
+    async def written(self, *keys: str) -> bool:
         return True
 
     def write(self, key: str, text: str) -> None:
@@ -2801,3 +2804,25 @@ def test_the_first_step_after_a_run_opens_a_folded_trace_once() -> None:
     asyncio.run(app.run_code(None))
     app.step_back(None)
     assert not app.trace_pane.collapsed
+
+
+def test_a_size_that_comes_after_the_trace_layout_changed() -> None:
+    """The vertical and horizontal tables share their columns: the size of the one just put
+    away is kept for its next build, and nothing is drawn from the other's columns."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.set_source("t ← 0\nfor i from 1 to 30\n  t ← t + i\nend for")
+    asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+    app.to_end(None)
+    grid = app.trace_grid
+    size: Any = SimpleNamespace(width=500.0, height=300.0)
+    vertical = [("__line__", "Line", 40.0), ("t", "t", 60.0), ("__output__", "Output", 90.0)]
+    horizontal = [("__code__", "Code", 120.0), ("pass:0", "Init", 60.0)]
+    grid.build_frozen(horizontal, [["t ← 0", "0"]])
+    grid.room_changed(size)
+    grid.rows_scrolled(scroll_event(0, 300, grid.rows.edges[-1]))
+    assert grid.room == 500.0
+    grid.build(vertical, [["1", "0", ""]])
+    assert sum(grid.widths[key] for key in grid.active_columns) == 500.0
+    size.width = 420.0
+    grid.passes_room_changed(size)
+    assert grid.passes.room == 420.0

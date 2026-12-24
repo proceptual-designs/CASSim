@@ -100,6 +100,7 @@ def _graph(graphs: Graphs, name: str) -> MenuItem | None:
     index = next((n for n, entry in enumerate(graphs.functions) if entry.name == name), None)
     if index is None:
         return None
+    is_function = graphs.functions[index].kind == "function"
     return MenuItem(
         f"Graph {name}",
         items=(
@@ -111,7 +112,14 @@ def _graph(graphs: Graphs, name: str) -> MenuItem | None:
             MenuItem("Edit relation", "graphs_select", str(index), key="6"),
             replace(graph_tools.trace_menu(), key="7"),
             replace(graph_analyze.menu(graphs), key="8"),
-            MenuItem("Table", "graphs", f"table_of:{name}", key="9"),
+            MenuItem(
+                "Table",
+                "graphs",
+                f"table_of:{name}",
+                key="9",
+                hint="" if is_function else "The table shows functions only",
+                enabled=is_function,
+            ),
             _pin(graphs, graph_pick.CURVE, str(index), "A"),
             _colours(graphs, name, "B"),
             _grey("Conditions…", "C"),

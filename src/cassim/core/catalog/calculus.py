@@ -43,6 +43,12 @@ def _value(host: Host, node: ast.Expr, names: list[str]) -> Value:
     return _converted(value, lambda raw: angles.trig_to_radians(raw, host.settings.angle))
 
 
+def _point_of(host: Host, node: ast.Expr) -> Raw:
+    """A bound, a point or a step, its trig in radians as `_expression` has it: `sin(a)` as an
+    integral's end comes out as it went in."""
+    return angles.trig_to_radians(raw_of(host.expr(node)), host.settings.angle)
+
+
 def _converted(value: Value, convert: Callable[[Raw], Raw]) -> Value:
     return map_value(
         lambda item: Expr(convert(item.raw)) if isinstance(item, Expr) else item, value
@@ -70,10 +76,11 @@ def _count(host: Host, node: ast.Expr) -> int:
     return value
 
 
-def _at_current(raw: Raw, name: str, current: Value | None) -> Raw:
+def _at_current(host: Host, raw: Raw, name: str, current: Value | None) -> Raw:
     """If the variable already had a value, such as a function's argument, put it in."""
     if isinstance(current, Expr):
-        return cas.substitute(raw, cas.symbol(name), current.raw)
+        value = angles.trig_to_radians(current.raw, host.settings.angle)
+        return cas.substitute(raw, cas.symbol(name), value)
     return raw
 
 
@@ -97,7 +104,7 @@ def derivative(host: Host, args: tuple[ast.Expr, ...]) -> Value:
         if cas.derivative_widens_domain(raw_of(item), cas.symbol(name), order):
             host.warn(errors.DOMAIN_WIDER)  # `d/dx((x+1)/(x-1))` (emulator run 7, R7-A1a)
         derived = cas.differentiate(raw_of(item), cas.symbol(name), order)
-        result = _at_current(derived, name, current)
+        result = _at_current(host, derived, name, current)
         if host.settings.cas_mode != CasMode.ON and cas.is_symbolic(result):
             raise TIError(errors.USE_DERIVATIVE_AT_POINT)
         return Expr(result)
@@ -116,7 +123,7 @@ def integral(host: Host, args: tuple[ast.Expr, ...]) -> Value:
         raise TIError(errors.TOO_FEW_ARGUMENTS)
     name = _name_of(host, args[1])
     value = _value(host, args[0], [name])
-    bounds = [raw_of(host.expr(arg)) for arg in args[2:]]
+    bounds = [_point_of(host, arg) for arg in args[2:]]
     lower, upper = bounds if bounds else (None, None)
 
     def integrate(item: Value) -> Value:
@@ -134,7 +141,7 @@ def integral(host: Host, args: tuple[ast.Expr, ...]) -> Value:
 def _series(host: Host, args: tuple[ast.Expr, ...], call: str, *, product: bool) -> Value:
     name = _name_of(host, args[1])
     expression = _expression(host, args[0], [name])
-    lower, upper = (raw_of(host.expr(arg)) for arg in args[2:])
+    lower, upper = (_point_of(host, arg) for arg in args[2:])
     result = cas.series_total(expression, cas.symbol(name), lower, upper, product=product)
     return _result(result, call, expression, name)
 
@@ -164,7 +171,7 @@ def limit(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     """`limit(expr, x, point[, direction])`: direction 1 is from the right, -1 from the left."""
     name = _name_of(host, args[1])
     expression = _expression(host, args[0], [name])
-    point = raw_of(host.expr(args[2]))
+    point = _point_of(host, args[2])
     direction = None
     if len(args) == _WITH_DIRECTION:
         direction = cas.integer_value(raw_of(host.expr(args[3])))
@@ -184,14 +191,19 @@ def taylor(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     order = cas.integer_value(raw_of(host.expr(args[2])))
     if order is None or order < 0:
         raise TIError(errors.DOMAIN)
-    point = raw_of(host.expr(args[3])) if len(args) == _WITH_POINT else cas.integer(0)
+    point = _point_of(host, args[3]) if len(args) == _WITH_POINT else cas.integer(0)
     return Expr(cas.taylor(expression, cas.symbol(name), order, point))
+
+
+def _limits(host: Host) -> list[Raw]:
+    """The conditions after `|`, their trig in radians."""
+    return [angles.trig_to_radians(raw, host.settings.angle) for raw in host.constraints]
 
 
 def _extremum(host: Host, args: tuple[ast.Expr, ...], *, maximum: bool) -> Value:
     name = _name_of(host, args[1])
     expression = _expression(host, args[0], [name])
-    found = cas.extremum(expression, cas.symbol(name), host.constraints, maximum=maximum)
+    found = cas.extremum(expression, cas.symbol(name), _limits(host), maximum=maximum)
     if found is not None and cas.underflows_at_infinity(expression, cas.symbol(name), found):
         host.warn(errors.UNDERFLOW)  # `fMin(ⅇ^(-x),x)` (emulator run 9, R9-A4)
     return _result(found, "fMax" if maximum else "fMin", expression, name)
@@ -202,12 +214,12 @@ def _numeric_extremum(host: Host, args: tuple[ast.Expr, ...], *, maximum: bool) 
     bounds are given; the call as typed if there is none (Catalog run 9, part F)."""
     name = _name_of(host, args[1])
     expression = _expression(host, args[0], [name])
-    bounds = [raw_of(host.expr(arg)) for arg in args[2:]]
+    bounds = [_point_of(host, arg) for arg in args[2:]]
     if cas.has_other_variables(expression, cas.symbol(name)):
         # a variable with no value besides x: no single decimal answer (emulator run 11, U3)
         raise TIError(errors.ARGUMENT)
     found = cas.numeric_extremum(
-        expression, cas.symbol(name), host.constraints, bounds, maximum=maximum
+        expression, cas.symbol(name), _limits(host), bounds, maximum=maximum
     )
     if found is not None and cas.approaches_a_limit(expression, cas.symbol(name), found):
         host.warn(errors.NOT_REACHED)  # `nfMax(-ⅇ^(-x),x)` (emulator run 11, Q6)
@@ -241,7 +253,7 @@ def f_min(host: Host, args: tuple[ast.Expr, ...]) -> Value:
 def _line(host: Host, args: tuple[ast.Expr, ...], *, tangent: bool) -> Value:
     name = _name_of(host, args[1])
     expression = _expression(host, args[0], [name])
-    point = raw_of(host.expr(args[2]))
+    point = _point_of(host, args[2])
     build = cas.tangent_line if tangent else cas.normal_line
     return Expr(build(expression, cas.symbol(name), point))
 
@@ -270,7 +282,7 @@ def implicit_derivative(host: Host, args: tuple[ast.Expr, ...]) -> Value:
 def _point(host: Host, node: ast.Expr) -> tuple[str, Raw | None]:
     """A variable with an optional value after it, as in `x=3`."""
     if isinstance(node, ast.Compare) and len(node.rest) == 1 and node.rest[0][0] == "=":
-        return _name_of(host, node.first), raw_of(host.expr(node.rest[0][1]))
+        return _name_of(host, node.first), _point_of(host, node.rest[0][1])
     return _name_of(host, node), None
 
 
@@ -298,9 +310,10 @@ def avg_rc(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     """`avgRC(expr, x[=value][, step])`: the average rate of change from x to x+step."""
     name, point = _point(host, args[1])
     if point is None:
-        point = raw_of(host.lookup(name) or Expr(cas.symbol(name)))
+        now = raw_of(host.lookup(name) or Expr(cas.symbol(name)))
+        point = angles.trig_to_radians(now, host.settings.angle)
     step = (
-        raw_of(host.expr(args[2]))
+        _point_of(host, args[2])
         if len(args) == _AVG_RC_WITH_STEP
         else cas.decimal("0.001", exact=True)
     )
@@ -317,7 +330,7 @@ def n_int(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     """`nInt(expr, x, lower, upper)`, as a decimal."""
     name = _name_of(host, args[1])
     expression = _expression(host, args[0], [name])
-    lower, upper = (raw_of(host.expr(arg)) for arg in args[2:])
+    lower, upper = (_point_of(host, arg) for arg in args[2:])
     return Expr(cas.numerical_integral(expression, cas.symbol(name), lower, upper))
 
 

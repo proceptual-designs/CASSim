@@ -32,7 +32,8 @@ KINDS = (DIFFEQ, SEQUENCE)
 DIFFEQ_SPAN = (-10.0, 10.0, 0.1)  # Plot Start, Plot End and Plot Step (R12-AF6)
 SEQUENCE_SPAN = (1.0, 99.0, 1.0)  # 1≤n≤99 nstep=1 (R12-AF1)
 _NOWHERE = 1e-6  # pixels
-_LONE_Y = re.compile(r"(?<![\w.])y(?![\w(])")
+# y alone, a number before it or not: 0.5y
+_LONE_Y = re.compile(r"(?<![\w.])(?:\d+\.?\d*|\.\d+)?y(?![\w(])")
 _METHODS = ((diffeq.EULER, "Euler"), (diffeq.RUNGE_KUTTA, "Runge-Kutta"))
 _FIELDS = ((diffeq.FIELD_NONE, "None"), (diffeq.FIELD_SLOPE, "Slope"), ("direction", "Direction"))
 
@@ -60,26 +61,27 @@ def numbers(text: str) -> tuple[float, ...]:
 
 
 def read(graphs: Graphs, entry: FunctionEntry, texts: list[str]) -> str:
-    """Take in what was typed (not yet compiled): why it will not do, or nothing."""
+    """Take in what was typed (not yet compiled): why it will not do, or nothing. The entry
+    changes only when all of it will do, so a refused edit leaves the graph as it was."""
     if not texts[0]:
         return f"Enter an expression for {prompts(entry)[0].removesuffix(' =')}."
-    entry.start, entry.initial, entry.uses = None, (), ()
     read_boxes = _read_sequence if entry.kind == SEQUENCE else _read_diffeq
     return read_boxes(graphs, entry, texts)
 
 
 def _read_sequence(_graphs: Graphs, entry: FunctionEntry, texts: list[str]) -> str:
     try:
-        _, entry.uses = sequences.read_rule(number_of(entry), texts[0])
+        _, uses = sequences.read_rule(number_of(entry), texts[0])
     except sequences.SequenceError as error:
         return str(error)
     try:
-        entry.initial = numbers(texts[1])
+        initial = numbers(texts[1])
     except ValueError:
         return "Initial terms: enter numbers with commas between them, such as 1,1."
-    needed = sequences.terms_needed(number_of(entry), entry.uses)
-    if len(entry.initial) < needed:
+    needed = sequences.terms_needed(number_of(entry), uses)
+    if len(initial) < needed:
         return f"This sequence needs {needed} initial term{'s' if needed > 1 else ''}."
+    entry.start, entry.initial, entry.uses = None, initial, uses
     return ""
 
 
@@ -89,11 +91,13 @@ def _read_diffeq(graphs: Graphs, entry: FunctionEntry, texts: list[str]) -> str:
         return f"Type {y} in place of y."
     if bool(texts[1]) != bool(texts[2]):
         return f"Enter both x₀ and {y}₀, or neither for the slope field alone."
+    start = None
     if texts[1]:
         try:
-            entry.start = parse_window_value(texts[1]), parse_window_value(texts[2])
+            start = parse_window_value(texts[1]), parse_window_value(texts[2])
         except ValueError:
             return f"x₀ and {y}₀ must be numbers."
+    entry.start, entry.initial, entry.uses = start, (), ()
     return ""
 
 
@@ -122,21 +126,21 @@ def sequence_terms(graphs: Graphs, entry: FunctionEntry) -> list[tuple[int, floa
 
 def define_sequences(graphs: Graphs) -> None:
     """Store each sequence's terms in the Problem, so `u1(5)` works in the Calculator within
-    its n, as on the device (R12-AF4). Only when they have changed."""
+    its n, as on the device (R12-AF4), one with no value as `undef`. Only when they have
+    changed."""
     for entry in graphs.functions:
         if entry.kind != SEQUENCE or entry.relation is None:
             continue
         low, high, _ = entry.span
         every = dict(_each_term(graphs, entry))
         texts = []
-        for n in range(int(low), int(high) + 1):
+        for n in range(int(low), min(int(high), int(low) + sequences.MAX_TERMS - 1) + 1):
             value = every.get(n)
             if value is None:
-                break
+                texts.append("undef")
+                continue
             whole = value == int(value) and abs(value) < 1e15  # noqa: PLR2004 (exact)
             texts.append(str(int(value)) if whole else repr(value).replace("e", "ᴇ"))
-        if not texts:
-            continue
         place = "n" if low == 1 else f"n-({int(low) - 1})"
         line = f"{entry.name}(n):={{{','.join(texts)}}}[{place}]"
         if line == entry.stored:
