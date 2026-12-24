@@ -1192,7 +1192,9 @@ def test_a_parametric_entry_shows_both_lines_and_its_t_range() -> None:
     assert isinstance(container, ft.Container)
     row = container.content
     assert isinstance(row, ft.Row)
-    assert isinstance(row.controls[0], ft.Checkbox)
+    tick = row.controls[0]
+    assert isinstance(tick, ft.Container)
+    assert isinstance(tick.content, ft.Checkbox)
     column = row.controls[1]
     assert isinstance(column, ft.Column)
     prompts = []

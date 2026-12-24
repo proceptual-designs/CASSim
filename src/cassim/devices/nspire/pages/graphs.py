@@ -278,13 +278,14 @@ class FunctionEntry:
     @property
     def prompts(self) -> tuple[str, ...]:
         """What the entry line shows before each line: `f1(x) =`; `x1(t) =` and `y1(t) =`; a
-        scatter plot's `s1  x←` and `y←` (emulator-graphs2 results)."""
+        scatter plot's `s1  x←` and `y←` (emulator-graphs2 results); `rel1(x,y):`, where the
+        device has a line to itself for the name and CASSim puts the relation beside it."""
         if self.kind in graph_curves.KINDS:
             return graph_curves.prompts(self)
         if self.kind == SCATTER:
             return f"{self.name}  x←", "y←"
         if self.kind == RELATION:
-            return (f"{self.name}(x,y)",)  # emulator-graphs2 D15
+            return (f"{self.name}(x,y):",)  # emulator-graphs2 D15
         return tuple(f"{name}({self.variable}) =" for name in self.names)
 
     @property
@@ -315,6 +316,19 @@ class FunctionEntry:
         if self.kind in (RELATION, DIFFEQ, SEQUENCE):
             return self.relation is not None
         return len(self.traced) == len(self.names) and all(part is not None for part in self.traced)
+
+
+def list_text(entry: FunctionEntry) -> str:
+    """An entry as the Graph functions list shows it, named as on its entry line:
+    `f1(x) = x^2`, `rel1(x,y): x^2+y^2=9`, `x1(t) = …` with nothing entered."""
+    typed = [
+        text or part.editor.linear() for text, part in zip(entry.texts, entry.parts, strict=True)
+    ]
+    return ", ".join(
+        f"{prompt} {text or '…'}"
+        for n, (prompt, text) in enumerate(zip(entry.prompts, typed, strict=True))
+        if text or n == 0
+    )
 
 
 def entry_text(entry: FunctionEntry) -> str:
@@ -505,6 +519,12 @@ class Graphs:
             self.functions[index].part = 0
             self.active_index = index
         self.entry_shown = True
+
+    def open_recent_kind(self) -> None:
+        """Tab: an empty entry of the kind last used, so that after a relation comes
+        the next relation, not the next fN (Simon, 2026-12-25)."""
+        if self.functions:
+            self.open_kind(self.functions[self.active_index].kind)
 
     def next_part(self) -> bool:
         """Enter or Tab goes on to an entry's next box: a parametric graph's yN(t), a scatter

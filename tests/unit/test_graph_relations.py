@@ -80,7 +80,7 @@ def test_menu_relation_draws_a_circle() -> None:
     state, graphs = _graphs_page()
     _menu(state, "3", "2")
     entry = graphs.functions[graphs.active_index]
-    assert (entry.kind, entry.name, entry.prompts) == (RELATION, "rel1", ("rel1(x,y)",))
+    assert (entry.kind, entry.name, entry.prompts) == (RELATION, "rel1", ("rel1(x,y):",))
     assert not entry.has_span
     _type(state, "x*x+y*y=9")
     state.key_event("Enter")

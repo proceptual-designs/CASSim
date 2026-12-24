@@ -143,6 +143,9 @@ def _cut(
     return pieces
 
 
+_PROMPT_GAP = 6  # between a curve's name and what is typed, on its entry line
+
+
 def _span_text(value: float) -> str:
     """A t or θ range value on the entry line, to two decimal places as the device shows them
     (`0≤t≤6.28  tstep=0.13`, emulator-graphs6 results)."""
@@ -432,7 +435,7 @@ class GraphsView:
             rows.append(
                 ft.Row(
                     [prompt, area],
-                    spacing=2 * scale,
+                    spacing=_PROMPT_GAP * scale,
                     height=line_height,
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,
                 )
@@ -469,13 +472,19 @@ class GraphsView:
             ft.Container(
                 ft.Row(
                     [
-                        ft.Checkbox(
-                            value=entry.visible,
-                            on_change=lambda _, name=entry.name: self._act("graphs_toggle", name),
-                            fill_color=self.theme.screen_accent,
-                            check_color=self.theme.screen_text,
-                            visual_density=ft.VisualDensity.COMPACT,
-                            semantics_label=f"Show {entry.name}",
+                        ft.Container(  # level with the first line's name
+                            ft.Checkbox(
+                                value=entry.visible,
+                                on_change=lambda _, name=entry.name: self._act(
+                                    "graphs_toggle", name
+                                ),
+                                fill_color=self.theme.screen_accent,
+                                check_color=self.theme.screen_text,
+                                visual_density=ft.VisualDensity.COMPACT,
+                                semantics_label=f"Show {entry.name}",
+                            ),
+                            height=cast("ft.Row", rows[0]).height,
+                            alignment=ft.Alignment.CENTER,
                         ),
                         ft.Column(rows, spacing=0, expand=True),
                     ],

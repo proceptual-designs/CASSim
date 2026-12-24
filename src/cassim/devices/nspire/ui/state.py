@@ -40,7 +40,13 @@ from cassim.devices.nspire.pages import (
     graph_tools,
 )
 from cassim.devices.nspire.pages.calculator import calculator_of
-from cassim.devices.nspire.pages.graphs import Graphs, GridStyle, graphs_of, span_wizard
+from cassim.devices.nspire.pages.graphs import (
+    Graphs,
+    GridStyle,
+    graphs_of,
+    list_text,
+    span_wizard,
+)
 from cassim.devices.nspire.pages.notes import Notes, notes_of
 from cassim.devices.nspire.pages.spreadsheet import (
     NAME_ROW,
@@ -472,6 +478,7 @@ class AppState:
         # set by the GUI: reads the system clipboard and pastes it (keypad paste, which has no text)
         self.request_paste: Callable[[], None] | None = None
         self.clipboard_out: Callable[[str], None] | None = None  # set by the GUI: system clipboard
+        self.held = 0.0  # seconds the arrow being run has been held down (the GUI's repeats)
         self.show_dialog: Callable[[str], None] | None = None  # set by the GUI: named dialogs
         self.show_wizard: Callable[[Wizard], None] | None = None  # set by the GUI: field dialogs
         self.menu: MenuState | None = None
@@ -894,7 +901,7 @@ class AppState:
             self._graphs_tool_action(graphs, binding.arg)
         elif (
             graph_drag.key(graphs, binding)
-            or graph_tools.key(graphs, binding)
+            or graph_tools.key(graphs, binding, self.held)
             or graph_analyze.key(graphs, binding)
         ):
             return  # a curve held by the keypad's pointer, a zoom tool or a trace has the key
@@ -1028,14 +1035,14 @@ class AppState:
                 graphs.entry_shown = False
             return action == "escape"
         if action in _GRAPH_ENTRY_OPENERS:
-            # the entry line comes back on the first empty fN, as Tab and ctrl+G bring it;
-            # something typed goes into it
+            # the entry line comes back on an empty entry of the kind last used, and something
+            # typed goes into it; ctrl+G and Menu > Function bring the first empty fN
             graphs.entry_shown = True
-            if action == "graphs_select":
+            if action in ("graphs_select", "goto"):
                 self._graphs_navigation(graphs, binding)
             elif graphs.functions:
-                graphs.select_empty_function()
-                if action not in ("goto", "tab"):
+                graphs.open_recent_kind()
+                if action != "tab":
                     graphs.edit(binding)
             return True
         return action in _GRAPH_ENTRY_ONLY  # nothing to move in or edit
@@ -1147,13 +1154,15 @@ class AppState:
             graphs.select_function(int(binding.arg))
         elif binding.action == "tab" and graphs.next_part():
             return  # x to y, in a parametric graph or a scatter plot
-        elif binding.action == "goto" or (
-            # Tab opens the entry line on the first empty fN, as ctrl+G does (Simon's note 2);
+        elif binding.action == "goto":  # ctrl+G, Menu > Function
+            graphs.select_empty_function()
+        elif (
+            # Tab goes to an empty entry of the same kind (Simon, 2026-12-25);
             # inside a template it moves between the slots (R6-A9)
             binding.action == "tab"
             and not graphs.functions[graphs.active_index].editing.editor.path
         ):
-            graphs.select_empty_function()
+            graphs.open_recent_kind()
         elif graphs.functions[graphs.active_index].editing.editor.path:
             graphs.edit(binding)
         else:
@@ -1573,7 +1582,7 @@ class AppState:
             return None
         items = tuple(
             MenuItem(
-                f"{entry.name}(x) = {entry.expression or entry.editing.editor.linear() or '…'}",
+                list_text(entry),
                 "graphs_select",
                 str(index),
                 hint="hidden" if not entry.visible else "",
