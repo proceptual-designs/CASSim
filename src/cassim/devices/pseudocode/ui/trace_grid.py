@@ -157,6 +157,7 @@ class TraceGrid:
         self._rows: dict[tuple[object, ...], ft.Row] = {}
         self._headers: list[ft.Container] = []
         self._table: tuple[list[list[str]], dict[int, int]] = ([], {})
+        self.frozen_shown = False  # which layout was built last: they share the columns
         self.rows = Reach(WHOLE_ROWS, ROWS_AROUND)
         self.passes = Reach(WHOLE_PASSES, PASSES_AROUND)
         self.body = ft.Column(
@@ -221,6 +222,7 @@ class TraceGrid:
     ) -> ft.Control:
         """The table, a row for each of `rows`. When it has more rows than the last draw or
         fewer (a Step, Last, Back), the last one is brought into view."""
+        self.frozen_shown = False
         for key, _, default in columns:
             if key not in self.resized:
                 self.widths[key] = self.px(default)
@@ -298,6 +300,7 @@ class TraceGrid:
         2026-12-21). Both parts scroll up and down together; the header row scrolls with them.
         `reached` is the pass the cursor is in (0 is Init): it is brought into view when the
         cells have changed (a Step, Last, Back)."""
+        self.frozen_shown = True
         for key, _, default in columns:
             if key not in self.resized:
                 self.widths[key] = self.px(default)
@@ -359,17 +362,19 @@ class TraceGrid:
     # ---- scrolling ----------------------------------------------------------------------------
 
     def rows_scrolled(self, event: ft.OnScrollEvent) -> None:
-        if self.rows.scrolled(event):
+        if self.rows.scrolled(event) and not self.frozen_shown:
             self._draw_rows()
             _safe_update(self.body)
 
     def passes_scrolled(self, event: ft.OnScrollEvent) -> None:
-        if self.passes.scrolled(event):
+        if self.passes.scrolled(event) and self.frozen_shown:
             self._draw_passes()
             _safe_update(self.lines)
 
     def passes_room_changed(self, event: ft.LayoutSizeChangeEvent) -> None:
         self.passes.room = event.width
+        if not self.frozen_shown:  # the layout changed before this came: for the next build
+            return
         self._settle(self.passes)
         self._draw_passes()
         _safe_update(self.lines)
@@ -410,6 +415,9 @@ class TraceGrid:
 
     def room_changed(self, event: ft.LayoutSizeChangeEvent) -> None:
         self.rows.room = max(self.px(ROW_HEIGHT), event.height - self.px(ROW_HEIGHT))
+        if self.frozen_shown:  # the layout changed before this came: for the next build
+            self.room = event.width
+            return
         self._settle(self.rows)
         self._draw_rows()
         _safe_update(self.body)

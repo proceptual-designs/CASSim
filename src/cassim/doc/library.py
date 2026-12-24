@@ -148,8 +148,16 @@ type Write = Callable[[str, str], None]
 class Store:
     """The library in storage: reads and writes the index and the documents' texts."""
 
-    def __init__(self, read: Read, write: Write, remove: Callable[[str], None]) -> None:
+    def __init__(
+        self,
+        read: Read,
+        write: Write,
+        remove: Callable[[str], None],
+        failed: Callable[[str], bool] = lambda _: False,
+    ) -> None:
+        """`failed(key)`: whether the last read of `key` failed, rather than finding nothing."""
         self._read = read
+        self._failed = failed
         self._write = write
         self._remove = remove
         # Read once, then kept here: writes are queued, so reading the index straight after a
@@ -163,8 +171,13 @@ class Store:
         return self._library
 
     async def index(self) -> Library:
+        """The index. One that could not be read is not kept: it is read again next time, and
+        never written over, which would lose every document from it."""
         if self._library is None:
-            self._library = Library.loads(await self._read(INDEX_KEY))
+            library = Library.loads(await self._read(INDEX_KEY))
+            if self._failed(INDEX_KEY):
+                return library
+            self._library = library
         return self._library
 
     async def text(self, name: str) -> str | None:
@@ -172,8 +185,12 @@ class Store:
             return self._written[name]
         return await self._read(DOC_PREFIX + name)
 
-    async def save(self, name: str, text: str) -> None:
+    async def save(self, name: str, text: str) -> tuple[str, ...]:
+        """Write a document and the index. Returns the keys written: none if the index cannot
+        be read, as the document would then be in no list."""
         library = await self.index()
+        if self._library is None:
+            return ()
         old = library.spelled(name)
         if old is not None and old != name:
             self._remove(DOC_PREFIX + old)  # saved again with other capitals
@@ -182,6 +199,7 @@ class Store:
         self._written[name] = text
         library.touch(name)
         self._write(INDEX_KEY, library.dumps())
+        return DOC_PREFIX + name, INDEX_KEY
 
     async def delete(self, name: str) -> None:
         library = await self.index()

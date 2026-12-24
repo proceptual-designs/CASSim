@@ -259,6 +259,8 @@ class Shell:
         self.export_work: Callable[[], Coroutine[Any, Any, None]] | None = None
         self._writing = 0  # texts on their way to the storage
         self._refused: set[str] = set()  # keys whose last write the storage refused
+        self._reports = 0  # how many times the person has been told so
+        self._unread: set[str] = set()  # keys the storage would not read, saved or not
         # Set by the device's UI (and Home): close the topmost thing it has open (a dialog on its
         # screen, a device menu, a panel over it, its keyboard) for Back; False if none is open.
         self.close_topmost: Callable[[], bool] = lambda: False
@@ -316,15 +318,32 @@ class Shell:
     async def read_global(self, full: str) -> str | None:
         """Read a shell-wide storage key without adding a device namespace."""
         if self.texts is not None:
-            try:
-                found = await self.texts.get(full)
-            except Exception as error:
-                print(f"CASSIM: STORAGE read {error}", flush=True)
-                found = None
+            found = await self._found(self.texts, full)
             if found is not None:
                 return found
         saved = await self.prefs.get(full)
         return saved if isinstance(saved, str) else None
+
+    async def _found(self, texts: TextStore, full: str) -> str | None:
+        """The stored text, or None. A read that fails is tried again, as the fault may pass,
+        unless others have failed for good; `read_failed` then tells it from a missing text."""
+        waits = (0.0,) if self._unread else (0.05, 0.2, 0.0)
+        for wait in waits:
+            try:
+                found = await texts.get(full)
+            except Exception as error:
+                print(f"CASSIM: STORAGE read {error}", flush=True)
+                await asyncio.sleep(wait)
+            else:
+                self._unread.discard(full)
+                return found
+        self._unread.add(full)
+        return None
+
+    def read_failed(self, key: str) -> bool:
+        """Whether the last `read` of `key` failed, so that its None does not mean "nothing
+        saved"."""
+        return self.active_device.storage + key in self._unread
 
     def write(self, key: str, text: str) -> None:
         self.write_global(self.active_device.storage + key, text)
@@ -351,19 +370,30 @@ class Shell:
         self._writing += 1
         self.page.run_task(put)
 
-    async def written(self) -> bool:
-        """Wait for the writes on their way; whether all is kept."""
+    async def written(self, *keys: str) -> bool:
+        """Wait for the writes on their way; whether these `keys` are kept (all, if none is
+        named). A refusal of one of them is said again if nothing was said meanwhile: a Save
+        that fails is never silent."""
+        reports = self._reports
         while self._writing:
             await asyncio.sleep(0.02)
-        return not self._refused
+        if not keys:
+            return not self._refused
+        kept = self._refused.isdisjoint(self.active_device.storage + key for key in keys)
+        if not kept and self._reports == reports:
+            self.say_not_saved()
+        return kept
 
     def _report_storage(self, full: str) -> None:
-        """Say once, until what was refused is kept after all, that work is being lost, and
-        offer Export."""
+        """Say once, until what was refused is kept after all, that work is being lost."""
         told = bool(self._refused)
         self._refused.add(full)
-        if told:
-            return
+        if not told:
+            self.say_not_saved()
+
+    def say_not_saved(self) -> None:
+        """Say that work is being lost, and offer Export."""
+        self._reports += 1
         message = (
             "This browser refused to save your work in CASSim: its storage may be full, or "
             "turned off (a private window, for example). Anything you do now is lost when "
@@ -385,6 +415,7 @@ class Shell:
 
     def remove_global(self, full: str) -> None:
         """Forget a shell-wide storage key."""
+        self._refused.discard(full)  # nothing is lost by it any more
 
         async def drop() -> None:
             if self.texts is not None:
