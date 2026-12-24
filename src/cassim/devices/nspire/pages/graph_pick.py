@@ -368,7 +368,16 @@ def drag_target(
     But a worked-out point on a curve's own handle (a minimum at a parabola's vertex, a
     maximum at a sine's crest) does not keep the curve from being taken there (Simon,
     2026-12-07: "if the min value is found, then that point prevents the vertex from being
-    dragged"): the drag takes the curve, and the point is worked out again where it goes."""
+    dragged"): the drag takes the curve, and the point is worked out again where it goes.
+
+    A pinned thing is not taken, nor what is under it."""
+    found = _taken(graphs, x, y, reach, kinds)
+    return None if found is not None and pinned(graphs, found.kind, found.which) else found
+
+
+def _taken(
+    graphs: Graphs, x: float, y: float, reach: Reach, kinds: frozenset[str]
+) -> Target | None:
     found = pick(graphs, x, y, reach, Want(kinds | {POINT}, functions=True))
     if found is not None and pinned(graphs, found.kind, found.which):
         return None

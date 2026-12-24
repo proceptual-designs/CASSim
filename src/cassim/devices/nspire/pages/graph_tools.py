@@ -187,11 +187,25 @@ def _here(graphs: Graphs, index: int, points: list[tuple[float, float, float]]) 
     return min(range(len(points)), key=lambda n: math.hypot(points[n][1] - x, points[n][2] - y))
 
 
+# Graphs traced by something other than x: t, θ, or a point's number
+_OWN_PARAMETER = ("parametric", "polar", "relation")
+
+
 def trace_place(graphs: Graphs, index: int) -> tuple[float, float, float] | None:
     """Where the trace is on graph `index`: its parameter (x on a function), x and y."""
-    at = graphs.tools.trace_x
+    state = graphs.tools
+    at = state.trace_x
     if at is None:
         return None
+    if (
+        state.trace_at is not None
+        and graphs.functions[state.trace_index].kind in _OWN_PARAMETER
+        and graphs.functions[index].kind not in _OWN_PARAMETER
+    ):
+        at = state.trace_at[0]  # Trace All: the others are at the traced point's x
+        points = trace_points(graphs, index)
+        if points:
+            return points[_nearest(points, at)]
     points = trace_points(graphs, index)
     if points:
         return points[_here(graphs, index, points)]

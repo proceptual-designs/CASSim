@@ -578,6 +578,10 @@ class AppState:
             sheet.update()
             self._place_shade_pages(sheet)
             self._open_sheet_wizard(sheet)
+            for page in self.document.problems[self.document.problem].pages:
+                functions = graphs_of(page)  # its function table (ctrl+T) shows them
+                if functions is not None:
+                    functions.take_functions()
         statistics = self.statistics
         if statistics is not None:
             statistics.update()
@@ -1009,7 +1013,8 @@ class AppState:
                 return True  # from a parametric graph's xN(t) line to its yN(t)
             if graphs.functions and graphs.entry_visible:
                 entry = graphs.functions[graphs.active_index]
-                if entry.expression or not entry.editing.editor.is_empty:
+                typed = any(not part.editor.is_empty for part in entry.parts)
+                if entry.expression or typed:  # its last box may be left empty
                     graphs.submit_editor(graphs.active_index)
                 # Enter on a function with nothing in it only puts the line away: the error
                 # for that would keep the line there, and Esc leaves an error to be read.

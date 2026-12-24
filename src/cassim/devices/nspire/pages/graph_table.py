@@ -93,14 +93,17 @@ def number_text(value: float | None) -> str:
     return text if "." in text else f"{text}."
 
 
+def _has_values(entry: FunctionEntry) -> bool:
+    """Whether the table can show it: a function entered, one still being compiled included."""
+    from cassim.devices.nspire.pages.graphs import PLOTTING  # noqa: PLC0415
+
+    return bool(entry.kind == "function" and entry.expression and entry.error in ("", PLOTTING))
+
+
 def plotted(graphs: Graphs) -> list[str]:
     """The functions a new table shows: every one with a definition, hidden or not (run 6
     R6-D6: f1 hidden is still listed)."""
-    return [
-        entry.name
-        for entry in graphs.functions
-        if entry.kind == "function" and entry.expression and not entry.error
-    ]
+    return [entry.name for entry in graphs.functions if _has_values(entry)]
 
 
 def can_open(graphs: Graphs) -> bool:
@@ -128,7 +131,7 @@ def problem_functions(problem: Problem) -> list[FunctionEntry]:
         for page in problem.pages
         if (graphs := graphs_of(page)) is not None
         for entry in graphs.functions
-        if entry.kind == "function" and entry.expression and not entry.error
+        if _has_values(entry)
     }
     return sorted(found.values(), key=lambda entry: int(entry.name[1:]))
 
