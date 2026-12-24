@@ -37,6 +37,7 @@ SETTING_KEYS = (
     "case",
     "pretty",
     "ascii",
+    "vector",
 )
 _CONSTANTS = ("ans", "false", "infinity", "pi", "true", "undef")
 _COMMENT = "//"

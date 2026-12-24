@@ -1029,7 +1029,9 @@ class GraphsView:
                     )
                 )
                 self._labels[entry.name] = (key, label)
-            across = max(60 * self.scale(), 0.55 * size * (len(entry.expression) + 6))
+            # a sequence's label starts further right and has more signs in it, which are spaced out
+            each = 0.75 if entry.kind == SEQUENCE else 0.55
+            across = max(60 * self.scale(), each * size * (len(entry.expression) + 6))
             label.left = max(
                 _LABEL_MARGIN, min(x + 5 * self.scale(), self._width - across - _LABEL_MARGIN)
             )

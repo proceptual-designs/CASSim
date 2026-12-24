@@ -10,6 +10,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 _LARGEST_FIX = Decimal(10) ** 12
 _ENGINEERING_STEP = 3
+_ALL_DIGITS = 12
 
 
 def _round_significant(value: Decimal, places: int) -> Decimal:
@@ -51,21 +52,32 @@ def _fix_text(value: Decimal, places: int) -> str:
     return f"{_with_point(mantissa)}ᴇ{exponent}"
 
 
-def _scaled_text(value: Decimal, places: int, *, engineering: bool) -> str:
-    """Scientific form (one digit before the point) or engineering (exponent a multiple of 3)."""
-    rounded = _round_significant(value, places)
+def _scaled_text(value: Decimal, places: int, *, engineering: bool, is_fix: bool) -> str:
+    """Scientific form (one digit before the point) or engineering (exponent a multiple of 3),
+    with `places` significant digits, or as many decimal places in Fix."""
+    if is_fix:
+        digits = 1 + places + (value.adjusted() % _ENGINEERING_STEP if engineering else 0)
+        rounded = _round_significant(value, digits)
+    else:
+        rounded = _round_significant(value, places)
     exponent = rounded.adjusted()
     if engineering:
         exponent -= exponent % _ENGINEERING_STEP
-    return f"{_trimmed(rounded.scaleb(-exponent))}ᴇ{exponent}"
+    mantissa = rounded.scaleb(-exponent)
+    if is_fix:
+        fixed = mantissa.quantize(Decimal(1).scaleb(-places), ROUND_HALF_UP)
+        return f"{_with_point(format(fixed, 'f'))}ᴇ{exponent}"
+    return f"{_trimmed(mantissa)}ᴇ{exponent}"
 
 
 def decimal_text(value: Decimal, digits: str, exp_format: str = "normal") -> str:
-    """Show a non-negative decimal under a `floatN` or `fixN` display setting."""
+    """Show a non-negative decimal under a `floatN` or `fixN` display setting; plain
+    `float` is all the digits, 12 (a guess: `simulator-todo.md`, AS1)."""
     is_fix = digits.startswith("fix")
-    places = int(digits.removeprefix("fix" if is_fix else "float"))
+    places = int(digits.removeprefix("fix" if is_fix else "float") or _ALL_DIGITS)
     if value == 0:
         return _with_point(format(Decimal(0).scaleb(-places), "f")) if is_fix else "0."
-    if exp_format != "normal" and not is_fix:
-        return _scaled_text(value, places, engineering=exp_format == "engineering")
+    if exp_format != "normal":
+        engineering = exp_format == "engineering"
+        return _scaled_text(value, places, engineering=engineering, is_fix=is_fix)
     return _fix_text(value, places) if is_fix else _float_text(value, places)

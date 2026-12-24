@@ -13,7 +13,7 @@ from collections.abc import Callable, Generator
 from dataclasses import asdict
 from typing import TYPE_CHECKING, Any
 
-from cassim.core.settings import Settings
+from cassim.core.settings import Settings, updated
 from cassim.device.engine import RemoteSession, local_session
 from cassim.doc.document import Document, Page, PageTypes
 
@@ -172,7 +172,7 @@ def replay_steps(
         msg = f"the document is for the {device} device, which this build does not hold"
         raise DocumentFileError(msg)
     try:
-        settings = Settings(**data.get("settings", {}))
+        settings = updated(Settings(), dict(data.get("settings", {})))
         document = Document(types, str(data.get("name", "Untitled")), settings, sessions)
         document.problems.clear()
         for saved in data["problems"]:

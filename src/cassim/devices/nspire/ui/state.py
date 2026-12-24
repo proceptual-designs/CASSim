@@ -9,7 +9,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Protocol
 
 from cassim.app.keyboard import key_name
-from cassim.core.settings import Angle, Ascii, Calc, Case, Domain, Settings, updated
+from cassim.core.settings import Angle, Ascii, Calc, Case, Domain, Settings, VectorFormat, updated
 from cassim.device.editor import MARK
 from cassim.device.engine import RemoteSession, local_session
 from cassim.device.keys import Action, Binding, Keyboard, Keypad
@@ -376,7 +376,9 @@ def _choices(enum: type[StrEnum]) -> tuple[tuple[str, str], ...]:
 
 
 _DIGITS = tuple(
-    (d, d.title()) for d in [f"float{n}" for n in range(1, 13)] + [f"fix{n}" for n in range(10)]
+    # Float, Float1 to Float12, Fix0 to Fix12 (emulator run 9, the setMode menu)
+    (d, d.title())
+    for d in ["float", *(f"float{n}" for n in range(1, 13)), *(f"fix{n}" for n in range(13))]
 )
 # Document Settings' boxes, as the dialog shows them ("Radian", "Auto"): name, label, choices
 _SETTINGS = (
@@ -384,6 +386,12 @@ _SETTINGS = (
     ("calc", "Calculation mode", _choices(Calc)),
     ("domain", "Real or complex", _choices(Domain)),
     ("digits", "Display digits", _DIGITS),
+    (
+        "exp_format",
+        "Exponential format",
+        tuple((name, name.title()) for name in ("normal", "scientific", "engineering")),
+    ),
+    ("vector", "Vector format", _choices(VectorFormat)),
     ("case", "Letter case", _choices(Case)),
     ("ascii", "Results as keyboard text", _choices(Ascii)),
     ("logic", "Join conditions with", (("words", "and, or"), ("symbols", "∧, ∨"))),
