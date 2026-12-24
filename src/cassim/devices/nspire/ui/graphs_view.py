@@ -40,7 +40,6 @@ from cassim.devices.nspire.pages.graphs import (
     FunctionEntry,
     Graphs,
     axis_drag_factor,
-    function_colour,
 )
 from cassim.devices.nspire.ui.graph_table_view import GraphTableView
 from cassim.graph.diffeq import RUNGE_KUTTA
@@ -1010,7 +1009,7 @@ class GraphsView:
             if point is None:
                 continue
             x, y = point
-            colour = colours[function_colour(entry.name)]
+            colour = colours[graphs.colour(entry.name)]
             found_style = graphs.attributes.get(entry.name)
             style = found_style.label if found_style else graph_actions.DEFAULT_LABEL_STYLE
             latex = graph_actions.label_latex(entry, style, live[0] if live else None)
@@ -1096,6 +1095,8 @@ class GraphsView:
                 if not self._tool_active:
                     boxes["axis_label", which] = _finger_sized(box) if touch else box
                 continue
+            if graph_pick.pinned(graphs, kind, which):
+                continue  # a drag from it pans the plane; a click finds it all the same
             key = (_HANDLE[kind], which)
             boxes[key] = graph_pick.hit_box(box, reach)
             anchors[key] = anchor
@@ -1421,7 +1422,7 @@ class GraphsView:
             "drag_curve": f"graph:{self._curve_name(which)}",
             "drag_text": f"text:{which}",
             "drag_point": f"point:{which}",
-            "drag_pointlabel": f"point:{which}",
+            "drag_pointlabel": f"pointlabel:{which}",
         }[kind]
         self._act("context_menu", graph_context.PREFIX + target)
 

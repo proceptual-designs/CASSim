@@ -252,6 +252,43 @@ def curve_distance(
     return best
 
 
+def _drawn_distance(
+    graphs: Graphs, index: int, x: float, y: float, reach: float
+) -> tuple[float, tuple[float, float]] | None:
+    """How far screen point (x, y) is from graph `index`, which is not a function, by the line
+    drawn (a sequence's and a scatter plot's dots, each alone), and its nearest point."""
+    from cassim.devices.nspire.pages import graph_curves  # noqa: PLC0415
+
+    entry = graphs.functions[index]
+    view = viewport(graphs)
+    if entry.kind == "scatter":
+        dots = graphs.pairs(entry) if entry.drawn else []
+        found = [[dot] for dot in dots]
+    else:
+        found = graph_curves.lines(graphs, entry)
+        if entry.kind == "sequence":
+            found = [[dot] for line in found for dot in line]
+    best: tuple[float, tuple[float, float]] | None = None
+    for line in found:
+        screen = [view.window.to_screen(px, py, view.width, view.height) for px, py in line]
+        for a, b in zip(screen, screen[1:] or screen, strict=False):
+            if min(a[0], b[0]) - reach > x or max(a[0], b[0]) + reach < x:
+                continue
+            near = _segment_distance((x, y), a, b)
+            if best is None or near[0] < best[0]:
+                best = near
+    return None if best is None or best[0] > reach else best
+
+
+def pinned(graphs: Graphs, kind: str, which: str) -> bool:
+    """Whether a thing is pinned (its menu's Pin): a drag does not take it."""
+    if kind == TEXT:
+        return graphs.texts[int(which)].pinned
+    name = graphs.functions[int(which)].name if kind == CURVE else which if kind == LABEL else ""
+    found = graphs.attributes.get(name)
+    return found is not None and found.pinned
+
+
 # ---- the rule -------------------------------------------------------------------------------
 
 
@@ -263,6 +300,7 @@ class Want:
     kinds: frozenset[str] = frozenset(KINDS)
     hidden: bool = False
     fixed_points: bool = True
+    functions: bool = False  # of the graphs, only functions: the others cannot be dragged
 
 
 ANYTHING = Want()
@@ -293,9 +331,12 @@ def candidates(  # noqa: PLR0912
                 found.append(Target(POINT, str(index), distance, (sx, sy), order))
     if CURVE in kinds:
         for index, entry in enumerate(graphs.functions):
-            if not (entry.visible or want.hidden) or entry.compiled is None:
+            if not (entry.visible or want.hidden):
                 continue
-            near = curve_distance(entry.compiled, view, x, y, reach.curve)
+            if entry.compiled is not None:
+                near = curve_distance(entry.compiled, view, x, y, reach.curve)
+            else:
+                near = None if want.functions else _drawn_distance(graphs, index, x, y, reach.curve)
             if near is not None:
                 found.append(Target(CURVE, str(index), near[0], near[1], index))
     if AXIS in kinds and graphs.show_axes:
@@ -328,13 +369,15 @@ def drag_target(
     maximum at a sine's crest) does not keep the curve from being taken there (Simon,
     2026-12-07: "if the min value is found, then that point prevents the vertex from being
     dragged"): the drag takes the curve, and the point is worked out again where it goes."""
-    found = pick(graphs, x, y, reach, Want(kinds | {POINT}))
+    found = pick(graphs, x, y, reach, Want(kinds | {POINT}, functions=True))
+    if found is not None and pinned(graphs, found.kind, found.which):
+        return None
     if found is not None and found.kind == POINT:
         fixed = {str(index) for index, _, _, movable in points(graphs) if not movable}
         if found.which in fixed:
             return _handle_under(graphs, int(found.which), found) if CURVE in kinds else None
         if POINT not in kinds:
-            found = pick(graphs, x, y, reach, Want(kinds, fixed_points=False))
+            found = pick(graphs, x, y, reach, Want(kinds, fixed_points=False, functions=True))
     return found
 
 

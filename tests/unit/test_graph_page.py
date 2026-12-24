@@ -869,13 +869,14 @@ def test_the_context_menu_is_for_what_was_clicked() -> None:
         "Trace",
         "Analyze graph",
         "Table",
+        "Pin",
+        "Color",
     ]
-    assert [label for _, label, _ in opened("label:f1")] == [
-        "Group",
+    assert [label for _, label, enabled in opened("label:f1") if enabled] == [
+        "Hide",
         "Delete",
         "Pin",
         "Color",
-        "Conditions…",
     ]
     assert graph_context.target_at(graphs, 159, 106) == "graph:f1"  # the vertex, mid plot
     assert graph_context.target_at(graphs, 40, 180) == "plot"
@@ -899,7 +900,7 @@ def test_a_graphs_context_menu_acts_on_its_graph_text_or_point() -> None:
     graphs.objects.append(graph_analyze.AnalysisObject("point", ("f1",), (2.0,)))
     state.run_action("context_menu", "graphs_context_text:0")
     assert state.menu is not None
-    delete = state.menu.root.items[1]
+    delete = state.menu.root.items[2]
     assert (delete.label, delete.enabled) == ("Delete", True)
     assert delete.action == "graphs"
     state.menu = None  # picked: the menu closes, and its action runs
@@ -1248,7 +1249,7 @@ def test_a_labels_delete_hides_it_and_the_graphs_label_item_brings_it_back() -> 
     state, graphs, _ = _context_page()
     label = graph_context.menu(graphs, "label:f1")
     assert label is not None
-    delete = label.items[1]
+    delete = label.items[2]
     assert (delete.label, delete.enabled) == ("Delete", True)
     state.run_action("graphs", delete.arg)
     assert graphs.hidden_labels == {"f1"}

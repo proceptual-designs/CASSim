@@ -60,6 +60,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Mapping
 
     from cassim.core.session import Session
+    from cassim.device.engine import GraphCalcReply
     from cassim.doc.document import Page, Problem
     from cassim.graph.scene import Shape
 
@@ -81,6 +82,8 @@ _RELATION_SYMBOLS = (
 DEFAULT_SPAN = (0.0, 2 * math.pi, math.pi / 24)
 SPAN_FIELDS = ("min", "max", "step")
 _PAGE_UNDO_DEPTH = 30
+# Replies to scatter plots' expressions: past any text object's index, before the Notes'
+SCATTER_REPLIES = 500_000
 _MAX_FUNCTION_NUMBER = 99
 _WINDOW_FIELDS = 4
 # The device's default colours in order (emulator run 5, R5-D36; f8 is blue again, G-D12h).
@@ -244,6 +247,8 @@ class FunctionEntry:
     start: tuple[float, float] | None = None  # a differential equation's (x₀, y₀)
     initial: tuple[float, ...] = ()  # a sequence's first terms
     uses: tuple[tuple[int, int], ...] = ()  # and the terms it uses (`graph.sequences.Rule`)
+    # what is drawn of it, and for what (`graph_curves.lines`)
+    lines: tuple[object, list[list[tuple[float, float]]]] | None = field(default=None, repr=False)
     stored: str = field(default="", repr=False)  # and how its terms were last stored
 
     @property
@@ -352,6 +357,11 @@ class Graphs:
         self.tools = graph_tools.ToolState()
         # Analyze Graph results kept on the page, worked out again at each draw (R5-D32)
         self.objects: list[graph_analyze.AnalysisObject] = []
+        # Results on graphs that are not functions, by what they were worked out from
+        self.worked_out: dict[object, graph_analyze.Result | None] = {}
+        # Scatter plots' list expressions: the variables' revisions they were asked for at,
+        # and their numbers
+        self._lists: dict[str, tuple[object, tuple[float | None, ...]]] = {}
         # Actions (emulator run 7, R7-B8, R7-B10): each graph's attributes by name, and text
         self.attributes: dict[str, graph_actions.Attributes] = {}
         self.texts: list[graph_actions.TextObject] = []
@@ -812,6 +822,8 @@ class Graphs:
         inbox = self.session.graph_calc_inbox
         calculated = [reply for reply in inbox if reply["index"] < notes.REPLY_BASE]
         inbox[:] = [reply for reply in inbox if reply["index"] >= notes.REPLY_BASE]
+        lists = [reply for reply in calculated if reply["index"] >= SCATTER_REPLIES]
+        self._take_lists(lists)
         for reply in calculated:
             graph_actions.place_calculation(self, reply["index"], reply["text"])
         for entry in self.functions:
@@ -992,9 +1004,9 @@ class Graphs:
         """The scene's top layer: what a tool, a held curve or an axis value being typed shows.
         The view redraws it alone while the mouse moves an Analyze Graph line."""
         return (
-            *graph_tools.shapes(self, viewport, function_colour),
-            *graph_analyze.tool_shapes(self, viewport, function_colour),
-            *graph_drag.grab_shapes(self, viewport, function_colour),
+            *graph_tools.shapes(self, viewport, self.colour),
+            *graph_analyze.tool_shapes(self, viewport, self.colour),
+            *graph_drag.grab_shapes(self, viewport, self.colour),
             *graph_axis.edit_shapes(self, viewport),
             *graph_drag.tip_shapes(self, viewport),
         )
@@ -1011,14 +1023,10 @@ class Graphs:
         if compiled is None:
             return ()
         found = self.attributes.get(entry.name) or graph_actions.Attributes()
-        colour = function_colour(entry.name)
+        colour = self._shown_colour(entry)
         held = graph_drag.held_index(self)
         if held is not None and self.functions[held] is entry:
             return ()  # held: the curve itself moves, drawn by the tool layer (R9-G2)
-        if not entry.visible:
-            colour = "axis"  # hidden: grey while Hide/Show is on
-        elif ("graph", entry.name) in self.selected:
-            colour = "grid"
         mesh = ROUGH if rough else FINE
         window = viewport.window
         if found.discrete:
@@ -1053,12 +1061,23 @@ class Graphs:
             return graph_curves.shapes(self, entry, viewport, self._stroke(entry))
         return self._traced_shapes(entry, viewport)
 
+    def colour(self, name: str) -> str:
+        """A graph's colour: the one its menu's Color gave it, or its number's."""
+        found = self.attributes.get(name)
+        return found.colour if found is not None and found.colour else function_colour(name)
+
+    def _shown_colour(self, entry: FunctionEntry) -> str:
+        """Its colour as drawn: grey when hidden (while Hide/Show is on), pale when selected."""
+        if not entry.visible:
+            return "axis"
+        return "grid" if ("graph", entry.name) in self.selected else self.colour(entry.name)
+
     def _stroke(self, entry: FunctionEntry) -> Stroke:
-        """How a graph other than a function is drawn: its colour (grey when hidden), and its
-        attributes' weight and style."""
+        """How a graph other than a function is drawn: its colour, and its attributes' weight
+        and style."""
         found = self.attributes.get(entry.name) or graph_actions.Attributes()
         return Stroke(
-            function_colour(entry.name) if entry.visible else "axis",
+            self._shown_colour(entry),
             graph_actions.WEIGHT_PIXELS[found.weight],
             dashed=found.style == 2,  # noqa: PLR2004 (Dashed)
             dotted=found.style == 1,
@@ -1087,14 +1106,8 @@ class Graphs:
         relation = entry.relation
         if relation is None:
             return ()
-        found = self.attributes.get(entry.name) or graph_actions.Attributes()
-        colour = function_colour(entry.name) if entry.visible else "axis"
-        stroke = Stroke(
-            colour,
-            graph_actions.WEIGHT_PIXELS[found.weight],
-            dashed=found.style == 2,  # noqa: PLR2004 (Dashed)
-            dotted=found.style == 1,
-        )
+        stroke = self._stroke(entry)
+        colour = stroke.colour
         cell = implicit.ROUGH_CELL if rough else implicit.CELL
         holds = _HOLDS.get(entry.symbol)
         fills = (
@@ -1108,13 +1121,7 @@ class Graphs:
         first = entry.traced[0] if entry.drawn else None
         if first is None:
             return ()
-        found = self.attributes.get(entry.name) or graph_actions.Attributes()
-        stroke = Stroke(
-            function_colour(entry.name) if entry.visible else "axis",
-            graph_actions.WEIGHT_PIXELS[found.weight],
-            dashed=found.style == 2,  # noqa: PLR2004 (Dashed)
-            dotted=found.style == 1,
-        )
+        stroke = self._stroke(entry)
         second = entry.traced[-1]
         if entry.kind == POLAR or second is None:
 
@@ -1135,16 +1142,10 @@ class Graphs:
         if not entry.drawn:
             return ()
         found = self.attributes.get(entry.name) or graph_actions.Attributes()
-        colour = function_colour(entry.name) if entry.visible else "axis"
+        colour = self._shown_colour(entry)
         window = viewport.window
         dots = tuple(
-            window.to_screen(x, y, viewport.width, viewport.height)
-            for x, y in zip(
-                self.list_values(entry.expression),
-                self.list_values(entry.expression2),
-                strict=False,
-            )
-            if x is not None and y is not None
+            window.to_screen(x, y, viewport.width, viewport.height) for x, y in self.pairs(entry)
         )
         return (Dots(dots, colour, 4 + 2 * found.weight),) if dots else ()
 
@@ -1155,13 +1156,13 @@ class Graphs:
             (x, y)
             for entry in self.functions
             if entry.kind == SCATTER and entry.visible and entry.drawn
-            for x, y in zip(
-                self.list_values(entry.expression),
-                self.list_values(entry.expression2),
-                strict=False,
-            )
-            if x is not None and y is not None
+            for x, y in self.pairs(entry)
         ]
+
+    def pairs(self, entry: FunctionEntry) -> list[tuple[float, float]]:
+        """A scatter plot's points: its two lists' numbers in pairs."""
+        ones, twos = self.list_values(entry.expression), self.list_values(entry.expression2)
+        return [(x, y) for x, y in zip(ones, twos, strict=False) if x is not None and y is not None]
 
     def first_dot(self, entry: FunctionEntry) -> tuple[float, float] | None:
         """A sequence's first dot inside the window, where its label goes."""
@@ -1181,9 +1182,11 @@ class Graphs:
         ]
 
     def list_values(self, text: str) -> tuple[float | None, ...]:
-        """The numbers of a list typed in a scatter plot's box: a list's name (`xs`) or a typed
-        list (`{1,2,3}`). Anything else gives nothing (not yet worked out by the engine)."""
+        """The numbers of a list typed in a scatter plot's box: a list's name (`xs`), a typed
+        list (`{1,2,3}`), or an expression that gives one (`2*xs`), once it is worked out."""
         text = text.strip()
+        if _is_expression(text):
+            return self._worked_out(text)
         if text.startswith("{") and text.endswith("}"):
             return as_numbers(parse_items(tuple(_top_level_items(text[1:-1]))))
         key = variable_key(self.session.settings, text)  # `Height` is the Problem's `height`
@@ -1191,6 +1194,39 @@ class Graphs:
         if row is None or row.items is None or not row.text.startswith("{"):
             return ()
         return as_numbers(parse_items(row.items))
+
+    def _worked_out(self, text: str) -> tuple[float | None, ...]:
+        """A list expression's numbers, worked out again when a variable it names has changed.
+        In the browser the engine does it: the last ones stay till its reply (`update`)."""
+        session = self.session
+        names = frozenset(re.findall(r"[^\W\d][\w.]*", text))
+        key = tuple((name, session.revision_of(name)) for name in sorted(names))
+        asked, values = self._lists.get(text, (None, ()))
+        if asked != key:
+            line = f"approx({text})"
+            if isinstance(session, RemoteSession):
+                # one number for each expression: a scatter plot's reply names it
+                numbers = [*dict.fromkeys([*self._lists, text])]
+                index = SCATTER_REPLIES + numbers.index(text)
+                session.outbox.append(graph_calc_op(index, line))
+            else:
+                done = session.preview(line)
+                values = _list_numbers(done.text if done.error is None else None)
+            self._lists[text] = (key, values)
+        return values
+
+    def _take_lists(self, replies: list[GraphCalcReply]) -> None:
+        """The engine's answers to the scatter plots' expressions, and questions for new ones."""
+        texts = list(self._lists)
+        for reply in replies:
+            number = reply["index"] - SCATTER_REPLIES
+            if 0 <= number < len(texts):
+                key, _ = self._lists[texts[number]]
+                self._lists[texts[number]] = (key, _list_numbers(reply["text"]))
+        for entry in self.functions:
+            if entry.kind == SCATTER and entry.drawn:
+                for text in entry.texts:
+                    self.list_values(text)  # asks here, before the queue is sent
 
     # ---- the page's own undo steps --------------------------------------------------------
 
@@ -1473,6 +1509,19 @@ def _take_source(entry: FunctionEntry, n: int, source: str) -> None:
         entry.relation = compile_many_source(source, 2 + second.count(","))
     else:
         entry.traced[n] = CompiledFunction(source, compile_math_source(source))
+
+
+def _is_expression(text: str) -> bool:
+    """Whether a scatter plot's box holds neither a name nor one typed list of plain items."""
+    if re.fullmatch(r"[^\W\d][\w.]*", text) or not text:
+        return False
+    return not re.fullmatch(r"\{[^{}]*\}", text)
+
+
+def _list_numbers(text: str | None) -> tuple[float | None, ...]:
+    if text is None or not (text.startswith("{") and text.endswith("}")):
+        return ()
+    return as_numbers(parse_items(tuple(_top_level_items(text[1:-1]))))
 
 
 def _top_level_items(text: str) -> list[str]:

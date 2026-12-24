@@ -36,6 +36,17 @@ POINT_REACH = 2 * NEAR_PIXELS  # and a drag to a kept point
 # how near the right and lower edges of the plot a dragged label's corner may go
 LABEL_EDGE = (40.0, 20.0)
 
+# A graph's Color choices: the theme's graph colours, which its numbers go through
+COLOURS = (
+    ("graph_blue", "Blue"),
+    ("graph_red", "Red"),
+    ("ink", "Text colour"),
+    ("graph_magenta", "Magenta"),
+    ("graph_green", "Green"),
+    ("graph_orange", "Orange"),
+    ("graph_brown", "Brown"),
+)
+
 
 @dataclass
 class Attributes:
@@ -47,6 +58,8 @@ class Attributes:
     discrete: bool = False
     points: int = DEFAULT_POINTS
     step: float | None = None  # None: the window's width over (points + 1)
+    colour: str = ""  # a theme colour chosen from the graph's menu; empty: its number's
+    pinned: bool = False  # the menu's Pin: a drag does not move it
 
     def dump(self) -> dict[str, Any]:
         return {
@@ -56,6 +69,8 @@ class Attributes:
             "discrete": self.discrete,
             "points": self.points,
             "step": self.step,
+            "colour": self.colour,
+            "pinned": self.pinned,
         }
 
     @classmethod
@@ -75,6 +90,9 @@ class Attributes:
         step = data.get("step")
         if isinstance(step, int | float) and not isinstance(step, bool) and step > 0:
             found.step = float(step)
+        colour = data.get("colour")
+        found.colour = colour if colour in dict(COLOURS) else ""
+        found.pinned = data.get("pinned") is True
         return found
 
 
@@ -91,9 +109,11 @@ class TextObject:
     x: float
     y: float
     text: str
+    pinned: bool = False
 
     def dump(self) -> dict[str, Any]:
-        return {"x": self.x, "y": self.y, "text": self.text}
+        found: dict[str, Any] = {"x": self.x, "y": self.y, "text": self.text}
+        return {**found, "pinned": True} if self.pinned else found
 
     @classmethod
     def load(cls, data: object) -> TextObject | None:
@@ -106,7 +126,8 @@ class TextObject:
         )
         if not numbers or not isinstance(text, str):
             return None
-        return cls(float(x), float(y), text)  # ty: ignore[invalid-argument-type]
+        pinned = data.get("pinned") is True
+        return cls(float(x), float(y), text, pinned)  # ty: ignore[invalid-argument-type]
 
 
 # ---- labels ---------------------------------------------------------------------------------
@@ -279,6 +300,12 @@ def attributes_wizard(entry: FunctionEntry, found: Attributes) -> Wizard:
     def choices(labels: tuple[str, ...]) -> tuple[tuple[str, str], ...]:
         return tuple((str(index), label) for index, label in enumerate(labels))
 
+    if entry.compiled is None:  # not a function: how its line is drawn
+        fields = (
+            Field("weight", "Line weight", str(found.weight), choices=choices(WEIGHTS)),
+            Field("style", "Line style", str(found.style), choices=choices(STYLES)),
+        )
+        return Wizard(f"Attributes: graph {entry.name}", fields)
     labels = tuple(f"{n}: {label_text(entry, n)}" for n in range(1, LABEL_STYLES + 1))
     return Wizard(
         f"Attributes: graph {entry.name}",
@@ -320,13 +347,13 @@ def apply_attributes(graphs: Graphs, name: str, values: Mapping[str, str]) -> li
     if problems:
         return problems
     found = graphs.attributes.get(name, Attributes())
-    graphs.attributes[name] = Attributes(
+    graphs.attributes[name] = replace(
+        found,
         weight=_index(_int(values.get("weight")), len(WEIGHTS)),
         style=_index(_int(values.get("style")), len(STYLES)),
-        label=min(max(_int(values.get("label")) or DEFAULT_LABEL_STYLE, 1), LABEL_STYLES),
-        discrete=values.get("discrete") == "1",
+        label=min(max(_int(values.get("label")) or found.label, 1), LABEL_STYLES),
+        discrete=values.get("discrete", str(int(found.discrete))) == "1",
         points=int(values.get("points", str(found.points))),
-        step=found.step,
     )
     return []
 
@@ -356,6 +383,42 @@ def coordinates_text(graphs: Graphs, x: float, y: float) -> str | None:
     return f"({coordinate_text(px, digits)}, {coordinate_text(py, digits)})"
 
 
+def _region_graphs(
+    graphs: Graphs, across: tuple[float, float], up: tuple[float, float]
+) -> set[tuple[str, str]]:
+    """The shown graphs a rectangle touches."""
+    from cassim.devices.nspire.pages import graph_curves  # noqa: PLC0415
+
+    (left, right), (bottom, top) = across, up
+
+    def inside(x: float, y: float) -> bool:
+        return left <= x <= right and bottom <= y <= top
+
+    found: set[tuple[str, str]] = set()
+    samples = 60
+    for entry in graphs.functions:
+        if not entry.visible:
+            continue
+        if entry.compiled is None:
+            if any(inside(*point) for point in graph_curves.drawn_points(graphs, entry)):
+                found.add(("graph", entry.name))
+            continue
+        values = []
+        for n in range(samples + 1):
+            gx = left + (right - left) * n / samples
+            try:
+                values.append(float(entry.compiled(gx)))
+            except ArithmeticError, TypeError, ValueError:
+                continue
+        values = [value for value in values if math.isfinite(value)]
+        # in the box, or crossing it between two samples
+        if any(bottom <= v <= top for v in values) or (
+            values and min(values) < bottom and max(values) > top
+        ):
+            found.add(("graph", entry.name))
+    return found
+
+
 def region_objects(
     graphs: Graphs, corner: tuple[float, float], other: tuple[float, float]
 ) -> set[tuple[str, str]]:
@@ -371,24 +434,7 @@ def region_objects(
     def inside(x: float, y: float) -> bool:
         return left <= x <= right and bottom <= y <= top
 
-    found: set[tuple[str, str]] = set()
-    samples = 60
-    for entry in graphs.functions:
-        if not entry.visible or entry.compiled is None:
-            continue
-        values = []
-        for n in range(samples + 1):
-            gx = left + (right - left) * n / samples
-            try:
-                values.append(float(entry.compiled(gx)))
-            except ArithmeticError, TypeError, ValueError:
-                continue
-        values = [value for value in values if math.isfinite(value)]
-        # in the box, or crossing it between two samples
-        if any(bottom <= v <= top for v in values) or (
-            values and min(values) < bottom and max(values) > top
-        ):
-            found.add(("graph", entry.name))
+    found = _region_graphs(graphs, (left, right), (bottom, top))
     width, height = graphs.viewport_size
     (ax, ay), (bx, by) = (graphs.window.to_screen(*p, width, height) for p in (corner, other))
     rectangle = (min(ax, bx), min(ay, by), abs(bx - ax), abs(by - ay))

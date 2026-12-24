@@ -109,6 +109,7 @@ class ToolState:
     pointer: tuple[float, float] | None = None  # the zoom pointer, in screen pixels
     corner: tuple[float, float] | None = None  # Zoom - Box's first corner, in graph units
     trace_index: int = 0  # which function the trace is on
+    trace_at: tuple[float, float] | None = None  # where the last traced point was
     trace_x: float | None = None  # the traced x; a new trace starts where the last one left
     trace_step: float | None = None  # None is Automatic
     typed: str = ""  # an x being typed during a trace
@@ -176,6 +177,16 @@ def _nearest(points: list[tuple[float, float, float]], at: float) -> int:
     return min(range(len(points)), key=lambda n: abs(points[n][0] - at))
 
 
+def _here(graphs: Graphs, index: int, points: list[tuple[float, float, float]]) -> int:
+    """Which of a graph's points the trace is on: by its parameter, but on a relation, whose
+    points are numbered afresh when the window changes, the one nearest where it was."""
+    state = graphs.tools
+    if graphs.functions[index].kind != "relation":
+        return _nearest(points, state.trace_x or 0.0)
+    x, y = state.trace_at or (state.trace_x or 0.0, 0.0)
+    return min(range(len(points)), key=lambda n: math.hypot(points[n][1] - x, points[n][2] - y))
+
+
 def trace_place(graphs: Graphs, index: int) -> tuple[float, float, float] | None:
     """Where the trace is on graph `index`: its parameter (x on a function), x and y."""
     at = graphs.tools.trace_x
@@ -183,7 +194,7 @@ def trace_place(graphs: Graphs, index: int) -> tuple[float, float, float] | None
         return None
     points = trace_points(graphs, index)
     if points:
-        return points[_nearest(points, at)]
+        return points[_here(graphs, index, points)]
     y = _value(graphs.functions[index], at)
     return None if y is None else (at, at, y)
 
@@ -245,7 +256,7 @@ def start(graphs: Graphs, tool: Tool) -> None:
                 0.0 if window.x_min <= 0 <= window.x_max else (window.x_min + window.x_max) / 2
             )
         state.tool = tool
-        _trace_to(graphs, state.trace_x)
+        _trace_on(graphs)
         return
     width, height = graphs.viewport_size
     state.pointer = state.pointer or (width / 2, height / 2)
@@ -278,11 +289,13 @@ def _trace_to(graphs: Graphs, x: float) -> None:
     state = graphs.tools
     points = trace_points(graphs, state.trace_index)
     y: float | None
-    if points:  # x is the parameter: the nearest point's t, θ or n
+    if points:  # x is the parameter: the nearest point's t, θ or n, or a relation's number
         state.trace_x, x, y = points[_nearest(points, x)]
+        state.trace_at = x, y
     else:
         state.trace_x = x
         y = _value(graphs.functions[state.trace_index], x)
+        state.trace_at = None if y is None else (x, y)
     window = graphs.window
     shift = x - window.x_max if x > window.x_max else x - window.x_min if x < window.x_min else 0
     if shift:
@@ -306,7 +319,19 @@ def _switch_graph(graphs: Graphs, step: int) -> None:
     position = indices.index(state.trace_index) if state.trace_index in indices else 0
     state.trace_index = indices[(position + step) % len(indices)]
     if state.trace_x is not None:
-        _trace_to(graphs, state.trace_x)
+        _trace_on(graphs)
+
+
+def _trace_on(graphs: Graphs) -> None:
+    """The trace has come to a graph: go to its point nearest where the trace was."""
+    state = graphs.tools
+    points = trace_points(graphs, state.trace_index)
+    if points and graphs.functions[state.trace_index].kind == "relation":
+        _trace_to(graphs, points[_here(graphs, state.trace_index, points)][0])
+        return
+    if not points and state.trace_at is not None:
+        state.trace_x = state.trace_at[0]  # to a function: the same x, not a t, θ or n
+    _trace_to(graphs, state.trace_x or 0.0)
 
 
 def key(graphs: Graphs, binding: Binding) -> bool:
@@ -329,7 +354,7 @@ def _trace_key(graphs: Graphs, binding: Binding) -> bool:
         state.typed = ""
         points = trace_points(graphs, state.trace_index)
         if points:
-            at = _nearest(points, state.trace_x or 0.0) + (1 if action == "right" else -1)
+            at = _here(graphs, state.trace_index, points) + (1 if action == "right" else -1)
             _trace_to(graphs, points[min(max(at, 0), len(points) - 1)][0])
         else:
             step = trace_step(graphs)
@@ -363,6 +388,10 @@ def _typed_key(graphs: Graphs, binding: Binding) -> bool:
         except ValueError:
             x = None
         if x is not None:
+            if graphs.functions[state.trace_index].kind == "relation":  # the nearest at that x
+                _, old = state.trace_at or (0.0, 0.0)
+                points = trace_points(graphs, state.trace_index)
+                x = min(points, key=lambda p: (abs(p[1] - x), abs(p[2] - old)))[0]
             _trace_to(graphs, x)
         elif not typed:
             # Enter with nothing typed leaves a point with its coordinates (R6-A3)

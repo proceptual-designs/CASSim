@@ -17,19 +17,21 @@ from typing import TYPE_CHECKING, Any
 from cassim.device.engine import RemoteSession, graph_calc_op
 from cassim.device.keys import Binding
 from cassim.device.wizard import Field, Wizard
-from cassim.graph import diffeq, sequences
+from cassim.devices.nspire.pages import graph_tools
+from cassim.graph import curves, diffeq, implicit, sequences
+from cassim.graph.sampling import Viewport
 from cassim.graph.scene import Dots, Label, Stroke
 from cassim.graph.zoom import parse_window_value, window_text
 
 if TYPE_CHECKING:
     from cassim.devices.nspire.pages.graphs import FunctionEntry, Graphs
-    from cassim.graph.sampling import Viewport
     from cassim.graph.scene import Shape
 
 DIFFEQ, SEQUENCE = "diffeq", "sequence"
 KINDS = (DIFFEQ, SEQUENCE)
 DIFFEQ_SPAN = (-10.0, 10.0, 0.1)  # Plot Start, Plot End and Plot Step (R12-AF6)
 SEQUENCE_SPAN = (1.0, 99.0, 1.0)  # 1≤n≤99 nstep=1 (R12-AF1)
+_NOWHERE = 1e-6  # pixels
 _LONE_Y = re.compile(r"(?<![\w.])y(?![\w(])")
 _METHODS = ((diffeq.EULER, "Euler"), (diffeq.RUNGE_KUTTA, "Runge-Kutta"))
 _FIELDS = ((diffeq.FIELD_NONE, "None"), (diffeq.FIELD_SLOPE, "Slope"), ("direction", "Direction"))
@@ -190,9 +192,136 @@ def shapes(
 # ---- tracing --------------------------------------------------------------------------------
 
 
+def _relation_lines(graphs: Graphs, entry: FunctionEntry) -> list[curves.Line]:
+    """A relation's curve as it is drawn, its short pieces put end to end."""
+    if entry.relation is None:
+        return []
+    view = Viewport(graphs.window, *graphs.viewport_size)
+    drawn = implicit.curve(entry.relation, view, Stroke())
+    pixels = [
+        point
+        for shape in drawn
+        for piece in zip(shape.points[::2], shape.points[1::2], strict=True)
+        if math.dist(*piece) > _NOWHERE  # at a cell's corner, a piece can have no length
+        for point in piece
+    ]
+    ends: dict[tuple[int, int], list[int]] = {}
+
+    def key(point: tuple[float, float]) -> tuple[int, int]:
+        return round(point[0] * 1000), round(point[1] * 1000)
+
+    for n, point in enumerate(pixels):
+        ends.setdefault(key(point), []).append(n)
+    left = set(range(len(pixels) // 2))
+
+    def follow(line: list[int]) -> None:
+        while True:
+            onward = next((n for n in ends[key(pixels[line[-1]])] if n // 2 in left), None)
+            if onward is None:
+                return
+            left.discard(onward // 2)
+            line.append(onward ^ 1)  # the piece's other end
+
+    found = []
+    while left:
+        piece = min(left)
+        left.discard(piece)
+        back, forward = [2 * piece, 2 * piece + 1], [2 * piece + 1, 2 * piece]
+        follow(back)
+        follow(forward)
+        found.append([pixels[n] for n in (*reversed(forward[2:]), *back)])
+    return [[graph_tools.to_graph(graphs, *p) for p in line] for line in _joined(found)]
+
+
+def _joined(lines_: list[curves.Line]) -> list[curves.Line]:
+    """Lines (on the screen) put end to end where one stops within a cell of another: the
+    drawing leaves such a gap where a curve goes exactly through a cell's corner."""
+    near = 1.5 * implicit.CELL
+    waiting = [line for line in lines_ if line]
+    found: list[curves.Line] = []
+    while waiting:
+        line = waiting.pop(0)
+        grown = True
+        while grown:
+            grown = False
+            for n, other in enumerate(waiting):
+                if math.dist(line[-1], other[0]) <= near:
+                    line = [*line, *other]
+                elif math.dist(line[-1], other[-1]) <= near:
+                    line = [*line, *reversed(other)]
+                elif math.dist(line[0], other[-1]) <= near:
+                    line = [*other, *line]
+                elif math.dist(line[0], other[0]) <= near:
+                    line = [*reversed(other), *line]
+                else:
+                    continue
+                del waiting[n]
+                grown = True
+                break
+        found.append(line)
+    return found
+
+
+def lines(graphs: Graphs, entry: FunctionEntry) -> list[curves.Line]:
+    """What is drawn of a graph that is not a function, as joined points in graph units: a
+    click, a trace and the Analyze Graph items go by it. Kept until the graph or the window
+    changes."""
+    key = (
+        *(graphs.window, graphs.viewport_size, entry.span, entry.start, entry.solving),
+        *(entry.initial, entry.relation, *entry.traced),
+    )
+    if entry.kind == SEQUENCE:  # it may use the others
+        key = (*key, *(other.relation for other in graphs.functions if other.kind == SEQUENCE))
+    if entry.lines is None or entry.lines[0] != key:
+        if entry.kind == "relation":
+            found = _relation_lines(graphs, entry)
+        else:
+            found = [[(x, y) for _, x, y in _parameter_points(graphs, entry)]]
+        entry.lines = (key, found)
+    return entry.lines[1]
+
+
+def drawn_points(graphs: Graphs, entry: FunctionEntry) -> list[tuple[float, float]]:
+    """Every point drawn of a graph that is not a function, a scatter plot's included."""
+    if entry.kind == "scatter":
+        return graphs.pairs(entry) if entry.drawn else []
+    return [point for line in lines(graphs, entry) for point in line]
+
+
+def as_curve(graphs: Graphs, entry: FunctionEntry) -> curves.Curve | None:
+    """A graph for `cassim.graph.curves`; None for one Analyze Graph cannot use."""
+    if entry.compiled is not None:
+        compiled, window = entry.compiled, graphs.window
+        wide = window.x_max - window.x_min
+
+        def at(x: float) -> tuple[float, float] | None:
+            try:
+                y = float(compiled(x))
+            except ArithmeticError, TypeError, ValueError:
+                return None
+            return (x, y) if math.isfinite(y) else None
+
+        return curves.Traced(at, window.x_min - wide, window.x_max + wide, function=compiled)
+    if entry.kind == "relation" and entry.relation is not None:
+        return curves.Implicit(entry.relation, lines(graphs, entry))
+    if entry.kind in ("parametric", "polar") and entry.drawn:
+        low, high, _ = entry.span
+        return curves.Traced(lambda t: graphs.curve_point(entry, t), low, high)
+    return None
+
+
 def trace_points(graphs: Graphs, entry: FunctionEntry) -> list[TracePoint]:
-    """The points a trace visits on a parametric or polar graph, a sequence or a differential
-    equation's solution, in order; none for any other entry."""
+    """The points a trace visits on a graph that is not a function, in order; none on a
+    scatter plot. A relation's go along its curve, numbered."""
+    if entry.kind != "relation":
+        return _parameter_points(graphs, entry)
+    along = [point for line in lines(graphs, entry) for point in line]
+    return [(float(n), x, y) for n, (x, y) in enumerate(along)]
+
+
+def _parameter_points(graphs: Graphs, entry: FunctionEntry) -> list[TracePoint]:
+    """The points of a parametric or polar graph, a sequence or a differential equation's
+    solution; none for any other entry."""
     from cassim.devices.nspire.pages.graphs import PARAMETRIC, POLAR  # noqa: PLC0415
 
     if entry.kind == SEQUENCE:
