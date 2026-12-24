@@ -169,7 +169,9 @@ def polar_form(value: Expr, host: Host) -> Value:
         )
     else:
         turned = angles.from_radians(argument, settings.angle)
-        text = f"({_show(host, modulus)}∠{_show(host, turned)})"
+        # the quarter turn first, as the device writes it: `(5∠90-tan⁻¹(3/4))`
+        angle = re.sub(r"^-([^+]*)\+(\d+)$", r"\2-\1", _show(host, turned))
+        text = f"({_show(host, modulus)}∠{angle})"
     return Shown(value, text)
 
 

@@ -99,7 +99,15 @@ def _solve(host: Host, args: tuple[ast.Expr, ...], *, complex_roots: bool) -> Va
             complex_roots=complex_roots,
         )
     else:
-        condition = cas.solve_system(equations, symbols)
+        unit = host.settings.angle
+        system = [angles.trig_to_radians(equation, unit) for equation in equations]
+        condition = cas.solve_system(system, symbols)
+        if condition is None and not complex_roots:
+            condition = cas.numeric_system(system, symbols)
+            if condition is not None:
+                host.warn(errors.NUMERIC_SOLUTION)
+        if condition is not None:
+            condition = angles.trig_from_radians(condition, unit)
     if condition is None and not complex_roots:
         condition = _numeric_fallback(host, equations, symbols)
     if condition is None:

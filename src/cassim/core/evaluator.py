@@ -1,7 +1,8 @@
 """AST to Value, mode-aware."""
 
 import dataclasses
-from collections.abc import Callable, Generator
+import sys
+from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager
 from functools import reduce
 from itertools import pairwise
@@ -66,7 +67,10 @@ _TAKE_EMPTY = frozenset(
     {"cumulativesum", "delvoid", "dim", "isvoid", "amorttbl", "bal", "σint", "σprn"}
 )
 # How many user-function calls may be open at once. Each takes several Python frames.
-_MAX_CALL_DEPTH = 50
+# (check 6 run 4: `f(254)` is worked out and `f(255)` is refused, for f(n) calling f(n-1))
+_MAX_CALL_DEPTH = 255
+# Python's own limit while functions call each other: a call takes a dozen or so frames.
+_CALL_FRAMES = 30_000
 # Commands whose second argument names the variables they solve for (`|` leaves those alone)
 _SOLVERS = frozenset({"solve", "csolve", "zeros", "czeros", "nsolve", "linsolve"})
 
@@ -131,6 +135,32 @@ def _matrix_product(left: MatrixValue, right: MatrixValue) -> Value:
     return MatrixValue(tuple(tuple(Expr(cell) for cell in row) for row in product))
 
 
+def _leaves_of(value: Value) -> Iterator[Value]:
+    if isinstance(value, ListValue):
+        for item in value.items:
+            yield from _leaves_of(item)
+    elif isinstance(value, MatrixValue):
+        for row in value.rows:
+            yield from row
+    else:
+        yield value
+
+
+def _tidied(value: Value) -> Value:
+    return map_value(lambda v: Expr(cas.tidy_substitution(raw_of(v))), value)
+
+
+def _with_text(op: str, left: Value, right: Value) -> Value:
+    """`3+"x"` is not worked out: `"x"+3` (check 6). Any other sum with a string in it is a
+    Data type error."""
+    text, other = (left, right) if isinstance(left, Str) else (right, left)
+    if op != "+" or not isinstance(text, Str) or not isinstance(other, Expr):
+        raise TIError(errors.DATA_TYPE)
+    if cas.is_symbolic(other.raw):
+        raise TIError(errors.DATA_TYPE)
+    return Unevaluated("+", (text, other))
+
+
 def _combine_matrices(op: str, left: MatrixValue, right: MatrixValue) -> Value:
     if op in ("+", "-"):
         return _matrix_sum(op, left, right)
@@ -142,11 +172,10 @@ def _combine_matrices(op: str, left: MatrixValue, right: MatrixValue) -> Value:
 def _combine(op: str, left: Value, right: Value) -> Value:
     """Apply an arithmetic operator, broadcasting a scalar over a list or matrix."""
     if isinstance(left, Str) or isinstance(right, Str):
-        raise TIError(errors.DATA_TYPE)
-    if isinstance(left, MatrixValue) and isinstance(right, MatrixValue):
-        return _combine_matrices(op, left, right)
-    if isinstance(left, ListValue) and isinstance(right, ListValue):
-        return _elementwise_lists(op, left, right)
+        return _with_text(op, left, right)
+    if isinstance(left, ListValue | MatrixValue) and type(left) is type(right):
+        combine: Any = _combine_matrices if isinstance(left, MatrixValue) else _elementwise_lists
+        return combine(op, left, right)
     if op == "^" and isinstance(left, MatrixValue):
         return matrix_power(left, right)  # m^-1 is an inverse, not an elementwise power
     if op in ("/", "^") and isinstance(right, MatrixValue):
@@ -218,6 +247,7 @@ class Evaluator:
         # The `|` bindings in force, which also reach into stored values and Ans.
         self._substitutions: list[dict[str, Value]] = []
         self._non_real = False
+        self._python_limit = sys.getrecursionlimit()  # put back when the calls end
         self.warnings: list[str] = []  # for the entry's warning triangle (FR-CALC-007)
         self._dispatch: dict[type, Callable[[Any], Value]] = {
             ast.Number: self._number,
@@ -362,6 +392,10 @@ class Evaluator:
             return Void()
         value = self._evaluated(body)
         self._check_store(name, value)
+        if self._syntax.stored_values_follow and any(
+            name in cas.names_in(item.raw) for item in _leaves_of(value) if isinstance(item, Expr)
+        ):
+            raise TIError(errors.CIRCULAR)  # `x:=x+1` with x undefined
         self._scope.define(name, value)
         return value
 
@@ -463,17 +497,15 @@ class Evaluator:
 
     def _name(self, node: ast.Name) -> Value:
         folded = node.text.casefold()
-        if folded in {"true", "false"}:
-            return Bool(folded == "true")
-        if folded in _EMPTY_NAMES:
-            return Empty()
+        if folded in {"true", "false"} or folded in _EMPTY_NAMES:
+            return Empty() if folded in _EMPTY_NAMES else Bool(folded == "true")
         constant = self._constant(node.text)
         if constant is not None:
             return Expr(cas.constant(constant))
         name = self._key(node.text)
         bound = self.lookup(name)
         if bound is not None:
-            return bound if self._in_frame(name) else self._substituted(bound)
+            return bound if self._in_frame(name) else self._substituted(self._now(name, bound))
         if folded == "ans" and self._ans is not None:
             return self._substituted(self._ans)
         return self._unknown(node.text, name)
@@ -530,11 +562,34 @@ class Evaluator:
             for name, replacement in bindings.items():
                 if self._held_symbolic(name):
                     continue
-                symbol = cas.symbol(name)
-                new = raw_of(as_expr(replacement))
-                value = map_value(
-                    lambda v, s=symbol, r=new: Expr(cas.substitute(raw_of(v), s, r)), value
-                )
+                value = self._with(value, name, raw_of(as_expr(replacement)))
+        return value
+
+    def _with(self, value: Value, name: str, new: Raw) -> Value:
+        """`value` with `new` in place of the variable `name`."""
+        symbol, unit = cas.symbol(name), self._settings.angle
+        return map_value(lambda v: Expr(angles.substitute(raw_of(v), symbol, new, unit)), value)
+
+    def _now(self, name: str, value: Value, using: tuple[str, ...] = ()) -> Value:
+        """A stored value whose variables have since been given values, worked out again:
+        `a:=x+1`, `x:=2`, then a is 3 (check 6). A variable bound here (a derivative's, a
+        function's own) stays as it is."""
+        if not self._syntax.stored_values_follow:
+            return value
+        if name in using:
+            raise TIError(errors.CIRCULAR)
+        letters = {
+            letter
+            for item in _leaves_of(value)
+            if isinstance(item, Expr)
+            for letter in cas.names_in(item.raw)
+        }
+        for letter in sorted(letters):
+            stored = None if self._in_frame(letter) else self.lookup(letter)
+            if stored is None or not isinstance(stored, Expr):
+                continue
+            new = raw_of(self._now(letter, stored, (*using, name)))
+            value = _tidied(self._with(value, letter, new))
         return value
 
     def _arguments(self, node: ast.Call) -> list[Value]:
@@ -550,7 +605,7 @@ class Evaluator:
             raise TIError(errors.NOT_A_FUNCTION)
         entry = self._catalog.lookup(node.func)
         if entry is None:
-            return self._unresolved(name, node)
+            return self._prime_at(node) if "'" in node.func else self._unresolved(name, node)
         if entry.cas and self._settings.cas_mode != CasMode.ON:
             raise TIError(errors.CAS_RESTRICTED)
         if not node.args and entry.low == 1 and self._syntax.empty_argument_is_ans:
@@ -602,6 +657,9 @@ class Evaluator:
         # The body sees its parameters and the Problem's variables, not the caller's bindings.
         caller, self._frames = self._frames, [dict(zip(function.params, args, strict=True))]
         self._calls += 1
+        if self._calls == 1:
+            self._python_limit = sys.getrecursionlimit()
+            sys.setrecursionlimit(max(self._python_limit, _CALL_FRAMES))
         try:
             value = self.expr(function.body)
             # only when the call is the whole result: inside a larger expression the factored
@@ -616,6 +674,8 @@ class Evaluator:
         finally:
             self._calls -= 1
             self._frames = caller
+            if not self._calls:
+                sys.setrecursionlimit(self._python_limit)
 
     def _from_unit(self, raw: Raw, unit: Angle) -> Raw:
         """Convert an angle typed in `unit` to the document's angle mode."""
@@ -694,6 +754,20 @@ class Evaluator:
             raise _unsupported("the ' operator here")
         return bound
 
+    def _prime_at(self, node: ast.Call) -> Value:
+        """`y'(0)=2`, a condition of a differential equation (check 6); with a variable inside
+        the brackets, `y'(x+1)`, a product."""
+        name, primes = node.func.rstrip("'"), node.func.count("'")
+        derivative: ast.Expr = ast.Name(name)
+        for _ in range(primes):
+            derivative = ast.Postfix("'", derivative)
+        bound = raw_of(self.expr(derivative))
+        (argument,) = node.args if len(node.args) == 1 else (ast.Name("_"),)
+        point = raw_of(self.expr(argument))
+        if cas.is_symbolic(point):
+            return _combine("*", Expr(bound), Expr(point))
+        return Expr(cas.function_at(bound, point))
+
     def _postfix(self, node: ast.Postfix) -> Value:
         if node.op == "'":
             return self._prime(node)
@@ -724,7 +798,8 @@ class Evaluator:
             else:
                 relations.append(as_expr(self.expr(part)).raw)
         if self._false_condition and any(
-            cas.truth(raw_of(_apply_bindings(bindings, Expr(relation)))) is False
+            cas.truth(raw_of(_apply_bindings(bindings, Expr(relation), self._settings.angle)))
+            is False
             for relation in relations
         ):
             return Shown(Bool(value=False), self._false_condition)
@@ -753,7 +828,9 @@ class Evaluator:
         # A variable a solving command solves for is its own: `solve(x^2=4,x)|x=2` is
         # `x=-2 or x=2` (emulator run 6, R6-B7).
         own = self._solved_for(node.left)
-        value = _apply_bindings({k: v for k, v in bindings.items() if k not in own}, value)
+        value = _apply_bindings(
+            {k: v for k, v in bindings.items() if k not in own}, value, self._settings.angle
+        )
         if self._false_condition and _all_false(value):
             return Shown(Bool(value=False), self._false_condition)  # `{x=2}|{x=3}` (H5e)
         if picks:
@@ -831,11 +908,17 @@ class Evaluator:
             self.warn(errors.DOMAIN_WIDER)  # `x/x` is 1, with the warning (emulator run 8, R8-A2)
         if op in cas.ARITHMETIC:
             return _combine(op, left, right)
+        return self._other_operator(op, left, right)
+
+    def _other_operator(self, op: str, left: Value, right: Value) -> Value:
+        if op == "∠" and isinstance(left, Expr) and isinstance(right, Expr):
+            turn = angles.to_radians(right.raw, self._settings.angle)
+            return Expr(cas.polar_number(left.raw, turn))
         if op in ("and", "or", "xor"):
             return _logic(op, left, right)
         if op == "&" and isinstance(left, Str) and isinstance(right, Str):
             return Str(left.value + right.value)
-        raise _unsupported(f"the {node.op} operator here")
+        raise _unsupported(f"the {op} operator here")
 
     def _power(self, base: Raw, exponent: Raw) -> Raw:
         """`base^exponent`. In Real mode an odd root of a negative number is real, and a complex
@@ -911,7 +994,7 @@ def _names_in(node: object, *, calls: bool = True) -> Generator[str]:
             yield from _names_in(getattr(node, field.name), calls=calls)
 
 
-def _apply_bindings(bindings: dict[str, Value], value: Value) -> Value:
+def _apply_bindings(bindings: dict[str, Value], value: Value, unit: Angle) -> Value:
     """Put the `|` values into whatever of their variables a result still holds."""
     replacements = {
         name: raw_of(binding)
@@ -926,7 +1009,7 @@ def _apply_bindings(bindings: dict[str, Value], value: Value) -> Value:
             return item
         raw = item.raw
         for name, new in replacements.items():
-            raw = cas.substitute(raw, cas.symbol(name), new)
+            raw = angles.substitute(raw, cas.symbol(name), new, unit)
         if cas.is_boolean(raw):
             return _from_truth(raw)
         return Expr(cas.tidy_substitution(raw))

@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from decimal import Decimal
 
-from cassim.core import ast, pretty
+from cassim.core import angles, ast, pretty
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.conventions import Conventions
 from cassim.core.settings import Settings
@@ -51,9 +51,12 @@ def node(value: Value, settings: Settings, conventions: Conventions, numbers: Nu
         return node(item, settings, conventions, numbers)
 
     if isinstance(value, Expr):
-        return cas.to_ast(value.raw, lambda d: numbers(d, settings), conventions)
+        raw = angles.shown(value.raw, settings.angle)
+        return cas.to_ast(raw, lambda d: numbers(d, settings), conventions)
     if isinstance(value, Str | Bool | Void | Empty | Shown):
         return _atom_node(value, conventions)
+    if isinstance(value, Unevaluated) and value.name == "+":  # `"x"+3`
+        return ast.Binary("+", *(again(arg) for arg in value.args))
     if isinstance(value, Unevaluated):
         return ast.Call(value.name, tuple(again(arg) for arg in value.args))
     if isinstance(value, ListValue):
@@ -113,10 +116,13 @@ def latex(
             if settings is None or numbers is None
             else lambda number: numbers(number, settings)
         )
-        return cas.latex(value.raw, conventions, decimal_text=decimal, logic_symbols=logic_symbols)
+        raw = value.raw if settings is None else angles.shown(value.raw, settings.angle)
+        return cas.latex(raw, conventions, decimal_text=decimal, logic_symbols=logic_symbols)
     if isinstance(value, Str | Bool | Void | Empty | Shown):
         return _atom_latex(value, conventions)
     if isinstance(value, Unevaluated):
+        if value.name == "+":
+            return "+".join(again(arg) for arg in value.args)
         arguments = ",".join(again(arg) for arg in value.args)
         return rf"\text{{{value.name}}}\left({arguments}\right)"
     if isinstance(value, ListValue):

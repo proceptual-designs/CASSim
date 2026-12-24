@@ -203,5 +203,4 @@ cases:
     evidence:
     - ../docs/testing/domain-shots/D5-degree-polar.png
     note: 'The device writes the exact angle as 90-tan⁻¹(3/4), with tan⁻¹ in degrees. CASSim gives 180*tan⁻¹(4/3)/π: the same angle (53.13°), a different exact form.'
-  xfail_reason: 'Exact angle in degrees is written differently (same value); text compare.'
-  status: xfail
+  status: pass

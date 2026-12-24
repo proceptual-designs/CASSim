@@ -77,6 +77,9 @@ class Syntax:
     # A function of a sum whose value has that sum as a factor is written with it taken out:
     # `f(x+h)` for f(x)=x²-3·x is `(x+h)·(x+h-3)` (the Nspire)
     sum_argument_factored: bool = False
+    # A stored value is worked out again with the values its variables have now: `a:=x+1`,
+    # `x:=2`, then a is 3 (the Nspire, check 6)
+    stored_values_follow: bool = False
     _compiled: dict[str, re.Pattern[str]] = field(
         default_factory=dict, init=False, repr=False, compare=False
     )
