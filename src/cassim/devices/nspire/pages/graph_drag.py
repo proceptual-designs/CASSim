@@ -40,6 +40,7 @@ from cassim.graph.sampling import sample_function
 from cassim.graph.scene import Box, Dots, Fill, Label, Shape, Stroke
 
 if TYPE_CHECKING:
+    from cassim.core.settings import Angle
     from cassim.device.keys import Binding
     from cassim.devices.nspire.pages.graphs import Graphs
     from cassim.graph.sampling import Viewport
@@ -383,13 +384,14 @@ def _moved_sine(
 def _crests(graphs: Graphs, found: Sine) -> list[tuple[float, float]]:
     """A sine's maxima and minima on the screen."""
     window, size = graphs.window, graphs.viewport_size
-    period = math.pi / abs(found.b)  # from a maximum to the next minimum
+    half_turn = graphs.session.settings.angle.half_turn
+    period = half_turn / abs(found.b)  # from a maximum to the next minimum
     first = math.ceil((window.x_min - found.h) / period - 0.5)
     last = math.floor((window.x_max - found.h) / period - 0.5)
     points = []
     for n in range(first, min(last, first + 200) + 1):
         x = found.h + (n + 0.5) * period
-        y = found.a * math.sin(found.b * (x - found.h)) + found.k
+        y = found.a * math.sin(found.b * (x - found.h) * math.pi / half_turn) + found.k
         points.append(window.to_screen(x, y, *size))
     return points
 
@@ -417,10 +419,13 @@ def stretches(graphs: Graphs, index: int, x: float, y: float) -> bool:
     return _stretched(graphs, family(graphs.functions[index].expression), x, y)
 
 
-def _moved_function(function: Callable[[float], float], moved: Moved) -> Callable[[float], float]:
+def _moved_function(
+    function: Callable[[float], float], moved: Moved, angle: Angle
+) -> Callable[[float], float]:
     """The moved curve as a function, worked out here (no engine): drawn while a curve is held."""
     match moved:
         case Sine(a, b, h, k):
+            b *= math.pi / angle.half_turn
             return lambda x: a * math.sin(b * (x - h)) + k
         case Parabola(a, h, k):
             return lambda x: a * (x - h) ** 2 + k
@@ -790,7 +795,10 @@ def grab_shapes(
     if entry.compiled is not None:
         weight = (graphs.attributes.get(entry.name) or graph_actions.Attributes()).weight
         stroke = Stroke(colour(entry.name), graph_actions.WEIGHT_PIXELS[weight])
-        function = entry.compiled if moved is None else _moved_function(entry.compiled, moved)
+        angle = graphs.session.settings.angle
+        function = entry.compiled
+        if moved is not None:
+            function = _moved_function(entry.compiled, moved, angle)
         found.extend(sample_function(function, viewport, stroke=stroke))
     found.append(Dots((held.at,), "ink", 7))
     return tuple(found)
@@ -814,4 +822,4 @@ def held_function(graphs: Graphs, index: int) -> Callable[[float], float] | None
     moved = _moved(graphs, entry.expression, *held.start, *held.at)
     if moved is None or entry.compiled is None:
         return entry.compiled
-    return _moved_function(entry.compiled, moved)
+    return _moved_function(entry.compiled, moved, graphs.session.settings.angle)

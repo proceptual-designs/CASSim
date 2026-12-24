@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
@@ -225,7 +225,11 @@ def zoom(graphs: Graphs, kind: str) -> None:
     """A Window / Zoom item by its menu argument."""
     state = graphs.tools
     if kind in _PRESETS:
-        set_window(graphs, _PRESETS[kind])
+        window = _PRESETS[kind]
+        if kind == "trig":  # two turns each way, in the document's angle unit
+            turn = 2 * graphs.session.settings.angle.half_turn
+            window = replace(window, x_min=-turn, x_max=turn)
+        set_window(graphs, window)
     elif kind == "user":
         if state.user_window is not None:
             graphs.window = state.user_window

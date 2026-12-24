@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import math
 import re
 from dataclasses import dataclass, field
@@ -14,7 +15,7 @@ from cassim.core.compat.math_source import (
     compile_math_source,
     compile_relation_source,
 )
-from cassim.core.settings import variable_key
+from cassim.core.settings import Angle, variable_key
 from cassim.core.values import Expr
 from cassim.device.clipboard import Clipboard
 from cassim.device.editor import EMPTY_SLOT, Row, row_latex
@@ -25,6 +26,7 @@ from cassim.device.engine import (
     compile_graph,
     graph_calc_op,
     graph_compile_op,
+    in_radians,
 )
 from cassim.device.entry_session import EntryRules, EntrySession
 from cassim.device.keys import Binding
@@ -80,10 +82,23 @@ _RELATION_SYMBOLS = (
 # A new parametric or polar graph's t or θ runs from 0 to 2π in steps of π/24, shown as
 # `0≤t≤6.28  tstep=0.13` (emulator-graphs6 results; whether the step is π/24 or 0.13: AB1)
 DEFAULT_SPAN = (0.0, 2 * math.pi, math.pi / 24)
+
+
+def default_span(angle: Angle) -> tuple[float, float, float]:
+    """One turn in 48 steps, in the document's angle unit: 0 to 360 by 7.5 in Degree."""
+    return 0.0, 2 * angle.half_turn, angle.half_turn / 24
+
+
+def _span_in(span: tuple[float, float, float], angle: Angle) -> tuple[float, float, float]:
+    """A range of t or θ, a default one put in the unit now used."""
+    return default_span(angle) if span in map(default_span, Angle) else span
+
+
 SPAN_FIELDS = ("min", "max", "step")
 _PAGE_UNDO_DEPTH = 30
 # Replies to scatter plots' expressions: past any text object's index, before the Notes'
 SCATTER_REPLIES = 500_000
+_BY_PAGE = (RELATION, DIFFEQ, SEQUENCE)  # numbered on each page alone (`_reply_name`)
 _MAX_FUNCTION_NUMBER = 99
 _WINDOW_FIELDS = 4
 # The device's default colours in order (emulator run 5, R5-D36; f8 is blue again, G-D12h).
@@ -321,6 +336,9 @@ def entry_text(entry: FunctionEntry) -> str:
     )
 
 
+_NUMBERS = itertools.count(1)
+
+
 class Graphs:
     """A Graphs page's function definitions and view settings."""
 
@@ -331,6 +349,10 @@ class Graphs:
         clipboard: Clipboard | None = None,
     ) -> None:
         self.session = session
+        self._angle = session.settings.angle  # the unit its graphs were compiled in
+        self.number = next(_NUMBERS)  # in the names its replies come back by (`_reply_name`)
+        # The Problem's Graphs pages, this one too: a sequence may use one on another page
+        self.pages: Callable[[], list[Graphs]] = lambda: [self]
         self.clipboard = clipboard if clipboard is not None else Clipboard()
         self.window = Window()
         self.show_axes = True
@@ -400,8 +422,9 @@ class Graphs:
         kind = kind_of(name)
         count = {PARAMETRIC: 2, SCATTER: 2, SEQUENCE: 2, DIFFEQ: 3}.get(kind, 1)
         spans = {DIFFEQ: graph_curves.DIFFEQ_SPAN, SEQUENCE: graph_curves.SEQUENCE_SPAN}
+        usual = default_span(self.session.settings.angle)
         parts = [EntrySession(self.clipboard, EntryRules(nspire=True)) for _ in range(count)]
-        return FunctionEntry(name, parts, kind=kind, span=spans.get(kind, DEFAULT_SPAN))
+        return FunctionEntry(name, parts, kind=kind, span=spans.get(kind, usual))
 
     def _next_function_name(self, reserved: tuple[str, ...]) -> str:
         numbers = [
@@ -649,16 +672,38 @@ class Graphs:
                 )
             ):
                 continue
-            if entry.kind != FUNCTION:
-                self._recompile_curve(entry)
-            elif isinstance(self.session, RemoteSession):
-                # the curve stays until the engine's reply replaces it: no flicker
-                self.session.outbox.append(
-                    graph_compile_op(entry.name, graph_definition(entry.expression))
-                )
-            else:
-                entry.error = ""
-                self._compile_local(self.session, entry)
+            self._recompile(entry)
+
+    def follow_angle(self) -> None:
+        """The document's angle unit has changed: every graph is compiled again in it, as
+        `sin(x)` is another curve, and a default range of t or θ is still one turn."""
+        angle = self.session.settings.angle
+        if angle is self._angle:
+            return
+        self._angle = angle
+        for entry in self.functions:
+            if entry.kind in (PARAMETRIC, POLAR):
+                entry.span = _span_in(entry.span, angle)
+            if entry.kind != SCATTER and entry.expression:
+                self._recompile(entry)
+
+    def _recompile(self, entry: FunctionEntry) -> None:
+        """Compile an entry again as it was entered."""
+        if entry.kind != FUNCTION:
+            self._recompile_curve(entry)
+        elif isinstance(self.session, RemoteSession):
+            # the curve stays until the engine's reply replaces it: no flicker
+            self.session.outbox.append(
+                graph_compile_op(entry.name, graph_definition(entry.expression))
+            )
+        else:
+            entry.error = ""
+            self._compile_local(self.session, entry)
+
+    def _reply_name(self, entry: FunctionEntry, name: str) -> str:
+        """What an entry's reply comes back as: its name, with the page's number for one that
+        defines nothing, as another page of the Problem can have a `d1` or `rel1` too."""
+        return f"{name}@{self.number}" if entry.kind in _BY_PAGE else name
 
     def _recompile_curve(self, entry: FunctionEntry) -> None:
         """A parametric, polar or relation graph compiled again as it was entered, its lines'
@@ -757,7 +802,9 @@ class Graphs:
         if isinstance(self.session, RemoteSession):
             for name, definition in zip(entry.names, definitions, strict=True):
                 self.session.outbox.append(
-                    graph_compile_op(name, definition, entry.variable, second)
+                    graph_compile_op(
+                        self._reply_name(entry, name), definition, entry.variable, second
+                    )
                 )
             entry.error = PLOTTING
             return True
@@ -774,7 +821,7 @@ class Graphs:
     def _take_curve_replies(self, entry: FunctionEntry, session: RemoteSession) -> None:
         """The engine's compiled parts of a parametric or polar graph."""
         for n, name in enumerate(entry.names):
-            replies = session.graph_inbox.pop(name, [])
+            replies = session.graph_inbox.pop(self._reply_name(entry, name), [])
             if not replies or n >= len(entry.traced):
                 continue
             reply = replies[-1]
@@ -810,7 +857,8 @@ class Graphs:
             entry.error = "Could not create graph parameter."
             return
         try:
-            source, _ = compile_math(expanded.value.raw, variable.value.raw)
+            raw = in_radians(session, expanded.value.raw)
+            source, _ = compile_math(raw, variable.value.raw)
             entry.source = source
             entry.compiled = CompiledFunction(source, compile_math_source(source))
         except GraphNameError:
@@ -820,6 +868,8 @@ class Graphs:
             entry.error = str(error)
 
     def update(self) -> None:
+        self.follow_angle()
+        graph_curves.say_missing(self)  # a page with a sequence used here may have gone
         if not isinstance(self.session, RemoteSession):
             return
         # a Notes page's Math Box answers are left for it (`notes.REPLY_BASE`)
@@ -830,14 +880,17 @@ class Graphs:
         self._take_lists(lists)
         for reply in calculated:
             graph_actions.place_calculation(self, reply["index"], reply["text"])
-        for entry in self.functions:
-            if entry.kind != FUNCTION:
-                self._take_curve_replies(entry, self.session)
+        for page in self.pages():
+            for entry in page.functions:
+                # another page's sequences too: one here may use them
+                if entry.kind == SEQUENCE or (page is self and entry.kind != FUNCTION):
+                    page._take_curve_replies(entry, self.session)
         self.take_functions()
 
     def take_functions(self) -> None:
         """The engine's compiled functions, alone: a sheet's function table shows those of
         Graphs pages that are not on the screen."""
+        self.follow_angle()
         if not isinstance(self.session, RemoteSession):
             return
         for entry in self.functions:
@@ -1097,14 +1150,16 @@ class Graphs:
         )
 
     def curve_point(self, entry: FunctionEntry, t: float) -> tuple[float, float] | None:
-        """Where a parametric or polar graph is at t or θ (in radians); None if undefined."""
+        """Where a parametric or polar graph is at t or θ (in the document's angle unit); None
+        if undefined."""
         first, second = entry.traced[0], entry.traced[-1]
         if first is None or second is None:
             return None
         try:
             if entry.kind == POLAR:
                 radius = float(first(t))
-                x, y = radius * math.cos(t), radius * math.sin(t)
+                turn = t * math.pi / self.session.settings.angle.half_turn
+                x, y = radius * math.cos(turn), radius * math.sin(turn)
             else:
                 x, y = float(first(t)), float(second(t))
         except ArithmeticError, TypeError, ValueError:
@@ -1130,17 +1185,18 @@ class Graphs:
 
     def _traced_shapes(self, entry: FunctionEntry, viewport: Viewport) -> tuple[Shape, ...]:
         """A parametric or polar graph: its points for t or θ from min to max in its steps.
-        θ is in radians (a Degree document's polar graph is still to do)."""
+        θ is in the document's angle unit."""
         first = entry.traced[0] if entry.drawn else None
         if first is None:
             return ()
         stroke = self._stroke(entry)
         second = entry.traced[-1]
         if entry.kind == POLAR or second is None:
+            unit = math.pi / self.session.settings.angle.half_turn
 
             def point(t: float) -> tuple[float, float]:
                 radius = float(first(t))
-                return radius * math.cos(t), radius * math.sin(t)
+                return radius * math.cos(t * unit), radius * math.sin(t * unit)
 
         else:
 
@@ -1213,7 +1269,8 @@ class Graphs:
         In the browser the engine does it: the last ones stay till its reply (`update`)."""
         session = self.session
         names = frozenset(re.findall(r"[^\W\d][\w.]*", text))
-        key = tuple((name, session.revision_of(name)) for name in sorted(names))
+        # the settings too: `sin(xs)` in Degree is another list
+        key = (session.settings, *((name, session.revision_of(name)) for name in sorted(names)))
         asked, values = self._lists.get(text, (None, ()))
         if asked != key:
             line = f"approx({text})"
@@ -1362,6 +1419,7 @@ class Graphs:
         self.selected.clear()
         self.tools.tool = None
         self._new_empty_entry(frozenset(names))
+        graph_curves.define_sequences(self)  # another page's may have used one of them
 
     def delete_selected(self) -> bool:
         """The keypad's del with a Region selection (R8-FU-3): the selected graphs with their
@@ -1391,6 +1449,7 @@ class Graphs:
         if not any(not entry.expression for entry in self.functions):
             self._new_empty_entry()
         self.active_index = min(self.active_index, len(self.functions) - 1)
+        graph_curves.define_sequences(self)
         return True
 
     def _delete_functions(self, names: list[str]) -> None:
@@ -1536,6 +1595,7 @@ def _is_expression(text: str) -> bool:
 def _list_numbers(text: str | None) -> tuple[float | None, ...]:
     if text is None or not (text.startswith("{") and text.endswith("}")):
         return ()
+    text = text.replace("@E", "ᴇ")  # as Results as keyboard text writes it
     return as_numbers(parse_items(tuple(_top_level_items(text[1:-1]))))
 
 
@@ -1584,7 +1644,18 @@ def new_graphs(problem: Problem) -> Graphs:
         if entry.expression
         for name in entry.defined
     )
-    return Graphs(problem.session, reserved, problem.clipboard)
+    made = Graphs(problem.session, reserved, problem.clipboard)
+
+    def pages() -> list[Graphs]:
+        found = [made]
+        for page in problem.pages:
+            each = graphs_of(page)
+            if each is not None and each is not made:
+                found.append(each)
+        return found
+
+    made.pages = pages
+    return made
 
 
 def span_wizard(graphs: Graphs) -> Wizard:
@@ -1803,6 +1874,8 @@ def _restore_entry(graphs: Graphs, index: int, expression: str, saved: dict[str,
         graphs.reserve_function_name(each)
     entry.visible = saved.get("visible") is not False
     entry.span = _saved_span(saved.get("span")) or entry.span
+    if entry.kind in (PARAMETRIC, POLAR):  # its default may have been kept in another unit
+        entry.span = _span_in(entry.span, graphs.session.settings.angle)
     if entry.kind == SEQUENCE and any(value != int(value) for value in entry.span):
         entry.span = graph_curves.SEQUENCE_SPAN
     entry.solving = graph_curves.load_method(saved.get("solving"))

@@ -680,6 +680,15 @@ class SequenceView:
     def dump(self) -> dict[str, object]:
         return self.editor.to_dict()
 
+    async def compile_again(self) -> None:
+        """Every formula compiled again, in the angle unit now used."""
+        for tab in model.TABS:
+            for at, line in enumerate(self.editor.lines(tab)):
+                if line.formula:
+                    ticked = line.ticked
+                    await self._compile(tab, at, line.formula)
+                    line.ticked = ticked
+
     async def load(self, raw: object) -> None:
         """A document's sequences: each formula compiled again, each first term worked out."""
         self.editor = editor = model.SequenceEditor.from_dict(raw)

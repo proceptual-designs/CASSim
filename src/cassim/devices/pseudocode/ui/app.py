@@ -88,7 +88,7 @@ from cassim.devices.pseudocode.ui.trace_view import (
 from cassim.devices.pseudocode.ui.trace_view import control_style as _control_style
 from cassim.devices.pseudocode.ui.trace_view import safe_update as _safe_update
 from cassim.devices.pseudocode.ui.tutorials import Tutorials
-from cassim.doc.library import title
+from cassim.doc.library import CURRENT_KEY, title
 from cassim.doc.serialize import DocumentFileError
 from cassim.doc.share import LinkTooLongError, encode_text, unpack
 from cassim.runtime.pseudocode import (
@@ -1936,7 +1936,7 @@ class CodeApp:
         """The program open before a reload or a trip Home, with its name and whether it was
         saved (the library's own record of the open program); a first visit keeps the example,
         which has nothing to lose yet."""
-        text = await self.shell.read(AUTOSAVE_KEY)
+        text = await self.shell.read_kept(AUTOSAVE_KEY, CURRENT_KEY)
         if text:
             try:
                 self._load_saved(text, "")

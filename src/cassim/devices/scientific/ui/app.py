@@ -80,6 +80,7 @@ from cassim.devices.scientific.tutorials import (
 )
 from cassim.devices.scientific.ui.render import FALLBACK, FONT, FONTS, Renderer
 from cassim.devices.scientific.ui.skins import SKINS, Skin, skin_for
+from cassim.doc.library import CURRENT_KEY
 from cassim.doc.serialize import OPEN_EXTENSIONS
 
 if TYPE_CHECKING:
@@ -2917,7 +2918,7 @@ class ScientificApp:
                     return
             except DocumentFileError as error:
                 self.shell.notice("Share link", f"The link could not be opened: {error}.")
-        saved = await self.shell.read(AUTOSAVE_KEY)
+        saved = await self.shell.read_kept(AUTOSAVE_KEY, CURRENT_KEY)
         if saved:
             try:
                 self.doc_name = self.state.loads(saved)

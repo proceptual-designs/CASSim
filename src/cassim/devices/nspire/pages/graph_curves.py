@@ -32,6 +32,7 @@ KINDS = (DIFFEQ, SEQUENCE)
 DIFFEQ_SPAN = (-10.0, 10.0, 0.1)  # Plot Start, Plot End and Plot Step (R12-AF6)
 SEQUENCE_SPAN = (1.0, 99.0, 1.0)  # 1≤n≤99 nstep=1 (R12-AF1)
 _NOWHERE = 1e-6  # pixels
+_NEEDS_IT = "uses it."  # how the message for a missing sequence ends
 # y alone, a number before it or not: 0.5y
 _LONE_Y = re.compile(r"(?<![\w.])(?:\d+\.?\d*|\.\d+)?y(?![\w(])")
 _METHODS = ((diffeq.EULER, "Euler"), (diffeq.RUNGE_KUTTA, "Runge-Kutta"))
@@ -109,15 +110,43 @@ def compiled_as(entry: FunctionEntry) -> tuple[str, str]:
     return text, sequences.argument_names(uses)
 
 
-def sequence_terms(graphs: Graphs, entry: FunctionEntry) -> list[tuple[int, float]]:
-    """A sequence's terms that have a value, each `nstep`-th from its first."""
-    rules = {
-        number_of(other): sequences.Rule(
+def _sequences(graphs: Graphs) -> dict[int, FunctionEntry]:
+    """The sequences entered on the Problem's Graphs pages by number, this page's first."""
+    found: dict[int, FunctionEntry] = {}
+    for page in graphs.pages():
+        for entry in page.functions:
+            if entry.kind == SEQUENCE and entry.expression:
+                found.setdefault(number_of(entry), entry)
+    return found
+
+
+def _rules(graphs: Graphs) -> dict[int, sequences.Rule]:
+    return {
+        number: sequences.Rule(
             other.relation, other.uses, other.initial, int(other.span[0]), int(other.span[1])
         )
-        for other in graphs.functions
-        if other.kind == SEQUENCE and other.relation is not None
+        for number, other in _sequences(graphs).items()
+        if other.relation is not None
     }
+
+
+def say_missing(graphs: Graphs) -> None:
+    """Say which sequence a drawn one still needs, while nobody has entered it: it has no
+    terms till then. Not refused, as two sequences may each use the other."""
+    entered = _sequences(graphs)
+    for entry in entered.values():
+        if entry.relation is None:
+            continue
+        missing = [which for which, _ in entry.uses if which not in entered]
+        if missing:
+            entry.error = f"Enter u{missing[0]}(n) too: u{number_of(entry)}(n) {_NEEDS_IT}"
+        elif entry.error.endswith(_NEEDS_IT):
+            entry.error = ""
+
+
+def sequence_terms(graphs: Graphs, entry: FunctionEntry) -> list[tuple[int, float]]:
+    """A sequence's terms that have a value, each `nstep`-th from its first."""
+    rules = _rules(graphs)
     if number_of(entry) not in rules:
         return []
     found = sequences.terms(rules, number_of(entry))
@@ -127,9 +156,10 @@ def sequence_terms(graphs: Graphs, entry: FunctionEntry) -> list[tuple[int, floa
 def define_sequences(graphs: Graphs) -> None:
     """Store each sequence's terms in the Problem, so `u1(5)` works in the Calculator within
     its n, as on the device (R12-AF4), one with no value as `undef`. Only when they have
-    changed."""
-    for entry in graphs.functions:
-        if entry.kind != SEQUENCE or entry.relation is None:
+    changed. Every page's, as one may use another's."""
+    say_missing(graphs)
+    for entry in _sequences(graphs).values():
+        if entry.relation is None:
             continue
         low, high, _ = entry.span
         every = dict(_each_term(graphs, entry))
@@ -275,7 +305,7 @@ def lines(graphs: Graphs, entry: FunctionEntry) -> list[curves.Line]:
         *(entry.initial, entry.relation, *entry.traced),
     )
     if entry.kind == SEQUENCE:  # it may use the others
-        key = (*key, *(other.relation for other in graphs.functions if other.kind == SEQUENCE))
+        key = (*key, *_rules(graphs).items())
     if entry.lines is None or entry.lines[0] != key:
         if entry.kind == "relation":
             found = _relation_lines(graphs, entry)

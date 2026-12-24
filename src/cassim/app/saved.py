@@ -151,8 +151,10 @@ class SavedDocuments:
                 field.update()
                 return
             close()
-            index = self.store.cached
-            other = index.spelled(name) if index is not None else None
+            self.page.run_task(keep, name)
+
+        async def keep(name: str) -> None:
+            other = (await self.store.index()).spelled(name)  # read now if it was not before
             if other is not None and other.casefold() != (self.current.stored or "").casefold():
 
                 async def replace() -> None:
@@ -165,7 +167,7 @@ class SavedDocuments:
                     replace,
                 )
                 return
-            self.page.run_task(self.store_as, name)
+            await self.store_as(name)
 
         field.on_submit = done
         dialog = ft.AlertDialog(
@@ -263,14 +265,20 @@ class SavedDocuments:
         if self.store.cached is not None:
             self.open()
             return
+        self._say_unreadable(f"Cannot read the saved {self.noun}s")
+
+    def _say_unreadable(self, title: str) -> None:
         self.shell.notice(
-            f"Cannot read the saved {self.noun}s",
+            title,
             "This browser did not let CASSim read its storage. Nothing has been deleted: "
             "reload the page, or try again later.",
         )
 
     async def open_saved(self, name: str) -> None:
         text = await self.store.text(name)
+        if text is None and self.store.unreadable(name):
+            self._say_unreadable(f"Cannot open “{name}”")
+            return
         if text is None:
             self.shell.notice(f"Cannot open “{name}”", "It is no longer in this app's storage.")
             return

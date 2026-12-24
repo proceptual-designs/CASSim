@@ -182,7 +182,7 @@ This cross-cuts every functional area.
 ### 4.7 Graphs and Table — M4
 | ID | Requirement | Pri | Ver |
 |---|---|---|---|
-| FR-GRAPH-001 | Function, parametric, polar, sequence, conic and differential-equation entry types. | M | T/D |
+| FR-GRAPH-001 | Function, parametric, polar, sequence, conic and differential-equation entry types, drawn in the document's angle unit. | M | T/D |
 | FR-GRAPH-002 | Window settings, zoom, pan, trace; coordinates labelled to three significant figures (decision 0034). | M | D |
 | FR-GRAPH-003 | Analyse Graph: zero, minimum/maximum, intersection, integral (typed bounds accepted), dy/dx; two clicks with a pointer, the first also choosing the graph when there are several; Intersection and Bounded Area with more than two graphs take a click for each graph first (one where two cross takes both), then two for the region, which is shaded from the first bound to the pointer. A zero or intersection is the leftmost between the bounds (a crossing refined by Brent's method, or a touch), never a pole or a jump; a minimum or maximum is the lowest or highest value between them (decision 0034). Zero, minimum, maximum, intersection and dy/dx work on parametric, polar and relation graphs too; the others take functions only. | M | T |
 | FR-GRAPH-004 | Asymptotes and discontinuities handled (no spurious joining lines). | M | T |
@@ -492,7 +492,7 @@ The IDs before the merge, so that older references resolve:
 ### 5.2 Reliability and data safety
 - NFR-REL-001 (M) No data loss on reload, crash or worker restart: document state is restorable from storage.
 - NFR-REL-002 (M) A worker kill (cancel) restores the document's variables and settings.
-- NFR-REL-003 (S) Autosave failure (quota/blocked storage) is reported and export is offered.
+- NFR-REL-003 (S) Autosave failure (quota/blocked storage) is reported and export is offered. Kept work that cannot be read is reported, and never written over.
 
 ### 5.3 Security and privacy
 - NFR-SEC-001 (M) No server component; **no telemetry or analytics of any kind**; no student data leaves the device. Share links carry data in the URL fragment, which browsers do not send to servers.

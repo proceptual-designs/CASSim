@@ -105,6 +105,9 @@ class FakeShell:
     async def read(self, key: str) -> str | None:
         return self.store.get(key)
 
+    async def read_kept(self, key: str, *_also: str) -> str | None:
+        return await self.read(key)
+
     async def load_appearance(self) -> str:
         async def read_global(key: str) -> str | None:
             return self.shared.get(key)
