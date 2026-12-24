@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
     from cassim.core.session import Session
+    from cassim.core.values import Raw
     from cassim.device.sheets import ProblemSheets
 
 
@@ -398,8 +399,10 @@ def _check_graph_compile_op(raw: dict[str, object]) -> GraphCompileOp:
     graph_name = _text(raw.get("name"), "the graph function name")
     # f1 to f99 on the Nspire's Graphs page, y1 to y99 in the ClassPad's Graph & Table, and its
     # other line types' r, x, xt and yt; d and u are the Nspire's differential equations and
-    # sequences
-    if not re.fullmatch(r"(?:[fyrxdu]|xt|yt|rel|seq)[1-9]\d?", graph_name):
+    # sequences. A graph that defines nothing (one with a `second` variable) may have its page's
+    # number after an @, as two pages can each have a d1.
+    page = r"(?:@\d{1,9})?" if raw.get("second") else ""
+    if not re.fullmatch(rf"(?:[fyrxdu]|xt|yt|rel|seq)[1-9]\d?{page}", graph_name):
         msg = f"invalid graph function name {graph_name!r}"
         raise EngineError(msg)
     op: GraphCompileOp = {
@@ -621,8 +624,16 @@ def compile_graph(
 
     from cassim.core.compat.sympy_adapter import math_source  # noqa: PLC0415 (lazy SymPy import)
 
-    raw, of_raw = expanded.value.raw, variable.value.raw
+    raw, of_raw = in_radians(session, expanded.value.raw), variable.value.raw
     return _sourced(name, lambda: math_source(raw, of_raw))
+
+
+def in_radians(session: Session, raw: Raw) -> Raw:
+    """A graph's expression for `math`, whose trig is in radians: the graph is in the
+    document's angle unit, as on the device (emulator-graphs2 D24)."""
+    from cassim.core import angles  # noqa: PLC0415 (lazy SymPy import)
+
+    return angles.trig_to_radians(raw, session.settings.angle)
 
 
 def _sourced(name: str, make: Callable[[], str]) -> GraphCompileReply:
@@ -662,7 +673,7 @@ def _compile_relation(
     from cassim.core.compat.sympy_adapter import math_source  # noqa: PLC0415 (lazy SymPy import)
 
     first, last, *more = (cast(Expr, v.value).raw for v in variables)
-    raw = expanded.value.raw
+    raw = in_radians(session, expanded.value.raw)
     return _sourced(name, lambda: math_source(raw, first, last, tuple(more)))
 
 

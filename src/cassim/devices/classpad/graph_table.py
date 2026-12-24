@@ -26,6 +26,7 @@ import math
 from dataclasses import dataclass, field
 
 from cassim.core.compat.math_source import compile_math_source
+from cassim.core.settings import Angle
 from cassim.graph.implicit import traced_fills
 from cassim.graph.sampling import (
     CompiledFunction,
@@ -52,6 +53,15 @@ from cassim.graph.scene import (
 SHEET_SIZE = 20
 DEFAULT_WINDOW = Window(-7.7, 7.7, -4.6, 4.6)  # the half-screen window (check 2, row I0)
 DEFAULT_THETA = (0.0, 2 * math.pi, math.pi / 60)  # tθ min, max and step (check 2, row I0)
+
+
+def theta_in(theta: tuple[float, float, float], angle: Angle) -> tuple[float, float, float]:
+    """tθ's range, a default one put in the angle unit now used: one turn, 0 to 360 by 3 in
+    Degree [TBC: the device's own defaults there]."""
+    usual = {each: (0.0, 2 * each.half_turn, each.half_turn / 60) for each in Angle}
+    return usual[angle] if theta in usual.values() else theta
+
+
 _CURVE_COLOURS = 5  # y1 to y5 blue, red, green, magenta, black; y6 is blue again
 # Style Settings' Graph Plot Type and Color Settings, in the device's order (check 3, O2). The
 # device's Color Settings also lists White, Auto and Clear, greyed for a y= line (`GREY_COLOURS`).
@@ -297,7 +307,7 @@ class GraphTable:
             if f.expression
         ]
 
-    def scene(
+    def scene(  # noqa: PLR0913
         self,
         width: float,
         height: float,
@@ -305,6 +315,7 @@ class GraphTable:
         *,
         look: GraphFormat = START_FORMAT,
         label_size: float = 12.0,
+        angle: Angle = Angle.RADIAN,
     ) -> Scene:
         """The graph screen: the grid and the axes with a mark at each scale step, drawn as
         Graph Format (`look`) says, then the curves in their styles and colours. `chosen` is a
@@ -326,7 +337,7 @@ class GraphTable:
             stroke = function.stroke(colour)
             kind, second = self._shown_as(name)
             if kind == POLAR:
-                curves.extend(_polar(compiled, viewport, self.theta, stroke))
+                curves.extend(_polar(compiled, viewport, self.theta, stroke, angle))
             elif kind == PARAMETRIC and second is not None:
                 curves.extend(_parametric(compiled, second, viewport, self.theta, stroke))
             elif kind == X_TYPE:
@@ -349,11 +360,17 @@ class GraphTable:
 
 
 def _polar(
-    r: CompiledFunction, viewport: Viewport, theta: tuple[float, float, float], stroke: Stroke
+    r: CompiledFunction,
+    viewport: Viewport,
+    theta: tuple[float, float, float],
+    stroke: Stroke,
+    angle: Angle,
 ) -> list[Polyline]:
+    unit = math.pi / angle.half_turn
+
     def point(t: float) -> tuple[float, float]:
         radius = float(r(t))
-        return radius * math.cos(t), radius * math.sin(t)
+        return radius * math.cos(t * unit), radius * math.sin(t * unit)
 
     return sample_traced(point, viewport, theta, stroke)
 

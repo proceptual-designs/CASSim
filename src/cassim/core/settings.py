@@ -1,5 +1,6 @@
 """Angle, calc mode, Real/Rect/Polar, float digits, base; course presets."""
 
+import math
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -8,6 +9,11 @@ class Angle(StrEnum):
     RADIAN = "radian"
     DEGREE = "degree"
     GRADIAN = "gradian"
+
+    @property
+    def half_turn(self) -> float:
+        """How many of the unit make a half turn: π, 180 or 200."""
+        return {Angle.DEGREE: 180.0, Angle.GRADIAN: 200.0}.get(self, math.pi)
 
 
 class Calc(StrEnum):

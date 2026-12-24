@@ -570,6 +570,9 @@ class AppState:
     def prepare(self) -> None:
         """Before drawing: the current sheet takes the engine's replies and asks for the cells
         it shows; a dialog it wants opened is opened."""
+        for page in self.document.problems[self.document.problem].pages:
+            if (graphs_page := graphs_of(page)) is not None:
+                graphs_page.follow_angle()
         graphs_page = self.graphs
         if graphs_page is not None and graphs_page.tools.request is not None:
             self._graphs_request(graphs_page)

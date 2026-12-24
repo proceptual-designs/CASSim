@@ -3053,6 +3053,8 @@ def numerical_root(equation: Raw, variable: Raw, guess: Raw | None) -> Raw | Non
             real, imaginary = sp.nsolve(expression, variable, start).as_real_imag()
         except ValueError, ZeroDivisionError, NotImplementedError, TypeError:
             continue
+        if not (real.is_finite and imaginary.is_finite):  # `x*ln(x)` from 0 is not a number
+            continue
         # the search can pass through complex numbers (`√(x)` from a negative x): a trace of
         # one left at the end is rounding, more than that is not a real root
         if abs(imaginary) <= _ROUNDING * max(1, abs(real)):
