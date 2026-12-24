@@ -39,6 +39,8 @@ class Storage(Protocol):
 
     async def read(self, key: str) -> str | None: ...
 
+    def read_failed(self, key: str) -> bool: ...
+
     def write(self, key: str, text: str) -> None: ...
 
     def notice(self, title: str, message: str) -> None: ...
@@ -90,8 +92,10 @@ class MyTutorials:
 
     async def load(self) -> None:
         """The kept lessons, read once when the app starts. Text that no longer reads (a later
-        CASSim's, say) is left in storage untouched and nothing is listed."""
+        CASSim's, say), or that the browser will not read, is left in storage untouched and
+        nothing is listed."""
         text = await self.shell.read(STORAGE_KEY)
+        self.unreadable = self.shell.read_failed(STORAGE_KEY)
         if text:
             try:
                 self.kept = lesson_file.loads(text, self.device).lessons

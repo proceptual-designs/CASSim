@@ -67,11 +67,13 @@ class SavedDocuments:
         self.suggest = suggest
         self.open_title = open_title
         self.current = Current()
+        self._opened = 0  # counts the documents opened, so a save knows its own
 
     @functools.cached_property
     def store(self) -> Store:
         """The device's library, under its storage prefix (made on first use)."""
-        return Store(self.shell.read, self.shell.write, self.shell.remove)
+        shell = self.shell
+        return Store(shell.read, shell.write, shell.remove, shell.read_failed)
 
     # ---- state --------------------------------------------------------------------------------
 
@@ -100,11 +102,13 @@ class SavedDocuments:
 
     def fresh(self) -> None:
         """The open document is new and has nothing to lose yet (New, Reset, a first visit)."""
+        self._opened += 1
         self.remember(Current(None, self.mark()))
 
     def unsaved(self) -> None:
         """The open document came from outside the library (an imported file, an example, a
         link): it is saved nowhere here until Save."""
+        self._opened += 1
         self.remember(Current(None, ""))
 
     # ---- Save and Save As ---------------------------------------------------------------------
@@ -117,8 +121,17 @@ class SavedDocuments:
             self.page.run_task(self.store_as, self.current.stored)
 
     async def store_as(self, name: str) -> None:
-        await self.store.save(name, self.dump(name))
-        self.remember(Current(name, self.mark()))
+        # The mark is of what is saved: more may be typed, or another document opened, while
+        # the storage works.
+        text, mark, opened = self.dump(name), self.mark(), self._opened
+        keys = await self.store.save(name, text)
+        if not keys:
+            self.shell.say_not_saved()
+            return
+        if not await self.shell.written(*keys):
+            return  # the shell has said so: the work stays marked as not saved
+        if self._opened == opened:
+            self.remember(Current(name, mark))
         self.changed()
         self.said(f"Saved “{name}” in this app.")
 
@@ -138,8 +151,10 @@ class SavedDocuments:
                 field.update()
                 return
             close()
-            index = self.store.cached
-            other = index.spelled(name) if index is not None else None
+            self.page.run_task(keep, name)
+
+        async def keep(name: str) -> None:
+            other = (await self.store.index()).spelled(name)  # read now if it was not before
             if other is not None and other.casefold() != (self.current.stored or "").casefold():
 
                 async def replace() -> None:
@@ -152,7 +167,7 @@ class SavedDocuments:
                     replace,
                 )
                 return
-            self.page.run_task(self.store_as, name)
+            await self.store_as(name)
 
         field.on_submit = done
         dialog = ft.AlertDialog(
@@ -182,7 +197,10 @@ class SavedDocuments:
     def open(self, _: object = None) -> None:
         """The saved documents, newest first; each can be opened or deleted."""
         index = self.store.cached
-        items = index.items if index is not None else []
+        if index is None:  # not read yet, or the storage would not read it
+            self.page.run_task(self._read_then_open)
+            return
+        items = index.items
         if not items:
             self.shell.notice(
                 f"No saved {self.noun}s",
@@ -242,8 +260,25 @@ class SavedDocuments:
             )
         )
 
+    async def _read_then_open(self) -> None:
+        await self.store.index()
+        if self.store.cached is not None:
+            self.open()
+            return
+        self._say_unreadable(f"Cannot read the saved {self.noun}s")
+
+    def _say_unreadable(self, title: str) -> None:
+        self.shell.notice(
+            title,
+            "This browser did not let CASSim read its storage. Nothing has been deleted: "
+            "reload the page, or try again later.",
+        )
+
     async def open_saved(self, name: str) -> None:
         text = await self.store.text(name)
+        if text is None and self.store.unreadable(name):
+            self._say_unreadable(f"Cannot open “{name}”")
+            return
         if text is None:
             self.shell.notice(f"Cannot open “{name}”", "It is no longer in this app's storage.")
             return
@@ -254,6 +289,7 @@ class SavedDocuments:
         except ValueError as error:
             self.shell.notice(f"Cannot open “{name}”", str(error))
             return
+        self._opened += 1
         self.remember(Current(name, self.mark()))
         self.changed()
 

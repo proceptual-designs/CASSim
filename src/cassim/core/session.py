@@ -4,6 +4,7 @@ from collections.abc import Iterable
 from dataclasses import replace
 
 from cassim.core import ast, errors
+from cassim.core.catalog.conversions import asks_for_parts, in_vector_format
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.dialect import Dialect, default_dialect
 from cassim.core.errors import TIError
@@ -84,6 +85,9 @@ class Session:
             if approximate:
                 value = _approximated(value, self.settings)
             dialect = self.dialect
+            result = value  # Ans keeps the vector itself, whatever format shows it
+            if not asks_for_parts(tree):
+                value = in_vector_format(evaluator, value)
             text = dialect.text(value, self.settings)
             if self.settings.ascii is Ascii.ON:
                 text = dialect.ascii(text)
@@ -104,6 +108,7 @@ class Session:
         except Exception as error:  # a bug, perhaps in formatting: shown, not raised
             message = errors.internal(error).message_in(self.dialect)
             return Result(message, "", None, message)
+        value = result
         if remember and not isinstance(value, Void):
             self._ans = value
         if remember:

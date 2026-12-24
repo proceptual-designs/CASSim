@@ -82,6 +82,7 @@ class _Parser:
         self._tokens = tokenize(text, syntax)
         self._i = 0
         self._depth = 0
+        self._polar = False  # straight inside round brackets, where ∠ divides the whole
         # A displayed result separates matrix elements with spaces (`[√(2) ∠π/4 1]`); a typed
         # entry never does: `[1 2 3]` is `[6]` on the handheld (emulator check 6, A4).
         self._display = display
@@ -234,14 +235,35 @@ class _Parser:
         op = self._tok.text
         if op in POSTFIX_OPS:
             self._advance()
+            name = _primed_name(left) if op == "'" else ""
+            if name and self._accept("("):
+                return self._primed_call(left, name + op)
             return Postfix(op, left)
         if op == "[":
             return self._index(left)
-        if _infix_prec(op) < minimum:
+        if _infix_prec(op) < minimum or (op == "∠" and self._polar):
             return None
         if op == "▶":
             return self._convert(left)
         return self._compare(left) if op in COMPARE_OPS else self._binary(left)
+
+    def _primed_call(self, left: Expr, name: str) -> Expr:
+        """`y'(0)`, deSolve's second condition. But `y'(x+1)^2` is y' times (x+1)^2: the power
+        is the bracket's."""
+        items = self._items(")", MISSING_CLOSE_PAREN)
+        if len(items) != 1 or not self._binds_tightly():
+            return Call(name, items)
+        factor = items[0]
+        while (extended := self._extend(factor, Prec.MUL + 1)) is not None:
+            factor = extended
+        return Binary("*", Postfix("'", left), factor)
+
+    def _binds_tightly(self) -> bool:
+        """Whether a power or a postfix operator follows, which goes with what is just before."""
+        if self._tok.kind is not Kind.OP or self._starts_next_element(self._tok):
+            return False
+        op = self._tok.text
+        return op in POSTFIX_OPS or op in {"^", ".^"}
 
     def _binary(self, left: Expr) -> Binary:
         op = self._advance().text
@@ -346,7 +368,11 @@ class _Parser:
         if opener == "[":
             return self._matrix()
         in_row, self._in_row = self._in_row, False
+        polar, self._polar = self._polar, True
         expr = self._expr(0)
+        if self._accept("∠"):  # `(2∠π/4+1)`: all that follows is the angle (check 6)
+            expr = Binary("∠", expr, self._expr(0))
+        self._polar = polar
         self._expect(")", MISSING_CLOSE_PAREN)
         self._in_row = in_row
         return expr
@@ -356,6 +382,7 @@ class _Parser:
         `gaps` (a call's arguments), a left-out argument is the empty element `_`, as in
         `amortTbl(3,12,5,5000,,0)`."""
         in_row, self._in_row = self._in_row, False
+        polar, self._polar = self._polar, False
 
         def item() -> Expr:
             if gaps and self._at(","):
@@ -368,11 +395,12 @@ class _Parser:
             while self._accept(","):
                 items.append(item())
         self._expect(closer, code)
-        self._in_row = in_row
+        self._in_row, self._polar = in_row, polar
         return tuple(items)
 
     def _matrix(self) -> Matrix:
         in_row, self._in_row = self._in_row, self._display
+        polar, self._polar = self._polar, False
         self._matrices += 1
         rows: list[tuple[Expr, ...]] = []
         row: list[Expr] = [self._expr(0)]
@@ -386,9 +414,17 @@ class _Parser:
                 raise TISyntaxError(MISSING_CLOSE_BRACKET, self._tok.pos)
             row.append(self._expr(0))
         rows.append(tuple(row))
-        self._in_row = in_row
+        self._in_row, self._polar = in_row, polar
         self._matrices -= 1
         return _flatten_nested(Matrix(tuple(rows)))
+
+
+def _primed_name(node: Expr) -> str:
+    """`y'` for y', `y` for y; nothing for anything but a name and its primes."""
+    primes = ""
+    while isinstance(node, Postfix) and node.op == "'":
+        node, primes = node.operand, primes + "'"
+    return node.text + primes if isinstance(node, Name) else ""
 
 
 def _flatten_nested(matrix: Matrix) -> Matrix:

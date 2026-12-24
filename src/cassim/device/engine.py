@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
     from cassim.core.session import Session
+    from cassim.core.values import Raw
     from cassim.device.sheets import ProblemSheets
 
 
@@ -81,6 +82,7 @@ class GraphCalcOp(TypedDict):
     index: int
     line: str
     approximate: NotRequired[bool]  # ctrl+Enter in a Notes page's Math Box
+    full: NotRequired[bool]  # every digit, for a scatter plot's list
 
 
 type SheetAction = Literal[
@@ -388,14 +390,19 @@ def _check_graph_calc_op(raw: dict[str, object]) -> GraphCalcOp:
     }
     if raw.get("approximate") is True:
         op["approximate"] = True
+    if raw.get("full") is True:
+        op["full"] = True
     return op
 
 
 def _check_graph_compile_op(raw: dict[str, object]) -> GraphCompileOp:
     graph_name = _text(raw.get("name"), "the graph function name")
     # f1 to f99 on the Nspire's Graphs page, y1 to y99 in the ClassPad's Graph & Table, and its
-    # other line types' r, x, xt and yt
-    if not re.fullmatch(r"(?:[fyrx]|xt|yt|rel|seq)[1-9]\d?", graph_name):
+    # other line types' r, x, xt and yt; d and u are the Nspire's differential equations and
+    # sequences. A graph that defines nothing (one with a `second` variable) may have its page's
+    # number after an @, as two pages can each have a d1.
+    page = r"(?:@\d{1,9})?" if raw.get("second") else ""
+    if not re.fullmatch(rf"(?:[fyrxdu]|xt|yt|rel|seq)[1-9]\d?{page}", graph_name):
         msg = f"invalid graph function name {graph_name!r}"
         raise EngineError(msg)
     op: GraphCompileOp = {
@@ -529,20 +536,25 @@ def graph_compile_op(
     return op
 
 
-def graph_calc_op(index: int, line: str, *, approximate: bool = False) -> GraphCalcOp:
+def graph_calc_op(
+    index: int, line: str, *, approximate: bool = False, full: bool = False
+) -> GraphCalcOp:
+    """`full`: the answer with every digit, not as Display digits shows it."""
     op: GraphCalcOp = {"op": "graph_calc", "index": index, "line": line}
     if approximate:
         op["approximate"] = True
+    if full:
+        op["full"] = True
     return op
 
 
 def graph_calc(
-    session: Session, index: int, line: str, *, approximate: bool = False
+    session: Session, index: int, line: str, *, approximate: bool = False, full: bool = False
 ) -> GraphCalcReply:
     """Text object `index`'s `line` worked out without changing Ans (R7-B10: `12` gives 12)."""
     done = session.preview(line, approximate=approximate)
     if done.error is None:
-        return {"index": index, "text": done.text}
+        return {"index": index, "text": done.full if full else done.text}
     return {"index": index, "text": None, "error": done.error}
 
 
@@ -612,8 +624,16 @@ def compile_graph(
 
     from cassim.core.compat.sympy_adapter import math_source  # noqa: PLC0415 (lazy SymPy import)
 
-    raw, of_raw = expanded.value.raw, variable.value.raw
+    raw, of_raw = in_radians(session, expanded.value.raw), variable.value.raw
     return _sourced(name, lambda: math_source(raw, of_raw))
+
+
+def in_radians(session: Session, raw: Raw) -> Raw:
+    """A graph's expression for `math`, whose trig is in radians: the graph is in the
+    document's angle unit, as on the device (emulator-graphs2 D24)."""
+    from cassim.core import angles  # noqa: PLC0415 (lazy SymPy import)
+
+    return angles.trig_to_radians(raw, session.settings.angle)
 
 
 def _sourced(name: str, make: Callable[[], str]) -> GraphCompileReply:
@@ -653,7 +673,7 @@ def _compile_relation(
     from cassim.core.compat.sympy_adapter import math_source  # noqa: PLC0415 (lazy SymPy import)
 
     first, last, *more = (cast(Expr, v.value).raw for v in variables)
-    raw = expanded.value.raw
+    raw = in_radians(session, expanded.value.raw)
     return _sourced(name, lambda: math_source(raw, first, last, tuple(more)))
 
 
@@ -739,6 +759,7 @@ class EngineCore:
                             op["index"],
                             op["line"],
                             approximate=op.get("approximate", False),
+                            full=op.get("full", False),
                         )
                     )
                 case "sheet":
@@ -894,6 +915,9 @@ class RemoteSession:
         self.sheet_inbox: dict[int, list[SheetReply]] = {}
         self.graph_inbox: dict[str, list[GraphCompileReply]] = {}
         self.graph_calc_inbox: list[GraphCalcReply] = []  # until the Graphs page takes them
+        # The lists the Problem's scatter plots worked out from expressions: for each, what it
+        # was asked for and its numbers (`pages.graphs`)
+        self.worked_lists: dict[str, tuple[object, tuple[float | None, ...]]] = {}
         if self._settings != Settings():
             self.outbox.append(settings_op(self._settings))
 

@@ -674,7 +674,10 @@ class _GraphMathPrinter:
                 # The real odd root, as Real mode has it: x^(1/3) is drawn for x<0 too (R6-A10)
                 size = f"(math.fabs({self.emit(base)}) ** {self.emit(exponent)})"
                 return f"math.copysign({size}, {self.emit(base)})" if exponent.p % 2 else size
-            return f"({self.emit(base)} ** {self.emit(exponent)})"
+            shown = self.emit(base)
+            if shown.startswith("-"):  # in Python -1 ** n is -(1 ** n)
+                shown = f"({shown})"
+            return f"({shown} ** {self.emit(exponent)})"
         return None
 
     def _function(self, raw: Raw) -> str | None:
@@ -1708,6 +1711,67 @@ def with_trig_in_radians(raw: Raw, to_radians: Callable[[Raw], Raw]) -> Raw:
     return raw.replace(lambda e: isinstance(e, trig) and bool(e.args[0].free_symbols), convert)
 
 
+_FORWARD = (sp.sin, sp.cos, sp.tan, sp.sec, sp.csc, sp.cot)
+_INVERSE = (sp.asin, sp.acos, sp.atan, sp.asec, sp.acsc, sp.acot)
+
+
+def _rescaled(
+    raw: Raw, forward: Raw, inverse: Raw, *, numbers: bool, evaluate: bool = False
+) -> Raw:
+    """`raw` with its trig functions' arguments times `forward` and its inverse ones' values
+    times `inverse`: those of a number, or (not `numbers`) those of a variable. Trig of a
+    number is left as written unless `evaluate`."""
+    if not isinstance(raw, sp.Basic) or not raw.has(*_FORWARD, *_INVERSE):
+        return raw
+
+    def visit(part: Raw) -> Raw:
+        if not part.args or not part.has(*_FORWARD, *_INVERSE):
+            return part
+        args = [visit(arg) for arg in part.args]
+        wanted = isinstance(part, _FORWARD + _INVERSE) and numbers is not bool(part.free_symbols)
+        if wanted and isinstance(part, _FORWARD):
+            turned = args[0] * forward
+            turned = sp.expand(turned) if isinstance(args[0], sp.Add) else turned
+            exact = evaluate or not numbers
+            return part.func(turned) if exact else part.func(turned, evaluate=False)
+        if tuple(args) != part.args:
+            part = part.func(*args)
+        return part * inverse if wanted else part
+
+    return visit(raw)
+
+
+def trig_to_radians(raw: Raw, half_turn: int) -> Raw:
+    """Trig of a variable is held in the document's angle unit, so that `sin(x)` prints as it
+    was typed; calculus needs it in radians. `half_turn` is 180 or 200. Trig of a number was
+    converted when it was entered and is left alone."""
+    return _rescaled(raw, sp.pi / half_turn, half_turn / sp.pi, numbers=False)
+
+
+def trig_from_radians(raw: Raw, half_turn: int) -> Raw:
+    """The opposite of `trig_to_radians`, for a result: d/dx(sin(x)) in Degree mode is
+    `π·cos(x)/180` (emulator run 4, D17)."""
+    turned = _rescaled(raw, half_turn / sp.pi, sp.pi / half_turn, numbers=False)
+    if turned is raw or turned == raw or not isinstance(turned, sp.Mul):
+        return turned
+    # `180·(sin(x)·cos(x)/2+π·x/360)/π` is written without the bracket
+    return sp.expand_mul(turned) if turned.has(1 / sp.pi) else turned
+
+
+def in_typed_unit(raw: Raw, half_turn: int, function: Callable[[Raw], Raw]) -> Raw:
+    """`function` applied with every angle in the document's unit, for one that splits or joins
+    angles: `sin(x+30)` has a variable's trig (held in that unit) and gives a number's (held in
+    radians)."""
+    found = function(number_trig_as_typed(raw, half_turn))
+    return _rescaled(found, sp.pi / half_turn, half_turn / sp.pi, numbers=True, evaluate=True)
+
+
+def number_trig_as_typed(raw: Raw, half_turn: int) -> Raw:
+    """For showing only: `sin(1)+1` in Degree mode, held as sin(π/180)+1 (check 6), and
+    `tan⁻¹(3/4)`, held as 180·tan⁻¹(3/4)/π."""
+    return _rescaled(raw, half_turn / sp.pi, sp.pi / half_turn, numbers=True)
+
+
 def _real_key(root: Raw) -> tuple[float, float]:
     """Sort numbers by real part, then imaginary part descending; symbolic roots go last."""
     if not root.is_number:
@@ -2014,6 +2078,32 @@ def _needs_nonnegative(root: Raw) -> list[Raw]:
     return conditions
 
 
+def _general_quadratic_roots(equation: Raw, variable: Raw) -> list[Raw] | None:
+    """The two roots of `a·x²+b·x+c=0` with a letter in it and b not 0. The device gives them
+    with no condition on b²-4·a·c (check 5, C3), though those of `x²=a` do have one. None for
+    any other equation, and where b²-4·a·c is a square."""
+    expression = equation.lhs - equation.rhs if isinstance(equation, sp.Eq) else equation
+    if not isinstance(expression, sp.Expr) or not expression.free_symbols - {variable}:
+        return None
+    try:
+        polynomial = sp.Poly(expression, variable)
+    except sp.PolynomialError:
+        return None
+    if polynomial.degree() != _QUADRATIC_DEGREE:
+        return None
+    a, b, c = polynomial.all_coeffs()
+    if b == 0 or not _needs_nonnegative(sp.sqrt(sp.factor(b**2 - 4 * a * c))):
+        return None
+    root = sp.sqrt(sp.expand(b**2 - 4 * a * c))
+    return [
+        sp.Eq(variable, value, evaluate=False)
+        for value in (
+            sp.factor_terms(root - b) / (2 * a),
+            -sp.factor_terms(root + b) / (2 * a),
+        )
+    ]
+
+
 def _numeric_root_objects(raw: Raw) -> Raw:
     """A root SymPy can only name (`CRootOf(x**7+...)`) as its decimal value, as TI gives it."""
     return raw.replace(lambda e: isinstance(e, sp.CRootOf), lambda e: e.evalf(15))
@@ -2057,7 +2147,8 @@ def _as_condition(
             if _plausibly_real(r, complex_roots=complex_roots)
         ]
         roots = [r for r in _sorted_roots(candidates) if _holds(equation, variable, r)]
-        clauses = [
+        general = _general_quadratic_roots(equation, variable) if len(roots) == 2 else None  # noqa: PLR2004
+        clauses = general or [
             sp.And(sp.Eq(variable, r, evaluate=False), *_needs_nonnegative(r)) for r in roots
         ]
         return sp.Or(*clauses) if clauses else sp.false
@@ -2222,6 +2313,54 @@ def solve_system(equations: list[Raw], variables: list[Raw]) -> Raw | None:
         for solution in (_with_free_parameters(s, variables) for s in solutions)
     ]
     return sp.Or(*cases)
+
+
+_SYSTEM_STARTS = ((0.5, 0.5), (1, 1), (1, -1), (-1, 1), (-1, -1), (2, 1), (1, 2), (0.1, 0.1))
+
+
+def numeric_system(
+    equations: list[Raw], variables: list[Raw], constraints: Iterable[Raw] = ()
+) -> Raw | None:
+    """One decimal solution of as many equations as unknowns with no exact answer, or None:
+    `solve({sin(x)=y,cos(y)=x},{x,y})` (check 6). One that breaks a condition (`|x<0`) is
+    passed over."""
+    conditions = list(constraints)
+    system = [e.lhs - e.rhs if isinstance(e, sp.Eq) else e for e in equations]
+    letters = set().union(*(e.free_symbols for e in system))
+    if len(system) != len(variables) or not letters <= set(variables):
+        return None
+    for pair in _SYSTEM_STARTS:
+        start = [pair[n % 2] for n in range(len(variables))]
+        try:
+            found = sp.nsolve(system, variables, start)
+        except ValueError, ZeroDivisionError, NotImplementedError, TypeError:
+            continue
+        if not all(value.is_real for value in found):
+            continue
+        at = dict(zip(variables, found, strict=True))
+        if not any(condition.subs(at) == sp.false for condition in conditions):
+            return sp.And(
+                *[sp.Eq(v, x, evaluate=False) for v, x in zip(variables, found, strict=True)]
+            )
+    return None
+
+
+def within(condition: Raw, constraints: Iterable[Raw]) -> Raw:
+    """A system's solutions without those that break a condition: `|x<0` leaves x=-2 of x=-2
+    or x=2. One that cannot be decided (`x=√(a)`) stays."""
+    limits = list(constraints)
+
+    def kept(solution: Raw) -> bool:
+        parts = solution.args if isinstance(solution, sp.And) else (solution,)
+        at = {part.lhs: part.rhs for part in parts if isinstance(part, sp.Eq)}
+        try:
+            return not any(limit.subs(at) == sp.false for limit in limits)
+        except TypeError:  # a complex number is neither more nor less
+            return False
+
+    solutions = condition.args if isinstance(condition, sp.Or) else (condition,)
+    staying = [solution for solution in solutions if kept(solution)]
+    return condition if len(staying) == len(solutions) else sp.Or(*staying)
 
 
 def _with_free_parameters(solution: dict[Raw, Raw], variables: list[Raw]) -> dict[Raw, Raw]:
@@ -2901,16 +3040,25 @@ def numeric_solutions(equation: Raw, variable: Raw) -> Raw | None:
     return sp.Or(*clauses)
 
 
-_GUESSES = (1, 0, -1, 2, -2, 10, -10)
+_GUESSES = (0, 1, -1, 2, -2, 10, -10)  # from 0: `nSolve(x^3-x=0,x)` is 0. (check 6)
+
+
+_ROUNDING = 1e-10
 
 
 def numerical_root(equation: Raw, variable: Raw, guess: Raw | None) -> Raw | None:
     expression = equation.lhs - equation.rhs if isinstance(equation, sp.Eq) else equation
     for start in (guess,) if guess is not None else _GUESSES:
         try:
-            return sp.nsolve(expression, variable, start)
-        except ValueError, ZeroDivisionError, NotImplementedError:
+            real, imaginary = sp.nsolve(expression, variable, start).as_real_imag()
+        except ValueError, ZeroDivisionError, NotImplementedError, TypeError:
             continue
+        if not (real.is_finite and imaginary.is_finite):  # `x*ln(x)` from 0 is not a number
+            continue
+        # the search can pass through complex numbers (`√(x)` from a negative x): a trace of
+        # one left at the end is rounding, more than that is not a real root
+        if abs(imaginary) <= _ROUNDING * max(1, abs(real)):
+            return sp.Float(real)
     return None
 
 
@@ -3414,6 +3562,11 @@ def derivative_at(name: str, variable: Raw, order: int, point: Raw) -> Raw:
     return sp.Subs(function.diff(variable, order), variable, point)
 
 
+def function_at(derivative: Raw, point: Raw) -> Raw:
+    """`y'(0)`, given what `y'` stands for in a differential equation."""
+    return sp.Subs(derivative, derivative.variables[0], point)
+
+
 def solve_recurrence(equation: Raw, initial: list[Raw]) -> Raw | None:
     """`a(n)=…` from a recurrence such as `a(n+1)=3*a(n)` and its first terms `a(1)=2`, or None.
     The sequence is the one undefined function in the equation; its variable is in its
@@ -3487,8 +3640,24 @@ def nearby_fraction(raw: Raw, tolerance: float) -> Raw:
 
 
 def polar_parts(raw: Raw) -> tuple[Raw, Raw]:
-    """(modulus, argument in radians) of a complex number."""
-    return sp.Abs(raw), sp.arg(raw)
+    """(modulus, argument in radians) of a complex number. An argument with no exact value is
+    written from the imaginary axis, `π/2-tan⁻¹(3/4)` for 3+4ⅈ, as the device writes it."""
+    argument = sp.arg(raw)
+    real, imaginary = raw.as_real_imag()
+    if argument.has(sp.atan) and imaginary.is_nonzero:
+        argument = sp.sign(imaginary) * sp.pi / 2 - sp.atan(real / imaginary)
+    return sp.Abs(raw), argument
+
+
+def polar_number(modulus: Raw, argument: Raw) -> Raw:
+    """`(r∠θ)`, θ in radians: exact as a+bⅈ where the angle is a known one, else `r·ⅇ^(ⅈ·θ)`."""
+    turned = sp.exp(sp.I * argument)
+    return modulus * turned if turned.has(sp.exp) else sp.expand(modulus * turned)
+
+
+def names_in(raw: Raw) -> set[str]:
+    """The names of the variables a result still holds."""
+    return {s.name for s in getattr(raw, "free_symbols", ())}
 
 
 def polar_expression(modulus: Raw, argument: Raw) -> Raw:
@@ -3500,13 +3669,18 @@ def rectangular(raw: Raw) -> Raw:
     return sp.expand(raw, complex=True)
 
 
+def _azimuth(x: Raw, y: Raw) -> Raw:
+    """The angle round from the x-axis; 0 for a vector with no length across it."""
+    return sp.Integer(0) if x.is_zero and y.is_zero else sp.atan2(y, x)
+
+
 def cylindrical(x: Raw, y: Raw) -> tuple[Raw, Raw]:
-    return sp.sqrt(x**2 + y**2), sp.atan2(y, x)
+    return sp.sqrt(x**2 + y**2), _azimuth(x, y)
 
 
 def spherical(x: Raw, y: Raw, z: Raw) -> tuple[Raw, Raw, Raw]:
     radius = sp.sqrt(x**2 + y**2 + z**2)
-    return radius, sp.atan2(y, x), sp.acos(z / radius)
+    return radius, _azimuth(x, y), sp.Integer(0) if radius.is_zero else sp.acos(z / radius)
 
 
 def alternatives(raw: Raw) -> tuple[Raw, ...] | None:

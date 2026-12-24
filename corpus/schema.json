@@ -52,7 +52,7 @@
         },
         "digits": {
           "type": "string",
-          "pattern": "^(float|fix)[0-9]{1,2}$"
+          "pattern": "^(float|(float|fix)[0-9]{1,2})$"
         },
         "cas_mode": {
           "enum": [

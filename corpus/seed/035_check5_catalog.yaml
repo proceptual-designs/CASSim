@@ -453,8 +453,7 @@ cases:
     captured: '2026-11-12'
     reviewed_by: claude (transcribed from Cowork's check 5 results); human review pending
     evidence: docs/testing/emulator-catalog2-results.md, C3
-  status: xfail
-  xfail_reason: median of a matrix (one median per column) gives a Data type error
+  status: pass
 - id: c5.solve-quadratic-general
   course: none
   settings: *id001
@@ -471,8 +470,7 @@ cases:
     captured: '2026-11-12'
     reviewed_by: claude (transcribed from Cowork's check 5 results); human review pending
     evidence: docs/testing/emulator-catalog2-results.md, C3
-  status: xfail
-  xfail_reason: CASSim adds the condition b²-4·a·c≥0 to each root; the device does not
+  status: pass
 - id: c5.randseed.1
   course: none
   settings: *id001

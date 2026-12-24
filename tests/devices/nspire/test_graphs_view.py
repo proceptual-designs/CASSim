@@ -729,7 +729,7 @@ def test_a_right_click_or_long_press_names_what_is_under_it() -> None:
         ("context_menu", "graphs_context_axis"),
         ("context_menu", "graphs_context_label:f1"),
         ("context_menu", "graphs_context_point:0"),
-        ("context_menu", "graphs_context_point:0"),
+        ("context_menu", "graphs_context_pointlabel:0"),
     ]
 
 

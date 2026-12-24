@@ -80,6 +80,7 @@ from cassim.devices.scientific.tutorials import (
 )
 from cassim.devices.scientific.ui.render import FALLBACK, FONT, FONTS, Renderer
 from cassim.devices.scientific.ui.skins import SKINS, Skin, skin_for
+from cassim.doc.library import CURRENT_KEY
 from cassim.doc.serialize import OPEN_EXTENSIONS
 
 if TYPE_CHECKING:
@@ -1476,6 +1477,7 @@ class ScientificApp:
         self.page.on_resize = self.steady.handle
         self.shell.changed = self.on_bridge
         self.shell.has_unsaved = self.saved.dirty  # a reload for an update asks first
+        self.shell.export_work = self.export_file
         self.shell.close_topmost = self.close_topmost  # Back (SDD-15 section 8.5)
         error = await self.shell.load_appearance()
         await self._load_prefs()
@@ -1514,6 +1516,7 @@ class ScientificApp:
             self.steady.stop()  # a resize held for the bars, and a report waiting with it
         self.shell.changed = lambda: None
         self.shell.has_unsaved = lambda: False
+        self.shell.export_work = None
         self.page.controls.clear()
 
     def on_bridge(self) -> None:
@@ -2915,7 +2918,7 @@ class ScientificApp:
                     return
             except DocumentFileError as error:
                 self.shell.notice("Share link", f"The link could not be opened: {error}.")
-        saved = await self.shell.read(AUTOSAVE_KEY)
+        saved = await self.shell.read_kept(AUTOSAVE_KEY, CURRENT_KEY)
         if saved:
             try:
                 self.doc_name = self.state.loads(saved)

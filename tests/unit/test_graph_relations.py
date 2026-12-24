@@ -155,7 +155,8 @@ def test_the_engine_compiles_a_relation_in_x_and_y() -> None:
     entry = graphs.functions[index]
     assert entry.error == "Plotting…"
     sent = remote.take()
-    assert sent == [graph_compile_op("rel1", "(x^2+y^2)-(4)", "x", "y")]
+    name = f"rel1@{graphs.number}"  # another page can have a rel1 too
+    assert sent == [graph_compile_op(name, "(x^2+y^2)-(4)", "x", "y")]
     remote.accept(sent, engine.apply(0, sent))
     graphs.update()
     assert entry.error == ""

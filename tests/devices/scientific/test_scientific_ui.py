@@ -105,6 +105,9 @@ class FakeShell:
     async def read(self, key: str) -> str | None:
         return self.store.get(key)
 
+    async def read_kept(self, key: str, *_also: str) -> str | None:
+        return await self.read(key)
+
     async def load_appearance(self) -> str:
         async def read_global(key: str) -> str | None:
             return self.shared.get(key)
@@ -116,6 +119,12 @@ class FakeShell:
     def save_appearance(self, appearance: Appearance) -> None:
         self.appearance, self.appearance_saved = appearance, True
         self.shared[APPEARANCE_KEY] = appearance.dumps()
+
+    def read_failed(self, key: str) -> bool:
+        return False
+
+    async def written(self, *keys: str) -> bool:
+        return True
 
     def write(self, key: str, text: str) -> None:
         self.store[key] = text

@@ -255,6 +255,14 @@ class Shell:
         self.changed: Callable[[], None] = lambda: None
         # Set by the device's UI: whether its work has changes not saved, so Reload asks first.
         self.has_unsaved: Callable[[], bool] = lambda: False
+        # Set by the device's UI: its Export, offered when the storage refuses its work
+        self.export_work: Callable[[], Coroutine[Any, Any, None]] | None = None
+        self._writing = 0  # texts on their way to the storage
+        self._refused: set[str] = set()  # keys whose last write the storage refused
+        self._reports = 0  # how many times the person has been told so
+        self._unread: set[str] = set()  # keys the storage would not read, saved or not
+        # Keys never written over, by the key of the kept work that could not be read
+        self._held: dict[str, str] = {}
         # Set by the device's UI (and Home): close the topmost thing it has open (a dialog on its
         # screen, a device menu, a panel over it, its keyboard) for Back; False if none is open.
         self.close_topmost: Callable[[], bool] = lambda: False
@@ -312,27 +320,130 @@ class Shell:
     async def read_global(self, full: str) -> str | None:
         """Read a shell-wide storage key without adding a device namespace."""
         if self.texts is not None:
-            found = await self.texts.get(full)
+            found = await self._found(self.texts, full)
             if found is not None:
                 return found
         saved = await self.prefs.get(full)
         return saved if isinstance(saved, str) else None
 
+    async def _found(self, texts: TextStore, full: str) -> str | None:
+        """The stored text, or None. A read that fails is tried again, as the fault may pass,
+        unless others have failed for good; `read_failed` then tells it from a missing text."""
+        waits = (0.0,) if self._unread else (0.05, 0.2, 0.0)
+        for wait in waits:
+            try:
+                found = await texts.get(full)
+            except Exception as error:
+                print(f"CASSIM: STORAGE read {error}", flush=True)
+                await asyncio.sleep(wait)
+            else:
+                self._unread.discard(full)
+                return found
+        self._unread.add(full)
+        return None
+
+    def read_failed(self, key: str) -> bool:
+        """Whether the last `read` of `key` failed, so that its None does not mean "nothing
+        saved"."""
+        return self.active_device.storage + key in self._unread
+
+    async def read_kept(self, key: str, *also: str) -> str | None:
+        """The open work kept under `key` for a reload. If the storage will not read it, the
+        user is told, and neither it nor what goes with it (`also`) is written over: only once
+        it is read, and there is nothing in it, are writes to those keys kept again
+        (NFR-REL-003)."""
+        text = await self.read(key)
+        prefix = self.active_device.storage
+        self._release(prefix + key)
+        if not self.read_failed(key):
+            return text
+        self._held.update(dict.fromkeys((prefix + key, *(prefix + k for k in also)), prefix + key))
+        self.notice(
+            "Cannot read your last work",
+            "This browser did not let CASSim read the work kept from last time. It has not been "
+            "deleted: reload the page to try again. Until then, what you do here is not kept "
+            "for next time unless you save or export it.",
+        )
+        return None
+
+    def _release(self, kept: str) -> None:
+        self._held = {key: by for key, by in self._held.items() if by != kept}
+
+    async def _is_held(self, full: str) -> bool:
+        """Whether writing `full` could lose kept work that has not been read."""
+        kept = self._held.get(full)
+        if kept is None or self.texts is None:
+            return False
+        if await self._found(self.texts, kept) is not None or kept in self._unread:
+            return True
+        self._release(kept)
+        return False
+
     def write(self, key: str, text: str) -> None:
         self.write_global(self.active_device.storage + key, text)
 
     def write_global(self, full: str, text: str) -> None:
-        """Write a shell-wide storage key without adding a device namespace."""
-        if self.texts is None:
-            self.page.run_task(self.prefs.set, full, text)
-            return
+        """Write a shell-wide storage key without adding a device namespace. A write the
+        browser refuses is reported (NFR-REL-003)."""
 
         async def put() -> None:
-            assert self.texts is not None
-            await self.texts.put(full, text)
-            await self.prefs.remove(full)  # the copy an earlier build left in localStorage
+            try:
+                if await self._is_held(full):
+                    return
+                if self.texts is None:
+                    await self.prefs.set(full, text)
+                else:
+                    await self.texts.put(full, text)
+                    await self.prefs.remove(full)  # an earlier build's copy, in localStorage
+            except Exception as error:
+                print(f"CASSIM: STORAGE write {error}", flush=True)
+                self._report_storage(full)
+            else:
+                self._refused.discard(full)
+            finally:
+                self._writing -= 1
 
+        self._writing += 1
         self.page.run_task(put)
+
+    async def written(self, *keys: str) -> bool:
+        """Wait for the writes on their way; whether these `keys` are kept (all, if none is
+        named). A refusal of one of them is said again if nothing was said meanwhile: a Save
+        that fails is never silent."""
+        reports = self._reports
+        while self._writing:
+            await asyncio.sleep(0.02)
+        if not keys:
+            return not self._refused
+        kept = self._refused.isdisjoint(self.active_device.storage + key for key in keys)
+        if not kept and self._reports == reports:
+            self.say_not_saved()
+        return kept
+
+    def _report_storage(self, full: str) -> None:
+        """Say once, until what was refused is kept after all, that work is being lost."""
+        told = bool(self._refused)
+        self._refused.add(full)
+        if not told:
+            self.say_not_saved()
+
+    def say_not_saved(self) -> None:
+        """Say that work is being lost, and offer Export."""
+        self._reports += 1
+        message = (
+            "This browser refused to save your work in CASSim: its storage may be full, or "
+            "turned off (a private window, for example). Anything you do now is lost when "
+            "this page closes."
+        )
+        if self.export_work is None:
+            self.notice("Your work is not being saved", message)
+        else:
+            self.confirm(
+                "Your work is not being saved",
+                message + " Export keeps it in a file.",
+                "Export",
+                self.export_work,
+            )
 
     def remove(self, key: str) -> None:
         """Forget the text saved under `key` (a deleted document)."""
@@ -340,6 +451,7 @@ class Shell:
 
     def remove_global(self, full: str) -> None:
         """Forget a shell-wide storage key."""
+        self._refused.discard(full)  # nothing is lost by it any more
 
         async def drop() -> None:
             if self.texts is not None:

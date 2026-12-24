@@ -37,8 +37,6 @@ from cassim.devices.pseudocode.ui.app import (
     SPLITTER_STEP,
     SYMBOLS_HEIGHT,
     TOOLBAR_SPAN,
-    TRACE_PASS_WINDOW,
-    TRACE_ROW_WINDOW,
     VARIABLE_COLUMN_WIDTH,
     CodeApp,
     column_heading,
@@ -55,6 +53,7 @@ from cassim.devices.pseudocode.ui.trace_grid import (
     OUTPUT_COLUMN_WIDTH,
     fit_width,
 )
+from cassim.devices.pseudocode.ui.trace_grid import ROW_HEIGHT as TRACE_ROW_HEIGHT
 from cassim.devices.pseudocode.ui.trace_view import TraceView
 from cassim.doc.library import Current
 from cassim.runtime.pseudocode import TRANSLATION_MARKER, Settings, run, trace
@@ -91,12 +90,21 @@ class DummyShell:
     def say(self, text: str) -> None:
         self.said.append(text)
 
+    def read_failed(self, key: str) -> bool:
+        return False
+
+    async def written(self, *keys: str) -> bool:
+        return True
+
     def write(self, key: str, text: str) -> None:
         """Storage is not kept here (StoringShell keeps it)."""
 
     async def read(self, key: str) -> str | None:
         """Nothing is stored here (StoringShell keeps it)."""
         return None
+
+    async def read_kept(self, key: str, *_also: str) -> str | None:
+        return await self.read(key)
 
     def confirm(self, title: str, message: str, action: str, accept: Any) -> None:
         """Say yes at once (Discard changes?, before an example replaces the program)."""
@@ -463,14 +471,14 @@ def test_calcs_and_output_fills_the_trace_pane() -> None:
     app.set_source(EXAMPLE)
     asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
     grid = app.trace_grid
-    grid.room_changed(SimpleNamespace(width=900.0))  # ty: ignore[invalid-argument-type]
+    grid.room_changed(SimpleNamespace(width=900.0, height=400.0))  # ty: ignore[invalid-argument-type]
     total = sum(grid.widths[key] for key in grid.active_columns)
     assert total == 900.0
     assert grid.container is not None
     assert grid.container.width == 900.0
-    grid.room_changed(SimpleNamespace(width=100.0))  # ty: ignore[invalid-argument-type]
+    grid.room_changed(SimpleNamespace(width=100.0, height=400.0))  # ty: ignore[invalid-argument-type]
     assert grid.widths["__output__"] == OUTPUT_COLUMN_WIDTH  # never narrower than its own
-    grid.room_changed(SimpleNamespace(width=900.0))  # ty: ignore[invalid-argument-type]
+    grid.room_changed(SimpleNamespace(width=900.0, height=400.0))  # ty: ignore[invalid-argument-type]
     event = SimpleNamespace(global_delta=SimpleNamespace(x=30, y=0))
     first = grid.active_columns[1]
     grid.resize(first, event)  # ty: ignore[invalid-argument-type]
@@ -1890,27 +1898,125 @@ def test_back_and_the_slider_move_through_the_trace() -> None:
     assert app.cursor == stops[4]
 
 
-def test_a_long_trace_draws_only_the_rows_up_to_the_cursor() -> None:
-    """Flet sends every cell, so a long run draws a window of rows ending at the cursor."""
+def scroll_event(pixels: float, room: float, length: float) -> ft.OnScrollEvent:
+    return cast(
+        "ft.OnScrollEvent",
+        SimpleNamespace(pixels=pixels, viewport_dimension=room, max_scroll_extent=length - room),
+    )
+
+
+def lines_drawn(app: CodeApp) -> list[int]:
+    """The steps whose rows are built, from the hint on each Line cell."""
+    rows = [row for row in app.trace_grid.body.controls if isinstance(row, ft.Row)]
+    return [int(str(row.controls[0].tooltip).removeprefix("Step ")) for row in rows]
+
+
+def test_a_long_trace_scrolls_through_the_whole_run() -> None:
+    """FR-TRC-001, FR-TRC-002 (Simon, 2026-12-24): every row of a long run is there to scroll
+    to. Only those near the view are built, since Flet sends every cell; blank space stands for
+    the rest, so the scroll bar covers the whole run."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.set_source("t ← 0\nfor i from 1 to 900\n  t ← t + i\nend for")
+    asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+    app.to_end(None)
+    assert app.result is not None
+    count = len(app.result.steps) - 1  # the last is the halt
+    length = count * TRACE_ROW_HEIGHT
+    grid = app.trace_grid
+
+    def full_height() -> float:
+        return sum(cast("ft.Row", row).height or 0 for row in grid.body.controls)
+
+    drawn = lines_drawn(app)
+    assert drawn[-1] == count  # Last shows the last row
+    assert drawn[0] > 1
+    assert len(drawn) < 200
+    assert full_height() == length
+    grid.rows_scrolled(scroll_event(0, 400, length))  # dragged up to the top
+    drawn = lines_drawn(app)
+    assert drawn[0] == 1
+    assert drawn[-1] < count
+    assert full_height() == length
+    kept = grid.body.controls[60]
+    grid.rows_scrolled(scroll_event(2000, 400, length))
+    assert kept in grid.body.controls  # a row still near the view is not built again
+    middle = lines_drawn(app)
+    assert middle == list(range(middle[0], middle[-1] + 1))
+    grid.rows_scrolled(scroll_event(0, 20, 60))  # a cell's own text scrolled, not the table
+    assert lines_drawn(app) == middle
+
+
+def test_the_trace_table_follows_the_row_a_step_reaches() -> None:
+    """A Step's new row is brought into view; a scroll away stays until the next move; a pane
+    made shorter keeps the row in view."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.set_source("t ← 0\nfor i from 1 to 30\n  t ← t + i\nend for")
+    asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+    app.to_end(None)
+    grid, rows = app.trace_grid, app.trace_grid.rows
+    size = SimpleNamespace(width=600, height=10 * TRACE_ROW_HEIGHT + TRACE_ROW_HEIGHT)
+    grid.room_changed(size)  # ty: ignore[invalid-argument-type]
+    length = rows.edges[-1]
+    assert rows.offset == length - 10 * TRACE_ROW_HEIGHT
+    size.height = 5 * TRACE_ROW_HEIGHT + TRACE_ROW_HEIGHT
+    grid.room_changed(size)  # ty: ignore[invalid-argument-type]
+    assert rows.offset == length - 5 * TRACE_ROW_HEIGHT
+    grid.rows_scrolled(scroll_event(38, 5 * TRACE_ROW_HEIGHT, length))
+    app.update_trace()  # redrawn, not moved: a column ticked, say
+    assert rows.offset == 38
+    app.step_back(None)
+    app.step_forward(None)
+    assert rows.offset == length - 5 * TRACE_ROW_HEIGHT
+    app.to_start(None)
+    assert rows.offset == 0
+
+
+def test_a_long_horizontal_trace_scrolls_through_every_pass() -> None:
+    """FR-TRC-003: every pass can be scrolled to; those near the view are built, and the pass
+    a Step reaches is brought into view."""
     app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
     app.set_source("t ← 0\nfor i from 1 to 300\n  t ← t + i\nend for")
     asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+    app.change_trace_layout("horizontal")
+    grid = app.trace_grid
 
+    def line(number: int) -> ft.Row:
+        row = grid.lines.controls[number]
+        assert isinstance(row, ft.Row)
+        return row
+
+    def full_width() -> set[float]:
+        return {
+            sum(cast("ft.Container", cell).width or 0 for cell in line(number).controls)
+            for number in range(len(grid.lines.controls))
+        }
+
+    length = grid.passes.edges[-1]
+    assert grid.passes.first == 0
+    assert full_width() == {length}
     app.to_end(None)
-
-    grid = app.trace.controls[-1]
-    body = grid.controls[0].content.controls[1]  # ty: ignore[missing-attribute]
-    assert len(body.controls) == TRACE_ROW_WINDOW
-    assert app.trace_note.visible is True
-    assert "hidden" in str(app.trace_note.value)
-    app.to_start(None)
-    assert app.trace_note.visible is False
+    assert grid.passes.last == len(grid.active_columns) - 1  # as far as the last pass
+    assert grid.passes.first > 0
+    assert len(line(0).controls) < 100
+    assert {round(width, 6) for width in full_width()} == {round(length, 6)}
+    kept = line(1).controls[-1]
+    view = grid.frozen_view
+    app.step_back(None)
+    assert app.trace.controls == [view]  # the same control: it stays where it is scrolled to
+    assert line(1).controls[-1] is kept
+    grid.passes_scrolled(scroll_event(0, 500, length))
+    assert grid.passes.first == 0
+    app.update_trace()  # redrawn, not moved: it stays where the user scrolled
+    assert grid.passes.offset == 0
+    app.step_forward(None)  # in the same pass: back to it all the same
+    assert grid.passes.offset == length - 500
 
 
 def test_horizontal_columns_fit_their_text_and_long_runs_show_recent_passes() -> None:
     """FR-TRC-003: no wasted width or needless wrapping; later passes scroll sideways."""
     assert fit_width("Loop 1", ["x ← 1"]) < VARIABLE_COLUMN_WIDTH
     assert fit_width("Loop 1", ["(−5/4 − −3/2)/2 > 0.2 ✘"]) > 150
+    assert fit_width("t", ["405450"]) >= 62  # at 59 px its last digit wrapped (2026-12-24)
     app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
     app.set_source("t ← 0\nfor i from 1 to 100\n  t ← t + i\nend for")
     asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
@@ -1918,13 +2024,12 @@ def test_horizontal_columns_fit_their_text_and_long_runs_show_recent_passes() ->
 
     rows = app.update_horizontal_trace()
     assert rows is not None
-    assert len(rows[0]) == 1 + 1 + TRACE_PASS_WINDOW  # Code, Init, the first passes
+    assert len(rows[0]) == 1 + 1 + 100  # Code, Init and every pass
 
     app.to_end(None)
     titles = [key for key in app.trace_grid.active_columns if key.startswith("pass:")]
     assert titles[0] == "pass:Init"
     assert titles[-1] == "pass:Loop 100"
-    assert len(titles) == 1 + TRACE_PASS_WINDOW
 
 
 def test_a_symbol_measured_on_its_own_sets_where_its_line_wraps() -> None:
@@ -2271,12 +2376,14 @@ def test_the_vertical_trace_widths_follow_the_run_not_a_reused_id() -> None:
     app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
     asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
     app.update_trace()
-    first = app.vertical_widths
-    assert first[0] is app.result
+    first = app.vertical_whole
+    assert first is not None
+    assert first.result is app.result
     asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
     app.update_trace()
-    assert app.vertical_widths[0] is app.result
-    assert app.vertical_widths[0] is not first[0]
+    assert app.vertical_whole is not None
+    assert app.vertical_whole.result is app.result
+    assert app.vertical_whole.result is not first.result
 
 
 def test_back_closes_the_call_window_opened_last_then_the_one_below() -> None:
@@ -2700,3 +2807,25 @@ def test_the_first_step_after_a_run_opens_a_folded_trace_once() -> None:
     asyncio.run(app.run_code(None))
     app.step_back(None)
     assert not app.trace_pane.collapsed
+
+
+def test_a_size_that_comes_after_the_trace_layout_changed() -> None:
+    """The vertical and horizontal tables share their columns: the size of the one just put
+    away is kept for its next build, and nothing is drawn from the other's columns."""
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.set_source("t ← 0\nfor i from 1 to 30\n  t ← t + i\nend for")
+    asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+    app.to_end(None)
+    grid = app.trace_grid
+    size: Any = SimpleNamespace(width=500.0, height=300.0)
+    vertical = [("__line__", "Line", 40.0), ("t", "t", 60.0), ("__output__", "Output", 90.0)]
+    horizontal = [("__code__", "Code", 120.0), ("pass:0", "Init", 60.0)]
+    grid.build_frozen(horizontal, [["t ← 0", "0"]])
+    grid.room_changed(size)
+    grid.rows_scrolled(scroll_event(0, 300, grid.rows.edges[-1]))
+    assert grid.room == 500.0
+    grid.build(vertical, [["1", "0", ""]])
+    assert sum(grid.widths[key] for key in grid.active_columns) == 500.0
+    size.width = 420.0
+    grid.passes_room_changed(size)
+    assert grid.passes.room == 420.0

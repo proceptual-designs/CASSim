@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 
-from cassim.core import ast, errors
+from cassim.core import angles, ast, errors
 from cassim.core.catalog.registry import Host, eager, lazy
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
@@ -80,7 +80,15 @@ def factor(host: Host, args: list[Value]) -> Value:
 
 eager("comDenom", 1, 2)(_rewrite(cas.common_denominator))
 eager("cFactor", 1, 2, cas=True)(_rewrite(cas.factor_over_gaussian_integers))
-eager("tExpand", 1, cas=True)(_rewrite(cas.expand_trig))
+
+
+@eager("tExpand", 1, cas=True)
+def t_expand(host: Host, args: list[Value]) -> Value:
+    """`tExpand`: `sin(x+30)` in Degree mode has cos(30) and sin(30) in it."""
+    unit = host.settings.angle
+    return map_value(
+        lambda value: Expr(angles.in_typed_unit(raw_of(value), unit, cas.expand_trig)), args[0]
+    )
 
 
 @eager("tCollect", 1, cas=True)
@@ -88,10 +96,13 @@ def t_collect(host: Host, args: list[Value]) -> Value:
     """`tCollect`; using sin²+cos²=1 gives the domain warning (emulator runs 7 and 8)."""
 
     def collect(value: Value) -> Value:
-        collected, pythagorean = cas.collect_trig_with_note(raw_of(value))
-        if pythagorean:
-            host.warn(errors.DOMAIN_WIDER)
-        return Expr(collected)
+        def joined(raw: Raw) -> Raw:
+            collected, pythagorean = cas.collect_trig_with_note(raw)
+            if pythagorean:
+                host.warn(errors.DOMAIN_WIDER)
+            return collected
+
+        return Expr(angles.in_typed_unit(raw_of(value), host.settings.angle, joined))
 
     return map_value(collect, args[0])
 

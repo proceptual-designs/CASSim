@@ -112,6 +112,7 @@ from cassim.devices.classpad.graph_table import (
     GraphFunction,
     GraphTable,
     Scales,
+    theta_in,
 )
 from cassim.devices.classpad.lessons import gsolve_path
 from cassim.devices.classpad.main import ENTRY, RESULT, Calculator, MainArea, Pair
@@ -121,6 +122,7 @@ from cassim.devices.classpad.ui.financial_view import FinancialView
 from cassim.devices.classpad.ui.sequence_view import SequenceView
 from cassim.devices.classpad.ui.spreadsheet_view import SpreadsheetView
 from cassim.devices.classpad.ui.statistics_view import StatisticsView
+from cassim.doc.library import CURRENT_KEY
 from cassim.doc.serialize import OPEN_EXTENSIONS, DocumentFileError
 from cassim.doc.share import LinkTooLongError, encode_text, unpack
 from cassim.graph.sampling import Window
@@ -2849,7 +2851,12 @@ class ClassPadApp:
         chosen = analysis.name if analysis is not None and analysis.action == "pick" else None
         size = self.plan.px(12) if self.device else self.cs(13)
         scene = self.graph.scene(
-            width, height, chosen, look=self.graph_format, label_size=size
+            width,
+            height,
+            chosen,
+            look=self.graph_format,
+            label_size=size,
+            angle=self.calculator.settings.angle,
         ).replace(self._sketch_layer(width, height))
         scene = self._with_analysis(scene)
         colours = _graph_colours(self.theme)
@@ -3491,7 +3498,8 @@ class ClassPadApp:
             return lambda: self._use_view_window(window, new_scales, new_theta)
 
         def initial() -> dict[str, str]:
-            shown.update(_view_texts(DEFAULT_WINDOW, DEFAULT_SCALES, DEFAULT_THETA))
+            usual = theta_in(DEFAULT_THETA, self.calculator.settings.angle)
+            shown.update(_view_texts(DEFAULT_WINDOW, DEFAULT_SCALES, usual))
             return dict(shown)
 
         if self.device:
@@ -4000,6 +4008,7 @@ class ClassPadApp:
         if error:
             self.shell.notice("Appearance", error)
         self.shell.has_unsaved = self.saved.dirty  # a reload for an update asks first
+        self.shell.export_work = self.export_file
         self.shell.close_topmost = self.close_topmost  # Back (SDD-15 section 8.5)
         self.shell.changed = self._browser_changed  # the page reports touch, Install, updates
         chosen = None if settings is None else basic_format.from_core(settings)
@@ -5617,8 +5626,36 @@ class ClassPadApp:
         self.page.show_dialog(dialog)
         return dialog
 
+    def use_settings(self, settings: Settings) -> None:
+        """New settings, for the entries that follow. A new angle unit draws the graphs again
+        in it, as `sin(x)` is another curve, and a default tθ range is still one turn."""
+        turned = settings.angle is not self.calculator.settings.angle
+        self.calculator.settings = settings
+        if turned:
+            self.graph.theta = theta_in(self.graph.theta, settings.angle)
+            self.page.run_task(self._define_again)
+
+    async def _define_again(self) -> None:
+        """Every graph line and sequence compiled again. Of the graphs drawn, those whose lines
+        have not changed since are drawn again; the others wait for the draw button."""
+        graph = self.graph
+        before = {f.name: (f.compiled, f.compiled2) for f in graph.functions}
+        await self._define_graphs()
+        for function in graph.functions:
+            name, (first, second) = function.name, before[function.name]
+            if graph.picture is None or first is None or graph.picture.get(name) != first:
+                continue
+            if function.compiled is not None:
+                graph.picture[name] = function.compiled
+            kind, drawn = graph.picture2.get(name, (function.kind, None))
+            if drawn == second:
+                graph.picture2[name] = (kind, function.compiled2)
+        await self.seq.compile_again()
+        self.analysis, self.shaded = None, []
+        self.refresh()
+
     def _default_setup(self) -> None:
-        self.calculator.settings = basic_format.default_settings()
+        self.use_settings(basic_format.default_settings())
         self.refresh()
 
     def open_basic_format(self) -> ft.AlertDialog:
@@ -5661,9 +5698,7 @@ class ClassPadApp:
                 "complex": "1" if complex_box.value else "0",
                 "decimal": "1" if decimal_box.value else "0",
             }
-            self.calculator.settings = basic_format.from_basic_format(
-                chosen, self.calculator.settings
-            )
+            self.use_settings(basic_format.from_basic_format(chosen, self.calculator.settings))
             self.refresh()
 
         dialog = ft.AlertDialog(
@@ -5802,7 +5837,7 @@ class ClassPadApp:
 
     def toggle(self, item: str) -> None:
         """A status bar word: the setting changes for the entries that follow."""
-        self.calculator.settings = basic_format.toggled(self.calculator.settings, item)
+        self.use_settings(basic_format.toggled(self.calculator.settings, item))
         self.refresh()
 
     def start_editing(self, index: int, text: str | None = None) -> None:
@@ -5946,7 +5981,7 @@ class ClassPadApp:
         `chosen` (the command line's settings) replaces its Basic Format before the entries
         are calculated, so the history shown is in the settings shown."""
         await self.saved.start()
-        text = await self.shell.read(AUTOSAVE_KEY)
+        text = await self.shell.read_kept(AUTOSAVE_KEY, CURRENT_KEY)
         try:
             kept = document.loads(text) if text else None
         except DocumentFileError:
@@ -5959,7 +5994,7 @@ class ClassPadApp:
         else:
             self.saved.fresh()
             if chosen is not None:
-                self.calculator.settings = chosen
+                self.use_settings(chosen)
         self.restored = True
 
     async def _open(self, kept: document.Saved) -> None:
@@ -5979,7 +6014,7 @@ class ClassPadApp:
             if kept.window is not None:
                 self.graph.window = Window(*kept.window)
             self.graph.scales = Scales(*kept.scales) if kept.scales else DEFAULT_SCALES
-            self.graph.theta = kept.theta or DEFAULT_THETA
+            self.graph.theta = theta_in(kept.theta or DEFAULT_THETA, kept.settings.angle)
             self.original_window, self.previous_window = self.graph.window, None
             self.original_scales = self.graph.scales
             self.table_typed = {}

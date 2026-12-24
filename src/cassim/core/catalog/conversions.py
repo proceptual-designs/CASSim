@@ -8,7 +8,7 @@ from cassim.core.catalog.registry import Host, conversion, eager
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
 from cassim.core.parser import parse
-from cassim.core.settings import Angle, Domain
+from cassim.core.settings import Angle, Domain, VectorFormat
 from cassim.core.valueops import (
     list_of,
     map_value,
@@ -169,7 +169,9 @@ def polar_form(value: Expr, host: Host) -> Value:
         )
     else:
         turned = angles.from_radians(argument, settings.angle)
-        text = f"({_show(host, modulus)}∠{_show(host, turned)})"
+        # the quarter turn first, as the device writes it: `(5∠90-tan⁻¹(3/4))`
+        angle = re.sub(r"^-([^+]*)\+(\d+)$", r"\2-\1", _show(host, turned))
+        text = f"({_show(host, modulus)}∠{angle})"
     return Shown(value, text)
 
 
@@ -181,6 +183,27 @@ def to_polar(host: Host, value: Value, args: list[Value]) -> Value:
 @conversion("Rect")
 def to_rectangular(host: Host, value: Value, args: list[Value]) -> Value:
     return map_value(lambda v: Expr(cas.rectangular(raw_of(v))), value)
+
+
+def asks_for_parts(line: ast.Line) -> bool:
+    """Whether the entry ends in ▶Rect: a vector is then shown by its parts, whatever the
+    Vector format."""
+    last: ast.Node | None = line.statements[-1] if line.statements else None
+    if isinstance(last, ast.Assign | ast.Store):
+        last = last.value
+    return (
+        isinstance(last, ast.Convert)
+        and isinstance(last.target, ast.Name)
+        and last.target.text.casefold() == "rect"
+    )
+
+
+def _is_vector(value: Value) -> bool:
+    """One row or one column of two or three numbers."""
+    if not isinstance(value, MatrixValue):
+        return False
+    sizes = sorted((len(value.rows), len(value.rows[0])))
+    return sizes[0] == 1 and sizes[1] in (2, _SPACE_VECTOR_PARTS)
 
 
 def _vector_row(texts: list[str]) -> str:
@@ -215,6 +238,34 @@ def to_spherical(host: Host, value: Value, args: list[Value]) -> Value:
         "∠" + _show(host, angles.from_radians(polar, settings.angle)),
     ]
     return Shown(value, _vector_row(shown))
+
+
+def in_vector_format(host: Host, value: Value) -> Value:
+    """A result as the document's Vector format shows it: a one-row or one-column matrix of
+    two or three parts by its length and angles. Only the display changes. Two parts are
+    `[r ∠θ]` in both formats (a guess: `simulator-todo.md`, AS4)."""
+    vector = host.settings.vector
+    if vector is VectorFormat.RECTANGULAR or not _is_vector(value):
+        return value
+    assert isinstance(value, MatrixValue)
+    column = len(value.rows) > 1
+    cells = [row[0] for row in value.rows] if column else list(value.rows[0])
+    if not all(isinstance(cell, Expr) for cell in cells):
+        return value  # an empty element, say
+    parts = [raw_of(cell) for cell in cells]
+    angle = host.settings.angle
+    if len(parts) == _SPACE_VECTOR_PARTS and vector is VectorFormat.SPHERICAL:
+        radius, *turns = cas.spherical(*parts)
+        rest: list[Raw] = []
+    else:
+        radius, turn = cas.cylindrical(parts[0], parts[1])
+        turns, rest = [turn], parts[2:]
+    shown = [
+        _show(host, radius),
+        *("∠" + _show(host, angles.from_radians(turn, angle)) for turn in turns),
+        *(_show(host, part) for part in rest),
+    ]
+    return Shown(value, f"[{';'.join(shown)}]" if column else _vector_row(shown))
 
 
 # ---- strings, lists and matrices -------------------------------------------------------------

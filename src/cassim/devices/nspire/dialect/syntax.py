@@ -55,4 +55,5 @@ SYNTAX = Syntax(
     arrow_name=r"(freqTable|list|mat|exp|P|R)(?:▶|►|@>)(list|mat|Rx|Ry|Pr|Pθ|Ptheta)(?=\()",
     own_name_call_errors=True,  # `x(4-x)` (tutorials check, T15)
     sum_argument_factored=True,  # `f(x+h)` is `(x+h)·(x+h-3)` (tutorials check, T10)
+    stored_values_follow=True,  # `a:=x+1`, `x:=2`: a is 3 (check 6)
 )

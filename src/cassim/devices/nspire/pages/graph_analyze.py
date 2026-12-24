@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any
 from cassim.device.menu import MenuItem
 from cassim.devices.nspire.pages import graph_tools
 from cassim.devices.nspire.pages.graph_tools import Tool, coordinate_text, plotted, to_graph
+from cassim.graph import curves
 from cassim.graph.analysis import (
     bounded_area,
     derivative,
@@ -40,7 +41,7 @@ from cassim.graph.analysis import (
     middle_zero,
 )
 from cassim.graph.sampling import sample_function
-from cassim.graph.scene import Align, Box, Dots, Fill, Label, Segments, Shape, Stroke
+from cassim.graph.scene import Align, Box, Dots, Fill, Label, Polyline, Segments, Shape, Stroke
 from cassim.graph.zoom import parse_window_value
 
 if TYPE_CHECKING:
@@ -64,8 +65,11 @@ ITEMS: tuple[tuple[str, str, int, int], ...] = (
 _SPEC = {name: (label, graphs, bounds) for name, label, graphs, bounds in ITEMS}
 # A point Enter leaves during a trace (R6-A3): kept like the results, not on the menu
 _SPEC["point"] = ("Point", 1, 1)
+# The items for functions alone: the others work on parametric, polar and relation graphs too
+_FUNCTIONS_ONLY = frozenset(("inflection", "integral", "bounded", "point"))
 _POINTER_STEPS = 160  # 2 handheld px a press, as the zoom pointer (R6-A6)
 _SHADE_POINTS = 80
+_KEPT_RESULTS = 50
 _MIN_FILL_POINTS = 2
 _EDGE = 1e-6  # a turning point this close to a bound (as a share of the span) is the bound
 _TINY = 1e-8  # a found coordinate this small is shown as 0, as the device does
@@ -104,7 +108,8 @@ class AnalysisObject:
         _, graphs, count = _SPEC[kind]
         if len(names) != graphs or not all(isinstance(name, str) for name in names):
             return None
-        if len(bounds) != count or not all(
+        most = 2 if kind == "dydx" else count  # and y, on a graph with several at one x
+        if not count <= len(bounds) <= most or not all(
             isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
             for value in bounds
         ):
@@ -139,17 +144,46 @@ class Result:
 
 
 NEEDS_TWO = "Needs two graphs on the page"
+FUNCTIONS_ONLY = "Works on functions only"
+
+
+def usable(graphs: Graphs, kind: str) -> list[int]:
+    """The shown graphs an item can use: functions, and for most items parametric, polar and
+    relation graphs too."""
+    from cassim.devices.nspire.pages import graph_curves  # noqa: PLC0415
+
+    functions = plotted(graphs)
+    if kind in _FUNCTIONS_ONLY:
+        return functions
+    return [
+        index
+        for index, entry in enumerate(graphs.functions)
+        if index in functions
+        or (entry.visible and graph_curves.as_curve(graphs, entry) is not None)
+    ]
+
+
+def _greyed(graphs: Graphs, kind: str, needed: int) -> str:
+    """Why an item cannot be used on this page, or nothing."""
+    if len(usable(graphs, kind)) >= needed:
+        return ""
+    if kind in _FUNCTIONS_ONLY and len(usable(graphs, "zero")) >= needed:
+        return FUNCTIONS_ONLY
+    return NEEDS_TWO
 
 
 def menu(graphs: Graphs | None = None) -> MenuItem:
     """Analyze Graph. Given the page, an item that needs more graphs than it shows is greyed
     and says so (a graph's context menu: TIN-G12, no item silently does nothing)."""
-    shown = None if graphs is None else len(plotted(graphs))
+    why = {
+        name: "" if graphs is None else _greyed(graphs, name, needed)
+        for name, _, needed, _ in ITEMS
+    }
     items = tuple(
-        MenuItem(label, "graphs", f"analyze:{name}", key=str(number))
-        if shown is None or shown >= needed
-        else MenuItem(label, key=str(number), hint=NEEDS_TWO, enabled=False)
-        for number, (name, label, needed, _) in enumerate(ITEMS, start=1)
+        MenuItem(label, key=str(number), hint=why[name], enabled=False)
+        if why[name]
+        else MenuItem(label, "graphs", f"analyze:{name}", key=str(number))
+        for number, (name, label, _, _) in enumerate(ITEMS, start=1)
     )
     return MenuItem(
         "Analyze graph",
@@ -187,7 +221,7 @@ def result(graphs: Graphs, item: AnalysisObject) -> Result | None:
     """The object's result from the functions as they are now, or None if there is none."""
     functions = [_function(graphs, name) for name in item.names]
     if any(function is None for function in functions):
-        return None
+        return _curve_result(graphs, item)
     first = functions[0]
     assert first is not None
     second = functions[-1]
@@ -215,11 +249,51 @@ def result(graphs: Graphs, item: AnalysisObject) -> Result | None:
         return None
 
 
+def _curve_result(graphs: Graphs, item: AnalysisObject) -> Result | None:
+    """A result on graphs of which one at least is not a function (`cassim.graph.curves`).
+    Worked out again only when a graph or the window changes: every drawing asks for it."""
+    from cassim.devices.nspire.pages import graph_curves  # noqa: PLC0415
+
+    entries = [entry for name in item.names for entry in graphs.functions if entry.name == name]
+    if item.kind in _FUNCTIONS_ONLY or len(entries) != len(item.names):
+        return None
+    key = (item, graphs.window, *((e.compiled, e.relation, e.span, *e.traced) for e in entries))
+    if key in graphs.worked_out:
+        return graphs.worked_out[key]
+    found = [graph_curves.as_curve(graphs, entry) for entry in entries]
+    if any(curve is None for curve in found):
+        return None
+    outcome = _on_curves([curve for curve in found if curve is not None], item)
+    if len(graphs.worked_out) > _KEPT_RESULTS:
+        graphs.worked_out.clear()
+    graphs.worked_out[key] = outcome
+    return outcome
+
+
+def _on_curves(found: list[curves.Curve], item: AnalysisObject) -> Result | None:
+    first, second = found[0], found[-1]
+    if item.kind == "dydx":
+        x, y = (*item.bounds, 0.0)[:2]
+        slope = curves.gradient(first, (x, y))
+        return None if slope is None else Result(*slope)
+    lower, upper = min(item.bounds), max(item.bounds)
+    if item.kind in ("minimum", "maximum"):
+        point = curves.turning_point(first, lower, upper, highest=item.kind == "maximum")
+    else:
+        points = (
+            curves.zeros(first, lower, upper)
+            if item.kind == "zero"
+            else curves.crossings(first, second, lower, upper)
+        )
+        point = curves.nearest_middle(points, lower, upper)
+    return None if point is None else Result(point)
+
+
 def start(graphs: Graphs, kind: str) -> None:
     if kind not in _SPEC:
         msg = f"unknown Analyze Graph item {kind!r}"
         raise ValueError(msg)
-    indices = plotted(graphs)
+    indices = usable(graphs, kind)
     needed = _SPEC[kind][1]
     if len(indices) < needed:
         return  # nothing to analyse
@@ -265,9 +339,13 @@ def _set_bound(graphs: Graphs, x: float) -> None:
     state.bounds.append(x)
     if len(state.bounds) < count:
         return
+    if state.analysis == "dydx" and _function(graphs, state.picked[0]) is None:
+        # which side of the curve: the pointer's
+        width, height = graphs.viewport_size
+        state.bounds.append(to_graph(graphs, *(state.pointer or (width / 2, height / 2)))[1])
     item = AnalysisObject(state.analysis, tuple(state.picked), tuple(state.bounds))
     state.bounds = []
-    if len(plotted(graphs)) > _SPEC[state.analysis][1]:
+    if len(usable(graphs, state.analysis)) > _SPEC[state.analysis][1]:
         state.picked = []
     if result(graphs, item) is None:
         label = _SPEC[item.kind][0].lower()
@@ -302,7 +380,7 @@ def key(graphs: Graphs, binding: Binding) -> bool:
         step = width / _POINTER_STEPS
         state.pointer = (min(max(x + (step if action == "right" else -step), 0), width), y)
     elif action in ("up", "down") and picking:
-        indices = plotted(graphs)
+        indices = usable(graphs, state.analysis)
         position = indices.index(state.trace_index) if state.trace_index in indices else 0
         state.trace_index = indices[(position + (1 if action == "down" else -1)) % len(indices)]
         state.hovered = graphs.functions[state.trace_index].name  # drawn thick
@@ -347,11 +425,18 @@ def _enter(graphs: Graphs, pointer_x: float) -> None:
 
 def _nearest(graphs: Graphs, gx: float, gy: float) -> list[int]:
     """The plotted graphs not yet picked that have a value at gx, nearest (gx, gy) first."""
+    from cassim.devices.nspire.pages import graph_curves  # noqa: PLC0415
+
     state = graphs.tools
     found: list[tuple[float, int]] = []
-    for index in plotted(graphs):
+    for index in usable(graphs, state.analysis):
         entry = graphs.functions[index]
         function = _function(graphs, entry.name)
+        if function is None and entry.name not in state.picked:
+            points = [p for line in graph_curves.lines(graphs, entry) for p in line]
+            if points:
+                found.append((min(math.dist(p, (gx, gy)) for p in points), index))
+            continue
         try:
             value = function(gx) if function is not None else math.nan
         except ArithmeticError, ValueError, TypeError:
@@ -372,8 +457,11 @@ def hover(graphs: Graphs, x: float, y: float) -> None:
         return
     state.pointer = (x, y)
     if len(state.picked) < _SPEC[state.analysis][1]:
-        want = graph_pick.Want(frozenset((graph_pick.CURVE,)))
+        only = state.analysis in _FUNCTIONS_ONLY
+        want = graph_pick.Want(frozenset((graph_pick.CURVE,)), functions=only)
         found = graph_pick.pick(graphs, x, y, graph_pick.MOUSE, want)
+        if found is not None and int(found.which) not in usable(graphs, state.analysis):
+            found = None  # a scatter plot, a sequence or a differential equation
         name = "" if found is None else graphs.functions[int(found.which)].name
         state.hovered = "" if name in state.picked else name
         if state.hovered:
@@ -613,11 +701,21 @@ def _hovered(
 ) -> list[Shape]:
     """While `graph?` is asked: the graph a click takes drawn thick, and its tag beside the
     pointer (R9-G7: "graph f2"). A chosen graph is drawn as usual (R9-J4)."""
+    from cassim.devices.nspire.pages import graph_curves  # noqa: PLC0415
+
     name = graphs.tools.hovered
-    function = _function(graphs, name) if name else None
-    if function is None:
+    entry = next((item for item in graphs.functions if name and item.name == name), None)
+    if entry is None:
         return []
-    found: list[Shape] = list(sample_function(function, viewport, stroke=Stroke(colour(name), 5.0)))
+    stroke = Stroke(colour(name), 5.0)
+    found: list[Shape] = []
+    if entry.compiled is not None:
+        found += sample_function(entry.compiled, viewport, stroke=stroke)
+    else:
+        size = viewport.width, viewport.height
+        for line in graph_curves.lines(graphs, entry):
+            shown = tuple(viewport.window.to_screen(*point, *size) for point in line)
+            found.append(Polyline(shown, stroke))
     x, y = pointer
     width = viewport.width
     found.append(Label(min(x + 10, width - 60 * graphs.text_scale), y + 10, f"graph {name}", 11))

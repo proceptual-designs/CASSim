@@ -310,6 +310,8 @@ self.addEventListener("fetch", (event) => {{
 }});
 """
 
+# overscroll-behavior-x: a sideways swipe on a touchpad with nothing left to scroll, such as past
+# the start of the horizontal trace, went back in the browser's history and so left the app.
 HEAD_TAGS = f"""<link rel="manifest" href="manifest.webmanifest">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="{THEME}">
@@ -317,6 +319,7 @@ HEAD_TAGS = f"""<link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <style>
+html,body{{overscroll-behavior-x:none}}
 #cassim-splash{{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;
 justify-content:center;gap:16px;background:{THEME};color:#e8e8e8;font:16px system-ui,sans-serif}}
 #cassim-splash progress{{width:min(320px,70vw);height:8px}}

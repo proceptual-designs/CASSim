@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import contextlib
+from bisect import bisect_left, bisect_right
 from collections.abc import Callable
+from dataclasses import dataclass, field
+from itertools import accumulate
 from typing import cast
 
 import flet as ft
@@ -19,8 +22,17 @@ TEXT_SIZE = 12
 CHAR_WIDTH = 7.2
 CELL_PADDING = 16
 GRIP_WIDTH = 16
+CARET_WIDTH = 4  # text that can be selected keeps room for a caret
 MIN_FITTED_WIDTH = 48
 MAX_FITTED_WIDTH = 300
+# Flet sends every cell it is given, so a long table builds only the part near the view, with
+# blank space for the rest: the scroll bar covers the whole run (Simon, 2026-12-24; before,
+# rows more than 200 and passes more than 40 back were hidden). A shorter table is all built.
+WHOLE_ROWS = 200
+WHOLE_PASSES = 40
+ROWS_AROUND = 2400.0  # pixels built past each edge of the view, for a scroll to move into
+PASSES_AROUND = 1500.0
+ROOM_GUESS = 300.0  # the view's size until the page has laid it out
 
 # (key, title, default width): `__line__` is the fixed Line column, `__output__` Calcs / Output.
 Column = tuple[str, str, float]
@@ -35,8 +47,78 @@ def fit_width(title: str, values: list[str]) -> float:
     """A column just wide enough for its title and its longest cell, so short values do not
     leave space and longer ones do not wrap (up to MAX_FITTED_WIDTH)."""
     longest = max((len(value) for value in values), default=0)
-    wanted = max(longest * CHAR_WIDTH, len(title) * CHAR_WIDTH + GRIP_WIDTH) + CELL_PADDING
+    wanted = (
+        max(longest * CHAR_WIDTH + CARET_WIDTH, len(title) * CHAR_WIDTH + GRIP_WIDTH) + CELL_PADDING
+    )
     return min(MAX_FITTED_WIDTH, max(MIN_FITTED_WIDTH, round(wanted)))
+
+
+@dataclass
+class Reach:
+    """Which items of a long line of them (a table's rows, or its passes) to build: those in
+    view and `around` pixels each side. `edges` holds where each starts, then the end."""
+
+    whole: int  # up to this many items are all built
+    around: float
+    edges: list[float] = field(default_factory=lambda: [0.0])
+    offset: float = 0.0  # where the page is scrolled to
+    room: float = ROOM_GUESS
+    aim: int | None = None  # the item kept in view, until the user scrolls away
+    first: int = 0
+    last: int = 0  # one past the last item built
+
+    def lay_out(self, sizes: list[float]) -> None:
+        self.edges = [0.0, *accumulate(sizes)]
+        self.offset = min(self.offset, max(0.0, self.edges[-1] - self.room))
+
+    def choose(self) -> None:
+        count = len(self.edges) - 1
+        self.first, self.last = 0, count
+        if count > self.whole:
+            self.first = max(0, bisect_right(self.edges, self.offset - self.around) - 1)
+            end = bisect_left(self.edges, self.offset + self.room + self.around)
+            self.last = min(count, end)
+
+    @property
+    def before(self) -> float:
+        """The blank space standing for the items before those built."""
+        return self.edges[self.first]
+
+    @property
+    def after(self) -> float:
+        return self.edges[-1] - self.edges[self.last]
+
+    def running_out(self) -> bool:
+        """Whether the view has come near the end of what is built."""
+        near = self.around / 3
+        return (self.first > 0 and self.before > self.offset - near) or (
+            self.after > 0 and self.edges[self.last] < self.offset + self.room + near
+        )
+
+    def show(self, item: int) -> bool:
+        """Keep `item` in view; whether the page has to scroll for it."""
+        self.aim = item
+        if not 0 <= item < len(self.edges) - 1:
+            return False
+        start, end = self.edges[item], self.edges[item + 1]
+        offset = self.offset
+        if end > offset + self.room:
+            offset = end - self.room
+        offset = max(0.0, min(offset, start))
+        moved = abs(offset - self.offset) >= 1
+        self.offset = offset
+        return moved
+
+    def scrolled(self, event: ft.OnScrollEvent) -> bool:
+        """Take in a scroll of the page; whether more must be built. A cell's own text can
+        scroll and reports it here too: its length is not this line's, so it is left out."""
+        length = event.max_scroll_extent + event.viewport_dimension
+        if abs(length - self.edges[-1]) > 2:  # noqa: PLR2004 (rounding)
+            return False
+        if abs(event.pixels - self.offset) >= 1:
+            self.aim = None
+        self.offset, self.room = max(0.0, event.pixels), event.viewport_dimension
+        return self.running_out()
 
 
 class TraceGrid:
@@ -74,7 +156,18 @@ class TraceGrid:
         self._look: tuple[object, ...] = ()
         self._rows: dict[tuple[object, ...], ft.Row] = {}
         self._headers: list[ft.Container] = []
-        self.body = ft.Column([], scroll=ft.ScrollMode.AUTO, expand=True, spacing=0)
+        self._table: tuple[list[list[str]], dict[int, int]] = ([], {})
+        self.frozen_shown = False  # which layout was built last: they share the columns
+        self.rows = Reach(WHOLE_ROWS, ROWS_AROUND)
+        self.passes = Reach(WHOLE_PASSES, PASSES_AROUND)
+        self.body = ft.Column(
+            [],
+            scroll=ft.ScrollMode.AUTO,
+            expand=True,
+            spacing=0,
+            on_scroll=self.rows_scrolled,
+            scroll_interval=50,
+        )
         self.header_row = ft.Row([], spacing=0, tight=True)
         self.grid = ft.Row(
             [],
@@ -88,7 +181,35 @@ class TraceGrid:
         # fills what the other columns leave, so the table is no wider than its pane and the
         # body's scroll bar, at the table's right edge, is in sight (Simon, 2026-12-20)
         self.room: float | None = None
-        self.frozen: ft.Column | None = None  # the kept first column, in `build_frozen`
+        # `build_frozen`'s parts, kept between draws so a Step leaves the table where it is
+        # scrolled to: the kept first column, the passes beside it, and the cells drawn.
+        self.frozen = ft.Column([], spacing=0, tight=True)
+        self.lines = ft.Column([], spacing=0, tight=True)
+        self.sideways = ft.Row(
+            [self.lines],
+            scroll=ft.ScrollMode.AUTO,
+            expand=True,
+            spacing=0,
+            on_scroll=self.passes_scrolled,
+            scroll_interval=50,
+            on_size_change=self.passes_room_changed,
+            size_change_interval=100,
+        )
+        self.frozen_view = ft.Column(
+            [
+                ft.Row(
+                    [self.frozen, self.sideways],
+                    spacing=0,
+                    vertical_alignment=ft.CrossAxisAlignment.START,
+                )
+            ],
+            scroll=ft.ScrollMode.AUTO,
+            expand=True,
+            spacing=0,
+        )
+        self._frozen_look: tuple[object, ...] = ()
+        self._titles: list[Column] = []
+        self._cells: dict[tuple[int, int, str], ft.Container] = {}
 
     def px(self, size: float) -> float:
         return size * self.scale
@@ -98,16 +219,15 @@ class TraceGrid:
         columns: list[Column],
         rows: list[list[str]],
         calls: dict[int, int] | None = None,
-        first_step: int = 1,
     ) -> ft.Control:
-        """`first_step` is the step the first row is: a Line cell's hint says which step its
-        row is (rows hidden above a long table shift it)."""
+        """The table, a row for each of `rows`. When it has more rows than the last draw or
+        fewer (a Step, Last, Back), the last one is brought into view."""
+        self.frozen_shown = False
         for key, _, default in columns:
             if key not in self.resized:
                 self.widths[key] = self.px(default)
         self.active_columns = [key for key, _, _ in columns]
         self.fill_output()
-        self.resize_controls = {key: [] for key in self.active_columns}
         look = (
             tuple(columns),
             tuple(self.widths[key] for key in self.active_columns),
@@ -118,34 +238,11 @@ class TraceGrid:
             self._look = look
             self._rows = {}
             self._headers = [self._header(key, title) for key, title, _ in columns]
-        for key, control in zip(self.active_columns, self._headers, strict=True):
-            self.resize_controls[key].append(control)
-        rows_kept: dict[tuple[object, ...], ft.Row] = {}
-        body_rows: list[ft.Control] = []
-        calls = calls or {}
-        for number, row in enumerate(rows):
-            step = first_step + number
-            call = calls.get(number)
-            row_key = (step, tuple(row), call)
-            drawn = self._rows.get(row_key)
-            if drawn is None:
-                drawn = ft.Row(
-                    [
-                        self._call_cell(key, value, call)
-                        if key == "__output__" and call is not None
-                        else self._cell(key, value, f"Step {step}")
-                        for key, value in zip(self.active_columns, row, strict=True)
-                    ],
-                    spacing=0,
-                    tight=True,
-                    height=self.px(ROW_HEIGHT),
-                )
-            rows_kept[row_key] = drawn
-            for key, control in zip(self.active_columns, drawn.controls, strict=True):
-                self.resize_controls[key].append(cast("ft.Container", control))
-            body_rows.append(drawn)
-        self._rows = rows_kept
-        self.body.controls = body_rows
+        moved = len(rows) != len(self._table[0])
+        self._table = (rows, calls or {})
+        self.rows.lay_out([self.px(ROW_HEIGHT)] * len(rows))
+        scroll = moved and self.rows.show(len(rows) - 1)
+        self._draw_rows()
         self.header_row.controls = list(self._headers)
         width = sum(self.widths[key] for key, _, _ in columns)
         if self.container is None:
@@ -154,52 +251,154 @@ class TraceGrid:
             )
             self.grid.controls = [self.container]
         self.container.width = width
+        if scroll:
+            self._scroll(self.body, self.rows)
         return self.grid
 
-    def build_frozen(self, columns: list[Column], rows: list[list[str]]) -> ft.Control:
+    def _draw_rows(self) -> None:
+        """Build the rows near the view, keeping those already built."""
+        rows, calls = self._table
+        self.rows.choose()
+        self.resize_controls = {
+            key: [header] for key, header in zip(self.active_columns, self._headers, strict=True)
+        }
+        kept: dict[tuple[object, ...], ft.Row] = {}
+        drawn: list[ft.Control] = []
+        for number in range(self.rows.first, self.rows.last):
+            row, call = rows[number], calls.get(number)
+            row_key = (number, tuple(row), call)
+            control = self._rows.get(row_key)
+            if control is None:
+                control = ft.Row(
+                    [
+                        self._call_cell(key, value, call)
+                        if key == "__output__" and call is not None
+                        else self._cell(key, value, f"Step {number + 1}")
+                        for key, value in zip(self.active_columns, row, strict=True)
+                    ],
+                    spacing=0,
+                    tight=True,
+                    height=self.px(ROW_HEIGHT),
+                )
+            kept[row_key] = control
+            for key, cell in zip(self.active_columns, control.controls, strict=True):
+                assert isinstance(cell, ft.Container)
+                self.resize_controls[key].append(cell)
+            drawn.append(control)
+        self._rows = kept
+        if self.rows.before:
+            drawn.insert(0, ft.Container(height=self.rows.before))
+        if self.rows.after:
+            drawn.append(ft.Container(height=self.rows.after))
+        self.body.controls = drawn
+
+    def build_frozen(
+        self, columns: list[Column], rows: list[list[str]], reached: int = 0
+    ) -> ft.Control:
         """The table with its first column kept in place while the rest scrolls sideways (the
         horizontal trace's Code column, as the vertical trace keeps its header row: Simon,
-        2026-12-21). Both parts scroll up and down together; the header row scrolls with them."""
+        2026-12-21). Both parts scroll up and down together; the header row scrolls with them.
+        `reached` is the pass the cursor is in (0 is Init): it is brought into view when the
+        cells have changed (a Step, Last, Back)."""
+        self.frozen_shown = True
         for key, _, default in columns:
             if key not in self.resized:
                 self.widths[key] = self.px(default)
         self.active_columns = [key for key, _, _ in columns]
+        look = (
+            tuple(columns),
+            tuple(self.widths[key] for key in self.active_columns),
+            self.scale,
+            self.edge,
+            len(rows),
+        )
+        if look != self._frozen_look:
+            self._frozen_look = look
+            self._cells = {}
+            self.lines.controls = [
+                ft.Row([], spacing=0, tight=True, height=self.px(ROW_HEIGHT))
+                for _ in range(len(rows) + 1)
+            ]
+        self._titles = columns
+        moved = rows != self._table[0]
+        self._table = (rows, {})
+        self.passes.lay_out([self.widths[key] for key in self.active_columns[1:]])
+        scroll = moved and self.passes.show(reached)
+        self._draw_passes()
+        if scroll:
+            self._scroll(self.sideways, self.passes)
+        return self.frozen_view
+
+    def _draw_passes(self) -> None:
+        """Build the passes near the view, keeping the cells already built."""
+        rows, _ = self._table
+        self.passes.choose()
         self.resize_controls = {key: [] for key in self.active_columns}
-        self._look, self._rows = (), {}  # the shared grid's kept rows are not these
-        headers = [self._header(key, title) for key, title, _ in columns]
-        cells = [
-            [self._cell(key, value) for key, value in zip(self.active_columns, row, strict=True)]
-            for row in rows
-        ]
-        for index, key in enumerate(self.active_columns):
-            self.resize_controls[key] = [headers[index], *(row[index] for row in cells)]
-        first = ft.Column([headers[0], *(row[0] for row in cells)], spacing=0, tight=True)
-        rest = ft.Column(
-            [
-                ft.Row(list[ft.Control](headers[1:]), spacing=0, tight=True),
-                *(
-                    ft.Row(
-                        list[ft.Control](row[1:]), spacing=0, tight=True, height=self.px(ROW_HEIGHT)
-                    )
-                    for row in cells
-                ),
-            ],
-            spacing=0,
-            tight=True,
-        )
-        self.frozen = first
-        return ft.Column(
-            [
-                ft.Row(
-                    [first, ft.Row([rest], scroll=ft.ScrollMode.AUTO, expand=True, spacing=0)],
-                    spacing=0,
-                    vertical_alignment=ft.CrossAxisAlignment.START,
-                )
-            ],
-            scroll=ft.ScrollMode.AUTO,
-            expand=True,
-            spacing=0,
-        )
+        kept: dict[tuple[int, int, str], ft.Container] = {}
+
+        def cell(line: int, column: int) -> ft.Container:
+            key, title, _ = self._titles[column]
+            text = title if line == 0 else rows[line - 1][column]
+            control = self._cells.get((line, column, text))
+            if control is None:
+                control = self._header(key, title) if line == 0 else self._cell(key, text)
+            kept[line, column, text] = control
+            self.resize_controls[key].append(control)
+            return control
+
+        self.frozen.controls = [cell(line, 0) for line in range(len(rows) + 1)]
+        for line, row in enumerate(self.lines.controls):
+            assert isinstance(row, ft.Row)
+            drawn: list[ft.Control] = [
+                cell(line, column + 1) for column in range(self.passes.first, self.passes.last)
+            ]
+            if self.passes.before:
+                drawn.insert(0, ft.Container(width=self.passes.before))
+            if self.passes.after:
+                drawn.append(ft.Container(width=self.passes.after))
+            row.controls = drawn
+        self._cells = kept
+
+    # ---- scrolling ----------------------------------------------------------------------------
+
+    def rows_scrolled(self, event: ft.OnScrollEvent) -> None:
+        if self.rows.scrolled(event) and not self.frozen_shown:
+            self._draw_rows()
+            _safe_update(self.body)
+
+    def passes_scrolled(self, event: ft.OnScrollEvent) -> None:
+        if self.passes.scrolled(event) and self.frozen_shown:
+            self._draw_passes()
+            _safe_update(self.lines)
+
+    def passes_room_changed(self, event: ft.LayoutSizeChangeEvent) -> None:
+        self.passes.room = event.width
+        if not self.frozen_shown:  # the layout changed before this came: for the next build
+            return
+        self._settle(self.passes)
+        self._draw_passes()
+        _safe_update(self.lines)
+        self._scroll(self.sideways, self.passes)
+
+    @staticmethod
+    def _settle(reach: Reach) -> None:
+        """The view's size changed: the item it was showing stays in view."""
+        reach.offset = min(reach.offset, max(0.0, reach.edges[-1] - reach.room))
+        if reach.aim is not None:
+            reach.show(reach.aim)
+
+    @staticmethod
+    def _scroll(control: ft.ScrollableControl, reach: Reach) -> None:
+        """Scroll the page to where the table is built. (A table put back on the page, after
+        its pane was folded or the layout changed, starts again at the top: its size comes
+        in, and `room_changed` calls this.)"""
+
+        async def move() -> None:
+            with contextlib.suppress(RuntimeError, TimeoutError):  # taken off the page
+                await control.scroll_to(offset=reach.offset, duration=0)
+
+        with contextlib.suppress(RuntimeError):  # not on a page
+            cast("ft.Control", control).page.run_task(move)
 
     def fill_output(self) -> bool:
         """Widen Calcs / Output, unless dragged to a width, to fill the room the other
@@ -215,6 +414,17 @@ class TraceGrid:
         return True
 
     def room_changed(self, event: ft.LayoutSizeChangeEvent) -> None:
+        self.rows.room = max(self.px(ROW_HEIGHT), event.height - self.px(ROW_HEIGHT))
+        if self.frozen_shown:  # the layout changed before this came: for the next build
+            self.room = event.width
+            return
+        self._settle(self.rows)
+        self._draw_rows()
+        _safe_update(self.body)
+        self._scroll(self.body, self.rows)
+        self.fill_room(event)
+
+    def fill_room(self, event: ft.LayoutSizeChangeEvent) -> None:
         if self.room is not None and abs(event.width - self.room) < 1:
             return
         self.room = event.width
@@ -243,6 +453,8 @@ class TraceGrid:
         self.widths[key] = min(420, max(48, current + event.global_delta.x))
         self.resized.add(key)
         self.show_widths(key)
+        if key.startswith("pass:"):  # the passes after it moved
+            self.passes.lay_out([self.widths[column] for column in self.active_columns[1:]])
         if self.fill_output():  # Calcs / Output takes up the room the column gave or took
             self.show_widths("__output__")
 

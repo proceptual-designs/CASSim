@@ -164,8 +164,7 @@ cases:
     captured: '2026-11-13'
     reviewed_by: claude (transcribed from Cowork's check 6 part B results); human review pending
     evidence: ../docs/testing/pages-shots-6/B-A8-angle-paren.png
-  status: xfail
-  xfail_reason: CASSim does not yet allow ∠ inside brackets.
+  status: pass
 - id: c6.display.float3-small
   course: none
   settings:
@@ -361,8 +360,7 @@ cases:
     captured: '2026-11-13'
     reviewed_by: claude (transcribed from Cowork's check 6 part B results); human review pending
     evidence: ../docs/testing/pages-shots-6/B-D2a-sin1-degree.png, ../docs/testing/pages-shots-6/B-D2b-sin1-plus-1-degree.png
-  status: xfail
-  xfail_reason: CASSim prints sin(1)+1 in Degree mode as sin(π/180)+1.
+  status: pass
 - id: c6.gradian.degree-sign
   course: none
   settings:
@@ -494,8 +492,7 @@ cases:
     captured: '2026-11-13'
     reviewed_by: claude (transcribed from Cowork's check 6 part B results); human review pending
     evidence: ../docs/testing/pages-shots-6/B-C4-a-x-plus-1.png
-  status: xfail
-  xfail_reason: CASSim keeps a stored value fixed; the simulator evaluates x+1 again when a is used.
+  status: pass
 - id: c6.cmd.matched
   course: none
   settings: *id001
@@ -632,8 +629,7 @@ cases:
     captured: '2026-11-13'
     reviewed_by: claude (transcribed from Cowork's check 6 part B results); human review pending
     evidence: ../docs/testing/pages-shots-6/B-D12-solve-nonlinear-system.png, ../docs/testing/pages-shots-6/B-D18-integral-sinx-over-x.png
-  status: xfail
-  xfail_reason: CASSim gives Domain error for the system and Si(2)-Si(1) for the integral; the simulator gives decimals.
+  status: pass
 - id: c6.cmd.nsolve-fmin
   course: none
   settings: *id001
@@ -653,8 +649,7 @@ cases:
     captured: '2026-11-13'
     reviewed_by: claude (transcribed from Cowork's check 6 part B results); human review pending
     evidence: ../docs/testing/pages-shots-6/B-D15-nsolve-x3-x.png, ../docs/testing/pages-shots-6/B-D16-fmin-x3.png
-  status: xfail
-  xfail_reason: CASSim's nSolve starts elsewhere (it gives 1.) and fMin(x^3,x) is echoed.
+  status: pass
 - id: c6.cmd.desolve-two-conditions
   course: none
   settings: *id001
@@ -671,8 +666,7 @@ cases:
     captured: '2026-11-13'
     reviewed_by: claude (transcribed from Cowork's check 6 part B results); human review pending
     evidence: ../docs/testing/pages-shots-6/B-D14-desolve-y-prime-initial.png
-  status: xfail
-  xfail_reason: CASSim does not yet take y'(0) as a second condition.
+  status: pass
 - id: c6.cmd.string-sum
   course: none
   settings: *id001
@@ -692,8 +686,7 @@ cases:
     captured: '2026-11-13'
     reviewed_by: claude (transcribed from Cowork's check 6 part B results); human review pending
     evidence: ../docs/testing/pages-shots-6/B-D29a-3-plus-string-x.png, ../docs/testing/pages-shots-6/B-D29b-string-x-plus-3.png
-  status: xfail
-  xfail_reason: CASSim gives Data type; the simulator keeps the sum unevaluated.
+  status: pass
 - id: c6.cmd.seqgen
   course: none
   settings: *id001

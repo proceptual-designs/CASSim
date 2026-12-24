@@ -160,6 +160,9 @@ def _summary(
     """`empty` is what an empty list gives: a value, or an error code."""
 
     def run(host: Host, args: list[Value]) -> Value:
+        if isinstance(args[0], MatrixValue):  # one for each column, as a row (check 5, C3)
+            columns = zip(*args[0].rows, strict=True)
+            return MatrixValue((tuple(as_expr(run(host, [ListValue(c)])) for c in columns),))
         items = raw_list(args[0])
         if not items:
             if isinstance(empty, int):
