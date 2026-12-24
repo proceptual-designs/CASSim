@@ -9,9 +9,11 @@ column asks which function to add. With the table focused, Menu has the table's 
 (1 Actions, 2 Table). ctrl+T again, or Table > Remove Table, closes it and leaves the window as it
 was.
 
-Not built: Independent and Dependent set to Ask (typing x values), Edit Expression, the table
-from a Lists & Spreadsheet page. The device shows whole numbers as `1.` in the table even in
-Automatic; CASSim does too.
+On a Lists & Spreadsheet page ctrl+T, or Menu > 5 Table > 1, shows the same table over the
+sheet, of the functions on the Problem's Graphs pages; ctrl+T goes back.
+
+Not built: Independent and Dependent set to Ask (typing x values), Edit Expression. The device
+shows whole numbers as `1.` in the table even in Automatic; CASSim does too.
 """
 
 from __future__ import annotations
@@ -29,7 +31,8 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from cassim.device.keys import Binding
-    from cassim.devices.nspire.pages.graphs import Graphs
+    from cassim.devices.nspire.pages.graphs import FunctionEntry, Graphs
+    from cassim.doc.document import Problem
 
 DIGITS = 7  # significant digits a table cell shows: a column's width (1.682942, run 5 R5-H12)
 CHOOSE_MENU = "graph_table_choose"
@@ -111,6 +114,42 @@ def toggle(graphs: Graphs) -> None:
         graphs.table = None
     elif can_open(graphs):
         graphs.table = GraphTable(plotted(graphs))
+
+
+NO_FUNCTIONS = "Enter a function on a Graphs page first: the table shows its values."
+
+
+def problem_functions(problem: Problem) -> list[FunctionEntry]:
+    """The functions entered on a Problem's Graphs pages, each name once, by number."""
+    from cassim.devices.nspire.pages.graphs import graphs_of  # noqa: PLC0415
+
+    found = {
+        entry.name: entry
+        for page in problem.pages
+        if (graphs := graphs_of(page)) is not None
+        for entry in graphs.functions
+        if entry.kind == "function" and entry.expression and not entry.error
+    }
+    return sorted(found.values(), key=lambda entry: int(entry.name[1:]))
+
+
+def for_sheet(problem: Problem, kept: Graphs | None = None) -> Graphs | None:
+    """Menu > 5 Table > 1 Switch to table on a Lists & Spreadsheet page (Data run 8): the
+    table of the Problem's functions, or None if it has none. `kept` is the one already open,
+    given the functions as they are now. They are the Graphs pages' own, not copies."""
+    from cassim.devices.nspire.pages.graphs import Graphs  # noqa: PLC0415
+
+    functions = problem_functions(problem)
+    if not functions:
+        return None
+    graphs = kept or Graphs(problem.session)
+    graphs.functions = functions
+    if graphs.table is None:
+        graphs.table = GraphTable([entry.name for entry in functions])
+    names = {entry.name for entry in functions}
+    graphs.table.columns = [name for name in graphs.table.columns if name in names]
+    graphs.table.focused = True
+    return graphs
 
 
 def value(graphs: Graphs, name: str, x: float) -> float | None:

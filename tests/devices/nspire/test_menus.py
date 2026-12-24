@@ -337,6 +337,20 @@ GRAPHS_ACTIONS = frozenset({"graphs"})
 NOTES_ACTIONS = frozenset({"notes"})
 
 
+def _watch_sheet_table(state: AppState, patch: pytest.MonkeyPatch, handled: list[str]) -> None:
+    """ctrl+T on a sheet: the function table, or the message that there is none."""
+    table_key = state._sheet_table_key
+
+    def action(page: Spreadsheet, candidate: Binding) -> bool:
+        taken = table_key(page, candidate)
+        if taken:
+            assert page.function_table is not None or page.dialogs, candidate
+            handled.append("sheet table")
+        return taken
+
+    patch.setattr(state, "_sheet_table_key", action)
+
+
 def _assert_action_dispatches(
     binding: Binding,
     *,
@@ -401,6 +415,7 @@ def _assert_action_dispatches(
                 handled.append("sheet")
 
             patch.setattr(sheet, "perform", sheet_action)
+            _watch_sheet_table(state, patch, handled)
         state.run(binding)
         if sheet is not None and binding.action == "context_menu":
             assert state.menu is not None

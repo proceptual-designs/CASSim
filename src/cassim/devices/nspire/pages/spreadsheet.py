@@ -52,6 +52,7 @@ if TYPE_CHECKING:
         SheetOp,
         SheetReply,
     )
+    from cassim.devices.nspire.pages.graphs import Graphs
 
 type Key = tuple[int, int]  # (column, row): row -1 is the name row, 0 the formula row
 
@@ -359,6 +360,8 @@ class Spreadsheet:
         self.view: dict[Key, CellView] = {}
         # The page's other panes, after the sheet (decision 0034 item 2).
         self.panes: list[Pane] = []
+        # ctrl+T: the Problem's functions in a table over the sheet (`graph_table.for_sheet`)
+        self.function_table: Graphs | None = None
         self._pending_shade: ShadePane | None = None  # waits for its test's results
         # Shaded tests with no room on a full page: each goes on a page of its own, inserted
         # after this one by the app (emulator run 7, R7-C4).
