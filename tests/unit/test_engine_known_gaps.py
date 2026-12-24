@@ -76,6 +76,8 @@ def test_a_variable_in_terms_of_itself_is_refused() -> None:
     ("typed", "shown"),
     [
         ("(2@<pi/3)", "1+√(3)*ⅈ"),
+        ("(1+real((2@<pi/3)))", "2"),  # brackets inside brackets
+        ("(sum({(2@<pi/3),1}))", "2+√(3)*ⅈ"),
         ("deSolve(y''+y=0 and y(0)=1 and y'(0)=0,x,y)", "y=cos(x)"),
         ("deSolve(y'*2=x,x,y)", "y=x^2/4+c1"),
         ("mean([1,2;3,4])", "[2,3]"),

@@ -364,6 +364,7 @@ class _Parser:
         `gaps` (a call's arguments), a left-out argument is the empty element `_`, as in
         `amortTbl(3,12,5,5000,,0)`."""
         in_row, self._in_row = self._in_row, False
+        polar, self._polar = self._polar, False
 
         def item() -> Expr:
             if gaps and self._at(","):
@@ -376,11 +377,12 @@ class _Parser:
             while self._accept(","):
                 items.append(item())
         self._expect(closer, code)
-        self._in_row = in_row
+        self._in_row, self._polar = in_row, polar
         return tuple(items)
 
     def _matrix(self) -> Matrix:
         in_row, self._in_row = self._in_row, self._display
+        polar, self._polar = self._polar, False
         self._matrices += 1
         rows: list[tuple[Expr, ...]] = []
         row: list[Expr] = [self._expr(0)]
@@ -394,7 +396,7 @@ class _Parser:
                 raise TISyntaxError(MISSING_CLOSE_BRACKET, self._tok.pos)
             row.append(self._expr(0))
         rows.append(tuple(row))
-        self._in_row = in_row
+        self._in_row, self._polar = in_row, polar
         self._matrices -= 1
         return _flatten_nested(Matrix(tuple(rows)))
 
