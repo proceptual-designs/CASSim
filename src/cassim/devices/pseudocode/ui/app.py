@@ -8,8 +8,9 @@ import json
 import random
 import re
 import sys
+from bisect import bisect_left
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, cast
 
 import flet as ft
@@ -80,8 +81,6 @@ from cassim.devices.pseudocode.ui.trace_grid import (
 from cassim.devices.pseudocode.ui.trace_view import (
     HORIZONTAL_TITLE,
     SCRUBBER_TICKS,
-    TRACE_PASS_WINDOW,
-    TRACE_ROW_WINDOW,
     Drawn,
     TraceView,
     spring_back,
@@ -127,7 +126,6 @@ CARET_DELAY = 0.05  # s: the caret after a typing aid's text, once the text has 
 MIN_COLUMNS_WIDTH = 640  # the narrowest window that has room for two columns
 EDITOR_FONT_SIZE = 14
 CONSOLE_FONT_SIZE = 14  # the console's output and its input box
-TRACE_FONT_SIZE = 12  # the trace table, its note and the step count
 GUTTER_WIDTH = 42  # the line numbers' column
 PAGE_MARGIN = 8  # round the page, outside the safe area an installed phone may keep clear
 # A phone on its side (SDD-15 section 8.9): the top bar's height with the spacing under it,
@@ -334,6 +332,17 @@ class CodeDocuments(SavedDocuments):
     def remember(self, current: Current) -> None:
         super().remember(current)
         self.changed()
+
+
+@dataclass
+class WholeTrace:
+    """A run's vertical table with `key`'s settings and columns, its cells and their widths."""
+
+    result: object
+    key: tuple[object, ...]
+    table: trace.VerticalTable
+    rows: list[list[str]]
+    widths: list[float]
 
 
 class CodeApp:
@@ -723,11 +732,9 @@ class CodeApp:
         self.left_host: ft.Container | None = None
         self.trace_mode = "vertical"
         self.trace_grid = TraceGrid(self.show_call, fallback_fonts=TRACE_FONTS)
-        self.trace_note = ft.Text("", size=12, italic=True, visible=False)
-        # (run and columns, fitted widths) of the vertical table's columns
-        # (the run's result, the columns chosen, their widths): the result is compared by
-        # identity, as `horizontal_full` is; an id can be reused once an old result is freed
-        self.vertical_widths: tuple[object, object, list[float]] = (None, None, [])
+        # the vertical table of the whole run: its result is compared by identity, as
+        # `horizontal_full`'s is; an id can be reused once an old result is freed
+        self.vertical_whole: WholeTrace | None = None
         # (result, the whole horizontal table): column widths fit the whole run's text
         self.horizontal_full: tuple[object, trace.HorizontalTable | None] | None = None
         self.call_windows: list[CallWindow] = []  # open call windows, newest last
@@ -914,7 +921,6 @@ class CodeApp:
         self.line_number_gutter.width = self.gutter_box.width = GUTTER_WIDTH * scale
         self.console.size = CONSOLE_FONT_SIZE * scale
         self.console_input.text_style = ft.TextStyle(size=CONSOLE_FONT_SIZE * scale)
-        self.trace_note.size = TRACE_FONT_SIZE * scale
         self.trace_grid.scale = scale
         self.code_char_width = self.symbol_char_width = 0.0  # measured again at the new size
         self.char_widths.clear()
@@ -3096,7 +3102,7 @@ window.CASSimTypingAids = function(editor, change) {
     def columns_changed(self) -> None:
         """The arrangement belongs to the program: its name shows the change, and the trace and
         the Variables area show the new arrangement."""
-        self.vertical_widths = (None, None, [])
+        self.vertical_whole = None
         self.show_name()
         if self.result is not None:
             self.build_variables()
@@ -3324,19 +3330,10 @@ window.CASSimTypingAids = function(editor, change) {
         rows: list[list[str]],
         calls: dict[int, int] | None = None,
     ) -> None:
-        calls = calls or {}
-        hidden = max(0, len(rows) - TRACE_ROW_WINDOW)
-        if hidden:
-            rows = rows[hidden:]
-            calls = {number - hidden: step for number, step in calls.items() if number >= hidden}
-        self.trace_note.value = (
-            f"Rows 1 to {hidden} are hidden; drag the slider back to see them." if hidden else ""
-        )
-        self.show_trace(self.trace_grid.build(columns, rows, calls, first_step=hidden + 1))
+        self.show_trace(self.trace_grid.build(columns, rows, calls))
 
     def show_trace(self, grid: ft.Control) -> None:
-        self.trace_note.visible = bool(self.trace_note.value)
-        self.trace.controls = [self.trace_note, grid]
+        self.trace.controls = [grid]
         _safe_update(self.trace)
 
     def condition_name(self, line: int) -> str:
@@ -3356,13 +3353,6 @@ window.CASSimTypingAids = function(editor, change) {
         rows: list[list[str]] = []
         if self.result is None:
             return trace.VerticalTable([]), columns, rows
-        table = trace.selected_vertical(
-            self.result,
-            self.settings(),
-            self.selection,
-            cursor=self.cursor,
-        )
-
         condition_names = list(
             dict.fromkeys(
                 name
@@ -3377,7 +3367,6 @@ window.CASSimTypingAids = function(editor, change) {
             for name in self.ordered(self.choices.variables)
             if name in self.selection.variables
         ]
-        rows = self.vertical_rows(table, variable_names, condition_names)
         titles = [
             *(
                 (f"variable:{name}", self.heading(f"variable:{name}", name))
@@ -3389,26 +3378,29 @@ window.CASSimTypingAids = function(editor, change) {
             ),
             ("__output__", "Calcs / Output"),
         ]
-        # Widths fit the whole run's text (not just the rows reached), so a column keeps its
-        # width while stepping and a phone does not lose Calcs off the edge (Pixel 6).
-        key = self.cursor_free_key(variable_names, condition_names)
-        if self.vertical_widths[0] is not self.result or self.vertical_widths[1] != key:
+        # The whole run's table is worked out once and a Step shows its first rows. Widths fit
+        # all of its text (not just the rows reached), so a column keeps its width while
+        # stepping and a phone does not lose Calcs off the edge (Pixel 6).
+        key = (self.settings(), self.selection, tuple(variable_names), tuple(condition_names))
+        kept = self.vertical_whole
+        if kept is None or kept.result is not self.result or kept.key != key:
             whole = trace.selected_vertical(self.result, self.settings(), self.selection)
             every = self.vertical_rows(whole, variable_names, condition_names)
             widths = [
                 fit_width(title, [row[index + 1] for row in every])
                 for index, (_, title) in enumerate(titles)
             ]
-            self.vertical_widths = (self.result, key, widths)
+            kept = self.vertical_whole = WholeTrace(self.result, key, whole, every, widths)
+        shown = bisect_left(kept.table.rows, self.cursor, key=lambda row: row.step)
+        table = trace.VerticalTable(
+            kept.table.variables, kept.table.conditions, kept.table.rows[:shown]
+        )
+        rows = kept.rows[:shown]
         columns.extend(
             (column, title, width)
-            for (column, title), width in zip(titles, self.vertical_widths[2], strict=True)
+            for (column, title), width in zip(titles, kept.widths, strict=True)
         )
         return table, columns, rows
-
-    @staticmethod
-    def cursor_free_key(variables: list[str], conditions: list[str]) -> tuple[str, ...]:
-        return (*variables, "|", *conditions)
 
     def vertical_rows(
         self, table: trace.VerticalTable, variable_names: list[str], condition_names: list[str]
@@ -3461,34 +3453,26 @@ window.CASSimTypingAids = function(editor, change) {
             fit_width(title, [row.cells[index] for row in whole.rows])
             for index, title in enumerate(whole.columns)
         ]
-        shown = self.horizontal_passes(table)
         columns: list[tuple[str, str, float]] = [
             ("__code__", "Code", fit_width("Code", [row.code for row in table.rows])),
             *(
-                (f"pass:{table.columns[index]}", table.columns[index], widths[index])
-                for index in shown
+                (f"pass:{title}", title, width)
+                for title, width in zip(table.columns, widths, strict=True)
             ),
         ]
-        rows = [[row.code, *(row.cells[index] for index in shown)] for row in table.rows]
-        hidden = len(table.columns) - len(shown)
-        self.trace_note.value = (
-            f"{hidden} loop passes are hidden; drag the slider to see them." if hidden else ""
+        rows = [[row.code, *row.cells] for row in table.rows]
+        self.show_trace(  # Code stays in view
+            self.trace_grid.build_frozen(columns, rows, self.pass_reached(table))
         )
-        self.show_trace(self.trace_grid.build_frozen(columns, rows))  # Code stays in view
         return rows
 
     @staticmethod
-    def horizontal_passes(table: trace.HorizontalTable) -> list[int]:
-        """The columns drawn: Init, then up to TRACE_PASS_WINDOW passes ending at the last
-        one the cursor has reached (or the first ones before it reaches any)."""
-        filled = [
-            index
-            for index in range(1, len(table.columns))
-            if any(row.cells[index] for row in table.rows)
-        ]
-        last = max(filled[-1] if filled else 0, min(len(table.columns) - 1, TRACE_PASS_WINDOW))
-        first = max(1, last - TRACE_PASS_WINDOW + 1)
-        return [0, *range(first, last + 1)]
+    def pass_reached(table: trace.HorizontalTable) -> int:
+        """The last column the cursor has reached: 0 is Init."""
+        return max(
+            (index for row in table.rows for index, cell in enumerate(row.cells) if cell),
+            default=0,
+        )
 
     def trace_pane_changed(self) -> None:
         """The pane folded or opened (it is also called as it is dragged: nothing to do)."""
@@ -3804,15 +3788,15 @@ class CallTrace:
             fit_width(title, [row.cells[index] for row in whole.rows])
             for index, title in enumerate(whole.columns)
         ]
-        shown = app.horizontal_passes(table)
         columns: list[Column] = [
             ("__code__", "Code", fit_width("Code", [row.code for row in table.rows])),
-            *((f"pass:{table.columns[i]}", table.columns[i], widths[i]) for i in shown),
+            *(
+                (f"pass:{title}", title, width)
+                for title, width in zip(table.columns, widths, strict=True)
+            ),
         ]
-        rows = [[row.code, *(row.cells[i] for i in shown)] for row in table.rows]
-        hidden = len(table.columns) - len(shown)
-        note = f"{hidden} loop passes are hidden; drag the slider to see them." if hidden else ""
-        return Drawn(columns, rows, note=note, frozen=True)
+        rows = [[row.code, *row.cells] for row in table.rows]
+        return Drawn(columns, rows, frozen=True, reached=app.pass_reached(table))
 
     def moved(self, cursor: int) -> None:
         """Highlight the line of the last row reached (the `define` line before the first)."""
