@@ -31,6 +31,7 @@ DIFFEQ, SEQUENCE = "diffeq", "sequence"
 KINDS = (DIFFEQ, SEQUENCE)
 DIFFEQ_SPAN = (-10.0, 10.0, 0.1)  # Plot Start, Plot End and Plot Step (R12-AF6)
 SEQUENCE_SPAN = (1.0, 99.0, 1.0)  # 1≤n≤99 nstep=1 (R12-AF1)
+_LABEL_X, _LABEL_Y = 0.75, 0.9  # the part of the window a label is best started in
 _NOWHERE = 1e-6  # pixels
 _NEEDS_IT = "uses it."  # how the message for a missing sequence ends
 # y alone, a number before it or not: 0.5y
@@ -313,6 +314,34 @@ def lines(graphs: Graphs, entry: FunctionEntry) -> list[curves.Line]:
             found = [[(x, y) for _, x, y in _parameter_points(graphs, entry)]]
         entry.lines = (key, found)
     return entry.lines[1]
+
+
+def label_anchor(graphs: Graphs, entry: FunctionEntry) -> tuple[float, float] | None:
+    """The point of a graph that is not a function which its label goes beside: a sequence's
+    first dot, a solution's starting point (R12-AF6), else the drawn point furthest to the
+    upper right, where a label that starts there is clear of a closed curve. Points near the
+    right and top edges come second, as a label there would be pushed back over the curve.
+    None when no part of the graph is in the window."""
+    if entry.kind == SEQUENCE:
+        return graphs.first_dot(entry)
+    window = graphs.window
+    wide, high = window.x_max - window.x_min, window.y_max - window.y_min
+
+    def across(point: tuple[float, float]) -> tuple[float, float]:
+        return (point[0] - window.x_min) / wide, (point[1] - window.y_min) / high
+
+    if entry.kind == DIFFEQ and entry.start is not None:
+        x, y = across(entry.start)
+        if 0 <= x <= 1 and 0 <= y <= 1:
+            return entry.start
+    best: tuple[tuple[bool, float], tuple[float, float]] | None = None
+    for point in drawn_points(graphs, entry):
+        x, y = across(point)
+        if 0 <= x <= 1 and 0 <= y <= 1:  # not a NaN either
+            rank = (x <= _LABEL_X and y <= _LABEL_Y, x + y)
+            if best is None or rank > best[0]:
+                best = rank, point
+    return None if best is None else best[1]
 
 
 def drawn_points(graphs: Graphs, entry: FunctionEntry) -> list[tuple[float, float]]:

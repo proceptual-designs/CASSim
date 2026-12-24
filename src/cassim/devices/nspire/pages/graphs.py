@@ -177,6 +177,26 @@ def label_latex(root: Row, is_defined: Callable[[str], bool]) -> str:
     return shown.replace(rf", & {EMPTY_SLOT}\end{{cases}}", r", & \mathrm{Else}\end{cases}")
 
 
+def curve_latex(entry: FunctionEntry, is_defined: Callable[[str], bool]) -> str:
+    """The label of a graph that is not a function: a relation as entered, with no name
+    (`x²+y²=1`, as the device writes it); a differential equation's `y1_1` (R12-AF6). A
+    parametric graph's two lines, `r1(θ)=…` and `(xs,ys)` are guesses (emulator rows AT4 to
+    AT6). A sequence's is its rule, which `graph_actions.label_latex` names."""
+    bodies = [row_latex(part.editor.root, is_defined) for part in entry.parts]
+    if entry.kind == DIFFEQ:
+        return rf"\mathbf{{y{graph_curves.number_of(entry)}\_1}}"
+    if entry.kind == SCATTER:
+        return f"({bodies[0]},{bodies[1]})"
+    if entry.kind in (RELATION, SEQUENCE):
+        return label_latex(entry.parts[0].editor.root, is_defined)
+    variable = r"\theta" if entry.kind == POLAR else entry.variable
+    named = [
+        rf"\mathbf{{{name}}}({variable})={body}"
+        for name, body in zip(entry.names, bodies, strict=True)
+    ]
+    return named[0] if len(named) == 1 else rf"\begin{{cases}}{r' \\ '.join(named)}\end{{cases}}"
+
+
 PLOTTING = "Plotting…"  # in place of an error while the engine compiles a function
 AXIS_REACH = 6.0  # pixels from an axis at which a drag takes the axis, not the plane
 AXIS_ORIGIN_GAP = 10.0  # pixels round the origin where a drag stays a pan
@@ -777,6 +797,7 @@ class Graphs:
         entry.expression = texts[0]
         entry.expression2 = texts[1] if len(texts) > 1 else ""
         entry.error = ""
+        entry.latex = curve_latex(entry, self.session.is_defined)
         entry.traced = [None] * len(texts)
         if entry.kind == RELATION:
             found = split_relation(texts[0])
@@ -799,7 +820,7 @@ class Graphs:
         if entry.error:
             return
         entry.expression, entry.expression2, entry.expression3 = (*texts, "")[:3]
-        entry.latex = label_latex(entry.parts[0].editor.root, self.session.is_defined)
+        entry.latex = curve_latex(entry, self.session.is_defined)
         entry.relation, entry.traced = None, [None]
         if self._compile_curve(entry, [graph_curves.compiled_as(entry)[0]]):
             self._add_next_curve(entry)
