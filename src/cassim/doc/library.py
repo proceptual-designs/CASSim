@@ -185,6 +185,10 @@ class Store:
             return self._written[name]
         return await self._read(DOC_PREFIX + name)
 
+    def unreadable(self, name: str) -> bool:
+        """Whether the last `text(name)` failed, rather than finding no such document."""
+        return name not in self._written and self._failed(DOC_PREFIX + name)
+
     async def save(self, name: str, text: str) -> tuple[str, ...]:
         """Write a document and the index. Returns the keys written: none if the index cannot
         be read, as the document would then be in no list."""

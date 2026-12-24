@@ -538,7 +538,7 @@ class App:
         """Reopen the autosaved document, if it is readable."""
         await self.documents.store.index()  # read now, so the dialogs can check names at once
         self.state.doc_title = self.doc_title()
-        text = await self.shell.read(AUTOSAVE_KEY)
+        text = await self.shell.read_kept(AUTOSAVE_KEY, CURRENT_KEY)
         if text is None:
             # nothing kept: a new document, which opens on the list of applications. Not for
             # the end-to-end tests (`#/debug`), which start typing into a Calculator at once.

@@ -103,6 +103,9 @@ class DummyShell:
         """Nothing is stored here (StoringShell keeps it)."""
         return None
 
+    async def read_kept(self, key: str, *_also: str) -> str | None:
+        return await self.read(key)
+
     def confirm(self, title: str, message: str, action: str, accept: Any) -> None:
         """Say yes at once (Discard changes?, before an example replaces the program)."""
         self.confirmed.append(title)

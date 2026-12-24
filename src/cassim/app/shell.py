@@ -261,6 +261,8 @@ class Shell:
         self._refused: set[str] = set()  # keys whose last write the storage refused
         self._reports = 0  # how many times the person has been told so
         self._unread: set[str] = set()  # keys the storage would not read, saved or not
+        # Keys never written over, by the key of the kept work that could not be read
+        self._held: dict[str, str] = {}
         # Set by the device's UI (and Home): close the topmost thing it has open (a dialog on its
         # screen, a device menu, a panel over it, its keyboard) for Back; False if none is open.
         self.close_topmost: Callable[[], bool] = lambda: False
@@ -345,6 +347,38 @@ class Shell:
         saved"."""
         return self.active_device.storage + key in self._unread
 
+    async def read_kept(self, key: str, *also: str) -> str | None:
+        """The open work kept under `key` for a reload. If the storage will not read it, the
+        user is told, and neither it nor what goes with it (`also`) is written over: only once
+        it is read, and there is nothing in it, are writes to those keys kept again
+        (NFR-REL-003)."""
+        text = await self.read(key)
+        prefix = self.active_device.storage
+        self._release(prefix + key)
+        if not self.read_failed(key):
+            return text
+        self._held.update(dict.fromkeys((prefix + key, *(prefix + k for k in also)), prefix + key))
+        self.notice(
+            "Cannot read your last work",
+            "This browser did not let CASSim read the work kept from last time. It has not been "
+            "deleted: reload the page to try again. Until then, what you do here is not kept "
+            "for next time unless you save or export it.",
+        )
+        return None
+
+    def _release(self, kept: str) -> None:
+        self._held = {key: by for key, by in self._held.items() if by != kept}
+
+    async def _is_held(self, full: str) -> bool:
+        """Whether writing `full` could lose kept work that has not been read."""
+        kept = self._held.get(full)
+        if kept is None or self.texts is None:
+            return False
+        if await self._found(self.texts, kept) is not None or kept in self._unread:
+            return True
+        self._release(kept)
+        return False
+
     def write(self, key: str, text: str) -> None:
         self.write_global(self.active_device.storage + key, text)
 
@@ -354,6 +388,8 @@ class Shell:
 
         async def put() -> None:
             try:
+                if await self._is_held(full):
+                    return
                 if self.texts is None:
                     await self.prefs.set(full, text)
                 else:

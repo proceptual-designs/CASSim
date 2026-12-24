@@ -121,6 +121,7 @@ from cassim.devices.classpad.ui.financial_view import FinancialView
 from cassim.devices.classpad.ui.sequence_view import SequenceView
 from cassim.devices.classpad.ui.spreadsheet_view import SpreadsheetView
 from cassim.devices.classpad.ui.statistics_view import StatisticsView
+from cassim.doc.library import CURRENT_KEY
 from cassim.doc.serialize import OPEN_EXTENSIONS, DocumentFileError
 from cassim.doc.share import LinkTooLongError, encode_text, unpack
 from cassim.graph.sampling import Window
@@ -5947,7 +5948,7 @@ class ClassPadApp:
         `chosen` (the command line's settings) replaces its Basic Format before the entries
         are calculated, so the history shown is in the settings shown."""
         await self.saved.start()
-        text = await self.shell.read(AUTOSAVE_KEY)
+        text = await self.shell.read_kept(AUTOSAVE_KEY, CURRENT_KEY)
         try:
             kept = document.loads(text) if text else None
         except DocumentFileError:

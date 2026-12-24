@@ -6,6 +6,7 @@ from typing import Any, cast
 
 import flet as ft
 
+from cassim.app.my_tutorials import STORAGE_KEY, MyTutorials
 from cassim.app.saved import SavedDocuments
 from cassim.app.shell import Shell
 from cassim.doc.library import DOC_PREFIX
@@ -244,5 +245,101 @@ def test_an_index_that_cannot_be_read_is_never_written_over() -> None:
         await again.store_as("second")
         names = [item.name for item in (await again.store.index()).items]
         assert sorted(names) == ["first", "second"]
+
+    asyncio.run(run())
+
+
+def test_kept_work_that_could_not_be_read_is_never_written_over() -> None:
+    async def run() -> None:
+        shell, page, texts = _shell()
+        texts.kept.update({"t.autosave": "work", "t.current": "its name"})
+        texts.full = True  # storage fails at start-up
+        assert await shell.read_kept("autosave", "current") is None
+        assert [_title(dialog) for dialog in page.dialogs] == ["Cannot read your last work"]
+        texts.full = False  # and then works
+        shell.write("autosave", "an empty document")
+        shell.write("current", "none")
+        shell.write("prefs", "dark")
+        await shell.written()
+        assert texts.kept == {"t.autosave": "work", "t.current": "its name", "t.prefs": "dark"}
+        assert await shell.read_kept("autosave", "current") == "work"  # opened again
+        shell.write("autosave", "more work")
+        await shell.written()
+        assert texts.kept["t.autosave"] == "more work"
+        assert len(page.dialogs) == 1
+
+    asyncio.run(run())
+
+
+def test_with_nothing_kept_a_failed_read_only_delays_the_autosave() -> None:
+    async def run() -> None:
+        shell, _, texts = _shell()
+        texts.full = True
+        assert await shell.read_kept("autosave", "current") is None
+        shell.write("autosave", "a")
+        await shell.written()
+        assert texts.kept == {}
+        texts.full = False
+        shell.write("current", "b")
+        shell.write("autosave", "c")
+        await shell.written()
+        assert texts.kept == {"t.current": "b", "t.autosave": "c"}
+
+    asyncio.run(run())
+
+
+def test_save_as_asks_before_replacing_when_the_index_was_not_read_at_first() -> None:
+    async def run() -> None:
+        shell, page, texts = _shell()
+        saved, _ = _saved(shell, page, ["old"])
+        await saved.start()
+        await saved.store_as("work")
+        kept = texts.kept[f"t.{DOC_PREFIX}work"]
+        again, _ = _saved(shell, page, ["new"])
+        texts.full = True
+        await again.start()
+        texts.full = False
+        page.dialogs.clear()
+        again.save_as()
+        dialog = page.dialogs[-1]
+        dialog.content.controls[1].value = "Work"
+        dialog.actions[1].on_click(None)
+        await page.task
+        assert [_title(each) for each in page.dialogs] == ["Replace saved document?"]
+        assert texts.kept[f"t.{DOC_PREFIX}work"] == kept
+
+    asyncio.run(run())
+
+
+def test_a_document_that_cannot_be_read_is_not_said_to_be_gone() -> None:
+    async def run() -> None:
+        shell, page, texts = _shell()
+        saved, _ = _saved(shell, page, ["one"])
+        await saved.start()
+        await saved.store_as("work")
+        again, _ = _saved(shell, page, ["two"])
+        await again.start()
+        texts.full = True
+        await again.open_saved("work")
+        assert "Nothing has been deleted" in page.dialogs[-1].content.value
+        texts.full = False
+        await again.open_saved("gone")
+        assert "no longer" in page.dialogs[-1].content.value
+
+    asyncio.run(run())
+
+
+def test_my_tutorials_that_cannot_be_read_are_not_written_over() -> None:
+    async def run() -> None:
+        shell, page, texts = _shell()
+        texts.kept[f"t.{STORAGE_KEY}"] = "tutorials"
+        texts.full = True
+        mine = MyTutorials(shell, "nspire", lambda _: [], lambda _: None)
+        await mine.load()
+        texts.full = False
+        mine._keep(())
+        await shell.written()
+        assert _title(page.dialogs[-1]) == "Cannot import that tutorial"
+        assert texts.kept[f"t.{STORAGE_KEY}"] == "tutorials"
 
     asyncio.run(run())
