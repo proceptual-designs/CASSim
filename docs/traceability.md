@@ -164,7 +164,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-DEV-008 | Should | `tests/app/test_cassim_menu.py`, `tests/devices/classpad/test_classpad_graph_feedback.py`, `tests/devices/nspire/test_calculator_menus.py` and 2 more |
 | FR-DEV-009 | Should | `tests/app/test_screen_form_drawing.py`, `tests/device/test_screen_form.py`, `tests/device/test_wizard.py` and 6 more |
 | FR-PWA-001 | Must | `tests/app/test_home.py`, `tests/app/test_install_steps.py`, `tests/devices/nspire/test_full_screen.py` and 2 more |
-| FR-PWA-002 | Must | `tests/app/test_appearance.py`, `tests/devices/nspire/test_full_screen.py`, `tests/e2e/conftest.py` and 4 more |
+| FR-PWA-002 | Must | `tests/devices/nspire/test_full_screen.py`, `tests/e2e/conftest.py`, `tests/e2e/test_cauchy_keyboard_browser.py` and 3 more |
 | FR-PWA-003 | Must | `tests/e2e/test_pwa.py` |
 | FR-PWA-004 | Should | `tests/app/test_cassim_menu.py`, `tests/devices/nspire/test_full_screen.py`, `tests/e2e/test_pwa.py` |
 | FR-PROF-001 | Could | `tests/device/test_devices.py`, `tests/unit/test_classpad_dialect.py`, `tests/unit/test_dialect.py` |

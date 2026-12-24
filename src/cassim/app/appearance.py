@@ -11,7 +11,6 @@ from typing import NamedTuple
 
 import flet as ft
 
-from cassim.app.cassim_menu import MARK_FONTS
 from cassim.app.sizes import dialog_width
 from cassim.app.theme import (
     DEFAULT_THEME,
@@ -149,19 +148,9 @@ def read_text_size(value: object) -> float | None:
 
 
 def flet_theme() -> ft.Theme:
-    """What every page asks of Flet's own theme. Flet 1.1 made the default surfaces (dialogs,
-    menus) plain greys, so the tinted ones are asked for. A symbol Roboto lacks comes from the
-    bundled font: left to Flutter (3.47), a ▶ or ☑ in ordinary text asked for a colour emoji
-    font the site does not ship, and drew as a box."""
-    symbols = ft.TextStyle(font_family_fallback=MARK_FONTS)
-    roles = (
-        f"{role}_{size}"
-        for role in ("body", "display", "headline", "label", "title")
-        for size in ("large", "medium", "small")
-    )
-    return ft.Theme(
-        surfaces=ft.ThemeSurfaces.TONAL, text_theme=ft.TextTheme(**dict.fromkeys(roles, symbols))
-    )
+    """What every page asks of Flet's own theme: the tinted surfaces for dialogs and menus, which
+    Flet 1.1 made plain greys. (No `text_theme`: a style there replaces Flet's, colour and all.)"""
+    return ft.Theme(surfaces=ft.ThemeSurfaces.TONAL)
 
 
 def theme_mode(name: str) -> ft.ThemeMode:
