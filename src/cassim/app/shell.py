@@ -243,6 +243,8 @@ class Shell:
 
     def __init__(self, page: ft.Page, device: Device | None = None) -> None:
         self.page = page
+        # Flet 1.1 made the default surfaces (dialogs, menus) plain greys: keep the tinted ones
+        page.theme = page.dark_theme = ft.Theme(surfaces=ft.ThemeSurfaces.TONAL)
         self.device = device
         self.available_devices: tuple[str, ...] = tuple(bundle.DEVICES)
         self.home: Callable[[], None] | None = None

@@ -72,7 +72,7 @@ def test_a_reply_for_a_control_that_has_gone_does_not_stop_the_app() -> None:
     """FR-TUT-007: a `scroll_to` sent to a lesson's words was answered after a redraw had
     replaced them, and Flet 1.0.5 raised in the loop that reads the client's messages, so the
     whole app froze (the Noether's regression and complex-number lessons, Pixel 6, 0.4.0,
-    2026-12-17). The reply now reaches its waiting call and nothing is raised."""
+    2026-12-17). Flet 1.1 mends it: the reply reaches its waiting call and nothing is raised."""
     connection = _Connection()
     session = Session(cast("Any", connection))
     words = ft.Column()

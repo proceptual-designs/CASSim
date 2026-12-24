@@ -1400,23 +1400,15 @@ def add_beta_glyph(dist: Path) -> None:
     roboto.save(roboto_file)
 
 
-def disable_unused_rive(dist: Path) -> None:
-    """Disable the unused Rive initializer in Flet 1.0.5's JavaScript web build."""
-    if flet_version() != "1.0.5":
-        raise SystemExit("Review Rive initialization before publishing this Flet version")
+def check_renderer(dist: Path) -> None:
+    """Fail the build unless it uses CanvasKit, the one renderer `remove_unused_files` keeps."""
     if 'flet.webRenderer="canvaskit"' not in (dist / "index.html").read_text(encoding="utf-8"):
-        raise SystemExit("The Rive workaround requires the JavaScript CanvasKit renderer")
-    main = dist / "main.dart.js"
-    text = main.read_text(encoding="utf-8")
-    old = 'case 0:s=3\nreturn A.p(A.b2F("wasm/rive_native.js","RiveNative"),$async$b34)'
-    if text.count(old) != 1:
-        raise SystemExit("Flet's Rive initializer changed; refusing to publish")
-    main.write_text(text.replace(old, "case 0:q=null\ns=1\nbreak"), encoding="utf-8", newline="")
+        raise SystemExit("The build must use the CanvasKit renderer; the others are removed")
 
 
 # Files `flet publish` writes that a CanvasKit build never loads, yet the service worker would
 # download at install: Flutter's other renderers (skwasm with the WebAssembly build of the app,
-# wimp, the experimental paragraph CanvasKit), every debug symbol file, and Pyodide's
+# wimp, the web paragraph CanvasKit), every debug symbol file, and Pyodide's
 # command-line launchers and TypeScript declarations. About 35 MB of every site (2026-12-03).
 UNUSED_FILES = (
     "main.dart.wasm",
@@ -1430,7 +1422,12 @@ UNUSED_FILES = (
     "pyodide/python_cli_entry.mjs",
     "pyodide/*.d.ts",
 )
-UNUSED_FOLDERS = ("canvaskit/experimental_webparagraph",)  # removed with all they hold
+UNUSED_FOLDERS = (  # removed with all they hold
+    "canvaskit/webparagraph",
+    # Flet's shadcn components, which CASSim has none of: fonts fetched only when one is shown
+    "assets/packages/lucide_icons_flutter",
+    "assets/packages/shadcn_ui",
+)
 SKWASM_BUILD = (
     '{"compileTarget":"dart2wasm","renderer":"skwasm","mainWasmPath":"main.dart.wasm",'
     '"jsSupportRuntimePath":"main.dart.mjs"},'
@@ -1440,7 +1437,7 @@ SKWASM_BUILD = (
 def remove_unused_files(dist: Path) -> float:
     """Delete `UNUSED_FILES`, `UNUSED_FOLDERS` and the skwasm build from Flutter's build list,
     so the loader can never ask for them; return the MB removed. CanvasKit is forced
-    (`disable_unused_rive` checks), and keeps both of its variants: chromium for Chrome and
+    (`check_renderer` checks), and keeps both of its variants: chromium for Chrome and
     Edge, full for the rest."""
     bootstrap = dist / "flutter_bootstrap.js"
     boot = bootstrap.read_text(encoding="utf-8")
@@ -1458,6 +1455,18 @@ def remove_unused_files(dist: Path) -> float:
             removed += sum(f.stat().st_size for f in folder.rglob("*") if f.is_file())
             shutil.rmtree(folder)
     return removed / 1e6
+
+
+def compress_stdlib(dist: Path) -> None:
+    """Compress Python's standard library. Flet 1.1 ships it precompiled, which starts faster,
+    but stored as it is: 10.6 MB to download where 4 will do."""
+    path = dist / "pyodide" / "python_stdlib.zip"
+    with zipfile.ZipFile(path) as archive:
+        files = [(info, archive.read(info)) for info in archive.infolist()]
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+        for info, data in files:
+            info.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(info, data)
 
 
 def precache_files(dist: Path) -> list[str]:
@@ -1578,9 +1587,10 @@ def build(
     add_home_font(dist)
     add_beta_glyph(dist)
     add_code_font(dist)
-    disable_unused_rive(dist)
+    check_renderer(dist)
     print(f"removed {remove_unused_files(dist):.1f} MB that a CanvasKit build never loads")
     if not cdn:
+        compress_stdlib(dist)
         vendor_pyodide(dist)
         vendor_fallback_fonts(dist)
     write_licence(dist)
