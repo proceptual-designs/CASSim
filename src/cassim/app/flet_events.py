@@ -75,7 +75,7 @@ def guard_invoke_results() -> None:
             results[waiting] = (result, error)
             waiting.set()
 
-    guarded.cassim_guarded = True  # ty: ignore[unresolved-attribute]
+    guarded.cassim_guarded = True  # ty: ignore[missing-attribute]
     Session.handle_invoke_method_results = guarded
 
 

@@ -1241,6 +1241,7 @@ class ScientificState:
         body = items[:-1]
         depth = 0
         split = -1
+        sign = ""
         for index in range(len(body) - 1, -1, -1):
             item = body[index]
             if _is_tok(item, ")"):
@@ -1248,7 +1249,7 @@ class ScientificState:
             elif isinstance(item, Tok) and item.id.endswith("("):
                 depth -= 1
             elif depth == 0 and isinstance(item, Tok) and item.id in ("+", "−", "×", "÷"):
-                split = index
+                split, sign = index, item.id
                 break
         if split <= 0:
             return None
@@ -1256,7 +1257,7 @@ class ScientificState:
         a = number(evaluate(body[:split], context))
         b = number(evaluate(body[split + 1 :], context))
         hundred = v.rational(100)
-        match body[split].id:  # ty: ignore[unresolved-attribute]
+        match sign:
             case "×":
                 self.percent_base = a
                 return v.div(v.mul(a, b), hundred)

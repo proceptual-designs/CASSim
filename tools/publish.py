@@ -1327,7 +1327,7 @@ def copy_glyph(target: TTFont, source: TTFont, code: int) -> None:
     from fontTools.pens.ttGlyphPen import TTGlyphPen
 
     found = (source.getBestCmap() or {})[code]
-    scale = target["head"].unitsPerEm / source["head"].unitsPerEm  # ty: ignore[unresolved-attribute]
+    scale = target["head"].unitsPerEm / source["head"].unitsPerEm  # ty: ignore[missing-attribute]
     outline = DecomposingRecordingPen(source.getGlyphSet())
     source.getGlyphSet()[found].draw(outline)
     pen = TTGlyphPen(None)

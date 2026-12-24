@@ -235,12 +235,12 @@ def panel_sizes(scale: float) -> list[float]:
 def test_pseudocode_code_console_and_trace_grow() -> None:
     shell = DummyShell()
     shell.page = SimpleNamespace(width=1200, height=800, padding=0, update=lambda: None)
-    shell.appearance = Appearance(text_size=1.5)  # ty: ignore[unresolved-attribute]
+    shell.appearance = Appearance(text_size=1.5)  # ty: ignore[missing-attribute]
     app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
     app.apply_theme()
     assert app.fallback_editor.text_style is not None
     assert app.fallback_editor.text_style.size == EDITOR_FONT_SIZE * 1.5
-    numbers = [box.content for box in app.line_number_gutter.controls]  # ty: ignore[unresolved-attribute]
+    numbers = [box.content for box in app.line_number_gutter.controls]  # ty: ignore[missing-attribute]
     assert numbers
     assert {number.style.size for number in numbers} == {EDITOR_FONT_SIZE * 1.5}
     assert app.row_height == ROW_HEIGHT * 1.5

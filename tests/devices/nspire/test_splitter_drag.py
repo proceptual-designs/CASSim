@@ -48,7 +48,7 @@ def test_many_drag_steps_make_one_redraw() -> None:
     app, page = handheld_app()
     redraws: list[float | None] = []
     redraw = app.resize_now
-    app.resize_now = lambda: (redraws.append(app.handheld_share), redraw())[1]  # ty: ignore[invalid-assignment]
+    app.resize_now = lambda: (redraws.append(app.handheld_share), redraw())[1]
     for share in (0.30, 0.32, 0.34, 0.36, 0.38):
         app.handheld_share = share
         app.resize_soon()
@@ -68,7 +68,7 @@ def test_a_redraw_rebuilds_only_the_part_whose_scale_changed() -> None:
     app.resize_now()
     screen_scale = app.state.scale
     view_refreshes: list[int] = []
-    app.view.refresh = lambda: view_refreshes.append(1)  # ty: ignore[invalid-assignment]
+    app.view.refresh = lambda: view_refreshes.append(1)
     keys = app.keypad.control.controls
     app.handheld_share = 0.22
     app.resize_now()

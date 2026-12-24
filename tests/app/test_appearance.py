@@ -140,7 +140,7 @@ def test_material_button_order():
     left, right = dialog.dialog.actions
     assert left is dialog.reset
     assert isinstance(right, ft.Row)
-    assert [b.content for b in right.controls] == ["Cancel", "Save"]  # ty: ignore[unresolved-attribute]
+    assert [b.content for b in right.controls] == ["Cancel", "Save"]  # ty: ignore[missing-attribute]
     assert dialog.dialog.actions_alignment == ft.MainAxisAlignment.SPACE_BETWEEN
 
 

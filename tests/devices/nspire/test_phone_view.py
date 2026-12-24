@@ -41,7 +41,7 @@ def recovered_mode(width: float, height: float, saved: Mode | None) -> Mode:
     async def nothing_shared(_key: str) -> str | None:
         return None  # no shared theme (SDD-15 section 7) saved either
 
-    app.shell.read = read  # ty: ignore[invalid-assignment]
+    app.shell.read = read
     app.shell.read_global = nothing_shared  # ty: ignore[invalid-assignment]
     asyncio.run(app.recover_system())
     return app.state.mode

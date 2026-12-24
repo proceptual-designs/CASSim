@@ -70,7 +70,7 @@ def step(app: ScientificApp, shell: FakeShell, page: FakePage, what: str) -> Non
     elif what == "hold ends":
         run_held(page)
     else:
-        shell.offers = offers(NO_CUTOUT if what == "report bars" else CUTOUT)  # ty: ignore[unresolved-attribute]
+        shell.offers = offers(NO_CUTOUT if what == "report bars" else CUTOUT)  # ty: ignore[missing-attribute]
         app.on_bridge()
 
 
