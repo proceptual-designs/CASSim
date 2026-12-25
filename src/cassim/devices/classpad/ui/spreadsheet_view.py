@@ -12,7 +12,7 @@ works the sheet out again, as switching to the app does (p. 227).
 from __future__ import annotations
 
 import contextlib
-import math
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import flet as ft
@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from cassim.devices.classpad.ui.app import ClassPadApp, Tool
 
 SYNTAX = MESSAGES[SYNTAX_CODE]  # Invalid Syntax
+_FULL = 16  # the characters the line under the grid has for a value
 FILL_RANGE, FILL_SEQUENCE = "Fill Range", "Fill Sequence"
 GOTO, SELECT_RANGE = "Goto Cell", "Select Range"
 ROW_SERIES, COLUMN_SERIES = "Row Series", "Column Series"
@@ -78,9 +79,9 @@ MENUS = (
                 items=(
                     Choice("Color Link"),
                     Choice("Options"),
-                    Choice("AutoFit Selection"),
-                    Choice("Column Width"),
-                    Choice("Number Format"),
+                    Choice("AutoFit Selection", "autofit"),
+                    Choice("Column Width", "column_width"),
+                    Choice("Number Format", "number_format"),
                     Choice("Cell Viewer"),
                 ),
             ),
@@ -114,15 +115,14 @@ MENUS = (
     (
         "Graph",
         (
-            # in the order of pp. 232-234; Line, Column and Bar have Clustered, Stacked and
-            # 100% Stacked: Clustered is built, the stacked forms greyed (SDD-15)
+            # in the order of pp. 232-234
             *(
                 Choice(
                     kind,
                     items=(
                         Choice(charts.CLUSTERED, "graph:" + kind),
-                        Choice("Stacked"),
-                        Choice("100% Stacked"),
+                        Choice(charts.STACKED, f"graph:{kind}:{charts.STACKED}"),
+                        Choice(charts.PERCENT, f"graph:{kind}:{charts.PERCENT}"),
                     ),
                 )
                 for kind in (charts.LINE, charts.COLUMN, charts.BAR)
@@ -257,6 +257,13 @@ class SpreadsheetView:
                 self.toggle_type,
                 text="=" if calc else "A",
             ),
+            Tool(
+                "Show as decimals"
+                if self.sheet.cell(self.cursor.key).fraction
+                else "Show as fractions",
+                self.toggle_fraction,
+                text="0.5" if self.sheet.cell(self.cursor.key).fraction else "½",
+            ),
             Tool(FILL_RANGE, self.open_fill_range, ft.Icons.FORMAT_COLOR_FILL),
             Tool(FILL_SEQUENCE, self.open_fill_sequence, ft.Icons.FORMAT_LIST_NUMBERED),
             Tool("Recalculate", self.recalculate, ft.Icons.REFRESH),
@@ -289,7 +296,8 @@ class SpreadsheetView:
         self.line.text_size, self.line.color = px(13), theme.screen_text
         cell = self.sheet.cell(self.cursor.key)
         start, end = self.cursor.selection()
-        shown = f"  {cell.shown}" if start == end and cell.shown else ""
+        full = cell.text if cell.value is None else model.styled(cell.text, _FULL)
+        shown = f"  {full}" if start == end and full else ""
         self.status.value = self.cursor.selection_name() + shown
         self.status.size, self.status.color = px(12), theme.screen_text
         self.toolbar.visible = not host.device
@@ -447,7 +455,7 @@ class SpreadsheetView:
 
     def _key_at(self, x: float, y: float) -> model.Key | None:
         _, _, scale = self._size()
-        return model.cell_at(self.cursor, x, y, scale)
+        return model.cell_at(self.sheet, self.cursor, x, y, scale)
 
     def _referring(self) -> bool:
         """The box holds a formula being typed: a tap types a cell's name (p. 223)."""
@@ -591,15 +599,16 @@ class SpreadsheetView:
             cell = sheet.cells[key]
             text, failed = (None, model.REF) if key in looped else sheet.formula(key)
             if text is None or not text.strip():
-                cell.shown, cell.value = (failed, None) if text is None else ("", None)
+                cell.give(failed if text is None else "", None)
                 continue
             result = await self.host.calculator.evaluate(text, keep_ans=True)
             if result.error:
-                cell.shown, cell.value = model.ERROR, None
+                cell.give(model.ERROR, None)
             elif len(result.text) > 1 and result.text[0] == result.text[-1] == '"':
-                cell.shown, cell.value = result.text[1:-1], None  # a string shows as text
+                cell.give(result.text[1:-1], None)  # a string shows as text
             else:
-                cell.shown, cell.value = _shown(result.text), result.full or result.text
+                cell.give(result.text, result.full or result.text)
+        sheet.present()
         self.host.refresh()
 
     # ---- the menus -----------------------------------------------------------------------------
@@ -637,6 +646,9 @@ class SpreadsheetView:
             "fill_sequence": self.open_fill_sequence,
             "goto": self.open_goto,
             "select": self.open_select_range,
+            "autofit": self.autofit,
+            "column_width": self.open_column_width,
+            "number_format": self.open_number_format,
             "sort": self.open_sort,
             "search": self.open_search,
             "search_again": self.search_again,
@@ -652,11 +664,13 @@ class SpreadsheetView:
     kind = ""  # the graph drawn last
 
     def draw_graph(self, kind: str) -> None:
-        """Graph ▸ `kind`: the selected range drawn in the Graph window (pp. 232-234)."""
+        """Graph ▸ `kind` (`Column`, or `Column:Stacked`): the selected range drawn in the
+        Graph window (pp. 232-234)."""
         start, end = self.cursor.selection()
         data = charts.series(self.sheet, start, end, by_row=self.by_row)
         try:
-            self.plot = charts.plot(kind, data)
+            name, _, form = kind.partition(":")
+            self.plot = charts.plot(name, data, form or charts.CLUSTERED)
         except ValueError as error:
             self.host.shell.notice(gsolve.ERROR_TITLE, str(error))
             return
@@ -744,7 +758,7 @@ class SpreadsheetView:
         for key in model.cells_in(start, end):
             cell = self.sheet.cells.get(key)
             if cell is not None:
-                kept[key[0] - start[0], key[1] - start[1]] = model.Cell(cell.entry, cell.calc)
+                kept[key[0] - start[0], key[1] - start[1]] = replace(cell)
                 if cut:
                     del self.sheet.cells[key]
         self.clipboard = (start, kept)
@@ -770,7 +784,7 @@ class SpreadsheetView:
             if list(kept) == [(0, 0)]:
                 source = origin
             entry = model.moved(cell.entry, key[0] - source[0], key[1] - source[1])
-            self.sheet.put(key, entry, calc=cell.calc)
+            self.sheet.cells[key] = replace(cell, entry=entry)
         self._load_line()
         self.recalculate()
 
@@ -780,6 +794,73 @@ class SpreadsheetView:
             self.sheet.cells.pop(key, None)
         self._load_line()
         self.recalculate()
+
+    # ---- Edit ▸ Format --------------------------------------------------------------------------
+
+    def _present(self) -> None:
+        self.sheet.present()
+        self.host.refresh()
+
+    def toggle_fraction(self) -> None:
+        """The toolbar's switch: the selected cells' fractions as `1/3` or 0.33333 (check 6
+        AX3)."""
+        fraction = not self.sheet.cell(self.cursor.key).fraction
+        for key in model.cells_in(*self.cursor.selection()):
+            if key in self.sheet.cells:
+                self.sheet.cells[key].fraction = fraction
+        self._present()
+
+    def autofit(self) -> None:
+        """AutoFit Selection: each selected column as wide as its selected cells need (check 6
+        AX3)."""
+        start, end = self.cursor.selection()
+        for column in range(start[0], end[0] + 1):
+            cells = [self.sheet.cell((column, row)) for row in range(start[1], end[1] + 1)]
+            needs = [model.needed(cell) for cell in cells if cell.text]
+            if needs:
+                self.sheet.widths[column] = min(max(needs), model.MOST_W)
+        self._present()
+
+    def open_column_width(self) -> object:
+        """Column Width: a whole column's, for each in the range (check 6 AX3)."""
+        fields = (
+            Field("width", "Width", f"{self.sheet.width(self.cursor.selection()[0][0]):g}"),
+            Field("range", "Range", self.cursor.selection_name()),
+        )
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            found, width = model.parse_range(values["range"]), stats.number(values["width"])
+            if found is None or width is None:
+                return "Invalid data"
+            if not model.wide_enough(float(width)):
+                return f"Width: from {model.LEAST_W:g} to {model.MOST_W:g}"
+
+            def act() -> None:
+                for column in range(found[0][0], found[1][0] + 1):
+                    self.sheet.widths[column] = float(width)
+                self._present()
+
+            return act
+
+        return self._dialog("Column Width", fields, check, self.open_column_width)
+
+    def open_number_format(self) -> object:
+        """Number Format, for the selected cells (check 6 AX3)."""
+        now = self.sheet.cell(self.cursor.key).style or model.SYSTEM
+        choices = tuple((name, name) for name in model.NUMBER_FORMATS)
+        fields = (Field("format", "Number Format", now, choices=choices),)
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            def act() -> None:
+                style = "" if values["format"] == model.SYSTEM else values["format"]
+                for key in model.cells_in(*self.cursor.selection()):
+                    if style or key in self.sheet.cells:
+                        self.sheet.cells.setdefault(key, model.Cell()).style = style
+                self._present()
+
+            return act
+
+        return self._dialog("Number Format", fields, check, self.open_number_format)
 
     # ---- Insert, Delete, Sort and Search, Import and Export (`sheet_edit`) ----------------------
 
@@ -1044,19 +1125,6 @@ class SpreadsheetView:
         self.cursor = model.SheetCursor()
         self._load_line()
         await self.recalculate_now()
-
-
-def _shown(text: str) -> str:
-    """A result as its cell shows it: a number that is not whole as a decimal (`7/3` as
-    2.33333; the toolbar's fraction button is not built), a whole one too long for the column
-    with `ᴇ` (2.3ᴇ+10, check 5 AL6), anything else as it is. The cell keeps the exact value
-    for the formulas that use it."""
-    value = stats.number(text)
-    if value is None or not math.isfinite(value):
-        return text
-    if value == int(value) and len(text) <= model.NUMBER_ROOM:
-        return text
-    return model.decimal(float(value))
 
 
 def _items(text: str) -> list[str] | None:

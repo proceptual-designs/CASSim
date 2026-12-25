@@ -74,6 +74,9 @@ def _shifted(sheet: Spreadsheet, shift: Shift, *, columns: bool) -> None:
             cell.entry = _followed(cell.entry, shift, columns=columns)
         cells[(new, row) if columns else (column, new)] = cell
     sheet.cells = cells
+    if columns:  # a column keeps its width
+        moved_widths = ((shift(column), width) for column, width in sheet.widths.items())
+        sheet.widths = {new: width for new, width in moved_widths if new is not None}
 
 
 def _followed(entry: str, shift: Shift, *, columns: bool) -> str:
