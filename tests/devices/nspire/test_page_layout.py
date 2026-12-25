@@ -10,7 +10,7 @@ import pytest
 from cassim.device.engine import EngineCore, RemoteSession
 from cassim.device.menu import MenuItem
 from cassim.devices.nspire.document import loads
-from cassim.devices.nspire.pages import graph_actions
+from cassim.devices.nspire.pages import graph_actions, spreadsheet
 from cassim.devices.nspire.pages.graph_actions import TextObject
 from cassim.devices.nspire.pages.graphs import Graphs, graphs_of
 from cassim.devices.nspire.pages.notes import notes_of
@@ -121,7 +121,7 @@ def test_every_application_works_in_a_pane_and_the_document_keeps_them() -> None
     layout(state, "focus:2")
     typed(state, "5")
     layout(state, "focus:0")
-    typed(state, "2^3")
+    typed(state, "f1(3)")  # the Problem is shared
     state.document.move_dividers(0.1, -0.2, remember=True)
     opened = loads(dumps(state.document))
     whole = opened.whole
@@ -284,6 +284,7 @@ def test_menu_in_an_empty_pane_lists_the_applications() -> None:
 
 def test_the_page_sorter_names_a_split_pages_applications() -> None:
     state = split("calculator", "graphs")
+    assert state.page_title(0, 0) == "Calculator, Graphs"
     assert thumbnail(state.document.whole, names=state.profile.pages) == ("Calculator", "Graphs")
 
 
@@ -392,3 +393,35 @@ def test_a_tap_uses_a_pane_and_the_swap_mark_shows() -> None:
         if isinstance(c, ft.Container) and isinstance(c.content, ft.Icon)
     ]
     assert icons == [ft.Icons.SWAP_HORIZ]
+
+
+# ---- a reopened document --------------------------------------------------------------------
+
+
+def test_entries_find_the_names_of_pages_after_them() -> None:
+    """FR-DOC-003: page 1.1 uses f1 and a list of pages 1.2 and 1.3. Reopened, its answers were
+    `f1(3)` and `mean(xs)`, as the pages were loaded in order."""
+    state = AppState()
+    state.run_action("add_page", "graphs")
+    graphs = state.graphs
+    assert graphs is not None
+    graphs.submit(0, "a*x^2-1")
+    state.run_action("add_page", "spreadsheet")
+    sheet = state.sheet
+    assert sheet is not None
+    cells = [[0, row, "entry", text] for row, text in enumerate(("2", "4", "9"), 1)]
+    spreadsheet.load(sheet, {"cells": cells, "columns": {"A": ["xs", "xs", None]}})
+    sheet.loaded()
+    state.document.go(0, 0)
+    for text in ("a:=2", "f1(3)", "mean(xs)"):
+        typed(state, text)
+    opened = loads(dumps(state.document))
+    first, second, third = opened.problems[0].pages
+    calculator: Any = first.model
+    assert [entry.result.text for entry in calculator.history] == ["2", "17", "5"]
+    page = graphs_of(second)
+    assert page is not None
+    compiled = page.functions[0].compiled
+    assert compiled is not None
+    assert compiled(3.0) == 17  # drawn with the a that page 1.1 sets
+    assert len(third.model.cells) == 3

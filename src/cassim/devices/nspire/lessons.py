@@ -50,6 +50,7 @@ from cassim.device.tutorial_check import Vocabulary, play_route
 from cassim.device.tutorial_check import check_tutorial as check
 from cassim.devices.nspire.document import Document
 from cassim.devices.nspire.keymap import HANDHELD, KEYPAD, KEYPAD_QWERTY
+from cassim.devices.nspire.menus import FILL_PANE
 from cassim.devices.nspire.pages import (
     PageKind,
     graph_analyze,
@@ -532,6 +533,8 @@ class LessonRun:
         self._binding = binding
         self._act = self._showing or Key(key_name(binding))
         wanted = self.session.next_act
+        if isinstance(wanted, Key) and HANDHELD.get(wanted.name) == binding:
+            self._act = self._showing or wanted  # by any key that does it: ctrl+K for ctrl+tab
         if isinstance(wanted, Menu) and binding == HANDHELD[menu_key(self.state, wanted.path)]:
             self._verdict = Verdict.HARMLESS  # the menu, opened (again) to choose from
             return True
@@ -1122,7 +1125,10 @@ def _menu_problem(path: tuple[str, ...], start: Start) -> str:
             continue
         state = _state(start.course, page)
         graphs = state.graphs
-        walks: list[Callable[[], object]] = [functools.partial(_walk, state, path)]
+        walks: list[Callable[[], object]] = [
+            functools.partial(_walk, state, path),
+            functools.partial(_walk_from, FILL_PANE, path),  # an empty pane's own menu
+        ]
         if graphs is not None:  # the menu while the function table has the focus
             walks.append(functools.partial(_walk_from, graph_table.menu(graphs), path))
         if page == PageKind.STATISTICS:

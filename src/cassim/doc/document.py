@@ -68,6 +68,10 @@ class PageType:
     # Called once all the pages of the model's Problem are loaded: a sheet rebuilds itself in the
     # engine then, so its saved values win over the Problem's older Calculator entries.
     after: Callable[[Any], None] = _after_nothing
+    # Whether the page names things the Problem's other pages use (a graph's `f1`, a sheet's
+    # columns). It is loaded before them, wherever it is, so that their entries find those names;
+    # `after` is then called twice, before the others and once they are all loaded.
+    names: bool = False
 
 
 class PageTypes:

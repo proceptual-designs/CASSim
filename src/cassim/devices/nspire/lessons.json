@@ -1869,6 +1869,59 @@
       }
     },
     {
+      "id": "two-applications-on-a-page",
+      "title": "A graph and a calculator side by side",
+      "topic": "Functions and graphs",
+      "course": ["methods", "specialist", "general"],
+      "problem": "Show the graph of y = x² − 4x beside a Calculator, and find where y = 5.",
+      "steps": [
+        {
+          "say": "Press [doc], then choose Page layout, then Select layout, then Layout 2.",
+          "do": [{"key": "doc"}, {"menu": ["Page layout", "Select layout", "Layout 2"]}],
+          "why": "The page now has two halves. The Calculator keeps the left one, and its border shows that it takes the keys."
+        },
+        {
+          "say": "Press [ctrl] then [tab] to go to the right half.",
+          "do": [{"key": "ctrl+tab"}],
+          "done": {"holds": "page=empty"},
+          "why": "Or click or tap the half you want. On a computer keyboard, press Ctrl+K."
+        },
+        {
+          "say": "Press [menu], then choose Add Graphs.",
+          "do": [{"key": "menu"}, {"menu": ["Add Graphs"]}],
+          "done": {"holds": "page=graphs"},
+          "why": "An empty half has one menu: the applications that can go there."
+        },
+        {
+          "say": "On the entry line f1(x)=, type x^2-4x and press [enter].",
+          "do": [{"type": "x^2-4x"}, {"key": "enter"}],
+          "done": {"holds": "graph:f1"}
+        },
+        {
+          "say": "Press [ctrl] then [tab] to go back to the Calculator.",
+          "do": [{"key": "ctrl+tab"}],
+          "done": {"holds": "page=calculator"}
+        },
+        {
+          "say": "Type solve(f1(x)=5,x) and press [enter].",
+          "do": [{"type": "solve(f1(x)=5,x)"}, {"key": "enter"}],
+          "done": {"result": "x=-1 or x=5"},
+          "why": "The two halves share the Problem's functions and variables, so the Calculator knows f1. The graph is at a height of 5 at x = −1 and x = 5.",
+          "expect": "x=-1 or x=5"
+        }
+      ],
+      "challenge": {
+        "problem": "Put the graph of y = 2x + 3 beside a Calculator.",
+        "check": "graph:f1 & page=graphs",
+        "answer": [
+          {"key": "doc"}, {"menu": ["Page layout", "Select layout", "Layout 2"]},
+          {"key": "ctrl+tab"}, {"key": "menu"}, {"menu": ["Add Graphs"]},
+          {"type": "2x+3"}, {"key": "enter"}
+        ],
+        "hint": "Choose Layout 2 from Page layout in the [doc] menu, then go to the empty half."
+      }
+    },
+    {
       "id": "box-plot-and-histogram",
       "title": "A box plot and a histogram",
       "topic": "Statistics",

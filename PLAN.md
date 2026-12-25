@@ -78,7 +78,7 @@ cassim/
                             squares and inequality regions filled column by column; diffeq.py (Euler and Runge-Kutta
                             solutions, slope fields); sequences.py (terms of recursive and explicit rules); curves.py
                             (Trace and Analyze Graph on curves that are not functions)
-    doc/                    Document > Problem > Page, the versioned JSON serialiser (migrations, replay_steps) and share
+    doc/                    Document > Problem > Page (and a split page's panes, layouts.py), the versioned JSON serialiser (migrations, replay_steps) and share
                             links. Page types are registered by the device, not named here (decision 0032, M2x step 2)
     device/                 headless device framework: key layers (shift/ctrl/var/menu/doc), menu tree (data-driven), input
                             editor and the entry session each page's entry line uses (entry_session.py: undo, clipboard,
@@ -125,7 +125,7 @@ cassim/
                             the lexer's spellings, its conventions, numbers.py (Display digits, free of SymPy), format.py (its number rules, ASCII spellings
                             and the shared writer with them); registered as the default, SDD-16 3.1); pages/ (page types, Calculator and
                             Graphs models); screen.py, runner.py, document.py; lessons.py (its tutorial lessons and their run
-                            on the app's state, SDD-17; the lessons are in lessons.json, decision 0050); ui/ (FLET: app.py joins state.py to views.py,
+                            on the app's state, SDD-17; the lessons are in lessons.json, decision 0050); ui/ (FLET: app.py joins state.py to views.py, page_layout.py and split_view.py: split pages,
                             layout.py and the Graphs controls; the only part of a device that imports Flet)
     pseudocode/             DEVICE; standalone Code view in ui/ (Flet), backed by runtime/pseudocode/
     scientific/             DEVICE (SDD-14); CASSim Scientific scientific calculator: keys.py (keypad and keyboard),
@@ -384,7 +384,7 @@ navigation. Apply the same editor to Graphs and verify repeat when Graphs is int
   3. Result rows as the device shows them: every test starts with Alternate Hyp; intervals list CLower, CUpper, the estimate, ME; 2-Sample t Interval adds x̄1, x̄2, sx1, sx2, n1, n2; Linear Reg t Test has its 13 rows (RegEqn, r², r, Resid). The run 6 values are tests. TI's t distribution differs from SciPy's in the 8th figure for the 2-Sample t Interval bounds (about 2ᴇ-8; CASSim agrees with SciPy). The 2-Sample z and t Test row orders are by analogy, not captured.
   4. Fill and Insert Cell already matched and are tested; Insert Cell is now grey in a results column, and Insert Row leaves inference result labels in place (Delete Row not captured).
   5. The Calculator Statistics menus match the run 6 lists (`χ² 2-way Test` spelt as on the device) and are pinned by a test. The sheet's Stat Calculations has no G Correlation Matrix; the device's sheet list was not captured past its top.
-- Greyed, not built: the movable line, Data Capture, Multiple Regression, ANOVA 2-Way and Custom Split. A page holds up to four panes (decision 0034 item 2): Quick Graph, Summary Plot, Shade P Value and Shade area add one, going from halves to three panes to 2×2.
+- Greyed, not built: the movable line and Data Capture. A page holds up to four panes (decision 0034 item 2): Quick Graph, Summary Plot, Shade P Value and Shade area add one, going from halves to three panes to 2×2.
 - Exit: General Maths spreadsheet and live-data workflows run headlessly and in the browser; timings are reported in decision 0031. These flows are hand-worked examples, not simulator captures or a claim that every cas-solver workflow has been reproduced.
 
 **M4 — Graphs and Tables (L)**

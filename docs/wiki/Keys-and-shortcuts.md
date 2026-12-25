@@ -51,6 +51,16 @@ for itself: most browsers keep Ctrl+N (new window) and Ctrl+T (new tab). Use the
 on-screen keypad in that case. On some keyboard layouts, Ctrl+Alt also acts as AltGr, so
 Ctrl+Alt+I may conflict with typing.
 
+### Pages with several applications
+
+| Key | What it does |
+|---|---|
+| Ctrl+K | Go to the next application on the page (on the keypad: ctrl then **tab**) |
+| Ctrl+4 | Group: put the next page beside this one, on one page |
+| Ctrl+6 | Ungroup: give each application a page of its own |
+
+Most browsers keep Ctrl+4 and Ctrl+6 for their tabs: use **Doc ▸ Page layout**, or the keypad's ctrl and then the number.
+
 ### Graphs
 
 | Key | What it does |

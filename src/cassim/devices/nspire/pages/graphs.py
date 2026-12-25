@@ -387,6 +387,7 @@ class Graphs:
         self.session = session
         self._angle = session.settings.angle  # the unit its graphs were compiled in
         self.number = next(_NUMBERS)  # in the names its replies come back by (`_reply_name`)
+        self.loaded_with: dict[str, str] | None = None  # variables when a file's page was loaded
         self.calculating: set[int] = set()  # text objects whose answers the engine is to send
         # The Problem's Graphs pages, this one too: a sequence may use one on another page
         self.pages: Callable[[], list[Graphs]] = lambda: [self]
@@ -1999,8 +2000,26 @@ def load_graphs(
     _load_objects(graphs, data)
     _load_active(graphs, data)
     graphs.table = graph_table.GraphTable.load(data.get("table"))
+    graphs.loaded_with = _variables(graphs.session)
     yield from ()
     return graphs
+
+
+def _variables(session: Session | RemoteSession) -> dict[str, str]:
+    return {row.name: row.text for row in session.variables()}
+
+
+def after_graphs(graphs: Graphs) -> None:
+    """A document's other pages are loaded: the variables they set are in the graphs, and the
+    sliders show them. The page was loaded first, for `f1(3)` on a Calculator page."""
+    now = _variables(graphs.session)
+    if graphs.loaded_with is None or now == graphs.loaded_with:
+        return
+    graphs.loaded_with = now
+    graph_sliders.take_values(graphs)
+    for entry in graphs.functions:
+        if entry.kind != SCATTER and entry.expression:
+            graphs._recompile(entry)
 
 
 def graphs_of(page: Page | None) -> Graphs | None:

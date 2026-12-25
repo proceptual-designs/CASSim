@@ -736,6 +736,11 @@ class AppState:
         """The device's name for a page type ("Lists & Spreadsheet")."""
         return self.profile.pages.get(str(kind), str(kind))
 
+    def page_title(self, problem: int, page: int) -> str:
+        """A page's name in the page list: a split page's is its applications' names."""
+        apps = self.document.problems[problem].pages[page].apps
+        return ", ".join(self.page_name(app.kind) for app in apps) or "Empty page"
+
     def press_keypad(self, name: str) -> None:
         ran = self._perform(self.keypad_keys, name)
         if not ran and name in self.keypad_keys.modifiers and self.gate is not None:

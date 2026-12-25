@@ -29,7 +29,7 @@ A page type CASSim has not built yet has no Menu.
 | Edit | Undo, redo, cut, copy, paste and delete; move a page or a Problem earlier or later |
 | View | Back and Forward (previous and next page), Page sorter |
 | Insert | A Problem, a page, or a page of a given type (Calculator, Graphs, Lists & Spreadsheet, Data & Statistics, Notes) |
-| Page layout | Delete page |
+| Page layout | Up to four applications on one page: Custom split, Select layout, Select app, Swap applications, Delete application, Group and Ungroup ([[Documents and sharing]]); Delete page |
 | Settings & status | Document settings and Handheld setup ([[Settings]]) |
 
 Refresh libraries, Login and Press-to-Test are greyed. [[Documents and sharing]] explains the File items.

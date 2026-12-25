@@ -129,6 +129,8 @@ PAGES = PageTypes(
             graphs.new_graphs,
             graphs.dump_graphs,
             graphs.load_graphs,
+            graphs.after_graphs,
+            names=True,
         ),
         PageType(
             PageKind.SPREADSHEET,
@@ -137,6 +139,7 @@ PAGES = PageTypes(
             spreadsheet.dump,
             _load_sheet,
             _after_sheet,
+            names=True,
         ),
         PageType(
             PageKind.STATISTICS,

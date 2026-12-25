@@ -490,13 +490,21 @@ def load(graphs: Graphs, saved: object) -> None:
                 add(graphs, slider)
             continue
         slider.unset = False
-        text = _problem_text(graphs, slider.variable)
-        known = None if text is None else _numeric(text)
-        if known is not None:
-            slider.value = round(known, 12)  # outside the range: no knob (run 12 AE2)
-        else:
-            slider.asked = text or ""
         graphs.sliders.append(slider)
+    take_values(graphs)
+
+
+def take_values(graphs: Graphs) -> None:
+    """Every slider shows its variable's value in the Problem, when that is a number. Outside
+    the range it has no knob (run 12 AE2)."""
+    for slider in graphs.sliders:
+        text = _problem_text(graphs, slider.variable)
+        if text is None:
+            continue
+        known = _numeric(text)
+        slider.unset, slider.known, slider.asked = False, None, text if known is None else ""
+        if known is not None:
+            slider.value = round(known, 12)
 
 
 def _problem_text(graphs: Graphs, variable: str) -> str | None:
