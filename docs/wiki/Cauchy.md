@@ -112,6 +112,22 @@ Open it from **Menu ▸ Financial**. It starts with a list of its calculations; 
 
 Not built yet: the odd period's effect when N is worked out.
 
+## NumSolve
+
+Open it from **Menu ▸ NumSolve** (the Numeric Solver). It works out any letter of an equation from the others, without rearranging it.
+
+1. Type the equation, such as `h=v·t-1/2·g·t^2`, and press **EXE**. Its letters are listed, each with a box. An expression with no `=` is taken as equal to 0.
+2. Type the values you know. A letter that has a value in Main starts with it.
+3. Tap the button beside the letter you want (**●** marks it), then **Solve** (or **Solve ▸ Execute**).
+
+**Result** shows the answer and `Left-Right`, how far the equation is from true: the closer to 0 the better. The answer goes into its box with 15 figures.
+
+- It finds **one** solution, near the value already in the letter's box. For another, type a value near it, or change **Lower** and **Upper**: for `y=x^2-2` with y = 0, Upper 0 gives −√2.
+- **◆ ▸ Initialize Bound** puts Lower and Upper back, and **◆ ▸ Convergence** sets how close the steps must come (1ᴇ-10 to start with).
+- The values stay in NumSolve and in the document; they do not change Main's variables. Trigonometry uses the angle unit in the status bar.
+
+Not built yet: Clear a-z.
+
 ## Tutorials
 
 **CASSim ▸ Tutorials** puts a lesson beside the calculator, which goes to Handheld view while it is on. On a phone or in a narrow window the calculator keeps its full size and the lesson slides in over its screen from the right, down to the soft keyboard: tap **❯** to slide it away and the tab at the right edge to bring it back. During a lesson it slides away by itself as soon as you press a key or choose from a menu or toolbar (but not **Shift**, **CAPS**, the **Keyboard** key or the soft keyboard's tabs), so you can see what happened, and it stays away until you tap the tab. The tab says when a step is done (**Step 2 done · tap for step 3**) or the whole lesson is (**Lesson done · tap to see**), and after a key the step does not want it names the key to try for a moment. **Show me** slides it away as it starts pressing keys. There are 54 lessons, by topic. Each lesson is listed with its topic, such as **Algebra: Solve an equation**, and your own lessons with theirs under My tutorials. The topic choice above the list (it starts at **All topics**) lists one topic's lessons only, and is remembered for next time.

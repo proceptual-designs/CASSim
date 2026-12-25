@@ -43,15 +43,17 @@ class Slider:
         return changed
 
 
-def letters(expression: str) -> list[str]:
-    """The names a line's sliders would set, in the order typed; none if it does not read."""
+def letters(expression: str, *, every: bool = False) -> list[str]:
+    """The names a line's sliders would set, in the order typed; none if it does not read.
+    With `every`, x, y and t too (NumSolve's)."""
+    skipped = _NOT_LETTERS - {"x", "y", "t"} if every else _NOT_LETTERS
     try:
         tree = CLASSPAD.parse(expression)
     except TIError, RecursionError:
         return []
     found: dict[str, None] = {}
     for node in _nodes(tree):
-        if isinstance(node, Name) and node.text not in _NOT_LETTERS and not is_builtin(node.text):
+        if isinstance(node, Name) and node.text not in skipped and not is_builtin(node.text):
             found[node.text] = None
     return list(found)
 
