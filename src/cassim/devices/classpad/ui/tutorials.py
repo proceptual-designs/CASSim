@@ -860,7 +860,8 @@ class Tutorials:
             case Soft(tab, label):
                 return f"{tab} ▸ {label}"
             case Fill(name, text):
-                return f"{field_name(name)}: {text}"
+                # a Conics form is cut short: the step says all of it
+                return panel.short_label(f"{field_name(name)}: {text}")
             case _:
                 return str(target.act)
 
@@ -1008,9 +1009,12 @@ class Tutorials:
         stat.regression = stat.previous_reg = False
         sheet.report, sheet.plot, sheet.kind = None, None, ""
         app.show_app(_first_app(lesson.start.pages))
-        # The window the first step is in: its menus and buttons show. Set here, since Back and
-        # Restart open Graph & Table over itself, which would leave the last step's
+        # The window the first act is in (the challenge's, in Test me): its menus and buttons
+        # show. Set here, since Back and Restart open Graph & Table over itself, which would
+        # leave the last step's
         first = lesson.steps[0].do[0]
+        if self.shown.progress.mode is Mode.TEST and lesson.challenge.answer:
+            first = lesson.challenge.answer[0]
         app.editor_focused = app.app_name == GRAPH and not (
             graphs and isinstance(first, Menu | Tap)
         )

@@ -327,7 +327,7 @@ def test_cauchy_filters_by_topic_imported_lessons_too_and_remembers_the_topic() 
     assert "mine/add-two" in [lesson.id for lesson in panel.listed(shown)]
     again = started(store)
     assert again.tutorials.shown.progress.topic == "Getting started"
-    assert len(panel.listed(again.tutorials.shown)) == 7  # six built in, one imported
+    assert len(panel.listed(again.tutorials.shown)) == 8  # seven built in, one imported
 
 
 def test_noether_filters_by_topic_and_an_import_shows_its_lesson(

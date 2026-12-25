@@ -538,11 +538,15 @@ def test_show_me_then_back_work_outside_main(
 GRAPHING = tuple(lesson for lesson in C.LESSONS if C.GRAPH_PAGE in lesson.start.pages)
 
 
+@pytest.mark.parametrize("mode", [Mode.GUIDE, Mode.TEST], ids=["guide", "test"])
 @pytest.mark.parametrize("lesson", GRAPHING, ids=lambda x: x.id)
-def test_a_graph_lesson_opens_in_the_window_its_first_step_uses(lesson: L.Lesson) -> None:
-    """The first step's menu or button is on the screen, at the start and after Restart."""
-    app = opened(lesson)
-    first = lesson.steps[0].do[0]
+def test_a_graph_lesson_opens_in_the_window_its_first_act_uses(
+    lesson: L.Lesson, mode: Mode
+) -> None:
+    """The first step's menu or button (the challenge's, in Test me) is on the screen, at the
+    start and after Restart."""
+    app = opened(lesson, mode)
+    first = (lesson.challenge.answer if mode is Mode.TEST else lesson.steps[0].do)[0]
     for _ in range(2):
         if isinstance(first, Menu):
             assert app.active_window == menus.GRAPH_WINDOW
