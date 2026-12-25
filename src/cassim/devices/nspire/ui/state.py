@@ -1760,6 +1760,8 @@ class AppState:
             "statistics_split",
         }:
             purpose = name.removeprefix("statistics_")
+            if purpose == "y" and statistics.summary_name and not statistics.y_name:
+                purpose = "summary"  # the y label of a summary plot changes its list (R11-R1)
             choices = statistics.lists
             if purpose in ("summary", "y"):
                 choices = statistics.numeric_lists
@@ -1796,7 +1798,9 @@ class AppState:
             return (
                 statistics_menus.add_list(statistics, name[-1])
                 if name in ("statistics_add_x", "statistics_add_y")
-                else self._statistics_context_menu(name.removeprefix("statistics_context_"))
+                else statistics_menus.context_menu(
+                    statistics, name.removeprefix("statistics_context_")
+                )
             )
         if name != "menu_statistics":
             return None
@@ -2038,86 +2042,6 @@ class AppState:
                         ),
                     ),
                 ),
-            ),
-        )
-
-    def _statistics_context_menu(self, target: str) -> MenuItem | None:
-        statistics = self.statistics
-        if statistics is None:
-            return None
-        if target in statistics_menus.TARGETS:  # a box, a bar or a regression (stats4, R5-G2)
-            return statistics_menus.context_menu(statistics, target)
-        window = statistics.plot_type not in (PlotType.DOT_CHART, PlotType.BAR, PlotType.PIE)
-        # an axis's box and the plot area, as the device numbers them (emulator run 9, R9-H6
-        # and R9-FU-H6: a right-click or ctrl+menu give the same)
-        if target == "x":
-            return MenuItem(
-                "X axis",
-                items=(
-                    MenuItem(
-                        "Force categorical X"
-                        if not statistics.categorical_x
-                        else "Force numeric X",
-                        "statistics",
-                        "toggle-force-x",
-                        key="1",
-                        enabled=bool(statistics.x_name) and not statistics.more_x,
-                    ),
-                    statistics_menus.remove_variable(statistics, "x", "2"),
-                    statistics_menus.zoom("3", window=window),
-                ),
-            )
-        if target == "y":
-            return MenuItem(
-                "Y axis",
-                items=(
-                    statistics_menus.add_variable(statistics, "y", "1"),
-                    MenuItem("Force categorical Y", key="2", enabled=False),  # not built
-                    statistics_menus.remove_variable(statistics, "y", "3"),
-                    statistics_menus.zoom("4", window=window),
-                ),
-            )
-
-        def connect(key: str) -> MenuItem:
-            return MenuItem(
-                "Connect data points",
-                "statistics",
-                "toggle-connect",
-                key=key,
-                enabled=bool(statistics.y_name)
-                and statistics.plot_type in (PlotType.SCATTER, PlotType.XY_LINE),
-            )
-
-        if target == "point":
-            return MenuItem(
-                "Point", items=(statistics_menus.zoom("1", window=window), connect("2"))
-            )
-        # Empty plot area: the plot's own choices too, so a click beside the marks still changes
-        # the plot type (Simon's check, 2026-12-13). The device's items are not recorded yet
-        # (simulator-todo S1, S2): a guess.
-        plot_types = tuple(
-            MenuItem(
-                plot.value,
-                "statistics",
-                f"plot:{plot.value}",
-                key=str(number),
-                enabled=plot is not statistics.plot_type,
-            )
-            for number, plot in enumerate(statistics.available_plot_types(), start=1)
-        )
-        return MenuItem(
-            "Plot",
-            items=(
-                MenuItem(
-                    "Plot type",
-                    key="1",
-                    items=plot_types,
-                    enabled=bool(statistics.x_name) and bool(plot_types),
-                ),
-                statistics_menus.add_variable(statistics, "x", "2"),
-                statistics_menus.add_variable(statistics, "y", "3"),
-                statistics_menus.zoom("4", window=window),
-                connect("5"),
             ),
         )
 
