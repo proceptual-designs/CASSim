@@ -9,7 +9,7 @@ from cassim.core.session import Session
 from cassim.device.engine import EngineCore, RemoteSession
 from cassim.devices.nspire.document import PageKind, loads
 from cassim.devices.nspire.pages.calculator import calculator_on
-from cassim.devices.nspire.pages.program import ProgramPage, listing, program_of
+from cassim.devices.nspire.pages.program import ProgramPage, find_wizard, listing, program_of
 from cassim.devices.nspire.ui.state import AppState
 from cassim.devices.nspire.ui.views import CalculatorView
 from cassim.doc.serialize import dumps
@@ -218,6 +218,36 @@ def test_run_stays_on_the_page_when_there_is_a_mistake() -> None:
     state.run_action("notes_text", "0:Define steps(n)=\nPrgm\nFor k")
     state.key_event("r", ctrl=True)
     assert editor(state).message.startswith("Line 3: ")
+
+
+def test_find_selects_the_next_one_and_goes_round() -> None:
+    state = new()
+    state.run_action("notes_text", f"0:{STEPS}")
+    page = editor(state)
+    page.start = page.end = 0
+    found = []
+    for _ in range(3):
+        state.key_event("f", ctrl=True)
+        assert state.form is not None
+        assert state.finish_form({"text": "FOR"}) == []
+        assert page.text[page.start : page.end].casefold() == "for"
+        found.append(page.message)
+    assert found == ["Line 4", "Line 6", "Line 4"]
+    assert find_wizard(page).fields[0].default == "FOR"
+    state.run_action("program", "find:a:b")
+    assert page.message == "“a:b” is not here"
+
+
+def test_go_to_line_puts_the_cursor_at_its_start() -> None:
+    state = new()
+    state.run_action("notes_text", f"0:{STEPS}")
+    state.key_event("g", ctrl=True)
+    assert state.form is not None
+    assert state.finish_form({"line": "8"})  # there are seven
+    assert state.finish_form({"line": "5"}) == []
+    page = editor(state)
+    assert page.text[page.start :].startswith("  Disp k^2")
+    assert page.message == "Line 5"
 
 
 def test_in_the_browser_the_engine_answers_later() -> None:

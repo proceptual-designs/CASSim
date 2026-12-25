@@ -94,6 +94,8 @@ different from the on-screen keypad's ctrl key; browser or system gestures may v
 | Key | What it does |
 |---|---|
 | Ctrl+B | Check the syntax and store the function or program |
+| Ctrl+F | Find some text |
+| Ctrl+G | Go to a line |
 | Ctrl+R | Store it, then type its name on a Calculator page |
 
 ### Notes

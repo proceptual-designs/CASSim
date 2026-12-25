@@ -60,6 +60,8 @@ from cassim.devices.nspire.pages.graphs import (
 from cassim.devices.nspire.pages.notes import Notes, notes_of
 from cassim.devices.nspire.pages.program import (
     ProgramPage,
+    find_wizard,
+    line_wizard,
     new_wizard,
     open_wizard,
     program_menu,
@@ -2513,6 +2515,8 @@ class AppState:
         page = program_of(document.current)
         if binding.action == "recalculate" and page is not None:  # ctrl+R there runs it
             binding = Binding("program", "run")
+        if binding.action == "goto" and page is not None:  # and ctrl+G goes to a line
+            binding = Binding("program", "line")
         if binding.action != "program":
             return False
         verb, _, rest = binding.arg.partition(":")
@@ -2526,13 +2530,25 @@ class AppState:
                 page = program_of(document.current)
                 assert page is not None
                 page.open(found)
-        elif page is not None and verb == "new":
-            page.new(*rest.split(":", 1))
-        elif page is not None and verb in ("check", "store"):
-            page.check(store=verb == "store")
-        elif page is not None and verb == "run":
-            self._run_program(page)
+        elif page is not None:
+            self._on_program(page, verb, rest)
         return True
+
+    def _on_program(self, page: ProgramPage, verb: str, rest: str) -> None:
+        """What is done to the program shown. Find and Go to line ask first, with no `rest`."""
+        if verb in ("find", "line") and not rest:
+            self._show_wizard(find_wizard(page) if verb == "find" else line_wizard(page))
+            return
+        actions: dict[str, Callable[[], None]] = {
+            "new": lambda: page.new(*rest.split(":", 1)),
+            "check": lambda: page.check(store=False),
+            "store": lambda: page.check(store=True),
+            "find": lambda: page.find(rest),
+            "line": lambda: page.go_to_line(int(rest)),
+            "run": lambda: self._run_program(page),
+        }
+        if verb in actions:
+            actions[verb]()
 
     def _run_program(self, page: ProgramPage) -> None:
         """Store what is written, then type its name on the Problem's first Calculator page, or

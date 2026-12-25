@@ -41,6 +41,7 @@ class ProgramPage(Notes):
     message: str = ""  # what the last check said, shown above the text
     stored: str = ""  # the text as it was last stored
     mistaken: bool = False  # the last check found a mistake
+    sought: str = ""  # what Find looked for last
     asks_name: bool = False  # a new page: its New dialog is still to be opened
 
     @property
@@ -105,6 +106,31 @@ class ProgramPage(Notes):
         else:
             self.mistaken = True
         self.message = result
+
+    def find(self, wanted: str) -> None:
+        """Select the next `wanted` after the cursor, going round to the top. Capitals are not
+        told apart, as names in TI-Basic are not."""
+        if not wanted:
+            return
+        self.sought, self.mistaken = wanted, False
+        pattern = re.compile(re.escape(wanted), re.IGNORECASE)
+        self._clamp()
+        found = pattern.search(self.text, self.end) or pattern.search(self.text)
+        if found is None:
+            self.message = f"“{wanted}” is not here"
+            return
+        self.start, self.end = found.span()
+        self._say_line()
+
+    def go_to_line(self, number: int) -> None:
+        lines = self.text.split("\n")
+        at = min(max(number, 1), len(lines)) - 1
+        self.start = self.end = sum(len(line) + 1 for line in lines[:at])
+        self._say_line()
+
+    def _say_line(self) -> None:
+        line = self.text.count("\n", 0, self.start) + 1
+        self.message, self.pushed = f"Line {line}", True
 
     def insert_math_box(self) -> None:
         """There are none here."""
@@ -238,6 +264,27 @@ def open_wizard(variables: Iterable[VariableInfo]) -> Wizard:
     )
 
 
+def find_wizard(page: ProgramPage) -> Wizard:
+    return Wizard(
+        "Find",
+        (Field("text", "Find", page.sought),),
+        steps=lambda values: [Binding(ACTION, f"find:{values['text']}")],
+        variables=False,
+        enter_is_ok=True,
+    )
+
+
+def line_wizard(page: ProgramPage) -> Wizard:
+    last = page.text.count("\n") + 1
+    return Wizard(
+        "Go to line",
+        (Field("line", f"Line (1 to {last})", whole=(1, last)),),
+        steps=lambda values: [Binding(ACTION, f"line:{values['line']}")],
+        variables=False,
+        enter_is_ok=True,
+    )
+
+
 def _device_menu(label: str, key: str) -> MenuItem:
     """A submenu of the Calculator's Functions & programs, at its place in this page's menu."""
     (found,) = (item for item in MENU.items if item.key == "9")
@@ -258,8 +305,8 @@ def program_menu() -> MenuItem:
                 MenuItem("Open…", ACTION, "choose", key="2"),
                 todo("Import…", "3"),
                 todo("View…", "4"),
-                todo("Find…", "5"),
-                todo("Go to line…", "6"),
+                MenuItem("Find…", ACTION, "find", key="5", hint="Ctrl+F"),
+                MenuItem("Go to line…", ACTION, "line", key="6", hint="Ctrl+G"),
             ),
             sub(
                 "Check syntax & store",

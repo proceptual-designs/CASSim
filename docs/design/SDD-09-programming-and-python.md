@@ -44,4 +44,5 @@ One entry may run 100,000 statements (`MOST_STEPS`), calls included; Esc ends th
 - **Check syntax & store** (ctrl+B) reads the text in the interface, which puts the cursor where a mistake is without waiting for the engine, and then sends the text to the engine as an entry. The page holds exactly one definition with brackets after its name.
 - **Run** (ctrl+R) stores the text if it has changed, then types `name()` on the Problem's first Calculator page. Nothing runs until Enter is pressed there.
 - The document saves the text, and whether it was stored. A stored definition is stored again when the file is opened, since no Calculator entry holds it.
-- Greyed: Library access, Import, View, Find, Go to line.
+- **Find…** (ctrl+F) selects the next match after the cursor and goes round to the top; capitals are not told apart. **Go to line…** (ctrl+G) takes a line number, which is how a mistake is named.
+- Greyed: Library access, and Import and View, which read a library.

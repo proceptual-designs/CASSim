@@ -148,6 +148,7 @@ For anything longer than a line or two, use a Program Editor page: **Doc ▸ Ins
 - **Check syntax & store** (Ctrl+B) looks for mistakes and stores it. A mistake is named with its line, and the cursor goes there. A `*` before the name means there are changes you have not stored.
 - **Run** (Ctrl+R) stores it, then types its name on a Calculator page. Fill in the values and press Enter.
 - **Open…** shows a function or program the Problem already has, on a page of its own.
+- **Actions ▸ Find…** (Ctrl+F) selects the next place some text appears, and **Go to line…** (Ctrl+G) goes to a line by its number.
 
 A page holds one function or program.
 
