@@ -59,7 +59,7 @@ def menu_bar() -> tuple[tuple[str, tuple[Choice, ...]], ...]:
 
 
 def _choice(kind: model.Kind) -> Choice:
-    return Choice(kind.label, f"add:{kind.key}" if kind.built else "")
+    return Choice(kind.label, f"add:{kind.key}")
 
 
 class FinancialView:
@@ -181,14 +181,9 @@ class FinancialView:
                 ft.TextButton(
                     kind.label,
                     on_click=(
-                        (lambda _, key=kind.key: self.host.other_choice(f"add:{key}", self.menu))
-                        if kind.built
-                        else None
+                        lambda _, key=kind.key: self.host.other_choice(f"add:{key}", self.menu)
                     ),
-                    disabled=not kind.built,
-                    style=ft.ButtonStyle(
-                        color=theme.screen_text if kind.built else theme.chip_edge
-                    ),
+                    style=ft.ButtonStyle(color=theme.screen_text),
                 )
             )
         found.append(
@@ -474,6 +469,7 @@ class FinancialView:
                     values[box.name] = await self._value(page, box)
             answer = model.solve(page, name, values)
             text = self._shown(answer)
+            others = model.with_answer(page, name, answer, values)
         except model.FinanceError as error:
             message = str(error)
             if message in model.IN_BOX:
@@ -485,6 +481,8 @@ class FinancialView:
             self.host.refresh()
             return False
         self._put(name, text)
+        for other, value in others.items():
+            self._put(other, model.shown(value))
         self.host.refresh()
         return True
 

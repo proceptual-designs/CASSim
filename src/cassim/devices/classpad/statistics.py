@@ -170,6 +170,22 @@ class StatEditor:
         return None
 
 
+def is_name(name: str) -> bool:
+    """Whether a list may have this name."""
+    return _NAME.match(name) is not None
+
+
+def number_texts(values: Sequence[float]) -> list[str]:
+    """Worked-out numbers as entries that keep every digit: `3`, `0.1`, `1.5ᴇ-7`."""
+    found = []
+    for value in values:
+        whole = value == int(value) and abs(value) < 1e15  # noqa: PLR2004
+        mantissa, _, power = repr(float(value)).partition("e")
+        text = f"{mantissa}ᴇ{int(power)}" if power else mantissa
+        found.append(str(int(value)) if whole else text)
+    return found
+
+
 def list_text(items: Sequence[str]) -> str:
     """A column as a list for the engine: `{1,1/3,5/2}`. A decimal typed in a cell stays a
     decimal even in Standard, where Main makes `1.5` 3/2 (check 5 AG6), so it is stored as

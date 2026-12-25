@@ -99,6 +99,7 @@ from cassim.devices.classpad import (
 )
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import main as history_model
+from cassim.devices.classpad import statistics as stats
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
 from cassim.devices.classpad.entry import Entry2D
@@ -128,7 +129,7 @@ from cassim.devices.classpad.ui import skin, tutorials
 from cassim.devices.classpad.ui.financial_view import FinancialView
 from cassim.devices.classpad.ui.sequence_view import SequenceView
 from cassim.devices.classpad.ui.spreadsheet_view import SpreadsheetView
-from cassim.devices.classpad.ui.statistics_view import StatisticsView
+from cassim.devices.classpad.ui.statistics_view import StatisticsView, computer_dialog
 from cassim.doc.library import CURRENT_KEY
 from cassim.doc.serialize import OPEN_EXTENSIONS, DocumentFileError
 from cassim.doc.share import LinkTooLongError, encode_text, unpack
@@ -209,6 +210,7 @@ ABOVE_KEYS, BESIDE_KEYS = skin.ABOVE_KEYS, skin.BESIDE_KEYS
 # menu items drawn with the bundled symbols font after the theme's, for SetGraph's ☑ and ☐
 _MARKED = ft.ButtonStyle(text_style=ft.TextStyle(font_family_fallback=MARK_FONTS))
 _STATUS_ITEMS = ("assistant", "format", "domain", "angle")  # the status bar's words, in order
+SAVE_DATA = "Save Data"  # Table to List's dialog, the device's title (check 6, AV15)
 INPUT_TEXT = "Input Text"  # Sketch ▸ Text's dialog, the device's title (check 3, N6)
 _STATUS_TIPS = {
     "assistant": "Algebra mode (Assistant is not built yet)",
@@ -1432,9 +1434,42 @@ class ClassPadApp:
             self.choose_graph_type(action.removeprefix("type:"))
         elif action in {"delete_table", "g_connect"}:
             self.show_graph()
+        elif action == "table_to_list":
+            table, column = self._table_columns(), self.table_cursor.column
+            if column < len(table):
+                self.open_save_list(table[column].values)
         elif action == "retable":
             self.table_typed, self.table_kept = {}, None
             self.refresh()
+
+    def open_save_list(self, values: Sequence[float | None]) -> object:
+        """Table to List's Save Data dialog: a table's column stored as a list, for Main and
+        Statistics (check 6 AV15; its Folder box is left out, as Cauchy has no folders). A
+        column with an Undefined cell cannot be a list."""
+        fields = (Field("name", "Name", ""),)
+
+        def check(entered: dict[str, str]) -> str | Callable[[], object]:
+            name = entered["name"].strip()
+            if not stats.is_name(name):
+                return "Invalid name"
+            numbers = [value for value in values if value is not None]
+            if len(numbers) != len(values):
+                return "Invalid data type"
+            return lambda: self.page.run_task(self._save_list, name, numbers)
+
+        if self.device:
+            return self.open_screen(
+                SAVE_DATA, fields, check, elsewhere=lambda _: self.open_save_list(values)
+            )
+        return computer_dialog(self, SAVE_DATA, fields, check)
+
+    async def _save_list(self, name: str, values: list[float]) -> None:
+        result = await self.calculator.evaluate(
+            f"{stats.list_text(stats.number_texts(values))}⇒{name}", keep_ans=True
+        )
+        if result.error:
+            self.shell.notice(gsolve.ERROR_TITLE, result.error)
+        self.refresh()
 
     def clear_graph(self) -> None:
         """The graph window's Edit ▸ Clear All: answers, sketches, shading and the graphs drawn

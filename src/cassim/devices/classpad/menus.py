@@ -204,6 +204,10 @@ READY = frozenset(
         "priceSell",  # the Financial app's formulas (2026-12-15; UG 11-4)
         "priceMargin",  # the Financial app's formulas (2026-12-15; UG 11-4)
         "dayCount",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "bondPriceDate",  # the Financial app's formulas (UG 11-4)
+        "bondYieldDate",  # the Financial app's formulas (UG 11-4)
+        "bondPriceTerm",  # the Financial app's formulas (UG 11-4)
+        "bondYieldTerm",  # the Financial app's formulas (UG 11-4)
         "ΔList",  # the Nspire's, filed under its own name since run 12 (AN8)
         "colDim",  # shared with the Nspire (2026-12-14; UG p. 74-75)
         "colNorm",  # shared with the Nspire (2026-12-14; UG p. 74-75)
@@ -551,7 +555,7 @@ GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
         (
             MORE,
             (
-                Choice("Table to List"),
+                Choice("Table to List", "table_to_list"),
                 Choice("ReTable", "retable"),
                 Choice("Delete Table", "delete_table"),
                 Choice("Link"),
