@@ -26,6 +26,19 @@ def _repeated_results(entry: str) -> set[str]:
 REPEATED_RESULTS = _repeated_results(ENTRY)
 
 
+def _typed(app: AppPage) -> None:
+    """Wait until what was typed is on the screen. A busy computer is still working through a long
+    entry after any fixed wait, and then takes the held key's press and release together: one
+    move, no repeat. Of four pictures two may differ, for a blinking caret."""
+    shots: list[bytes] = []
+    for _ in range(60):
+        app.page.wait_for_timeout(400)
+        shots.append(app.page.screenshot())
+        if len(shots) >= 4 and len(set(shots[-4:])) <= 2:
+            return
+    raise AssertionError("the entry was still being drawn after 24 s")
+
+
 def _hold(app: AppPage, key: str) -> None:
     app.page.keyboard.down(key)
     app.page.wait_for_timeout(HOLD * 1000)
@@ -51,7 +64,7 @@ def test_arrow_repeat_moves_calculator_caret_and_sheet_cursor(
     }""")
     app.wait(lambda: "CASSIM: ENGINE READY" in app.logs, "ENGINE READY")
     app.type_text(ENTRY)
-    app.page.wait_for_timeout(1000)
+    _typed(app)
     _hold(app, "ArrowLeft")
     app.type_text("-")
     app.press("Enter")
@@ -82,7 +95,7 @@ def test_arrow_repeat_moves_calculator_caret_and_sheet_cursor(
     app.wait(lambda: sheet_row() >= start + 2, "at least two repeated sheet movements")
     row = sheet_row()
     app.type_text("=" + ENTRY)
-    app.page.wait_for_timeout(1000)
+    _typed(app)
     _hold(app, "ArrowLeft")
     app.type_text("-")
     app.press("Enter")
@@ -103,7 +116,7 @@ def test_held_on_screen_arrow_repeats_and_stops(browser: Browser, site: tuple[Pa
     expect(left).to_be_attached()
     entry = "123456789"
     app.type_text(entry)
-    app.page.wait_for_timeout(1000)
+    _typed(app)
     box = left.bounding_box()
     assert box is not None
     app.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
