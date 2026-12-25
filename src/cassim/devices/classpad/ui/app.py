@@ -3050,13 +3050,16 @@ class ClassPadApp:
         px, theme = self.plan.px if self.device else self.cs, self.theme
         size, tall = px(13), px(28)
 
-        def button(text: str, tip: str, press: Callable[[], object], back: str = "") -> ft.Control:
+        def button(
+            text: str, tip: str, press: Callable[[], object], *, edge: str | None = None
+        ) -> ft.Control:
+            """`edge` is a number's outline: none for one not chosen, which has it unseen."""
             key = ft.Container(
-                ft.Text(text, size=size, color=theme.key_text if back else theme.screen_text),
-                height=tall,
-                padding=ft.Padding.symmetric(horizontal=px(3 if back else 7)),
+                ft.Text(text, size=size, color=theme.screen_text),
+                height=tall if edge is None else px(22),
+                padding=ft.Padding.symmetric(horizontal=px(7 if edge is None else 2)),
                 alignment=ft.Alignment.CENTER,
-                bgcolor=back or None,
+                border=None if edge is None else ft.Border.all(px(1.5), edge),
                 border_radius=3,
                 on_click=lambda _: press(),
                 ink=True,
@@ -3069,8 +3072,8 @@ class ClassPadApp:
                 return ft.Text(shown, size=size, color=theme.screen_text)
             chosen = at == edit.at
             tip = f"{shown}, the number to change" if chosen else f"Change {shown}"
-            back = theme.key if chosen else ""
-            return button(shown, tip, lambda: self._modify_pick(at), back)
+            edge = theme.panel_accent if chosen else theme.screen
+            return button(shown, tip, lambda: self._modify_pick(at), edge=edge)
 
         label = self.graph.named(analysis.name).label
         formula = ft.Row(
