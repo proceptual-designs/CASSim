@@ -67,6 +67,13 @@ class SummaryView:
             self.kept = (key, model.summary(function, self.host.graph.window))
         return self.kept[1]
 
+    def foot(self) -> str:
+        """The selected cell in full, as the line under the table has it."""
+        table, at = self.table(), self.cursor.column
+        if table is None or not 0 < at <= len(table.columns):
+            return ""
+        return model.described(table.columns[at - 1], self.cursor.row)
+
     def place(self) -> tuple[str, float] | None:
         """The graph, and the x of the cursor's column (the one before it, between two)."""
         table = self.table()

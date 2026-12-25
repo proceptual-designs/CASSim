@@ -510,7 +510,7 @@ class LessonRun:
             t = app.table_input
             return app.lower == "table" and _close((t.start, t.end, t.step), value)
         if name == "cell":
-            return app.lower == "table" and self._cell() == value
+            return self._cell() == value
         if name == "readout":
             return plain(self._readout()) == plain(value)
         if name in {function.name for function in app.graph.functions}:
@@ -521,6 +521,7 @@ class LessonRun:
             "box": self._box,
             "term": self._term,
             "sheet": self._sheet,
+            "summary": lambda graph: app.lower == "summary" and app.summary.name == graph,
             "slider": self._slider,
             "modify": self._modified,
             "verify": self._verified,
@@ -647,6 +648,10 @@ class LessonRun:
     def _cell(self) -> str:
         """The table's selected value in full, as its foot line shows it."""
         app = self.app
+        if app.lower == "summary":
+            return app.summary.foot()
+        if app.lower != "table":
+            return ""
         columns, cursor = app._table_columns(), app.table_cursor
         if not 0 <= cursor.column < len(columns):
             return ""

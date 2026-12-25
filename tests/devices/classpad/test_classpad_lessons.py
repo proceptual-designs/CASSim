@@ -40,7 +40,7 @@ OTHER_TAPS |= {"Ordered pair table", "Sequence Table Input", "Connect graph", "P
 OTHER_TAPS |= {"Zoom Auto", "View Window", "Main", "OK", "Cobweb diagram"}
 OTHER_TAPS |= {"Execute", "u=", "a=", "Draw", "IC", "Conics Form", "Fit into form"}
 OTHER_TAPS |= {"Change to a text row", "Close the strip"}
-TAPS |= {"Dynamic Graph", *(f"{name} {arrow}" for name in "ahk" for arrow in "◀▶")}
+TAPS |= {"Summary table", "Dynamic Graph", *(f"{name} {arrow}" for name in "ahk" for arrow in "◀▶")}
 
 
 def opened(lesson: L.Lesson, mode: Mode = Mode.GUIDE, *, line: bool = False) -> ClassPadApp:
