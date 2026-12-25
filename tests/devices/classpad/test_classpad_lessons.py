@@ -463,7 +463,7 @@ def test_show_me_plays_a_graph_lesson_to_the_end(
     lesson: L.Lesson, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Show me does each act through the gate, waiting for the graph to be drawn."""
-    monkeypatch.setattr("cassim.devices.classpad.ui.tutorials.STEP_SECONDS", 0.0)
+    monkeypatch.setattr("cassim.app.lesson_panel.STEP_SECONDS", 0.0)
     app = started(line=True)
     page: Any = app.page
 
@@ -506,7 +506,7 @@ def test_show_me_then_back_work_outside_main(
 ) -> None:
     """FR-TUT-003: Show me plays to the end with no dialog left open, and Back from the last
     step builds the steps before it again."""
-    monkeypatch.setattr("cassim.devices.classpad.ui.tutorials.STEP_SECONDS", 0.0)
+    monkeypatch.setattr("cassim.app.lesson_panel.STEP_SECONDS", 0.0)
     app = started(line=True)
     page: Any = app.page
     live(app)
@@ -770,7 +770,7 @@ def test_show_me_tucks_the_box_as_it_starts_and_the_tab_says_when_the_lesson_is_
 ) -> None:
     """Show me presses its own keys: the box goes out of the way as the first one runs, so
     the screen is seen, and the tab says when the lesson is done."""
-    monkeypatch.setattr("cassim.devices.classpad.ui.tutorials.STEP_SECONDS", 0.0)
+    monkeypatch.setattr("cassim.app.lesson_panel.STEP_SECONDS", 0.0)
     app = phone(C.FIRST_CALCULATION, Mode.SHOW)
     page: Any = app.page
 

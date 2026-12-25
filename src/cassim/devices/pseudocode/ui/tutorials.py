@@ -11,19 +11,15 @@ of the code reads as it asks, whichever way it was typed.
 from __future__ import annotations
 
 import asyncio
-import contextlib
-import json
 from typing import TYPE_CHECKING
 
-import flet as ft
-
 from cassim.app import tutorials_panel as panel
+from cassim.app.lesson_panel import STEP_SECONDS, LessonPanel, safe_update
 from cassim.device.lessons import (
     Act,
     Lesson,
     Menu,
     Mode,
-    Progress,
     Session,
     Tap,
     Target,
@@ -40,9 +36,7 @@ if TYPE_CHECKING:
     from cassim.devices.pseudocode.ui.app import CodeApp
     from cassim.doc.library import Current
 
-PROGRESS_KEY = "tutorials"  # under this app's own storage prefix
 BESIDE_MIN = 1100  # px of room from which the panel sits beside the code columns
-STEP_SECONDS = 0.9  # Show me's pause before each act, at 1×
 DEVICE_NAME = "Pseudocode & Python"
 
 
@@ -54,11 +48,6 @@ def _read(line: str) -> str:
 
 def _same_line(got: str, wanted: str) -> bool:
     return _read(got) == _read(wanted)
-
-
-def _safe_update(control: ft.Control) -> None:
-    with contextlib.suppress(AssertionError, RuntimeError):
-        control.update()
 
 
 class LessonRun:
@@ -199,22 +188,17 @@ def _in_block(source: str) -> bool:
     return depth > 0
 
 
-class Tutorials:
+class Tutorials(LessonPanel["CodeApp", "LessonRun"]):
     """The Tutorials panel's state in the app: whether it is on, the lesson open, and the
     student's program while it is put aside."""
 
     def __init__(self, app: CodeApp) -> None:
-        self.app = app
-        self.on = False
-        self.shown = panel.Shown(lessons.LESSONS, Progress())
-        self.run: LessonRun | None = None
+        super().__init__(app, lessons.LESSONS, app.arrange)
         self.stash: str | None = None  # the student's program, during a lesson
         # and its place in the saved programs: during a lesson Save asks for a name rather than
         # writing the lesson's code over it (code review, 2026-12-19)
         self.stash_current: Current | None = None
         self.stash_trace = "vertical"
-        self.playing = 0  # bumped to stop a Show me playback
-        self.frame = panel.Frame(on_resized=self.app.arrange)
         self.actions = panel.Actions(
             pick=self.pick,
             mode=self.set_mode,
@@ -229,10 +213,6 @@ class Tutorials:
             tuck=lambda: self.frame.reveal(False),
             topic=self.set_topic,
         )
-
-    @property
-    def box(self) -> ft.Container:
-        return self.frame.box
 
     def beside(self, room: float, *, stacked: bool) -> bool:
         """Whether there is room for the panel beside the code (else it goes over it)."""
@@ -251,18 +231,8 @@ class Tutorials:
             self.frame.visible = True
         self.app.arrange()
         self.app.refresh_cassim_menu()
-        _safe_update(self.app.cassim_menu)
+        safe_update(self.app.cassim_menu)
         self.draw()
-
-    async def load(self) -> None:
-        """Stored progress, read once when the app starts."""
-        text = await self.app.shell.read(PROGRESS_KEY)
-        if text:
-            with contextlib.suppress(ValueError):
-                self.shown.progress = Progress.from_dict(json.loads(text))
-
-    def _save(self) -> None:
-        self.app.shell.write(PROGRESS_KEY, json.dumps(self.shown.progress.to_dict()))
 
     # -- drawing --------------------------------------------------------------------------------
 
@@ -290,8 +260,8 @@ class Tutorials:
         self.frame.fill(
             panel.build(self.shown, self.actions, look), theme, panel.strip(self.shown, look)
         )
-        _safe_update(self.box)
-        _safe_update(self.frame.tab)
+        safe_update(self.box)
+        safe_update(self.frame.tab)
 
     def target_text(self, target: Target) -> str:
         """What the panel's Next box says: the button, the menu item, or the line to type."""
@@ -354,27 +324,6 @@ class Tutorials:
 
     # -- the panel's actions --------------------------------------------------------------------
 
-    def pick(self, lesson_id: str) -> None:
-        self.shown.progress.lesson = lesson_id
-        self._changed()
-
-    def set_topic(self, topic: str) -> None:
-        panel.choose_topic(self.shown, topic)
-        self._changed()
-
-    def set_mode(self, mode: Mode) -> None:
-        self.shown.progress.mode = mode
-        self._changed()
-
-    def set_speed(self, speed: float) -> None:
-        self.shown.progress.speed = speed
-        self._changed()
-
-    def _changed(self) -> None:
-        self.shown.feedback = ""
-        self._save()
-        self.draw()
-
     def _open(self, lesson: Lesson) -> None:
         """The lesson's start in the Code view: its program (none yet), in Pseudocode, with the
         vertical trace, and the gate on."""
@@ -385,7 +334,7 @@ class Tutorials:
             app.trace_pane.toggle_collapsed()
         app.set_lesson_source("")
         app.console.value = ""
-        _safe_update(app.console)
+        safe_update(app.console)
         self.run = LessonRun(app, lesson, self.shown.progress.mode)
         self.shown.session = self.run.session
         self.run.session.on_act = self._acted
@@ -433,13 +382,6 @@ class Tutorials:
             app.saved.remember(current)
         self.draw()
 
-    def _finished(self) -> None:
-        run = self.run
-        if run is None or run.session.lesson.id in self.shown.progress.finished:
-            return
-        self.shown.progress.finished.add(run.session.lesson.id)
-        self._save()
-
     def back(self) -> None:
         """Back: the lesson's start again, with the earlier steps replayed unseen."""
         if self.run is None or self.app.running:
@@ -473,26 +415,6 @@ class Tutorials:
         self.draw()
         if self.shown.progress.mode is Mode.SHOW:
             self.app.page.run_task(self._play, self.playing)
-
-    def check(self) -> None:
-        run = self.run
-        if run is None:
-            return
-        passed = run.session.check()
-        self.shown.feedback_ok = passed
-        self.shown.feedback = (
-            "That is right. Well done."
-            if passed
-            else "Not yet. " + (run.session.lesson.challenge.hint or "Check your working.")
-        )
-        if passed:
-            self._finished()
-        self.draw()
-
-    def go_on(self) -> None:
-        if self.run is not None:
-            self.run.session.go_on()
-            self.draw()
 
     async def _play(self, token: int) -> None:
         """Show me: the route's acts one at a time, each after a pause."""

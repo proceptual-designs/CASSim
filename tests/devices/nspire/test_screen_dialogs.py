@@ -13,12 +13,12 @@ import pytest
 from tests.devices.nspire.test_nspire_tutorials import found, texts
 from tests.devices.nspire.test_splitter_drag import handheld_app
 
+from cassim.app import lesson_panel
 from cassim.device import lessons as L
 from cassim.device.keys import Binding
 from cassim.device.lessons import Fill, Mode, Tap
 from cassim.devices.nspire import lessons as N
 from cassim.devices.nspire.pages.graph_tools import window_wizard
-from cassim.devices.nspire.ui import tutorials
 from cassim.devices.nspire.ui.state import AppState
 from cassim.devices.nspire.ui.state import Mode as View
 
@@ -227,8 +227,8 @@ def test_show_me_plays_a_dialog_step_to_its_end() -> None:
     app.show_dialog("panel:tutorials")
     app.tutorials.pick(N.DISTRIBUTIONS.id)
     app.tutorials.set_mode(Mode.SHOW)
-    saved = tutorials.STEP_SECONDS
-    tutorials.STEP_SECONDS = 0.0
+    saved = lesson_panel.STEP_SECONDS
+    lesson_panel.STEP_SECONDS = 0.0
     try:
         app.tutorials.start()
         page.tasks.clear()  # the playback started by Start: run here instead, with a limit
@@ -236,7 +236,7 @@ def test_show_me_plays_a_dialog_step_to_its_end() -> None:
         assert run is not None
         asyncio.run(asyncio.wait_for(app.tutorials._play(app.tutorials.playing), timeout=20))
     finally:
-        tutorials.STEP_SECONDS = saved
+        lesson_panel.STEP_SECONDS = saved
     assert run.session.finished
     assert run.result() == "0.23347444"
     assert app.state.screen_form is None
