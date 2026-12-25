@@ -20,6 +20,7 @@ from cassim.device.keys import Action, Binding
 from cassim.device.menu import MenuItem
 from cassim.device.wizard import Field, Wizard
 from cassim.devices.nspire import sheet_inference
+from cassim.devices.nspire.pages.sheet_colours import NONE, PALETTE
 from cassim.devices.nspire.pages.spreadsheet import STAT_CALCULATIONS
 from cassim.devices.nspire.statistics import INTERVALS, MULTIPLE, TESTS, command_wizard
 from cassim.devices.nspire.syntax import COMMANDS, CONVERSIONS, FUNCTIONS, PROGRAM
@@ -1278,6 +1279,27 @@ _RESIZE = sub(
     todo("Resize row height", "4"),
 )
 
+
+def _colour_choices(label: str, kind: str, key: str, none: str) -> MenuItem:
+    choices = ((NONE, none), *PALETTE)
+    return sub(
+        label,
+        key,
+        *(
+            MenuItem(name, "sheet", f"colour:{kind}:{token}", key=str(at))
+            for at, (token, name) in enumerate(choices, 1)
+        ),
+    )
+
+
+# Color, in the sheet's context menus: the selection's (CASSim's colours, decision 0028)
+_COLOR = sub(
+    "Color",
+    "B",
+    _colour_choices("Fill color", "fill", "1", "No color"),
+    _colour_choices("Text color", "text", "2", "Usual color"),
+)
+
 SHEET_MENU = MenuItem(
     "Menu",
     items=(
@@ -1432,7 +1454,7 @@ SHEET_CELL = MenuItem(
         replace(_RESIZE, key="8"),
         act("Summary plot", "summary_plot", "9"),
         act("Quick graph", "quick_graph", "A"),
-        todo("Color", "B"),
+        _COLOR,
     ),
 )
 SHEET_BLOCK = MenuItem(
@@ -1442,7 +1464,7 @@ SHEET_BLOCK = MenuItem(
         act("Fill", "fill", "4"),
         act("Delete cells", "delete_cells", "5"),
         act("Sort", "sort", "6"),
-        todo("Color", "7"),
+        replace(_COLOR, key="7"),
         act("Summary plot", "summary_plot", "8"),
         act("Quick graph", "quick_graph", "9"),
     ),
@@ -1454,7 +1476,7 @@ SHEET_ROW = MenuItem(
         todo("Resize row", "4"),
         act("Insert row", "insert_row", "5"),
         act("Delete row", "delete_row", "6"),
-        todo("Color", "7"),
+        replace(_COLOR, key="7"),
     ),
 )
 # The name cell's context menu (run 4, S12): Cut greyed, no Copy, no Insert or Delete Column.
@@ -1472,7 +1494,7 @@ SHEET_NAME = MenuItem(
         replace(_RESIZE, key="4"),
         act("Summary plot", "summary_plot", "5"),
         act("Quick graph", "quick_graph", "6"),
-        todo("Color", "7"),
+        replace(_COLOR, key="7"),
     ),
 )
 SHEET_COLUMN = MenuItem(
@@ -1484,7 +1506,7 @@ SHEET_COLUMN = MenuItem(
         act("Move column", "move_column", "6"),
         replace(_RESIZE, key="7"),
         todo("Data", "8"),
-        todo("Color", "9"),
+        replace(_COLOR, key="9"),
     ),
 )
 

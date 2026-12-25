@@ -22,7 +22,7 @@ from __future__ import annotations
 import copy
 import json
 import math
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 from cassim.device.editor import MARK, Editor, Kind, Row, Template, linear_text, parse_target
@@ -34,6 +34,7 @@ from cassim.device.sheet_link import SheetLink, link_for
 from cassim.device.wizard import Field, Wizard
 from cassim.devices.nspire import sheet_inference
 from cassim.devices.nspire.editor_storage import dump_nodes, load_nodes
+from cassim.devices.nspire.pages.sheet_colours import KINDS, SheetColours
 from cassim.devices.nspire.pages.statistics import Statistics, dump_statistics, load_statistics
 from cassim.devices.nspire.statistics_plot import AreaPlot, PValuePlot
 from cassim.sheet import refs
@@ -230,6 +231,7 @@ class Snapshot:
     columns: tuple[ColumnPayload, ...]
     # set for the step that put a shaded test on a page of its own: undoing it removes that page
     shade_page: PValuePlot | None = None
+    colours: SheetColours = field(default_factory=SheetColours)
 
 
 @dataclass(frozen=True)
@@ -253,6 +255,8 @@ class SheetScreen:
     sliver: int | None = None  # the column off to the left, a sliver of it shown (check 6, E13)
     reference: tuple[int, int, int, int] | None = None
     edit_selection: tuple[int, int] | None = None
+    fills: dict[Key, str] = field(default_factory=dict)  # the coloured cells on show
+    inks: dict[Key, str] = field(default_factory=dict)  # and those whose text is coloured
 
 
 def letter(column: int) -> str:
@@ -355,6 +359,7 @@ class Spreadsheet:
         self.cells: dict[Key, tuple[str, str]] = {}
         self.columns: list[ColumnPayload] = [(None, None, None)] * COLUMNS
         self.widths: dict[int, int] = {}
+        self.colours = SheetColours()
         # The cells on show, from the engine's last view.
         self.view: dict[Key, CellView] = {}
         # The page's other panes, after the sheet (decision 0034 item 2).
@@ -424,13 +429,16 @@ class Spreadsheet:
     def _send(self, action: str, *, undoable: bool = True, **args: object) -> None:
         """Send an action that changes the sheet; it can be undone."""
         if undoable:
-            self._undo.append(self._snapshot())
-            del self._undo[:-UNDO_DEPTH]
-            self._redo.clear()
+            self._remember()
         op = self.op(action, **args)
         self.last = op
         self.link.send(op)
         self.update()
+
+    def _remember(self) -> None:
+        self._undo.append(self._snapshot())
+        del self._undo[:-UNDO_DEPTH]
+        self._redo.clear()
 
     def restore_op(self) -> SheetOp:
         """The op that rebuilds this sheet in an engine from its definitions."""
@@ -442,7 +450,7 @@ class Spreadsheet:
         return self.op("restore", cells=cells, columns=columns)
 
     def _snapshot(self) -> Snapshot:
-        return Snapshot(dict(self.cells), tuple(self.columns))
+        return Snapshot(dict(self.cells), tuple(self.columns), colours=self.colours.copy())
 
     def add_pane(self, pane: Pane) -> None:
         """Put a shaded pane on the page: a second pane on the right, a third under it, a fourth
@@ -745,6 +753,18 @@ class Spreadsheet:
         }
         for key, text in self.waiting.items():
             cells[key] = (text, False)
+        first = left - 1 if left > 0 else left  # the sliver of the column off to the left too
+        fills, inks = (
+            {
+                (c, r): token
+                for c in range(first, right + 1)
+                for r in rows
+                if (token := self.colours.of(kind, c, r))
+            }
+            if self.colours
+            else {}
+            for kind in KINDS
+        )
         editing = None
         if self.editing is not None:
             editing = self._marked()
@@ -763,6 +783,8 @@ class Spreadsheet:
             left - 1 if left > 0 else None,
             self._reference_span(),
             self._text_selection(),
+            fills,
+            inks,
         )
 
     def _marker(self) -> tuple[int, int, int, int] | None:
@@ -1555,6 +1577,7 @@ class Spreadsheet:
         self._sendback(snapshot)
 
     def _sendback(self, snapshot: Snapshot) -> None:
+        self.colours = snapshot.colours.copy()
         op = self._restore_of(snapshot)
         self.last = op
         self.link.send(op)
@@ -1602,6 +1625,8 @@ class Spreadsheet:
             self.mode = "resize"
         elif name in ("maximize", "minimize"):
             self.widths[column] = WIDE if name == "maximize" else NARROW
+        elif name == "colour":
+            self._colour(*rest.split(":"))
         elif name == "formula":  # List Math and List Operations: `=mean(` in the formula row
             self.go((column, FORMULA_ROW))
             self.begin_edit(rest)
@@ -1642,17 +1667,20 @@ class Spreadsheet:
         if name in ("insert_row", "delete_row", "insert_column", "delete_column"):
             verb, what = name.split("_")
             self._send(verb, what=what, column=column, row=max(row, 1))
+            self.colours.shift(what, column, max(row, 1), 1 if verb == "insert" else -1)
         elif name == "insert_cell" and (
             column in self.results_columns() or self.selection() is not None
         ):
             pass  # grey in a results column and with a range selected (run 6, R6-C8)
         elif name in ("insert_cell", "delete_cell"):
             self._send(name.split("_", maxsplit=1)[0], what="cell", column=column, row=max(row, 1))
+            self.colours.shift("cell", column, max(row, 1), 1 if name == "insert_cell" else -1)
         elif name == "delete_cells":
             left, top, right, bottom = self._span()
             for c in range(left, right + 1):
                 for _ in range(top, bottom + 1):
                     self._send("delete", what="cell", column=c, row=top)
+                    self.colours.shift("cell", c, top, -1)
         elif name == "clear":
             self.clear()
         elif name == "fill":
@@ -1662,6 +1690,16 @@ class Spreadsheet:
         elif name == "sort":
             self._sort_dialog()
         return True
+
+    def _colour(self, kind: str, token: str) -> None:
+        """Color ▸ Fill color or Text color, for what is selected; the name and formula cells
+        stand for their column. One undo step."""
+        column, row = self.cursor
+        span = self.selection() or (
+            (column, 1, column, ROWS) if row <= FORMULA_ROW else (column, row, column, row)
+        )
+        self._remember()
+        self.colours.paint("fill" if kind == "fill" else "text", span, token)
 
     def _quick_graph(self) -> None:
         """A dot plot of one selected list, or a scatter plot of two (the first column on x),
@@ -2081,6 +2119,7 @@ class Spreadsheet:
                 self.mode = None
                 if self._move_to != self.cursor[0]:
                     self._send("move", column=self.cursor[0], to=self._move_to)
+                    self.colours.move_column(self.cursor[0], self._move_to)
                     self.go((self._move_to, self.cursor[1]))
         elif self.mode == "resize":
             column = self.cursor[0]
@@ -2211,6 +2250,8 @@ def dump(sheet: Spreadsheet) -> dict[str, Any]:
     waiting = [{"kind": "statistics", **dump_statistics(plot)} for plot, _ in sheet.plots]
     if sheet.panes or waiting:
         data["panes"] = [*map(_dump_pane, sheet.panes), *waiting]
+    if sheet.colours:
+        data["colours"] = sheet.colours.dump()
     entries = [
         [column, row, dump_nodes(nodes)]
         for ((column, row), text), nodes in sheet.entry_nodes.items()
@@ -2301,6 +2342,7 @@ def load(sheet: Spreadsheet, data: dict[str, Any]) -> Spreadsheet:
         refs.column_index(name): min(max(int(w), MIN_WIDTH), MAX_WIDTH)
         for name, w in data.get("widths", {}).items()
     }
+    sheet.colours = SheetColours.load(data.get("colours"))
     panes = data.get("panes", [])
     if not isinstance(panes, list) or not all(isinstance(saved, dict) for saved in panes):
         raise ValueError("invalid panes")

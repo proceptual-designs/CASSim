@@ -31,6 +31,7 @@ FONT = 11
 CHAR = 0.62  # a character's width, as a share of the font size (for cutting long text)
 PAD = 3
 CARET = "|"
+FILL_OPACITY = 0.35  # of a coloured cell
 SLIVER = 10  # how much of the column off to the left shows, when there is one
 
 
@@ -132,9 +133,26 @@ def _lines(
         (
             Fill(head, "header", 1.0),
             Fill(labels, "header", 1.0),
+            *_fills(screen, grid, xs),
             Segments(tuple(points), Stroke("grid", 1.0)),
         ),
     )
+
+
+def _fills(screen: SheetScreen, grid: Grid, xs: list[tuple[int, float, float]]) -> list[Fill]:
+    """The cells' colours, pale enough for their text: a rectangle for each run down a column."""
+    found = []
+    for column, x, w in xs if screen.fills else ():
+        run = 0
+        tokens = [screen.fills.get((column, row), "") for row in screen.rows]
+        for n, token in enumerate(tokens):
+            if n + 1 < len(tokens) and tokens[n + 1] == token:
+                continue
+            if token:
+                y, h = grid.top + grid.px(ROW) * run, grid.px(ROW) * (n + 1 - run)
+                found.append(Fill(_rect(x, y, w, h), token, FILL_OPACITY))
+            run = n + 1
+    return found
 
 
 def _heads(screen: SheetScreen, grid: Grid, xs: list[tuple[int, float, float]]) -> Layer:
@@ -159,26 +177,23 @@ def _heads(screen: SheetScreen, grid: Grid, xs: list[tuple[int, float, float]]) 
 
 
 def _cells(screen: SheetScreen, grid: Grid, xs: list[tuple[int, float, float]]) -> Layer:
-    """Two labels a column: the numbers on the right, the rest on the left (spike A)."""
+    """Two labels a column: the numbers on the right, the rest on the left (spike A); and two
+    more for each colour of text in it."""
     size = grid.px(FONT)
     shapes: list[Label] = []
     y = grid.top + grid.px(2)
     for column, x, w in xs:
-        lefts, rights = [], []
-        for row in screen.rows:
+        texts: dict[tuple[str, bool], list[str]] = {}
+        for n, row in enumerate(screen.rows):
             text, right = screen.cells.get((column, row), ("", False))
-            text = _clip(text, w, size)
-            lefts.append("" if right else text)
-            rights.append(text if right else "")
-        for texts, align, at in (
-            (lefts, Align.LEFT, x + grid.px(PAD)),
-            (rights, Align.RIGHT, x + w - grid.px(PAD)),
-        ):
-            if any(texts):
-                label = column_label((at, y), texts, grid.px(ROW), align=align)
-                shapes.append(
-                    Label(label.x, label.y, label.text, size, "ink", align, label.line_height)
-                )
+            if text:
+                ink = screen.inks.get((column, row), "ink")
+                texts.setdefault((ink, right), [""] * len(screen.rows))[n] = _clip(text, w, size)
+        for (ink, right), found in sorted(texts.items()):
+            align = Align.RIGHT if right else Align.LEFT
+            at = x + w - grid.px(PAD) if right else x + grid.px(PAD)
+            label = column_label((at, y), found, grid.px(ROW), align=align)
+            shapes.append(Label(label.x, label.y, label.text, size, ink, align, label.line_height))
     return Layer("cells", tuple(shapes))
 
 
