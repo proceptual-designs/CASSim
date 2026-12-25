@@ -542,10 +542,14 @@ class StatisticsView:
 
     # ---- the menus ------------------------------------------------------------------------------
 
+    def own_lists(self) -> None:
+        """Back to the Stat Editor's lists from the columns a Spreadsheet wizard used."""
+        if self.borrowed is not None:
+            self.borrowed = self.wizard_typed = None
+
     def menu(self, action: str) -> None:
         """An Edit, Calc or SetGraph item, or one of the graph's Zoom and Analysis."""
-        if self.borrowed is not None:  # what the Spreadsheet's wizard left
-            self.borrowed = self.wizard_typed = None
+        self.own_lists()
         if action.startswith("zoom:"):
             self.zoom(action.removeprefix("zoom:"))
             return

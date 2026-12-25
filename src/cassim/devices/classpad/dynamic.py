@@ -10,7 +10,7 @@ SymPy.
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from cassim.core.ast import Call, Name, Node
@@ -67,6 +67,31 @@ def called_letters(expression: str) -> list[str]:
         return []
     names = [node.func for node in _nodes(tree) if isinstance(node, Call)]
     return [name for name in dict.fromkeys(names) if len(name) == 1 and name.isalpha()]
+
+
+def followers(lines: Mapping[str, Sequence[str]], changed: Collection[str]) -> list[str]:
+    """The lines (a name, and its expressions) that use a changed name, or a line that does:
+    each after those it uses, so that each is worked out from new ones."""
+    uses = {name: {used for text in texts for used in _used(text)} for name, texts in lines.items()}
+    found = {name for name, used in uses.items() if used & set(changed)}
+    while more := {name for name, used in uses.items() if name not in found and used & found}:
+        found |= more
+    waiting, order = [name for name in lines if name in found], list[str]()
+    while waiting:
+        ready = (n for n in waiting if not uses[n] & (set(waiting) - {n}))
+        order.append(next(ready, waiting[0]))  # in a loop of lines, any will do
+        waiting.remove(order[-1])
+    return order
+
+
+def _used(expression: str) -> set[str]:
+    """Every name in an expression, a function's too."""
+    try:
+        nodes = _nodes(CLASSPAD.parse(expression))
+    except TIError, RecursionError:
+        return set()
+    names = {node.text for node in nodes if isinstance(node, Name)}
+    return names | {node.func for node in nodes if isinstance(node, Call)}
 
 
 def sliders(expressions: Iterable[str]) -> list[Slider]:

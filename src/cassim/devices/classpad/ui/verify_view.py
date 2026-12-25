@@ -268,26 +268,32 @@ class VerifyView:
             self.host.page.run_task(self.check_lines)
 
     async def check_lines(self) -> bool:
-        """Every line from the first, as far as one that is not right."""
+        """Every line from the first, as far as one that is not right; blank ones are left out."""
         self.verdicts = {}
-        lines = [at for at, line in enumerate(self.sheet.lines) if at == 0 or line.strip()]
+        lines = [at for at, line in enumerate(self.sheet.lines) if line.strip()]
+        if not lines:
+            return False
         for at in lines:
             if not await self.check(at, opens=at == lines[-1]):
                 return False
         return True
 
     async def check(self, at: int, *, opens: bool = True) -> bool:
-        """Line `at` checked and marked; if it is right, the cursor goes to the next line, a
-        new one after the last (when `opens`)."""
+        """Line `at` checked against the last one above that is not blank, and marked; if it is
+        right, the cursor goes to the next line, a new one after the last (when `opens`)."""
         lines = self.sheet.lines
-        texts = lines[max(at - 1, 0) : at + 1]
-        if not all(text.strip() for text in texts):
+        above = next((line for line in reversed(lines[:at]) if line.strip()), None)
+        text, before = lines[at], lines[: at + 1]
+        if not text.strip():
             return False
         try:
-            verdict = await self._first(texts[0]) if at == 0 else await self._compared(*texts)
+            if above is None:
+                verdict = await self._first(text)
+            else:
+                verdict = await self._compared(above, text)
         except ValueError as error:
             verdict = model.Verdict(model.UNSURE, str(error))
-        if lines is not self.sheet.lines or lines[max(at - 1, 0) : at + 1] != texts:
+        if lines is not self.sheet.lines or lines[: at + 1] != before:
             return False  # changed while it was worked out
         self._forget(at)
         if verdict is not None:

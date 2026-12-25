@@ -76,6 +76,7 @@ from cassim.app.scene_canvas import layer_shapes, scene_colours
 from cassim.app.shell import BrowserOffers
 from cassim.app.system_bars import steady_resize
 from cassim.core.compat.math_source import compile_math_source
+from cassim.core.settings import variable_key
 from cassim.device.editor import MARK
 from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
@@ -299,6 +300,8 @@ class ClassPadApp:
         self.entry2d = Entry2D()
         self.math_entry = ft.Container(alignment=ft.Alignment.CENTER_LEFT)
         self.busy = False  # an entry is on the engine
+        # variables stored by an application and not by an entry: the document keeps them
+        self.stored: set[str] = set()
         self.selection = (0, 0)  # the entry line's selection, as its last event reported it
         self.keyboard_name = "Math1"
         self.capitals = False  # CAPS on the Var and abc keyboards
@@ -1505,12 +1508,33 @@ class ClassPadApp:
         return computer_dialog(self, SAVE_DATA, fields, check)
 
     async def _save_list(self, name: str, values: list[float]) -> None:
-        result = await self.calculator.evaluate(
-            f"{stats.list_text(stats.number_texts(values))}⇒{name}", keep_ans=True
-        )
+        await self.store_variable(name, stats.list_text(stats.number_texts(values)))
+        self.refresh()
+
+    async def store_variable(self, name: str, text: str) -> None:
+        """`text` stored by an application (Table to List, the Spreadsheet's Export), not by an
+        entry in Main: the document keeps the variable, as no entry makes it again."""
+        result = await self.calculator.evaluate(f"{text}⇒{name}", keep_ans=True)
         if result.error:
             self.shell.notice(gsolve.ERROR_TITLE, result.error)
-        self.refresh()
+        else:
+            self.stored.add(name)
+
+    def _stored_values(self) -> dict[str, str]:
+        """The variables no entry in Main made, as they are now; a deleted one is left out."""
+        rows = {row.name: row for row in self.calculator.session.variables()}
+        found: dict[str, str] = {}
+        for name in sorted(self.stored):
+            row = rows.get(variable_key(self.calculator.settings, name))
+            if row is not None and not row.is_function:
+                found[name] = row.source.partition(":=")[2]
+        return found
+
+    async def _store_values(self, kept: dict[str, str]) -> None:
+        """A document's variables that no entry makes stored again, and its bars' letters."""
+        for name, text in kept.items():
+            await self.calculator.evaluate(f"{text}⇒{name}", keep_ans=True)
+        self._store_sliders()
 
     def clear_graph(self) -> None:
         """The graph window's Edit ▸ Clear All: answers, sketches, shading and the graphs drawn
@@ -1533,6 +1557,7 @@ class ClassPadApp:
             self.shell.notice(dynamic.TITLE, dynamic.NONE_FOUND)
             return
         self.sliders = found
+        self.stored.update(slider.name for slider in found)  # they outlast the bars
         self.analysis, self.lower, self.table_active = None, "graph", False
         self.refresh()
         self._slid(*(slider.name for slider in found))
@@ -1567,10 +1592,8 @@ class ClassPadApp:
                 moved = set(self.sliders_moved)
                 self.sliders_moved.clear()
                 self._store_sliders()
-                for function in self.graph.functions:
-                    texts = (function.expression, function.expression2)
-                    if any(moved & set(dynamic.letters(text)) for text in texts if text):
-                        await self._define_line(function)
+                for function in self._using(moved):
+                    await self._define_line(function)
                 self.graph.draw()
                 self.analysis, self.shaded = None, []  # answers of the graph before
                 self.clear_sketches()
@@ -1580,6 +1603,19 @@ class ClassPadApp:
                     print(f"CASSIM: SLIDERS {values}", flush=True)
         finally:
             self.sliding = False
+
+    def _using(self, moved: set[str]) -> list[GraphFunction]:
+        """The lines a moved letter changes: those with the letter in them, those that call a
+        function defined in Main (it may use the letter), and those that call such a line, each
+        after the lines it calls."""
+        lines = {f.label: f for f in self.graph.functions if f.expression or f.expression2}
+        texts = {
+            name: [text for text in (f.expression, f.expression2) if text]
+            for name, f in lines.items()
+        }
+        defined = {row.name for row in self.calculator.session.variables() if row.is_function}
+        own = {name for f in lines.values() for name in (f.label, f.label2)}
+        return [lines[name] for name in dynamic.followers(texts, moved | (defined - own))]
 
     def _store_sliders(self) -> None:
         """The letters' values, sent to the engine with the next entry."""
@@ -1860,6 +1896,8 @@ class ClassPadApp:
             # Graph & Table opens with the Graph Editor active, as on the device
             self.editor_focused = not (self.lower == "table" and self.table_active)
         self.app_name = name
+        if name == STAT_APP:  # not the columns a Spreadsheet wizard left
+            self.stat.own_lists()
         end = len(self.field.value or "")  # the keys type at the end of the app's line
         self.selection = (end, end)
         parts = {GRAPH_APP: self.graph_part, MENU_APP: self.app_menu_part}
@@ -6625,6 +6663,7 @@ class ClassPadApp:
             graph_format=self.graph_format,
             theta=None if self.graph.theta == DEFAULT_THETA else self.graph.theta,
             sliders=[(slider.name, slider.value) for slider in self.sliders],
+            variables=self._stored_values(),
             statistics=self.stat.dump(),
             sequence=self.seq.dump(),
             spreadsheet=self.sheet.dump(),
@@ -6700,14 +6739,15 @@ class ClassPadApp:
             self.graph_format = kept.graph_format
             self._fill_graph_fields()
             self.sliders = [dynamic.Slider(*bar) for bar in kept.sliders]
-            self._store_sliders()
+            self.stored = {*kept.variables, *(slider.name for slider in self.sliders)}
+            await self._store_values(kept.variables)  # the graphs and the entries may use them
             await self._define_graphs()
             self.graph.draw()  # an opened document's graphs are drawn
             await self.stat.load(kept.statistics)  # Main's entries may use the lists
             await self.fin.load(kept.financial)
             await self.area.replay(kept.entries, self.calculator, lambda _at: self.refresh())
-            if self.sliders:  # an entry may have stored to a letter: the bars' values stand
-                self._store_sliders()
+            if self.stored:  # an entry may have stored to one: they end as they were saved
+                await self._store_values(kept.variables)
                 await self._define_graphs()
                 self.graph.draw()
             # the lists as they were when it was saved, over what the entries made of them
@@ -6727,6 +6767,8 @@ class ClassPadApp:
         finally:
             self.busy = False
             self.refresh()
+        if self.app_name == EACT_APP:  # on the screen already: its rows are worked out now
+            await self.eact.reload()
 
     async def _load_saved(self, text: str, name: str) -> None:
         kept = document.loads(text)  # raises before anything is replaced

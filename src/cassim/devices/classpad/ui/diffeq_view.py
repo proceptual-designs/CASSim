@@ -8,6 +8,7 @@ its curve following. The maths is in `cassim.devices.classpad.diffeq_graph`.
 
 from __future__ import annotations
 
+import asyncio
 import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -37,6 +38,7 @@ VIEW_WINDOW = "View Window"
 PAN, SELECT, MODIFY, TRACE = "pan", "select", "modify", "trace"
 _NOTHING = "Type an equation on the DiffEq tab first, such as y'=0.5y."
 _REACH = 28.0  # px: how near a start point a finger must be to pick it up
+_WAIT = 0.05  # s: how often a graph wanted looks whether the engine is free
 _ARM = 9.0  # px: the trace pointer's cross
 _TRACE_STEP = 3  # points of a curve ◀ and ▶ move over
 
@@ -91,6 +93,7 @@ class DiffEqView(BoxView):
         self.focus = "eq:0"
         self.mode = PAN
         self.drawn: Drawn | None = None  # the graph under the editor
+        self.drawing = self.redraw = False  # a graph being made, and one wanted after it
         self.trace: tuple[int, int] | None = None  # the curve, and the point along it
         self.dragging: int | None = None  # the start point under the finger
         self.finger: tuple[float, float] | None = None
@@ -329,8 +332,21 @@ class DiffEqView(BoxView):
     # ---- making the graph -----------------------------------------------------------------------
 
     def draw_graph(self) -> None:
-        if not self.host.calculator.busy:
-            self.host.page.run_task(self.make_graph)
+        """Draw what is typed; asked for while a graph is being made, it is made once more."""
+        self.redraw = True
+        if not self.drawing:
+            self.drawing = True
+            self.host.page.run_task(self._draw_wanted)
+
+    async def _draw_wanted(self) -> None:
+        try:
+            while self.redraw:
+                while self.host.calculator.busy:
+                    await asyncio.sleep(_WAIT)
+                self.redraw = False
+                await self.make_graph()
+        finally:
+            self.drawing = self.redraw = False
 
     async def make_graph(self) -> bool:
         """Everything typed compiled or worked out, then drawn; False (a message shown) if

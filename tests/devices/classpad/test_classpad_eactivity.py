@@ -187,3 +187,12 @@ def test_new_asks_first(monkeypatch: pytest.MonkeyPatch) -> None:
     asyncio.run(asked[0]())
     assert app.eact.page == model.Page()
     assert APP_LABELS[EACT_APP] == "eActivity"
+
+
+def test_a_document_opened_over_an_eactivity_is_worked_out() -> None:
+    """Review of the 2026-12-25 batch: its rows had no results until eActivity was left."""
+    app = opened(calc("2+3"))
+    kept = document.loads(app.dump_document())
+    app.eact.fill("0", "1")
+    asyncio.run(app._open(kept))
+    assert results(app) == ["5"]

@@ -25,6 +25,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
+from itertools import accumulate
 
 from cassim.devices.classpad import statgraph as graphs
 from cassim.devices.classpad import statistics as stats
@@ -77,7 +78,7 @@ def series(sheet: Spreadsheet, start: Key, end: Key, *, by_row: bool = False) ->
         lines = [[(c, r) for r in range(start[1], end[1] + 1)] for c in range(start[0], end[0] + 1)]
         names = [column_name(c) for c in range(start[0], end[0] + 1)]
     for name, keys in zip(names, lines, strict=True):
-        cells = tuple(None if (v := _number(sheet, key)) is None else float(v) for key in keys)
+        cells = tuple(_number(sheet, key) for key in keys)
         values = tuple(v for v in cells if v is not None)
         found.append(Series(name, values, cells))
     return found
@@ -90,11 +91,14 @@ def _pairs(x: Series, y: Series) -> tuple[tuple[float, ...], tuple[float, ...]]:
     return tuple(a for a, _ in kept), tuple(b for _, b in kept)
 
 
-def _number(sheet: Spreadsheet, key: Key) -> Fraction | float | None:
+def _number(sheet: Spreadsheet, key: Key) -> float | None:
+    """A cell's number, if it has one that can be drawn (`200!` is past a float's range)."""
     cell = sheet.cells.get(key)
-    if cell is None or cell.value is None:
+    value = None if cell is None or cell.value is None else stats.number(cell.value)
+    try:
+        return None if value is None else float(value)
+    except OverflowError:
         return None
-    return stats.number(cell.value)
 
 
 @dataclass
@@ -186,11 +190,8 @@ def stacked(data: Sequence[Series], *, percent: bool) -> list[list[tuple[float, 
     """For each series, where its part of the pile at each place begins and ends: those above
     the axis go up from it and those below go down. A place with no number adds nothing.
     With `percent` the sizes at a place add up to 100."""
-    count = max((len(item.places()) for item in data), default=0)
-    rows = [[*(v or 0.0 for v in s.places()), *[0.0] * (count - len(s.places()))] for s in data]
-    if percent:
-        sizes = [sum(abs(row[at]) for row in rows) or 1.0 for at in range(count)]
-        rows = [[100 * v / sizes[at] for at, v in enumerate(row)] for row in rows]
+    rows = _rows(data, percent=percent)
+    count = len(rows[0]) if rows else 0
     up, down = [0.0] * count, [0.0] * count
     found: list[list[tuple[float, float]]] = []
     for row in rows:
@@ -201,6 +202,24 @@ def stacked(data: Sequence[Series], *, percent: bool) -> list[list[tuple[float, 
             pile[at] += value
         found.append(line)
     return found
+
+
+def running(data: Sequence[Series], *, percent: bool) -> list[tuple[float, ...]]:
+    """For each series, the total at each place of it and those before: a Stacked line. A
+    negative number takes from the total, where a stacked column has it below the axis."""
+    totals = [accumulate(place) for place in zip(*_rows(data, percent=percent), strict=True)]
+    return list(zip(*totals, strict=True))
+
+
+def _rows(data: Sequence[Series], *, percent: bool) -> list[list[float]]:
+    """Each series' numbers, 0 for a place with none; with `percent`, out of the sizes at each
+    place, which add up to 100."""
+    count = max((len(item.places()) for item in data), default=0)
+    rows = [[*(v or 0.0 for v in s.places()), *[0.0] * (count - len(s.places()))] for s in data]
+    if percent:
+        sizes = [sum(abs(row[at]) for row in rows) or 1.0 for at in range(count)]
+        rows = [[100 * v / sizes[at] for at, v in enumerate(row)] for row in rows]
+    return rows
 
 
 def axis_numbers(viewport: Viewport, size: float, *, up: bool = True) -> Layer:
@@ -264,11 +283,8 @@ def plot(kind: str, data: Sequence[Series], form: str = CLUSTERED) -> Plot | Cha
     if kind in (COLUMN, BAR, PIE):
         return Chart(kind, data, form)
     if kind == LINE and form != CLUSTERED:  # each line is the total so far
-        piles = stacked(data, percent=form == PERCENT)
-        data = [
-            Series(item.name, tuple(top for _, top in pile))
-            for item, pile in zip(data, piles, strict=True)
-        ]
+        totals = running(data, percent=form == PERCENT)
+        data = [Series(item.name, line) for item, line in zip(data, totals, strict=True)]
     if kind == HISTOGRAM:
         first = data[0].values
         histogram = graphs.StatGraph(draw=True, kind=graphs.HISTOGRAM)

@@ -173,3 +173,15 @@ def test_the_stacked_items_draw_in_the_app() -> None:
     app.sheet.menu("series:row")  # drawn again in the same form
     assert isinstance(app.sheet.plot, charts.Chart)
     assert app.sheet.plot.form == charts.STACKED
+
+
+def test_a_stacked_line_is_a_running_total() -> None:
+    """Review of the 2026-12-25 batch: a negative number takes from the line below it."""
+    data = [charts.Series("A", (5.0, 5.0)), charts.Series("B", (-3.0, 2.0))]
+    assert charts.running(data, percent=False) == [(5, 5), (2, 7)]
+    assert charts.running(data, percent=True) == [
+        pytest.approx((62.5, 500 / 7)), pytest.approx((25, 100)),
+    ]  # fmt: skip
+    drawn = charts.plot(charts.LINE, data, charts.STACKED)
+    assert isinstance(drawn, statgraph.Plot)
+    assert [tuple(item.ys) for item in drawn.drawn] == [(5, 5), (2, 7)]

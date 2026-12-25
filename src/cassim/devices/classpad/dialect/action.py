@@ -114,12 +114,17 @@ def _transformation(catalog: Catalog) -> None:
     def each(function: Callable[[Raw], Raw]) -> Callable[[Host, list[Value]], Value]:
         return lambda _host, args: map_value(lambda v: Expr(function(raw_of(v))), args[0])
 
-    eager("rFactor", 1, into=catalog)(each(cas.factor_over_reals))
-    eager("numerator", 1, into=catalog)(each(lambda raw: cas.numerator_denominator(raw)[0]))
-    # not factored: `denominator(x/(2x+4))` is `2·x+4` (AU4)
-    eager("denominator", 1, into=catalog)(
-        each(lambda raw: cas.expand(cas.numerator_denominator(raw)[1]))
+    def fraction(raw: Raw) -> tuple[Raw, Raw]:
+        if cas.relation_sides(raw) is not None:  # an equation is not a fraction
+            raise TIError(DATA_TYPE)
+        return cas.numerator_denominator(raw)
+
+    eager("rFactor", 1, into=catalog)(
+        each(lambda raw: cas.on_each_side(cas.factor_over_reals, raw))
     )
+    eager("numerator", 1, into=catalog)(each(lambda raw: fraction(raw)[0]))
+    # not factored: `denominator(x/(2x+4))` is `2·x+4` (AU4)
+    eager("denominator", 1, into=catalog)(each(lambda raw: cas.expand(fraction(raw)[1])))
     # The device leaves `2·(1/2+√3·ⅈ/2)`; ours is multiplied out, `1+√3·ⅈ`
     eager("compToRect", 1, into=catalog)(each(cas.rectangular))
 
@@ -128,12 +133,18 @@ def _transformation(catalog: Catalog) -> None:
         divisor = raw_of(args[1])
         if divisor == 0:
             raise TIError(DOMAIN)
-        return map_value(lambda v: Expr(cas.factored_out(raw_of(v), divisor)), args[0])
+        return map_value(
+            lambda v: Expr(cas.on_each_side(lambda raw: cas.factored_out(raw, divisor), raw_of(v))),
+            args[0],
+        )
 
     @eager("collect", 1, 2, into=catalog)
     def collect(_host: Host, args: list[Value]) -> Value:
         variable = raw_of(args[1]) if len(args) > 1 else cas.symbol(_X)
-        return map_value(lambda v: Expr(cas.collected(raw_of(v), variable)), args[0])
+        return map_value(
+            lambda v: Expr(cas.on_each_side(lambda raw: cas.collected(raw, variable), raw_of(v))),
+            args[0],
+        )
 
     @eager("expToTrig", 1, into=catalog)
     def exp_to_trig(host: Host, args: list[Value]) -> Value:

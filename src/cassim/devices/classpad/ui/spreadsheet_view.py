@@ -1156,14 +1156,9 @@ class SpreadsheetView:
                 text = sheet_edit.exported(self.sheet, *found, values["type"])
             except ValueError as error:
                 return str(error)
-            return lambda: self.host.page.run_task(self._export, f"{text}⇒{name}")
+            return lambda: self.host.page.run_task(self.host.store_variable, name, text)
 
         return self._dialog("Export", fields, check, self.open_export)
-
-    async def _export(self, line: str) -> None:
-        result = await self.host.calculator.evaluate(line, keep_ans=True)
-        if result.error:
-            self.host.shell.notice(gsolve.ERROR_TITLE, result.error)
 
     # ---- dialogs -------------------------------------------------------------------------------
 
