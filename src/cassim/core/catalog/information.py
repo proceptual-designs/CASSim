@@ -3,7 +3,7 @@
 `unLock`."""
 
 import re
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, localcontext
 
 from cassim.core import ast, errors
 from cassim.core.catalog.registry import Host, command, eager, lazy
@@ -67,15 +67,18 @@ _FORMAT = re.compile(
 )
 _GROUP = 3
 _DEFAULT_PLACES = 12
+_MOST_PLACES = 300  # about the digits a number can have
+_DIGITS = 2 * (_MOST_PLACES + 20)  # enough for the largest number to that many places
 
 
 def _rounded(number: Decimal, places: str) -> str:
     """A number to so many decimal places, or its own digits when no number is given."""
-    if places:
-        step = Decimal(1).scaleb(-int(places))
-        return format(number.quantize(step, ROUND_HALF_UP), "f")
-    shown = format(number.quantize(Decimal(1).scaleb(-_DEFAULT_PLACES), ROUND_HALF_UP), "f")
-    return shown.rstrip("0").rstrip(".")
+    wanted = int(places) if places else _DEFAULT_PLACES
+    if wanted > _MOST_PLACES:
+        raise TIError(errors.DOMAIN)
+    with localcontext(prec=_DIGITS):
+        shown = format(number.quantize(Decimal(1).scaleb(-wanted), ROUND_HALF_UP), "f")
+    return shown if places else shown.rstrip("0").rstrip(".")
 
 
 def _with_power(number: Decimal, places: str, *, threes: bool) -> str:
@@ -110,7 +113,8 @@ def format_number(host: Host, args: list[Value]) -> Value:
         text = _with_power(number, read["places"], threes=kind == "e")
     elif read["grouped"] is not None:
         whole, _, rest = _rounded(number, read["grouped"]).partition(".")
-        whole = f"{int(whole):,}".replace(",", read["mark"] or ",")
+        sign = "-" if whole.startswith("-") else ""  # -0.5 has none left in its whole part
+        whole = sign + f"{abs(int(whole)):,}".replace(",", read["mark"] or ",")
         text = f"{whole}.{rest}" if rest else whole
     elif kind == "f":
         text = _rounded(number, read["places"])

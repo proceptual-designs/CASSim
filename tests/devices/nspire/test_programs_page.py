@@ -44,7 +44,6 @@ def test_a_program_asks_on_the_screen(mode: Mode) -> None:
     assert state.screen_form is None
     entry = _page(state).history[-1]
     assert entry.result.printed == ("Radius: 3", "Working", "Area 9*π")
-    assert entry.answers == ("3", "")
     assert state.screen().lines[-1].printed == entry.result.printed
 
 
@@ -83,7 +82,7 @@ def test_the_engine_carries_the_question_and_the_answer() -> None:
     assert page.history[-1].result.printed[-1] == "Area 4*π"
 
 
-def test_a_saved_page_keeps_what_was_answered() -> None:
+def test_a_saved_page_keeps_what_a_program_showed() -> None:
     state = AppState(mode=Mode.HANDHELD)
     _enter(state, ASK)
     _enter(state, "ask()")

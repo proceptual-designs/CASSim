@@ -13,7 +13,7 @@ import re
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Literal
 
-from cassim.core.results import Question, Result
+from cassim.core.results import Kept, Question, Result
 from cassim.device.clipboard import Clipboard
 from cassim.device.editor import (
     COMMENT,
@@ -67,7 +67,6 @@ class Entry:
     # The entry as typed, with `ans` still in it: what Enter on an empty line runs again, and what
     # a saved file keeps. `nodes` and `text` show the value `ans` had (emulator check 3, H1 g).
     source: tuple[Node, ...] = ()
-    answers: tuple[str | None, ...] = ()  # typed in its programs' dialogs, for opening the file
 
     @property
     def is_comment(self) -> bool:
@@ -82,6 +81,8 @@ class Pending:
     text: str
     approximate: bool
     answers: tuple[str | None, ...] = ()  # to what its programs have asked (FR-PROG-001)
+    opening: bool = False  # from a file being opened: no program is run (`Session.reopen`)
+    kept: Kept | None = None  # and what its program had left
 
 
 class Calculator:
@@ -111,11 +112,12 @@ class Calculator:
         # With a deferred session (the maths runs in another worker) Enter only queues the entry;
         # the app evaluates it and calls `finish` (or `abort` after a Cancel).
         self.pending: Pending | None = None
-        # What a program of an entry asks (`Request`), and that entry; `answers` are those given
-        # so far, or saved with an entry that is being replayed from a file (FR-PROG-001)
+        # What a program of an entry asks (`Request`), and that entry (FR-PROG-001)
         self.question: Question | None = None
         self._asking: Pending | None = None
-        self.answers: tuple[str | None, ...] = ()
+        # While the page is loaded from a file, and what the entry's program had left
+        self.opening = False
+        self.kept: Kept | None = None
         self._own = self._own_actions()
 
     @property
@@ -435,14 +437,19 @@ class Calculator:
         if refused is not None:  # a dialog, and the entry stays on the entry line to be mended
             self.error = refused
             return
+        entry = Pending(text, approximate, opening=self.opening, kept=self.kept)
         if getattr(self.session, "deferred", False):
-            self.pending = Pending(text, approximate, self.answers)
+            self.pending = entry
             return
-        self._run_here(Pending(text, approximate, self.answers))
+        self._run_here(entry)
 
     def _run_here(self, entry: Pending) -> None:
         """Run an entry on a session of this page's own, where there is no engine to send to."""
-        result = self.session.eval(entry.text, approximate=entry.approximate, answers=entry.answers)
+        text, approximate = entry.text, entry.approximate
+        if entry.opening and not isinstance(self.session, RemoteSession):
+            result = self.session.reopen(text, approximate=approximate, kept=entry.kept)
+        else:
+            result = self.session.eval(text, approximate=approximate, answers=entry.answers)
         self.take(result, entry)
 
     def take(self, result: Result, entry: Pending) -> None:
@@ -451,9 +458,7 @@ class Calculator:
         self.pending = None
         if result.asks is None:
             self.question = self._asking = None
-            self.answers = entry.answers
             self.finish(result, entry.text, entry.approximate)
-            self.answers = ()
             return
         self.question, self._asking = result.asks, entry
 
@@ -492,7 +497,8 @@ class Calculator:
             # after `Error: ` (emulator run 12, AN4: `"Error: Argument Error"`)
             self.error = result.explained  # the dialog says what in particular is wrong
             message = f'"Error: {result.error}"'
-            result = Result(message, "", None, result.error, printed=result.printed)
+            error, printed, ran = result.error, result.printed, result.ran
+            result = Result(message, "", None, error, printed=printed, ran=ran)
         # undo goes back to the entry as typed, cursor at its end
         before = self.entry.snapshot()
         before.path, before.pos, before.selected, before.anchor = [], len(before.root), False, None
@@ -515,7 +521,6 @@ class Calculator:
             approximate,
             tuple(shown.root),
             tuple(copy.deepcopy(self.editor.root)),
-            self.answers,
         )
         self.history.append(entry)
         if result.error is None and result.text not in ("", "Done"):

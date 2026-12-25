@@ -19,7 +19,11 @@ A call has an `Activation`: its parameters and its `Local` variables. A read loo
 
 ## 3. Asking the person
 
-The engine runs in a worker and cannot wait in the middle of an entry. So a `Request`, `RequestStr` or `Text` with no answer stops the entry: the session puts back the variables and the random numbers, and the result carries the question (`Result.asks`). The page shows the dialog, then runs the entry again from its start with the answers so far. The entry's answers are saved with the page, so that opening the file asks nothing. Only a Calculator page can ask: a graph or a sheet gives an error.
+The engine runs in a worker and cannot wait in the middle of an entry. So a `Request`, `RequestStr` or `Text` with no answer stops the entry: the session puts back the variables and the random numbers, and the result carries the question (`Result.asks`). The page shows the dialog, then runs the entry again from its start with the answers so far.
+
+Only an entry of a Calculator page runs a program (`Dialogue.run_program`). A graph, a cell and a Math Box are worked out again unasked, whenever a variable changes, so they can call a function and not a program.
+
+Opening a document runs no program either (NFR-SEC-002). A page's entries are worked out again as before, but one that ran a program is saved with what it left (`Result.ran`, `results.Kept`): the answer, the lines shown, and each variable it changed with its new definition. `Session.reopen` shows the answer and puts the variables back. An entry that calls a program and has nothing kept, as in a file made by hand, says `Not run`; Enter runs it.
 
 The cost is that a program with many questions repeats its work. That is not noticeable for the programs a class writes.
 
@@ -43,6 +47,6 @@ One entry may run 100,000 statements (`MOST_STEPS`), calls included; Esc ends th
 - **New…** asks for a name and a type, and starts the definition. **Open…** lists the Problem's functions and programs and always opens a page of its own, so that nothing written is lost. A definition typed over several lines is shown as typed; one typed on a line is set out with a statement to a line (`listing`).
 - **Check syntax & store** (ctrl+B) reads the text in the interface, which puts the cursor where a mistake is without waiting for the engine, and then sends the text to the engine as an entry. The page holds exactly one definition with brackets after its name.
 - **Run** (ctrl+R) stores the text if it has changed, then types `name()` on the Problem's first Calculator page. Nothing runs until Enter is pressed there.
-- The document saves the text, and whether it was stored. A stored definition is stored again when the file is opened, since no Calculator entry holds it.
+- The document saves the text, what was last stored from it, and whether that was still the Problem's definition. What was stored is stored again when the file is opened, before the other pages' entries, which may use it, and once more after them if it was the one in use: an older entry may define the same name.
 - **Find…** (ctrl+F) selects the next match after the cursor and goes round to the top; capitals are not told apart. **Go to line…** (ctrl+G) takes a line number, which is how a mistake is named.
 - Greyed: Library access, and Import and View, which read a library.

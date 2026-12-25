@@ -284,10 +284,14 @@ def _converted_temperature(host: Host, args: tuple[ast.Expr, ...], *, difference
     value, target = args
     end = target.text if isinstance(target, ast.Name) else ""
     quantity = raw_of(host.expr(value))
-    start = next((name for name in units.TEMPERATURES if name in cas.names_in(quantity)), "")
+    # 0_°C is 0 by the time it is worked out: its unit is only in what was typed
+    zero = cas.exact_fraction(quantity) == 0
+    named = set(ast.names_used(value)) if zero else cas.names_in(quantity)
+    start = next((name for name in units.TEMPERATURES if name in named), "")
     if not start or end not in units.TEMPERATURES:
         raise TIError(errors.INVALID_UNITS)
-    number = cas.exact_fraction(cas.quotient(quantity, cas.unit_symbol(start)))
+    number = quantity if zero else cas.quotient(quantity, cas.unit_symbol(start))
+    number = cas.exact_fraction(number)
     if number is None:
         raise TIError(errors.INVALID_UNITS)
     answer = units.converted_temperature(number, start, end, difference=difference)

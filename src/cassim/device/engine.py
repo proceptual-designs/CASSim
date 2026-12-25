@@ -24,12 +24,12 @@ from typing import TYPE_CHECKING, Literal, NotRequired, Protocol, TypedDict, cas
 
 from cassim.core.builtin_names import is_builtin
 from cassim.core.dialect import Dialect, default_dialect
-from cassim.core.results import Result, VariableInfo
+from cassim.core.results import Kept, Result, VariableInfo
 from cassim.core.settings import Settings, updated, variable_key
 from cassim.core.values import Expr
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Sequence
+    from collections.abc import Callable, Iterable, Iterator, Sequence
 
     from cassim.core.session import Session
     from cassim.core.values import Raw
@@ -58,11 +58,23 @@ class AnsOp(TypedDict):
     line: str | None
 
 
+class KeptPayload(TypedDict):
+    """`results.Kept` as JSON; a saved Calculator entry has the same."""
+
+    text: str
+    full: str
+    error: str | None
+    printed: list[str]
+    changes: list[list[str]]
+
+
 class EvalOp(TypedDict):
     op: Literal["eval"]
     line: str
     approximate: bool
     answers: NotRequired[list[str | None]]  # for a program's dialogs (`Session.eval`)
+    opening: NotRequired[bool]  # an entry of a file being opened: runs no program
+    kept: NotRequired[KeptPayload]  # and what its program had left (`Session.reopen`)
     keep_ans: NotRequired[bool]  # leave Ans as it was (a Stat Editor cell: Cauchy's Statistics)
 
 
@@ -244,6 +256,7 @@ class ResultPayload(TypedDict):
     unread: bool
     printed: list[str]
     asks: QuestionPayload | None
+    ran: list[list[str]] | None  # `Result.ran`
 
 
 class QuestionPayload(TypedDict):
@@ -304,6 +317,7 @@ class GraphCalcReply(TypedDict):
     index: int
     text: str | None  # None when the text does not work out
     error: NotRequired[str]  # why it did not, as the desktop shows it
+    stored: NotRequired[bool]  # it changed the Problem's variables, as a Math Box may
 
 
 class Reply(TypedDict):
@@ -352,7 +366,58 @@ def _check_eval_op(raw: dict[str, object]) -> EvalOp:
         checked["answers"] = [
             None if answer is None else _text(answer, "an answer") for answer in answers
         ]
+    if raw.get("opening") is True:
+        checked["opening"] = True
+        if raw.get("kept") is not None:
+            checked["kept"] = _check_kept(raw["kept"])
     return checked
+
+
+def _check_kept(raw: object) -> KeptPayload:
+    if not isinstance(raw, dict):
+        msg = "what a program left must be a mapping"
+        raise EngineError(msg)
+    error, printed, changes = raw.get("error"), raw.get("printed"), raw.get("changes")
+    pair = 2
+    if (
+        not isinstance(printed, list)
+        or not isinstance(changes, list)
+        or not all(isinstance(each, list) and len(each) == pair for each in changes)
+    ):
+        msg = "what a program left needs printed lines and pairs of changes"
+        raise EngineError(msg)
+    return {
+        "text": _text(raw.get("text"), "a kept result"),
+        "full": _text(raw.get("full"), "a kept result"),
+        "error": None if error is None else _text(error, "a kept error"),
+        "printed": [_text(line, "a printed line") for line in printed],
+        "changes": [[_text(part, "a change") for part in each] for each in changes],
+    }
+
+
+def kept_payload(kept: Kept) -> KeptPayload:
+    return {
+        "text": kept.text,
+        "full": kept.full,
+        "error": kept.error,
+        "printed": list(kept.printed),
+        "changes": [list(each) for each in kept.changes],
+    }
+
+
+def kept_from(raw: object) -> Kept | None:
+    """What a saved entry says its program left; None if it says nothing usable."""
+    try:
+        found = _check_kept(raw)
+    except EngineError:
+        return None
+    return Kept(
+        found["text"],
+        found["full"],
+        found["error"],
+        tuple(found["printed"]),
+        tuple((name, source) for name, source in found["changes"]),
+    )
 
 
 def check_op(raw: object) -> Op:
@@ -551,6 +616,15 @@ def eval_op(
     return op
 
 
+def reopen_op(line: str, *, approximate: bool, kept: Kept | None) -> EvalOp:
+    """An entry of a file being opened, with what its program had left, if it ran one
+    (`Session.reopen`)."""
+    op: EvalOp = {"op": "eval", "line": line, "approximate": approximate, "opening": True}
+    if kept is not None:
+        op["kept"] = kept_payload(kept)
+    return op
+
+
 # The variables a graph's expression may be in: x, or a ClassPad line's y (x=), t (xt=, yt=)
 # or θ (r=)
 GRAPH_VARIABLES = frozenset({"x", "y", "t", "θ", "n"})  # n: a ClassPad sequence's
@@ -591,17 +665,10 @@ def graph_calc(
     return {"index": index, "text": None, "error": done.error}
 
 
-_ASSIGNS = re.compile(r":=|→|(?i:\bdefine\b|\bdelvar\b)")
 # the name a line stores: `a:=5`, `f(x):=...`, `5→a`, `Define f(x)=...`
 _ASSIGNED = re.compile(
     r"([^\W\d]\w*)\s*(?:\([^()]*\))?\s*:=|→\s*([^\W\d]\w*)|(?i:\bdefine\b)\s+([^\W\d]\w*)"
 )
-
-
-def _assigns(line: str) -> bool:
-    """Whether a line may store a variable (`a:=5`, `5→a`, `Define f(x)=...`). A Math Box can,
-    so such a line is kept in the journal; a false alarm only replays a harmless line."""
-    return _ASSIGNS.search(line) is not None
 
 
 def store_op(numbers: dict[str, float]) -> StoreOp:
@@ -732,6 +799,11 @@ def _evaluated(session: Session, op: EvalOp) -> Result:
     line, approximate = op["line"], op["approximate"]
     if op.get("keep_ans"):
         return session.preview(line, approximate=approximate)
+    if op.get("opening"):
+        kept = op.get("kept")
+        return session.reopen(
+            line, approximate=approximate, kept=None if kept is None else kept_from(kept)
+        )
     return session.eval(line, approximate=approximate, answers=op.get("answers"))
 
 
@@ -749,6 +821,7 @@ def _result_payload(done: Result) -> ResultPayload:
         "asks": None
         if asks is None
         else {"prompt": asks.prompt, "wants_answer": asks.wants_answer},
+        "ran": None if done.ran is None else [list(each) for each in done.ran],
     }
 
 
@@ -802,15 +875,17 @@ class EngineCore:
                         )
                     )
                 case "graph_calc":
-                    graph_calcs.append(
-                        graph_calc(
-                            session,
-                            op["index"],
-                            op["line"],
-                            approximate=op.get("approximate", False),
-                            full=op.get("full", False),
-                        )
+                    before = session.scope.revision
+                    calculated = graph_calc(
+                        session,
+                        op["index"],
+                        op["line"],
+                        approximate=op.get("approximate", False),
+                        full=op.get("full", False),
                     )
+                    if session.scope.revision != before:
+                        calculated["stored"] = True
+                    graph_calcs.append(calculated)
                 case "sheet":
                     self._sheets_of(problem, session).run(op, sheet_replies)
             if problem in self.sheets:
@@ -1061,7 +1136,7 @@ class RemoteSession:
         while taken < min(len(sent), len(self.outbox)) and sent[taken] is self.outbox[taken]:
             taken += 1
         del self.outbox[:taken]
-        self.journal.extend(op for op in sent if not _is_view(op))  # a view changes nothing
+        self.journal.extend(_kept_ops(sent, reply.get("graph_calcs", [])))
         self.store.apply(reply)
         for sheet in reply.get("sheets", []):
             self.sheet_inbox.setdefault(sheet["page"], []).append(sheet)
@@ -1085,8 +1160,14 @@ class RemoteSession:
         ]
 
 
-def _is_view(op: Op) -> bool:
-    """An op that changes nothing the engine keeps, so a replay leaves it out."""
-    if op["op"] == "graph_calc":
-        return not _assigns(op["line"])  # a Math Box's `a:=5` changes the Problem
-    return op["op"] == "sheet" and op["action"] == "view"
+def _kept_ops(sent: list[Op], calculated: list[GraphCalcReply]) -> Iterator[Op]:
+    """The ops that changed something the engine keeps, which a replay needs. A `graph_calc` did
+    if its reply says so: a Math Box may store (`a:=5`, `CopyVar a,b`)."""
+    replies = iter(calculated)
+    for op in sent:
+        if op["op"] == "graph_calc":
+            reply = next(replies, None)
+            if reply is not None and reply.get("stored"):
+                yield op
+        elif not (op["op"] == "sheet" and op["action"] == "view"):
+            yield op
