@@ -58,6 +58,7 @@ class Tool(StrEnum):
     COORDINATES = "coordinates"
     CALCULATE = "calculate"
     HIDE_SHOW = "hide_show"  # run 8, R8-B5
+    CONDITIONS = "conditions"  # Set conditions (R8-FU-3)
     REGION = "region"  # Select > Region (R8-FU-3)
 
 
@@ -68,6 +69,7 @@ ACTION_TOOLS = {
     Tool.COORDINATES: "Coordinates and Equations: click a point",
     Tool.CALCULATE: "Calculate: click an expression",
     Tool.HIDE_SHOW: "Hide/Show: click a graph",
+    Tool.CONDITIONS: "Set conditions: click a graph",
     Tool.REGION: "Select: click two corners",
 }
 TRACE_TOOLS = (Tool.TRACE, Tool.TRACE_ALL)
@@ -155,7 +157,7 @@ def plotted(graphs: Graphs) -> list[int]:
     return [
         index
         for index, entry in enumerate(graphs.functions)
-        if entry.visible and entry.compiled is not None
+        if graphs.shown(entry) and entry.compiled is not None
     ]
 
 
@@ -173,7 +175,7 @@ def traceable(graphs: Graphs) -> list[int]:
     return [
         index
         for index, entry in enumerate(graphs.functions)
-        if index in functions or (entry.visible and trace_points(graphs, index))
+        if index in functions or (graphs.shown(entry) and trace_points(graphs, index))
     ]
 
 
@@ -273,7 +275,7 @@ def zoom(graphs: Graphs, kind: str) -> None:
 def plotting(graphs: Graphs) -> bool:
     from cassim.devices.nspire.pages.graphs import PLOTTING  # noqa: PLC0415
 
-    return any(entry.visible and entry.error == PLOTTING for entry in graphs.functions)
+    return any(graphs.shown(entry) and entry.error == PLOTTING for entry in graphs.functions)
 
 
 def start_waiting(graphs: Graphs) -> None:
@@ -547,10 +549,10 @@ def _action_click(graphs: Graphs, x: float, y: float, point: tuple[float, float]
     from cassim.devices.nspire.pages import graph_actions  # noqa: PLC0415
 
     state = graphs.tools
-    if state.tool is Tool.ATTRIBUTES:
-        index = graph_actions.curve_at(graphs, x, y)
+    if state.tool in (Tool.ATTRIBUTES, Tool.CONDITIONS):
+        index = graph_actions.curve_at(graphs, x, y, hidden=state.tool is Tool.CONDITIONS)
         if index is not None:
-            state.request = ("attributes", graphs.functions[index].name)
+            state.request = (state.tool.value, graphs.functions[index].name)
     elif state.tool is Tool.TEXT:
         state.request = ("text", f"{point[0]!r},{point[1]!r}")
     elif state.tool is Tool.COORDINATES:
@@ -809,6 +811,9 @@ def _action_result(graphs: Graphs, verb: str, rest: str) -> None:
     elif verb == "attributes":
         name, _, values = rest.partition(":")
         graph_actions.apply_attributes(graphs, name, json.loads(values))
+    elif verb == "conditions":
+        name, _, values = rest.partition(":")
+        graph_actions.apply_conditions(graphs, name, json.loads(values))
     elif verb == "text":
         place, _, words = rest.partition(":")
         x, y = (float(value) for value in place.split(","))
@@ -875,6 +880,7 @@ def perform(graphs: Graphs, argument: str) -> None:
         "drag_begin",  # a point, text or label starts moving: one undo step
         "delete_all",
         "attributes",
+        "conditions",
         "text",
         "drag_point",
         "drag_text",

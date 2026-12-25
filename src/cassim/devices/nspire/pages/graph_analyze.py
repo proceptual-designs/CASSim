@@ -253,7 +253,7 @@ def usable(graphs: Graphs, kind: str) -> list[int]:
         return [
             index
             for index, entry in enumerate(graphs.functions)
-            if entry.visible and as_conic(graphs, entry) is not None
+            if graphs.shown(entry) and as_conic(graphs, entry) is not None
         ]
     functions = plotted(graphs)
     if kind in _FUNCTIONS_ONLY:
@@ -262,7 +262,7 @@ def usable(graphs: Graphs, kind: str) -> list[int]:
         index
         for index, entry in enumerate(graphs.functions)
         if index in functions
-        or (entry.visible and graph_curves.as_curve(graphs, entry) is not None)
+        or (graphs.shown(entry) and graph_curves.as_curve(graphs, entry) is not None)
     ]
 
 

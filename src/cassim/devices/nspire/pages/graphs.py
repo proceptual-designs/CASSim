@@ -1099,7 +1099,7 @@ class Graphs:
                     tuple(
                         shape
                         for entry in self.functions
-                        if (entry.visible or self.tools.tool is graph_tools.Tool.HIDE_SHOW)
+                        if self.on_plot(entry)
                         for shape in self._curve_shapes(entry, viewport, rough=rough)
                     ),
                 ),
@@ -1181,13 +1181,31 @@ class Graphs:
         return self._traced_shapes(entry, viewport)
 
     def colour(self, name: str) -> str:
-        """A graph's colour: the one its menu's Color gave it, or its number's."""
+        """A graph's colour: its Set conditions' Line color, the one its menu's Color gave it,
+        or its number's."""
+        if conditional := graph_actions.condition_colour(self, name):
+            return conditional
         found = self.attributes.get(name)
         return found.colour if found is not None and found.colour else function_colour(name)
 
+    def shown(self, entry: FunctionEntry) -> bool:
+        """Not hidden, by Hide/Show or by its own Show when (R8-FU-3)."""
+        return entry.visible and not graph_actions.withheld(self, entry.name)
+
+    def on_plot(self, entry: FunctionEntry) -> bool:
+        """Drawn now: a hidden graph is too, in grey, while the tool that hid it is on, so that
+        it can be clicked and brought back."""
+        if self.shown(entry):
+            return True
+        tool = self.tools.tool
+        if entry.visible:
+            return tool is graph_tools.Tool.CONDITIONS
+        return tool is graph_tools.Tool.HIDE_SHOW
+
     def _shown_colour(self, entry: FunctionEntry) -> str:
-        """Its colour as drawn: grey when hidden (while Hide/Show is on), pale when selected."""
-        if not entry.visible:
+        """Its colour as drawn: grey when hidden (while Hide/Show or Set conditions is on), pale
+        when selected."""
+        if not self.shown(entry):
             return "axis"
         return "grid" if ("graph", entry.name) in self.selected else self.colour(entry.name)
 
@@ -1242,9 +1260,8 @@ class Graphs:
         colour = stroke.colour
         cell = implicit.ROUGH_CELL if rough else implicit.CELL
         holds = _HOLDS.get(entry.symbol)
-        fills = (
-            () if holds is None else implicit.region(relation, viewport, holds, colour, cell=cell)
-        )
+        fill = graph_actions.condition_colour(self, entry.name, fill=True) or colour
+        fills = () if holds is None else implicit.region(relation, viewport, holds, fill, cell=cell)
         drawn = implicit.curve(relation, viewport, stroke, cell=cell)
         if rough or not (stroke.dotted or stroke.dashed):
             return (*fills, *drawn)
@@ -1301,7 +1318,7 @@ class Graphs:
         return [
             (x, y)
             for entry in self.functions
-            if entry.kind == SCATTER and entry.visible and entry.drawn
+            if entry.kind == SCATTER and self.shown(entry) and entry.drawn
             for x, y in self.pairs(entry)
         ]
 
@@ -1323,7 +1340,7 @@ class Graphs:
         return [
             (float(n), value)
             for entry in self.functions
-            if entry.visible and entry.kind == SEQUENCE
+            if self.shown(entry) and entry.kind == SEQUENCE
             for n, value in graph_curves.sequence_terms(self, entry)
         ]
 
@@ -1376,6 +1393,7 @@ class Graphs:
             if entry.kind == SCATTER and entry.drawn:
                 for text in entry.texts:
                     self.list_values(text)  # asks here, before the queue is sent
+        graph_actions.ask_conditions(self)
 
     # ---- the page's own undo steps --------------------------------------------------------
 

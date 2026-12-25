@@ -13,7 +13,7 @@ import math
 import pytest
 
 from cassim.core.session import Session
-from cassim.device.engine import EngineCore, RemoteSession, graph_calc_op
+from cassim.device.engine import EngineCore, RemoteSession, graph_calc_op, store_op
 from cassim.device.keys import Binding
 from cassim.devices.nspire.pages import (
     graph_actions,
@@ -28,7 +28,7 @@ from cassim.devices.nspire.pages.graph_analyze import AnalysisObject
 from cassim.devices.nspire.pages.graphs import Graphs, dump_graphs
 from cassim.devices.nspire.ui.state import AppState
 from cassim.graph.sampling import Window
-from cassim.graph.scene import Box, Dots, Label, Polyline
+from cassim.graph.scene import Box, Dots, Fill, Label, Polyline
 
 
 def graphs_with(*expressions: str) -> Graphs:
@@ -165,7 +165,7 @@ def test_the_graphs_menu_has_actions_and_graph_entry_numbered_as_on_the_device()
         ("2", "Select", True),
         ("3", "Hide/show", True),
         ("4", "Attributes", True),
-        ("5", "Set conditions", False),
+        ("5", "Set conditions", True),
         ("6", "Delete all", True),
         ("7", "Text", True),
         ("8", "Coordinates and equations", True),
@@ -414,6 +414,141 @@ def test_hide_show_greys_hidden_graphs_while_on_and_hides_them_after() -> None:
     graph_tools.perform(graphs, "tool:hide_show")
     graph_tools.perform(graphs, f"tap:{on_line[0]},{on_line[1]}")
     assert graphs.functions[0].visible
+
+
+def curve_colours(graphs: Graphs) -> set[str]:
+    curves = graphs.scene(400, 400).layer("curves")
+    assert curves is not None
+    return {shape.stroke.colour for shape in curves.shapes if isinstance(shape, Polyline)}
+
+
+def give_conditions(graphs: Graphs, name: str, **values: str) -> None:
+    graph_tools.perform(graphs, f"conditions:{name}:{json.dumps(values)}")
+
+
+def test_show_when_hides_a_graph_while_its_test_is_false() -> None:
+    """R8-FU-3 (b): with `a>0` the graph goes while a is -1 and is back at 2. A test that is
+    neither true nor false (`x>0`, or a with no value) leaves it shown (R8-B5)."""
+    session = Session()
+    graphs = Graphs(session)
+    graphs.submit(0, "x+1")
+    graphs.window = Window(-10, 10, -10, 10)
+    give_conditions(graphs, "f1", show_when="a>0")
+    entry = graphs.functions[0]
+    assert graphs.shown(entry)  # a has no value
+    session.eval("a:=-1")
+    assert not graphs.shown(entry)
+    assert not curve_colours(graphs)
+    assert graph_actions.curve_at(graphs, *graphs.window.to_screen(3, 4, 400, 400)) is None
+    assert entry.visible  # its own Hide is untouched
+    session.eval("a:=2")
+    assert curve_colours(graphs) == {"graph_blue"}
+    give_conditions(graphs, "f1", show_when="x>0")
+    assert graphs.shown(entry)
+
+
+def test_set_conditions_shows_a_graph_its_test_hides_so_that_it_can_be_changed() -> None:
+    session = Session()
+    session.eval("a:=-1")
+    graphs = Graphs(session)
+    graphs.submit(0, "x+1")
+    graphs.window = Window(-10, 10, -10, 10)
+    give_conditions(graphs, "f1", show_when="a>0")
+    graph_tools.perform(graphs, "tool:hide_show")
+    assert not curve_colours(graphs)  # Hide/Show is for the graphs it hid
+    graph_tools.perform(graphs, "tool:conditions")
+    assert curve_colours(graphs) == {"axis"}
+    x, y = graphs.window.to_screen(3, 4, 400, 400)
+    graph_tools.perform(graphs, f"tap:{x},{y}")
+    assert graphs.tools.request == ("conditions", "f1")
+    give_conditions(graphs, "f1", show_when="")
+    graph_tools.perform(graphs, "escape")
+    assert curve_colours(graphs) == {"graph_blue"}
+
+
+def test_a_condition_colour_follows_its_expression() -> None:
+    """R8-FU-3 (b): Line color `a+2` is green (4) with a=2 and red (7) with a=5. A value that is
+    no palette number leaves the graph its own colour."""
+    session = Session()
+    graphs = Graphs(session)
+    graphs.submit(0, "x+1")
+    graphs.window = Window(-10, 10, -10, 10)
+    give_conditions(graphs, "f1", line_colour="a+2")
+    seen = []
+    for value in ("2", "5", "1/2", "14", "-2"):
+        session.eval(f"a:={value}")
+        seen.append(graphs.colour("f1"))
+    assert seen == ["graph_green", "graph_red", "graph_blue", "graph_blue", "graph_blue"]
+
+
+def test_a_fill_colour_shades_an_inequality() -> None:
+    graphs = Graphs(Session())
+    graphs.window = Window(-10, 10, -10, 10)
+    graphs.open_kind("relation")
+    graphs.submit(graphs.active_index, "y>x")
+    name = graphs.functions[graphs.active_index].name
+    give_conditions(graphs, name, line_colour="7", fill_colour="4")
+    curves = graphs.scene(400, 400).layer("curves")
+    assert curves is not None
+    fills = {s.colour for s in curves.shapes if isinstance(s, Fill)}
+    assert fills == {"graph_green"}
+    assert graphs.colour(name) == "graph_red"
+
+
+def test_conditions_are_saved_with_the_page_and_kept_by_attributes() -> None:
+    graphs = graphs_with("x+1")
+    give_conditions(graphs, "f1", show_when=" a>0 ", line_colour="a+2")
+    graph_tools.perform(graphs, f"attributes:f1:{json.dumps({'weight': '2'})}")
+    saved = dump_graphs(graphs)["attributes"]["f1"]
+    found = graph_actions.Attributes.load(json.loads(json.dumps(saved)))
+    assert (found.weight, found.show_when, found.line_colour) == (2, "a>0", "a+2")
+    assert found.fill_colour == ""
+    form = graph_actions.conditions_wizard(graphs.functions[0], found)
+    assert [field.default for field in form.fields] == ["a>0", "a+2", ""]
+    assert all(field.optional for field in form.fields)
+    bad = graph_actions.Attributes.load({**saved, "show_when": 3})
+    assert bad.show_when == ""
+
+
+def test_conditions_in_the_browser_are_worked_out_by_the_engine() -> None:
+    """The page's session is remote: a condition is asked for when its variable changes, and the
+    graph follows when the reply is in."""
+    remote = RemoteSession(0)
+    engine = EngineCore()
+
+    def settle() -> None:
+        for _ in range(3):
+            sent = remote.take()
+            remote.accept(sent, engine.apply(0, sent))
+            graphs.update()
+
+    graphs = Graphs(remote)
+    graphs.window = Window(-10, 10, -10, 10)
+    graphs.submit(0, "x+1")
+    remote.outbox.append(store_op({"a": -1.0}))
+    give_conditions(graphs, "f1", show_when="a>0", line_colour="a+2")
+    settle()
+    assert not graphs.shown(graphs.functions[0])
+    remote.outbox.append(store_op({"a": 2.0}))
+    settle()
+    assert graphs.shown(graphs.functions[0])
+    assert graphs.colour("f1") == "graph_green"
+
+
+def test_set_conditions_opens_its_dialog_on_the_clicked_graph() -> None:
+    state = AppState()
+    shown: list[str] = []
+    state.show_wizard = lambda form: shown.append(form.title)
+    state.run_action("add_page", "graphs")
+    graphs = state.graphs
+    assert graphs is not None
+    graphs.submit(0, "x")
+    graphs.scene(400, 400)
+    state.run_action("graphs", "tool:conditions")
+    x, y = graphs.window.to_screen(3, 3, 400, 400)
+    state.run_action("graphs", f"tap:{x},{y}")
+    state.prepare()  # a dialog the page wants opened is opened before it is drawn
+    assert shown == ["Conditional attributes: graph f1"]
 
 
 def test_delete_all_asks_first_and_undo_brings_everything_back() -> None:

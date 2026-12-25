@@ -47,6 +47,27 @@ COLOURS = (
     ("graph_brown", "Brown"),
 )
 
+# Set conditions: what a color expression's value picks, 1 to 15 (run 8, R8-FU-3): blues, green,
+# brown, magenta, red, orange, yellow, white (the paper, so unseen), then greys to black
+CONDITION_COLOURS = (
+    "graph_blue",
+    "graph_blue",
+    "graph_cyan",
+    "graph_green",
+    "graph_brown",
+    "graph_magenta",
+    "graph_red",
+    "graph_orange",
+    "graph_yellow",
+    "paper",
+    "grid",
+    "grid",
+    "axis",
+    "axis",
+    "ink",
+)
+_CONDITIONS = ("show_when", "line_colour", "fill_colour")
+
 
 @dataclass
 class Attributes:
@@ -60,9 +81,15 @@ class Attributes:
     step: float | None = None  # None: the window's width over (points + 1)
     colour: str = ""  # a theme colour chosen from the graph's menu; empty: its number's
     pinned: bool = False  # the menu's Pin: a drag does not move it
+    # Set conditions: expressions in the Problem's variables; empty: no condition
+    show_when: str = ""
+    line_colour: str = ""
+    fill_colour: str = ""
 
     def dump(self) -> dict[str, Any]:
+        conditions = {name: getattr(self, name) for name in _CONDITIONS if getattr(self, name)}
         return {
+            **conditions,
             "weight": self.weight,
             "style": self.style,
             "label": self.label,
@@ -93,6 +120,9 @@ class Attributes:
         colour = data.get("colour")
         found.colour = colour if colour in dict(COLOURS) else ""
         found.pinned = data.get("pinned") is True
+        for name in _CONDITIONS:
+            text = data.get(name)
+            setattr(found, name, text if isinstance(text, str) else "")
         return found
 
 
@@ -360,6 +390,68 @@ def apply_attributes(graphs: Graphs, name: str, values: Mapping[str, str]) -> li
     return []
 
 
+def conditions_wizard(entry: FunctionEntry, found: Attributes) -> Wizard:
+    """Set conditions for one graph (R8-FU-3): each box is an expression or left empty."""
+    return Wizard(
+        f"Conditional attributes: graph {entry.name}",
+        (
+            Field("show_when", "Show when", found.show_when, optional=True),
+            Field("line_colour", "Line color", found.line_colour, optional=True),
+            Field("fill_colour", "Fill color", found.fill_colour, optional=True),
+        ),
+        message=(
+            "Show when is a test, such as a>0. A color is a number, or an expression for one: "
+            "1 and 2 blue, 3 light blue, 4 green, 5 brown, 6 magenta, 7 red, 8 orange, "
+            "9 yellow, 10 white, 11 to 14 gray, 15 black."
+        ),
+    )
+
+
+def apply_conditions(graphs: Graphs, name: str, values: Mapping[str, str]) -> None:
+    """Keep the conditions a dialog gave; an empty box takes its condition away."""
+    given = {key: values.get(key, "").strip() for key in _CONDITIONS}
+    graphs.attributes[name] = replace(graphs.attributes.get(name, Attributes()), **given)
+
+
+def withheld(graphs: Graphs, name: str) -> bool:
+    """Whether a graph's Show when is false now. One that is neither true nor false (`x>0`, or a
+    variable with no value) leaves the graph shown (R8-B5)."""
+    found = graphs.attributes.get(name)
+    if found is None or not found.show_when:
+        return False
+    return graphs.list_values(_test(found.show_when), ask=True) == (0,)
+
+
+def condition_colour(graphs: Graphs, name: str, *, fill: bool = False) -> str:
+    """The colour a graph's Line color or Fill color comes to now; empty without one, or when
+    its value is not a whole number from 1 to 15."""
+    found = graphs.attributes.get(name)
+    text = "" if found is None else found.fill_colour if fill else found.line_colour
+    if not text:
+        return ""
+    numbers = graphs.list_values(_listed(text), ask=True)
+    value = numbers[0] if len(numbers) == 1 else None
+    if value is None or value != int(value) or not 1 <= value <= len(CONDITION_COLOURS):
+        return ""
+    return CONDITION_COLOURS[int(value) - 1]
+
+
+def ask_conditions(graphs: Graphs) -> None:
+    """In the browser, ask the engine for the conditions whose variables have changed."""
+    for entry in graphs.functions:
+        withheld(graphs, entry.name)
+        condition_colour(graphs, entry.name)
+        condition_colour(graphs, entry.name, fill=True)
+
+
+def _test(text: str) -> str:
+    return f"{{when({text},1,0)}}"
+
+
+def _listed(text: str) -> str:
+    return f"{{{text}}}"
+
+
 def _int(text: str | None) -> int:
     try:
         return int(text or "")
@@ -399,7 +491,7 @@ def _region_graphs(
     found: set[tuple[str, str]] = set()
     samples = 60
     for entry in graphs.functions:
-        if not entry.visible:
+        if not graphs.shown(entry):
             continue
         if entry.compiled is None:
             if any(inside(*point) for point in graph_curves.drawn_points(graphs, entry)):

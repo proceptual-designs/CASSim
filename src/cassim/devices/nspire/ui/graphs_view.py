@@ -62,6 +62,7 @@ def graph_colours(theme: Theme) -> dict[str, str]:
     """The scene's colour names for a Graphs page: TI's black is the screen text."""
     colours = {**scene_colours(theme), "paper": theme.screen}
     colours.update((name, getattr(theme, name)) for name in FUNCTION_COLOURS if name != "ink")
+    colours.update(graph_cyan=theme.graph_cyan, graph_yellow=theme.graph_yellow)
     return colours
 
 
@@ -1018,7 +1019,7 @@ class GraphsView:
         labels: list[ft.Control] = []
         drawn: set[str] = set()
         for entry in graphs.functions:
-            if not entry.visible or not entry.latex or entry.name in graphs.hidden_labels:
+            if not graphs.shown(entry) or not entry.latex or entry.name in graphs.hidden_labels:
                 continue  # hidden: deleted from its own menu, or Label off in the graph's
             live = graphs.held_label(graphs.functions.index(entry))  # held: shown as it goes
             point = self._label_start(graphs, entry, (live and live[1]) or entry.compiled)

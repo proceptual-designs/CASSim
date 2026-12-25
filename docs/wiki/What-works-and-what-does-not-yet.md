@@ -22,7 +22,7 @@ CASSim is still being built. This page says what you can use now, what is not bu
 
 Greyed menu items are on the handheld but not in CASSim yet. The main gaps:
 
-- **Graphs:** a template's letters as boxes to fill in (they are typed over for now), custom sequences and web plots, inflection, integral and area on anything but a function, conditions on a graph's look, and a vertical slider
+- **Graphs:** a template's letters as boxes to fill in (they are typed over for now), custom sequences and web plots, inflection, integral and area on anything but a function, and a vertical slider
 - **Calculator:** the Eng/US unit system
 - **Notes:** templates, formatting, Chem boxes, shapes, comments, sliders and Calculations
 - Program libraries, `getKey`, and the library functions (`mm_`, `sm_`, `gm_`)
