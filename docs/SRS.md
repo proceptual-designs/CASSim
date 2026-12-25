@@ -565,7 +565,7 @@ Q1-Q15 are answered and folded into the text above. Q16-Q41 were added on 2026-1
 |---|---|---|
 | Q16 | ~~Which pseudocode dialect?~~ **Answered 2026-11-02:** the VCAA pseudocode as extended by the author's conventions document; specification in `docs/pseudocode/dialect.md`, numeric types and basic strings only. | done |
 | Q17 | Which ClassPad model(s), and is the manufacturer's PC emulator the oracle? Do its licence terms allow corpus capture? **Partly answered 2026-11-30:** the fx-CP400 (ClassPad II) on its current OS. Behaviour is taken first from the user's guide and from generic cases shaped on the ClassPad activity books, and checked on the emulator later. The emulator's terms are still to be recorded (NFR-LEG-006). See SDD-16. | 8c |
-| Q18 | The same for HP Prime (its PC emulator), plus the go/no-go criteria for M9. | 9a |
+| Q18 | The same for HP Prime (its PC emulator), plus the go/no-go criteria for M9. **Partly answered 2026-12-25:** the HP Prime Virtual Calculator is available and its licence has been read (it forbids reverse engineering and says nothing of screenshots or of publishing results); SDD-18 section 7 has the questions left. | 9a |
 | Q19 | ~~ClassPad interaction?~~ **Answered 2026-11-30:** touch-first. CASSim reproduces the soft keyboard tabs, the Action and Interactive menus, the status-bar toggles, and history lines edited in place and recalculated below. The Computer view also takes typing from the physical keyboard (SDD-16 section 4). | done |
 | Q20 | ~~State shared between profiles?~~ **Answered 2026-11-02:** completely separate environments. Each profile has its own documents, variables, files, settings and theme; nothing is shared or copied between profiles (FR-PROF-004). | done |
 | Q21 | ~~Python environment contents~~ **Partly answered 2026-11-02:** import only the libraries that are needed; numpy and scipy are skipped unless something in M5 needs them (the engine's `src` imports neither today, so this also shrinks the download; measure in the 5a spike). **Graphing:** undecided; test the options in a spike first (Flet's own charts, the canvas used in spike 3, matplotlib as the heavy fallback), and prefer Flet's built-in plotting if it is good enough. Device-style modules such as `ti_system` and `ti_plotlib` are still open. | 5a |
@@ -616,6 +616,7 @@ Seven of the sixteen are written (2026-11-26). Until the others are, their mater
 | `SDD-15-shared-interface.md` | CASSim's own interface in every app: CASSim and Doc menus, themes and Appearance, toggles, update and install items, views and touch, dialogs and wording | Written |
 | `SDD-16-classpad.md` | ClassPad device: the dialect split of `core/`, the ClassPad dialect, Main and Graph & Table, the General apps, corpus provenance, milestone slices and the emulator check | Written as a plan (2026-11-30) |
 | `SDD-17-cas-tutorials.md` | Tutorials for the Nspire and the ClassPad: the lesson layout in Tablet view, lessons as typed steps, the gate, the student's document (requirements: section 4.13) | Draft for review (2026-12-03) |
+| `SDD-18-prime.md` | HP Prime device: what differs from the other two, layouts, scope, the decisions to make before a go | Draft, not agreed (2026-12-25) |
 
 ---
 
