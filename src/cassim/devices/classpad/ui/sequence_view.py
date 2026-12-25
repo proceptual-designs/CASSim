@@ -263,7 +263,9 @@ class SequenceView:
             ]
         width, height = host.graph_size()
         if self.graph_on:
-            self._draw_graph(width, height)
+            # with no table under it, a graph on the device has the table's half too
+            alone = host.device and not self.table_on
+            self._draw_graph(width, height * (1.9 if alone else 1.0))
             self.upper.content = self.graph_stack
         else:
             self.upper.content = ft.Column([self.tabs, self.lines], spacing=0, expand=True)

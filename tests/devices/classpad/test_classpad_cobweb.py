@@ -16,7 +16,7 @@ from cassim.devices.classpad import sequence_editor as model
 from cassim.devices.classpad import statistics as stats
 from cassim.devices.classpad.ui.app import SEQ_APP, ClassPadApp
 from cassim.devices.classpad.ui.sequence_view import FORMULA
-from cassim.graph.scene import Label
+from cassim.graph.scene import Label, Polyline
 
 
 def with_sequence(
@@ -48,6 +48,9 @@ def test_each_exe_draws_one_stroke_as_the_emulator_does() -> None:
     assert layer is not None
     words = [shape.text for shape in layer.shapes if isinstance(shape, Label)]
     assert words == ["xc=3.625", "yc=3.625"]
+    lines = [shape for shape in layer.shapes if isinstance(shape, Polyline)]
+    lowest = max(y for line in lines for _, y in line.points)
+    assert all(s.y >= lowest for s in layer.shapes if isinstance(s, Label))  # under the graph
     assert app.seq.graph.window == model.DEFAULT_WINDOW  # as it stands
     app.seq.press(kb.Key("Esc", action=kb.ESC))
     assert not app.seq.graph_on

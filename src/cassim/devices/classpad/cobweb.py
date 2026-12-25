@@ -81,20 +81,20 @@ class Cobweb:
         self, window: Window, scales: Scales, width: float, height: float, size: float
     ) -> Scene:
         """The axes, the curve in the line's colour, y = x, the strokes and the pointer, whose
-        place is read at the foot."""
-        viewport = Viewport(window, width, height)
+        place is read in a line under the graph."""
+        foot = height - size * 1.6
+        viewport = Viewport(window, width, foot)
         paint = f"curve{NAMES.index(self.line.name) + 1}"
         shapes: list[Shape] = [
             *sample_function(self.step, viewport, stroke=Stroke(paint, 1.5)),
             *sample_function(lambda x: x, viewport, stroke=Stroke("ink", 1)),
         ]
         corners = self.path()
-        screen = tuple(window.to_screen(x, y, width, height) for x, y in corners)
+        screen = tuple(window.to_screen(x, y, width, foot) for x, y in corners)
         if len(screen) > 1:
             shapes.append(Polyline(screen, Stroke("curve4", 1.5)))
         x, y = screen[-1]
         cross = ((x - _ARM, y), (x + _ARM, y), (x, y - _ARM), (x, y + _ARM))
-        foot = height - size * 1.4
         shapes += [
             Segments(cross, Stroke("curve2", 3)),
             Label(4, foot, f"xc={box_text(corners[-1][0])}", size, "ink"),
