@@ -172,6 +172,19 @@ Open it from the **Verify** button on Main's toolbar. It checks algebra or arith
 
 Not built yet: the File menu's Open and Save (the lines are kept in the document).
 
+## eActivity
+
+Open it from **Menu ▸ eActivity**. It is a page that mixes text, calculations and other applications: a worksheet that works.
+
+- **A calculation row** is worked out by **EXE**, and so is every calculation below it. `ans` is the result of the calculation above, so changing one line carries down the page.
+- **A text row** is for words. **B** makes it bold. The first toolbar button (**1+2** or **Abc**) changes the row the cursor is in from one kind to the other.
+- **Insert** adds a row, or a strip from **Strip(1)** or **Strip(2)**: Notes, Conics Editor, DiffEqGraph Editor, NumSolve or Verify. Type a title in its box, and tap its button to open it. **✕** or **Esc** goes back to the page.
+- Each strip keeps its own work, and does not change the application itself.
+- **↻** (**File ▸ Reload**) works out every row again. **Edit ▸ Delete** takes away the row the cursor is in, and **File ▸ New** clears the page after asking.
+- The page is part of the document: **Doc ▸ Save** keeps it, and **Doc ▸ Export** makes a file to give to a class. Variables are shared with Main.
+
+Not built yet: the other strips, Geometry Link, strip help, and the File menu's Open and Save.
+
 ## Tutorials
 
 **CASSim ▸ Tutorials** puts a lesson beside the calculator, which goes to Handheld view while it is on. On a phone or in a narrow window the calculator keeps its full size and the lesson slides in over its screen from the right, down to the soft keyboard: tap **❯** to slide it away and the tab at the right edge to bring it back. During a lesson it slides away by itself as soon as you press a key or choose from a menu or toolbar (but not **Shift**, **CAPS**, the **Keyboard** key or the soft keyboard's tabs), so you can see what happened, and it stays away until you tap the tab. The tab says when a step is done (**Step 2 done · tap for step 3**) or the whole lesson is (**Lesson done · tap to see**), and after a key the step does not want it names the key to try for a moment. **Show me** slides it away as it starts pressing keys. There are 54 lessons, by topic. Each lesson is listed with its topic, such as **Algebra: Solve an equation**, and your own lessons with theirs under My tutorials. The topic choice above the list (it starts at **All topics**) lists one topic's lessons only, and is remembered for next time.
