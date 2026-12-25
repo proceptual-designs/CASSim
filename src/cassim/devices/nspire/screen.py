@@ -34,6 +34,7 @@ class Line:
     # The maths tree the row is drawn from (decision 0038); None when there is none (a message,
     # an error, a result SymPy draws): the GUI then draws `latex`
     row: tuple[Node, ...] | None = None
+    printed: tuple[str, ...] = ()  # what a program showed, on lines above its result
 
 
 @dataclass(frozen=True)
@@ -250,6 +251,7 @@ def render(
                     kind == "result" and entry.result.error is not None,
                     width,
                     row,
+                    entry.result.printed if kind == "result" else (),
                 )
             )
     return Screen(

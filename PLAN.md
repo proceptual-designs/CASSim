@@ -64,9 +64,10 @@ cassim/
       compat/sympy_adapter.py       ONLY place that touches SymPy internals; TI-compat fixes (solve families
                                     @n1, cSolve, domain constraints, simplification/format differences)
       samples.py                    the spread, slope and p-value formulas Noether's and Cauchy's tests share (`math` only)
+      programs.py                   runs `Func…EndFunc` and `Prgm…EndPrgm`: control flow, Local, Try, Disp, Request, Text
+                                    (SDD-09); the parser reads them, the evaluator works out their expressions
       results.py builtin_names.py   what the UI holds without importing SymPy (decision 0027)
       errors.py                     error codes the CAS raises (the wording is the dialect's)
-    basic/                  [placeholder] TI-Basic lexer/parser/interpreter (Prgm, Func, control flow, Disp/Request/Text, Try)
     pylib/                  [placeholder] Python-script bridge + sandbox API (see 5.4)
     libs/                   [placeholder] native Python ports of mm_/sm_/gm_ style libraries, registered as lib\fn
     sheet/                  Lists & Spreadsheet engine, headless (slice 3a): refs.py (cell, `$`, range and `a[]`
@@ -468,7 +469,7 @@ navigation. Apply the same editor to Graphs and verify repeat when Graphs is int
 - Exit: as MS, for each model.
 
 **M6 — Programming and extensions (L), Could.**
-- TI-Basic interpreter + Program Editor; library mechanism; native ports of mm_/sm_/gm_ libraries (licence check first), each verified on the simulator.
+- TI-Basic interpreter (built 2026-12-26: `core/programs.py`, SDD-09) + Program Editor; library mechanism; native ports of mm_/sm_/gm_ libraries (licence check first), each verified on the simulator.
 - Reuse M5's program-tree and runtime work where useful; the Python and Pseudocode pages remain part of M5.
 
 **M7 — Polish and extras (M).**

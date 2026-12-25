@@ -147,7 +147,7 @@ def get_type(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     if isinstance(node, ast.Name):
         name = variable_key(host.settings, node.text)
         held = host.lookup(name)
-        return Str(_type_of(held if held is not None else host.scope.get(name)))
+        return Str(_type_of(held if held is not None else host.stored(name)))
     return Str(_type_of(host.expr(node)))
 
 
@@ -235,7 +235,7 @@ def copy_variable(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     source, target = args
     if not isinstance(source, ast.Name):
         raise TIError(errors.VARIABLE_NAME_NEEDED)
-    held = host.scope.get(variable_key(host.settings, source.text))
+    held = host.stored(variable_key(host.settings, source.text))
     if held is None:
         raise TIError(errors.VARIABLE_NAME_NEEDED)
     host.store(target, held)

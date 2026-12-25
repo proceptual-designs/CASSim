@@ -19,6 +19,7 @@ from enum import StrEnum
 
 from cassim.core.builtin_names import is_builtin, spelling
 from cassim.core.dialect import default_dialect
+from cassim.core.syntax import PROGRAM_WORDS
 from cassim.device.accents import next_accent
 from cassim.device.templates import GRIDS, SPECS, WALKED, Kind, spec_of
 
@@ -1073,6 +1074,7 @@ def modernised(row: Row) -> Row:
     once it has been entered; the typing is untouched until then, as on the device."""
     out: Row = []
     index = 0
+    program_words = _program_words(row)
     while index < len(row):
         node = row[index]
         if isinstance(node, Template):
@@ -1102,12 +1104,23 @@ def modernised(row: Row) -> Row:
         elif word == "exp" and close is not None:
             out.extend(["ⅇ", Template(Kind.POWER, [modernised(row[end + 1 : close])])])
             end = close + 1
-        elif (name := catalog_spelling(word)) is not None:
+        elif (name := program_words.get(word) or catalog_spelling(word)) is not None:
             out.extend(name)
         else:
             out.extend(row[index:end])
         index = end
     return out
+
+
+def _program_words(row: Row) -> Mapping[str, str]:
+    """The words of `Func…EndFunc` and `Prgm…EndPrgm`, for a line that has such a block: on any
+    other line `if` and `then` are names like the rest (FR-PROG-001)."""
+    typed = {word.casefold() for word in re.findall(r"[A-Za-z]+", _characters(row))}
+    return PROGRAM_WORDS if typed & {"func", "prgm"} else {}
+
+
+def _characters(row: Row) -> str:
+    return "".join(node if isinstance(node, str) else " " for node in row)
 
 
 def catalog_spelling(word: str) -> str | None:
@@ -1485,9 +1498,15 @@ _WORDS = frozenset({"ans", "and", "or", "xor", "not", "true", "false", "undef"})
 _SYSTEM_PREFIXES = ("tvm.", "stat.")
 
 
+_PROGRAM_SPELLINGS = frozenset(PROGRAM_WORDS.values())
+
+
 def is_catalog_name(name: str) -> bool:
-    """Whether `name` is in the Catalog: a function, a command such as `DelVar`, or `Define`."""
+    """Whether `name` is in the Catalog: a function, a command such as `DelVar`, `Define`, or a
+    program's word spelled as the Catalog does, such as `EndIf` (`endif` is a variable)."""
     word = name.casefold()
+    if name in _PROGRAM_SPELLINGS:
+        return True
     return word in _WORDS or word in _commands() or word == "define" or is_builtin(word)
 
 

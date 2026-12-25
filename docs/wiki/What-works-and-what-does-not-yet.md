@@ -11,7 +11,7 @@ CASSim is still being built. This page says what you can use now, what is not bu
 - A new Noether document opens on the list of applications, as the handheld does
 - Document settings, Problems and Pages, undo and redo, and up to four applications on one page (see [[Documents and sharing]])
 - Computer, Tablet and Handheld views, with touch, mouse and keyboard
-- Tutorials beside the calculator: 50 lessons in Noether and 66 in Cauchy, and your own lessons from a file (see [[Writing tutorials]])
+- Tutorials beside the calculator: 51 lessons in Noether and 66 in Cauchy, and your own lessons from a file (see [[Writing tutorials]])
 - Save and open files, share links, autosave, install and offline use
 - Back on a phone closes what is open, then goes Home (see [[Getting started]])
 - The **Pseudocode & Python** app: run pseudocode, step through a trace table (including inside function calls, with a slider for long runs), insert symbols from the √π palette, and translate between pseudocode and Python (see [[Pseudocode]])
@@ -23,9 +23,9 @@ CASSim is still being built. This page says what you can use now, what is not bu
 Greyed menu items are on the handheld but not in CASSim yet. The main gaps:
 
 - **Graphs:** a template's letters as boxes to fill in (they are typed over for now), custom sequences and web plots, inflection, integral and area on anything but a function, conditions on a graph's look, and a vertical slider
-- **Calculator:** the Eng/US unit system, and changing the mode with `setMode`
+- **Calculator:** the Eng/US unit system
 - **Notes:** templates, formatting, Chem boxes, shapes, comments, sliders and Calculations
-- TI-Basic programs (the Program Editor page) and the library functions (`mm_`, `sm_`, `gm_`)
+- The Program Editor page (functions and programs can be typed on a Calculator page: see [[Noether]]), graphs of functions written with `If`, `DispAt`, `getKey`, and the library functions (`mm_`, `sm_`, `gm_`)
 - Python and pseudocode pages inside a Noether document (the separate Pseudocode & Python app works now)
 - Geometry pages (not planned)
 - Importing and exporting `.tns` files (not planned for now)

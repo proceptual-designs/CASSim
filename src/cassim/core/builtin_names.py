@@ -232,6 +232,7 @@ SPELLINGS: dict[str, str] = {
     "seqgen": "seqgen",
     "seqn": "seqn",
     "series": "series",
+    "setmode": "setMode",
     "shift": "shift",
     "sign": "sign",
     "simult": "simult",
@@ -288,7 +289,6 @@ PLANNED = frozenset(
         "getkey",
         "gprn",
         "libshortcut",
-        "setmode",
         "warncodes",
     }
 )

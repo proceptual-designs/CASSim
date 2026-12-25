@@ -88,6 +88,9 @@ class Wizard:
     # Graphs slider's Warning, emulator run 12, AE2)
     message: str = ""
     notice: bool = False
+    # Enter in a text box is OK at once; otherwise the first Enter only selects what is in it
+    # (emulator run 10, R10-B2)
+    enter_is_ok: bool = False
 
     def defaults(self) -> dict[str, str]:
         return {field.name: field.default for field in self.fields}

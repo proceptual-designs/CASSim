@@ -209,7 +209,7 @@ sech⁻¹(),,137,0,0,0,0,later,,done
 seq(),113,138,9,8,40,20,core,yes,done
 seqGen(),114,139,1,0,0,0,core,yes,done
 seqn(),114,139,0,3,4,2,likely,,done
-setMode(),116,140,0,0,0,0,later,,todo
+setMode(),116,140,0,0,0,0,later,,done
 shift(),117,141,0,1,0,0,later,,done
 sign(),117,143,1,4,5,0,core,yes,done
 simult(),118,143,1,0,0,0,core,yes,done

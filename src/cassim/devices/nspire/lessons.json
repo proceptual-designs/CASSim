@@ -1271,6 +1271,53 @@
       }
     },
     {
+      "id": "function-that-decides",
+      "title": "A function that decides",
+      "topic": "Functions and graphs",
+      "course": ["methods", "specialist", "general"],
+      "problem": "A taxi costs $3 for up to 5 km, then $2 more for each extra km. Write a function for the fare.",
+      "steps": [
+        {
+          "say": "Type t(x):= then press [menu] and choose Functions & programs, then Func…EndFunc.",
+          "do": [{"type": "t(x):="}, {"key": "menu"}, {"menu": ["Functions & programs", "Func…EndFunc"]}],
+          "done": {"entry": "t(x):=Func::EndFunc"},
+          "why": "The cursor is left between Func and EndFunc. A colon ends each statement."
+        },
+        {
+          "say": "Type If x≤5:Return 3:Return 3+2(x-5) and press [enter].",
+          "do": [{"type": "t(x):=Func:If x≤5:Return 3:Return 3+2(x-5):EndFunc"}, {"key": "enter"}],
+          "done": {"holds": "history=1"},
+          "why": "Return gives the answer and leaves the function, so the second Return is only for x > 5."
+        },
+        {
+          "say": "Type t(4) and press [enter].",
+          "do": [{"type": "t(4)"}, {"key": "enter"}],
+          "expect": "3",
+          "why": "4 km is within the first 5 km."
+        },
+        {
+          "say": "Type t(12) and press [enter].",
+          "do": [{"type": "t(12)"}, {"key": "enter"}],
+          "expect": "17",
+          "why": "7 extra km at $2 each, and the first $3."
+        }
+      ],
+      "challenge": {
+        "problem": "Entry is $10 each for up to 20 people, and $8 each for a larger group. Write c(n) and find the cost for 30 people.",
+        "check": "ans=240",
+        "answer": [
+          {"type": "c(n):="},
+          {"key": "menu"},
+          {"menu": ["Functions & programs", "Func…EndFunc"]},
+          {"type": "c(n):=Func:If n≤20:Return 10n:Return 8n:EndFunc"},
+          {"key": "enter"},
+          {"type": "c(30)"},
+          {"key": "enter"}
+        ],
+        "hint": "Return 10n if n ≤ 20; otherwise Return 8n."
+      }
+    },
+    {
       "id": "table-of-values",
       "title": "A table of values",
       "topic": "Functions and graphs",

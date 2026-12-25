@@ -29,7 +29,7 @@ from cassim.core.settings import Settings, updated, variable_key
 from cassim.core.values import Expr
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Sequence
 
     from cassim.core.session import Session
     from cassim.core.values import Raw
@@ -62,6 +62,7 @@ class EvalOp(TypedDict):
     op: Literal["eval"]
     line: str
     approximate: bool
+    answers: NotRequired[list[str | None]]  # for a program's dialogs (`Session.eval`)
     keep_ans: NotRequired[bool]  # leave Ans as it was (a Stat Editor cell: Cauchy's Statistics)
 
 
@@ -241,6 +242,13 @@ class ResultPayload(TypedDict):
     warnings: list[str]
     hint: str
     unread: bool
+    printed: list[str]
+    asks: QuestionPayload | None
+
+
+class QuestionPayload(TypedDict):
+    prompt: str
+    wants_answer: bool
 
 
 class Row(TypedDict):
@@ -320,6 +328,33 @@ def _text(value: object, what: str) -> str:
     return value
 
 
+def _check_eval_op(raw: dict[str, object]) -> EvalOp:
+    approximate = raw.get("approximate")
+    if not isinstance(approximate, bool):
+        msg = "eval needs approximate: true or false"
+        raise EngineError(msg)
+    checked: EvalOp = {
+        "op": "eval",
+        "line": _text(raw.get("line"), "the entry"),
+        "approximate": approximate,
+    }
+    keep = raw.get("keep_ans", False)
+    if not isinstance(keep, bool):
+        msg = "eval's keep_ans must be true or false"
+        raise EngineError(msg)
+    if keep:
+        checked["keep_ans"] = True
+    answers = raw.get("answers")
+    if answers is not None:
+        if not isinstance(answers, list):
+            msg = "eval's answers must be a list"
+            raise EngineError(msg)
+        checked["answers"] = [
+            None if answer is None else _text(answer, "an answer") for answer in answers
+        ]
+    return checked
+
+
 def check_op(raw: object) -> Op:
     """`raw` as an op, checked field by field: what arrives from another worker is only JSON."""
     if not isinstance(raw, dict) or not isinstance(raw.get("op"), str):
@@ -352,22 +387,7 @@ def check_op(raw: object) -> Op:
         line = raw.get("line")
         return {"op": "ans", "line": None if line is None else _text(line, "the Ans line")}
     if name == "eval":
-        approximate = raw.get("approximate")
-        if not isinstance(approximate, bool):
-            msg = "eval needs approximate: true or false"
-            raise EngineError(msg)
-        checked: EvalOp = {
-            "op": "eval",
-            "line": _text(raw.get("line"), "the entry"),
-            "approximate": approximate,
-        }
-        keep = raw.get("keep_ans", False)
-        if not isinstance(keep, bool):
-            msg = "eval's keep_ans must be true or false"
-            raise EngineError(msg)
-        if keep:
-            checked["keep_ans"] = True
-        return checked
+        return _check_eval_op(raw)
     checks = {
         "graph_compile": _check_graph_compile_op,
         "graph_calc": _check_graph_calc_op,
@@ -514,9 +534,18 @@ def settings_op(settings: Settings) -> SettingsOp:
     return {"op": "settings", "values": {k: str(v) for k, v in asdict(settings).items()}}
 
 
-def eval_op(line: str, *, approximate: bool, keep_ans: bool = False) -> EvalOp:
-    """Evaluate `line`; with `keep_ans`, Ans stays as it was (a store from another app)."""
+def eval_op(
+    line: str,
+    *,
+    approximate: bool,
+    keep_ans: bool = False,
+    answers: Sequence[str | None] | None = None,
+) -> EvalOp:
+    """Evaluate `line`; with `keep_ans`, Ans stays as it was (a store from another app). With
+    `answers`, its programs may ask (`Session.eval`)."""
     op: EvalOp = {"op": "eval", "line": line, "approximate": approximate}
+    if answers is not None:
+        op["answers"] = list(answers)
     if keep_ans:
         op["keep_ans"] = True
     return op
@@ -699,6 +728,30 @@ def _add_replies(
         reply["graph_calcs"] = graph_calcs
 
 
+def _evaluated(session: Session, op: EvalOp) -> Result:
+    line, approximate = op["line"], op["approximate"]
+    if op.get("keep_ans"):
+        return session.preview(line, approximate=approximate)
+    return session.eval(line, approximate=approximate, answers=op.get("answers"))
+
+
+def _result_payload(done: Result) -> ResultPayload:
+    asks = done.asks
+    return {
+        "text": done.text,
+        "latex": done.latex,
+        "error": done.error,
+        "full": done.full,
+        "warnings": list(done.warnings),
+        "hint": done.hint,
+        "unread": done.unread,
+        "printed": list(done.printed),
+        "asks": None
+        if asks is None
+        else {"prompt": asks.prompt, "wants_answer": asks.wants_answer},
+    }
+
+
 class EngineCore:
     """One Session per Problem id, driven by ops. Pure Python, no UI and no transport. Every
     session reads and writes in `dialect`: the device's, which the worker is told by name."""
@@ -736,17 +789,8 @@ class EngineCore:
                 case "ans":
                     session.set_ans(op["line"])
                 case "eval":
-                    run = session.preview if op.get("keep_ans") else session.eval
-                    done = run(op["line"], approximate=op["approximate"])
-                    result = {
-                        "text": done.text,
-                        "latex": done.latex,
-                        "error": done.error,
-                        "full": done.full,
-                        "warnings": list(done.warnings),
-                        "hint": done.hint,
-                        "unread": done.unread,
-                    }
+                    done = _evaluated(session, op)
+                    result = _result_payload(done)
                 case "graph_compile":
                     graph_compiles.append(
                         compile_graph(
@@ -950,7 +994,13 @@ class RemoteSession:
     def set_ans(self, line: str | None) -> None:
         self.outbox.append({"op": "ans", "line": line})
 
-    def eval(self, line: str, *, approximate: bool = False) -> Result:
+    def eval(
+        self,
+        line: str,
+        *,
+        approximate: bool = False,
+        answers: Sequence[str | None] | None = None,
+    ) -> Result:
         msg = "a RemoteSession evaluates through the app's Runner, not synchronously"
         raise NotImplementedError(msg)
 

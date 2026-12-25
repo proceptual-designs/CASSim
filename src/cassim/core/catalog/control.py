@@ -108,6 +108,58 @@ def get_mode(host: Host, args: list[Value]) -> Value:
     return _whole(codes[number - 1])
 
 
+# What each mode is called in the settings, with its choices by number: `setMode(2,1)`
+_CHOICES: dict[int, tuple[str, dict[str, int]]] = {
+    2: ("angle", _ANGLES),
+    3: ("exp_format", _FORMATS),
+    4: ("domain", _DOMAINS),
+    5: ("calc", _CALCS),
+    6: ("vector", _VECTORS),
+    7: ("base", _BASES),
+}
+_DIGITS = 1
+_UNITS = 8  # SI only (`_mode_settings`)
+_SETTINGS = {_digits_code(name): name for name in ("float", *(f"float{n}" for n in range(1, 13)))}
+_SETTINGS |= {_digits_code(f"fix{n}"): f"fix{n}" for n in range(13)}
+
+
+def _mode_change(mode: int | None, code: int | None) -> dict[str, str]:
+    """The change of settings that a pair of numbers asks for."""
+    if mode == _DIGITS and code in _SETTINGS:
+        return {"digits": _SETTINGS[code]}
+    if mode == _UNITS and code == 1:
+        return {}
+    name, choices = _CHOICES.get(mode or 0, ("", {}))
+    chosen = [choice for choice, number in choices.items() if number == code]
+    if not chosen:
+        raise TIError(errors.DOMAIN)
+    return {name: chosen[0]}
+
+
+@eager("setMode", 1, 2)
+def set_mode(host: Host, args: list[Value]) -> Value:
+    """`setMode(mode,setting)` or `setMode({mode,setting,…})`: changes modes until the function
+    or program ends, and gives the settings they had, to put back with another setMode."""
+    pairs = args[0]
+    if len(args) == 1 and not isinstance(pairs, ListValue):
+        raise TIError(errors.TOO_FEW_ARGUMENTS)
+    items = pairs.items if isinstance(pairs, ListValue) else tuple(args)
+    if len(items) % 2:
+        raise TIError(errors.DIMENSION)
+    codes = [cas.integer_value(raw_of(item)) for item in items]
+    before = _mode_settings(host.settings)
+    changes: dict[str, str] = {}
+    old: list[int] = []
+    for mode, code in zip(codes[::2], codes[1::2], strict=True):
+        changes |= _mode_change(mode, code)
+        assert mode is not None  # `_mode_change` refuses it
+        old += [mode, before[mode - 1]]
+    host.change_modes(changes)
+    if len(args) == 1:
+        return ListValue(tuple(_whole(code) for code in old))
+    return _whole(old[1])
+
+
 def _whole(code: int) -> Value:
     """A mode's number, shown as a whole number even in Approximate mode: `16`, not `16.`
     (emulator run 10, R10-O9)."""

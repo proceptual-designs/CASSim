@@ -133,6 +133,7 @@ FUNCTIONS: dict[str, str] = {
     "FPdf": "FPdf(XVal,dfNumer,dfDenom)",
     "gcd": "gcd(Value1, Value2)",
     "getMode": "getMode(ModeNameInteger)",
+    "setMode": "setMode(Mode,Setting) or setMode(List), in a function or program",
     "geomCdf": "geomCdf(p,lowBound,upBound)",
     "geomPdf": "geomPdf(p,XVal)",
     "identity": "identity(Integer)",
@@ -270,6 +271,36 @@ COMMANDS: dict[str, str] = {
     "SortD": "SortD ListVar",
     "TwoVar": f"TwoVar {_REG}",
     "unLock": "unLock Var1, [Var2]",
+}
+
+# The statements of a function or program (FR-PROG-001): what the Functions & programs menu
+# types, with the cursor at ▮, and its hint. `:` ends a statement, as a new line does.
+PROGRAM: dict[str, tuple[str, str]] = {
+    "Func…EndFunc": ("Func:▮:EndFunc", "Define f(x)=Func:…:Return Expr:EndFunc"),
+    "Prgm…EndPrgm": ("Prgm:▮:EndPrgm", "Define p()=Prgm:…:EndPrgm"),
+    "Local": ("Local ▮", "Local Var1, [Var2], …"),
+    "If": ("If ▮:", "If Condition:Statement"),
+    "If…Then…EndIf": ("If ▮ Then::EndIf", "If Condition Then:…:EndIf"),
+    "If…Then…Else…EndIf": ("If ▮ Then::Else::EndIf", "If Condition Then:…:Else:…:EndIf"),
+    "ElseIf…Then": ("ElseIf ▮ Then:", "ElseIf Condition Then:…"),
+    "For…EndFor": ("For ▮,,::EndFor", "For Var,Low,High,[Step]:…:EndFor"),
+    "While…EndWhile": ("While ▮::EndWhile", "While Condition:…:EndWhile"),
+    "Loop…EndLoop": ("Loop:▮:EndLoop", "Loop:…:EndLoop, left with Exit"),
+    "Try…Else…EndTry": ("Try:▮:Else::EndTry", "Try:…:Else:…:EndTry"),
+    "ClrErr": ("ClrErr", "ClrErr, in the Else block of a Try"),
+    "PassErr": ("PassErr", "PassErr, in the Else block of a Try"),
+    "errCode": ("errCode", "errCode, the number of the last error"),
+    "Return": ("Return ▮", "Return [Expr]"),
+    "Cycle": ("Cycle", "Cycle, to the next pass of a loop"),
+    "Exit": ("Exit", "Exit, out of a loop"),
+    "Lbl": ("Lbl ▮", "Lbl labelName"),
+    "GoTo Lbl": ("Goto ▮", "Goto labelName"),
+    "Stop": ("Stop", "Stop, in a program"),
+    "Disp": ("Disp ▮", "Disp ExprOrString1, [ExprOrString2], …"),
+    "Request": ('Request "▮",', 'Request "prompt", Var, [DispFlag, [statusVar]]'),
+    "RequestStr": ('RequestStr "▮",', 'RequestStr "prompt", Var, [DispFlag]'),
+    "Text": ('Text "▮"', 'Text "message", [DispFlag]'),
+    "Add new line": (":", "starts the next statement"),
 }
 
 # Written after a value: `x^2+1▶Decimal`

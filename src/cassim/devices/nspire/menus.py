@@ -22,7 +22,7 @@ from cassim.device.wizard import Field, Wizard
 from cassim.devices.nspire import sheet_inference
 from cassim.devices.nspire.pages.spreadsheet import STAT_CALCULATIONS
 from cassim.devices.nspire.statistics import INTERVALS, MULTIPLE, TESTS, command_wizard
-from cassim.devices.nspire.syntax import COMMANDS, CONVERSIONS, FUNCTIONS
+from cassim.devices.nspire.syntax import COMMANDS, CONVERSIONS, FUNCTIONS, PROGRAM
 
 NOT_YET = "Not in CASSim yet"
 RECALL_DEFINITION = "Recall definition"
@@ -48,6 +48,30 @@ def cmd(label: str, name: str, key: str = "") -> MenuItem:
     """A leaf that types a command, and a space if it takes arguments (`SortA `)."""
     text = f"{name} " if " " in COMMANDS[name] else name
     return MenuItem(label, "insert", text, key=key, hint=COMMANDS[name])
+
+
+def step(label: str, key: str = "") -> MenuItem:
+    """A leaf that types a statement of a function or program, or is greyed until it is built."""
+    if label not in PROGRAM:
+        return todo(label, key)
+    text, hint = PROGRAM[label]
+    return MenuItem(label, "insert_linear", text, key=key, hint=hint)
+
+
+def steps(label: str, key: str, *labels: str) -> MenuItem:
+    keys = "123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    return sub(label, key, *(step(name, at) for name, at in zip(labels, keys, strict=False)))
+
+
+def modes(label: str, key: str, mode: int, *labels: str) -> MenuItem:
+    """The Mode menu's choices for one mode: each types its `setMode(mode,setting)`."""
+    keys = "123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    hint = "in a function or program"
+    items = (
+        MenuItem(name, "insert_linear", f"setMode({mode},{number})", key=at, hint=hint)
+        for number, (name, at) in enumerate(zip(labels, keys, strict=False), 1)
+    )
+    return sub(label, key, *items)
 
 
 def conv(label: str, text: str, key: str = "") -> MenuItem:
@@ -800,10 +824,10 @@ MENU = MenuItem(
             "Functions & programs",
             "9",
             todo_sub("Program Editor", "1", "New…", "Open…", "Import…", "View…"),
-            todo("Func…EndFunc", "2"),
-            todo("Prgm…EndPrgm", "3"),
-            todo("Local", "4"),
-            todo_sub(
+            step("Func…EndFunc", "2"),
+            step("Prgm…EndPrgm", "3"),
+            step("Local", "4"),
+            steps(
                 "Control",
                 "5",
                 "If",
@@ -820,8 +844,8 @@ MENU = MenuItem(
                 "warnCodes",
                 "Wait",
             ),
-            todo_sub("Transfer", "6", "Return", "Cycle", "Exit", "Lbl", "GoTo Lbl", "Stop"),
-            todo_sub(
+            steps("Transfer", "6", "Return", "Cycle", "Exit", "Lbl", "GoTo Lbl", "Stop"),
+            steps(
                 "I/O",
                 "7",
                 "Disp",
@@ -838,9 +862,10 @@ MENU = MenuItem(
             sub(
                 "Mode",
                 "8",
-                todo_sub(
+                modes(
                     "Display digits",
                     "1",
+                    1,
                     "Float",
                     "Float1",
                     "Float2",
@@ -868,18 +893,23 @@ MENU = MenuItem(
                     "Fix11",
                     "Fix12",
                 ),
-                todo_sub("Angle", "2", "Radian", "Degree", "Gradian"),
-                todo_sub("Exponential format", "3", "Normal", "Scientific", "Engineering"),
-                todo_sub("Real or complex", "4", "Real", "Rectangular", "Polar"),
-                todo_sub("Auto or approx", "5", "Auto", "Approximate", "Exact"),
-                todo_sub("Vector format", "6", "Rectangular", "Cylindrical", "Spherical"),
-                todo_sub("Base", "7", "Decimal", "Hex", "Binary"),
-                todo_sub("Unit system", "8", "SI", "Eng/US"),
+                modes("Angle", "2", 2, "Radian", "Degree", "Gradian"),
+                modes("Exponential format", "3", 3, "Normal", "Scientific", "Engineering"),
+                modes("Real or complex", "4", 4, "Real", "Rectangular", "Polar"),
+                modes("Auto or approx", "5", 5, "Auto", "Approximate", "Exact"),
+                modes("Vector format", "6", 6, "Rectangular", "Cylindrical", "Spherical"),
+                modes("Base", "7", 7, "Decimal", "Hex", "Binary"),
+                sub(
+                    "Unit system",
+                    "8",
+                    MenuItem("SI", "insert_linear", "setMode(8,1)", key="1"),
+                    todo("Eng/US", "2"),
+                ),
                 fn("Get mode", "getMode", "9"),
                 fn("Get language info", "getLangInfo", "A"),
                 fn("Get platform info", "getPlatform", "B"),
             ),
-            todo("Add new line", "9"),
+            step("Add new line", "9"),
         ),
     ),
 )

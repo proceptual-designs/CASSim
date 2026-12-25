@@ -10,10 +10,10 @@ from __future__ import annotations
 
 import copy
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Literal
 
-from cassim.core.results import Result
+from cassim.core.results import Question, Result
 from cassim.device.clipboard import Clipboard
 from cassim.device.editor import (
     COMMENT,
@@ -67,6 +67,7 @@ class Entry:
     # The entry as typed, with `ans` still in it: what Enter on an empty line runs again, and what
     # a saved file keeps. `nodes` and `text` show the value `ans` had (emulator check 3, H1 g).
     source: tuple[Node, ...] = ()
+    answers: tuple[str | None, ...] = ()  # typed in its programs' dialogs, for opening the file
 
     @property
     def is_comment(self) -> bool:
@@ -80,6 +81,7 @@ class Pending:
 
     text: str
     approximate: bool
+    answers: tuple[str | None, ...] = ()  # to what its programs have asked (FR-PROG-001)
 
 
 class Calculator:
@@ -109,6 +111,11 @@ class Calculator:
         # With a deferred session (the maths runs in another worker) Enter only queues the entry;
         # the app evaluates it and calls `finish` (or `abort` after a Cancel).
         self.pending: Pending | None = None
+        # What a program of an entry asks (`Request`), and that entry; `answers` are those given
+        # so far, or saved with an entry that is being replayed from a file (FR-PROG-001)
+        self.question: Question | None = None
+        self._asking: Pending | None = None
+        self.answers: tuple[str | None, ...] = ()
         self._own = self._own_actions()
 
     @property
@@ -161,6 +168,7 @@ class Calculator:
                 "down": lambda _: _done(self._vertical(up=False)),
                 "enter": lambda _: _done(self._enter(approximate=False)),
                 "approximate": lambda _: _done(self._enter(approximate=True)),
+                "answer": lambda arg: _done(self.answer(arg)),
                 "undo": lambda _: _done(self._step(undo=True)),
                 "redo": lambda _: _done(self._step(undo=False)),
                 "first_line": lambda _: _done(self._first_line()),
@@ -428,9 +436,37 @@ class Calculator:
             self.error = refused
             return
         if getattr(self.session, "deferred", False):
-            self.pending = Pending(text, approximate)
+            self.pending = Pending(text, approximate, self.answers)
             return
-        self.finish(self.session.eval(text, approximate=approximate), text, approximate)
+        self._run_here(Pending(text, approximate, self.answers))
+
+    def _run_here(self, entry: Pending) -> None:
+        """Run an entry on a session of this page's own, where there is no engine to send to."""
+        result = self.session.eval(entry.text, approximate=entry.approximate, answers=entry.answers)
+        self.take(result, entry)
+
+    def take(self, result: Result, entry: Pending) -> None:
+        """An entry's result, or the question one of its programs asks: then the entry waits for
+        `answer`, and is run again with it."""
+        self.pending = None
+        if result.asks is None:
+            self.question = self._asking = None
+            self.answers = entry.answers
+            self.finish(result, entry.text, entry.approximate)
+            self.answers = ()
+            return
+        self.question, self._asking = result.asks, entry
+
+    def answer(self, text: str | None) -> None:
+        """What the person typed in a program's dialog; None if it was cancelled."""
+        entry, self.question, self._asking = self._asking, None, None
+        if entry is None:
+            return
+        entry = replace(entry, answers=(*entry.answers, text))
+        if getattr(self.session, "deferred", False):
+            self.pending = entry
+        else:
+            self._run_here(entry)
 
     def _refused(self) -> str | None:
         """Why the entry line cannot be run at all, or None. These are caught before the engine
@@ -455,7 +491,8 @@ class Calculator:
             # a dialog, and the entry stays in the history with the message as a quoted string
             # after `Error: ` (emulator run 12, AN4: `"Error: Argument Error"`)
             self.error = result.explained  # the dialog says what in particular is wrong
-            result = Result(f'"Error: {result.error}"', "", None, result.error)
+            message = f'"Error: {result.error}"'
+            result = Result(message, "", None, result.error, printed=result.printed)
         # undo goes back to the entry as typed, cursor at its end
         before = self.entry.snapshot()
         before.path, before.pos, before.selected, before.anchor = [], len(before.root), False, None
@@ -478,6 +515,7 @@ class Calculator:
             approximate,
             tuple(shown.root),
             tuple(copy.deepcopy(self.editor.root)),
+            self.answers,
         )
         self.history.append(entry)
         if result.error is None and result.text not in ("", "Done"):

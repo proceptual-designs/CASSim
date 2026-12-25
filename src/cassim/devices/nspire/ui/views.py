@@ -1356,6 +1356,8 @@ class CalculatorView:
         """Whether an entry and its result share a line, the entry at the left and the result
         at the right: their drawn widths and a gap against the screen's width (run 5, H9 b)."""
         gap = PAIR_GAP * self.state.math_size + LINE_PADDING
+        if result.printed:
+            return False
         return self._line_width(entry) + self._line_width(result) + gap <= self._line_room
 
     def _follow_cursor(
@@ -1392,18 +1394,28 @@ class CalculatorView:
         screen, with no rule between them (H9 e)."""
         fits = self._fits(entry, result)
         first = self._line(entry, number)
+        shown = [self._printed(text) for text in result.printed]
         second = self._line(result, number + 1, own_line=not fits)
         self._side_by_side[number // 2] = fits
         if fits:
             second.expand = True  # takes the rest of the line, result at the right edge
             body: ft.Control = ft.Row([first, second], spacing=0)
         else:
-            body = ft.Column([first, second], spacing=0)
+            body = ft.Column([first, *shown, second], spacing=0)
         banded = number // 2 % 2 == 0  # the first pair is banded, as on the device
         return ft.Container(
             body,
             bgcolor=history_band(self.theme) if banded else None,
             padding=ft.Padding.only(bottom=self.state.px(2)),
+        )
+
+    def _printed(self, text: str) -> ft.Control:
+        """A line a program showed with `Disp`, between its entry and `Done` (FR-PROG-001)."""
+        return ft.Container(
+            ft.Text(
+                text, size=self.state.math_size, color=self.theme.screen_text, font_family="serif"
+            ),
+            padding=ft.Padding.only(left=6, right=6, top=self.state.px(3)),
         )
 
     def _history_pair(self, entry: Line, result: Line, number: int) -> ft.Control:

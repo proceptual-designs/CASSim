@@ -36,6 +36,14 @@ class _Generator:
             self._first = 40014 * number % self._MODULUS_1
             self._second = number % self.MODULUS_2
 
+    @property
+    def state(self) -> tuple[int, int]:
+        return self._first, self._second
+
+    @state.setter
+    def state(self, state: tuple[int, int]) -> None:
+        self._first, self._second = state
+
     def random(self) -> float:
         """A number in [0, 1)."""
         self._first = 40014 * self._first % self._MODULUS_1
@@ -119,6 +127,15 @@ def rand_bin(host: Host, args: list[Value]) -> Value:
     if trials is None or trials < 0 or not 0 <= chance <= 1:
         raise TIError(errors.DOMAIN)
     return _draw(_count(args, 2), lambda: _generator.binomial(trials, chance))
+
+
+def random_state() -> tuple[int, int]:
+    """Where the random numbers have got to, for `restore_random` to go back to."""
+    return _generator.state
+
+
+def restore_random(state: tuple[int, int]) -> None:
+    _generator.state = state
 
 
 @command("RandSeed")

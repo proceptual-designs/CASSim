@@ -607,7 +607,7 @@ Seven of the sixteen are written (2026-11-26). Until the others are, their mater
 | `SDD-06-document-and-storage.md` | Schema, versioning, IndexedDB, import/export | Not written; decisions 0003 and 0033, SDD-04 "Saving and sharing" |
 | `SDD-07-data-pages.md` | Spreadsheet, statistics, finance | Written |
 | `SDD-08-graphing.md` | Scene format, sampling, analysis tools, performance | Not written; decisions 0004 and 0031 |
-| `SDD-09-programming-and-python.md` | TI-Basic, sandbox model (decision 0040) | Not written (M6) |
+| `SDD-09-programming-and-python.md` | TI-Basic, sandbox model (decision 0040) | TI-Basic written 2026-12-26 |
 | `SDD-10-pwa-and-build.md` | Build pipeline, vendoring, service worker, deploy | Written |
 | `SDD-11-test-strategy.md` | Corpus, replay, device and E2E tests, CI | Not written; `docs/testing/TESTING.md` |
 | `SDD-12-device-profiles.md` | Profile interface, shared vs per-profile layers, storage namespaces, lazy loading, refactor plan for the Nspire | Not written; decision 0032 and PLAN.md section 15 |

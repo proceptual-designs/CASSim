@@ -339,7 +339,7 @@ def fill(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     if not isinstance(node, ast.Name):
         raise TIError(errors.VARIABLE_NAME_NEEDED)
     name = variable_key(host.settings, node.text)
-    stored = host.scope.get(name)
+    stored = host.stored(name)
     if not isinstance(stored, ListValue | MatrixValue):
         raise TIError(errors.DATA_TYPE)
     value = Expr(cas.finish(raw_of(host.expr(args[0])), host.settings))

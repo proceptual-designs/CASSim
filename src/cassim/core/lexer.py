@@ -139,6 +139,11 @@ def tokenize(src: str, syntax: Syntax | None = None) -> list[Token]:
     i = 0
     space = False
     while i < len(src):
+        if syntax.programs and src[i] == "\n":  # a program's lines (FR-PROG-001)
+            tokens.append(Token(Kind.OP, ":", i, space))
+        if syntax.programs and src[i] == "©":  # a remark, to the end of its line
+            i = end if (end := src.find("\n", i)) >= 0 else len(src)
+            continue
         if src[i].isspace():
             i += 1
             space = True

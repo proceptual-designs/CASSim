@@ -76,6 +76,7 @@ from cassim.stats.plots import PlotType
 
 if TYPE_CHECKING:
     from cassim.core.session import Session
+    from cassim.devices.nspire.pages.calculator import Calculator
 
 _MENU_ONLY = frozenset({"menu_pick", "menu_back", "menu_page", "select"})
 RETURN = Binding("select", "return")  # the keypad's small ⏎ key
@@ -599,6 +600,9 @@ class AppState:
         for place in self.layout.others(self.document):
             with self.layout.looking_at(self.document, place) as pane:
                 self.layout.update(pane)
+        asking = calculator_of(self.document.current)
+        if asking is not None:
+            self._open_question(asking)
         sheet = self.sheet
         if sheet is not None:
             sheet.update()
@@ -688,6 +692,24 @@ class AppState:
         if sheet.wizard is not None and (self.can_present() or self.gate is not None):
             wizard, sheet.wizard = sheet.wizard, None
             self._show_wizard(wizard)
+
+    def _open_question(self, calculator: Calculator) -> None:
+        """The dialog of a program that asks (`Request`) or tells (`Text`), once for each."""
+        question = calculator.question
+        if question is None or self.form is not None or not self.can_present():
+            return
+        box = (Field("answer", "Answer", optional=True),) if question.wants_answer else ()
+        self._show_wizard(
+            Wizard(
+                "Program",
+                box,
+                message=question.prompt,
+                notice=not question.wants_answer,
+                variables=False,
+                enter_is_ok=True,
+                steps=lambda values: [Binding("answer", values.get("answer", ""))],
+            )
+        )
 
     def new_document(self) -> None:
         """A blank document with the current Document Settings, once any unsaved changes have
@@ -894,6 +916,7 @@ class AppState:
             and not (binding.action in ("undo", "redo") and self._page_undo(binding.action))
         ):
             calculator.perform(binding)
+            self._open_question(calculator)
             if binding.action in ("copy", "cut") and self.clipboard_out is not None:
                 self.clipboard_out(self.document.clipboard.text)
 
@@ -2280,8 +2303,9 @@ class AppState:
             live=live is not None,
             copies=wizard.copies,
             values=dict(values or {}),
-            arrow_focus=True,
-            required=live is None,  # an empty box: a second dialog says which (R9-I6)
+            arrow_focus=not wizard.enter_is_ok,
+            required=live is None
+            and not wizard.enter_is_ok,  # an empty box: a second dialog says which (R9-I6)
             variables=self._form_variables if wizard.variables else None,
         )
         self._open_screen(form, lambda kept: self._wizard_elsewhere(wizard, kept))
@@ -2438,11 +2462,15 @@ class AppState:
     def close_form(self) -> None:
         """The open dialog was closed without OK."""
         form, self.form = self.form, None
+        asking = calculator_of(self.document.current)
         screen = self.screen_form
         if form is not None and screen is not None and screen.title == form.title:
             self.screen_form = self._reopen = None
         if form is not None and self.gate is not None:
             self.gate.closed_form(form)
+        if form is not None and asking is not None and asking.question is not None:
+            asking.answer(None)  # Cancel in a program's dialog: the program goes on
+            self._open_question(asking)
 
     def finish_wizard(self, wizard: Wizard, values: dict[str, str]) -> list[str]:
         """Paste what a dialog built. Returns the problems instead if a field will not do."""

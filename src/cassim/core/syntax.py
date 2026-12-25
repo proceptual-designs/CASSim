@@ -16,6 +16,19 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 
+# The words that open, divide and end a program's blocks, and its other statements that are not
+# commands of a dialect (`Syntax.programs`), casefolded to their spelling
+PROGRAM_WORDS: Mapping[str, str] = MappingProxyType(
+    {
+        word.casefold(): word
+        for word in (
+            *("Func", "EndFunc", "Prgm", "EndPrgm", "If", "Then", "ElseIf", "Else", "EndIf"),
+            *("For", "EndFor", "While", "EndWhile", "Loop", "EndLoop", "Try", "EndTry"),
+            *("Return", "Exit", "Cycle", "Stop", "Goto", "Lbl"),
+        )
+    }
+)
+
 
 @dataclass(frozen=True)
 class Syntax:
@@ -70,6 +83,8 @@ class Syntax:
     # Each entry numbers its arbitrary constants from 1 again, `constn(1)`, `const(1)` (the
     # ClassPad); otherwise they go on from the last ones the Problem showed (the Nspire)
     constants_restart: bool = False
+    # `Func…EndFunc` and `Prgm…EndPrgm` blocks and the statements in them (the Nspire)
+    programs: bool = False
     # An empty or unclosed argument is `ans`: `sin()` and `sin(` are sin(ans) (the ClassPad)
     empty_argument_is_ans: bool = False
     # Define refuses a function that calls itself, even through another (the ClassPad)

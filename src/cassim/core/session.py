@@ -1,14 +1,16 @@
 """The engine's public API: one calculator session, as specified in docs/testing/TESTING.md."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import replace
 
 from cassim.core import ast, errors
 from cassim.core.catalog.conversions import as_set
+from cassim.core.catalog.random_numbers import random_state, restore_random
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.dialect import Dialect, default_dialect
 from cassim.core.errors import TIError
 from cassim.core.evaluator import Evaluator
+from cassim.core.programs import Dialogue, NeedAnswer
 from cassim.core.results import Result, VariableInfo
 from cassim.core.scope import Function, Scope
 from cassim.core.settings import Ascii, Calc, Case, Logic, Settings, updated, variable_key
@@ -49,14 +51,32 @@ class Session:
             self.scope.fold_names()
         self._settings = settings
 
-    def eval(self, line: str, *, approximate: bool = False) -> Result:
+    def eval(
+        self,
+        line: str,
+        *,
+        approximate: bool = False,
+        answers: Sequence[str | None] | None = None,
+    ) -> Result:
         """Evaluate one entry line. TI errors come back in `Result.error`.
 
         `approximate=True` is Ctrl+Enter on the handheld: the same as wrapping the entry in
         `approx(...)`, whatever the Calculation Mode is. On an empty line it gives the previous
         result (`Ans`) as a decimal, and does nothing if there is no previous result.
+
+        `answers` are for the dialogs a program opens (`Request`), None for one cancelled. When
+        they run out the entry has done nothing, and `Result.asks` is the next question: call
+        again with its answer added. Without `answers` at all, a program cannot ask.
         """
-        return self._evaluate(line, approximate=approximate, remember=True)
+        if answers is None:
+            return self._evaluate(line, approximate=approximate, remember=True)
+        before, random = self.scope.snapshot(), random_state()
+        try:
+            return self._evaluate(line, approximate=approximate, remember=True, answers=answers)
+        except NeedAnswer as asked:
+            self.scope.restore(before)
+            restore_random(random)
+            return Result("", "", None, None, asks=asked.question)
 
     def preview(self, line: str, *, approximate: bool = False, based: bool = False) -> Result:
         """Evaluate a line without changing Ans: graph compilation, Calculate on a graph's text,
@@ -65,7 +85,13 @@ class Session:
         return self._evaluate(line, approximate=approximate, remember=False, based=based)
 
     def _evaluate(
-        self, line: str, *, approximate: bool, remember: bool, based: bool = True
+        self,
+        line: str,
+        *,
+        approximate: bool,
+        remember: bool,
+        based: bool = True,
+        answers: Sequence[str | None] | None = None,
     ) -> Result:
         if approximate and not line.strip():
             if self._ans is None:
@@ -74,6 +100,7 @@ class Session:
         fresh = self.dialect.syntax.constants_restart  # the ClassPad (check 2, H4a, H4e)
         counters = cas.ArbitraryConstants() if fresh else replace(self._arbitrary)
         unread = True
+        dialogue = Dialogue(answers)
         try:
             tree: ast.Line = self.dialect.parse(line)
             unread = False
@@ -82,6 +109,7 @@ class Session:
                 self._ans,
                 self.scope,
                 dialect=self.dialect,
+                dialogue=dialogue,
             )
             with cas.arbitrary_constants(counters):
                 value = evaluator.line(tree)
@@ -105,7 +133,10 @@ class Session:
         except TIError as error:
             message = error.message_in(self.dialect)  # in this session's dialect's words
             unread = unread or error.code == errors.TOO_FEW_ARGUMENTS  # `sin()`
-            return Result(message, "", None, message, hint=error.hint, unread=unread)
+            hint, shown = error.hint, tuple(dialogue.printed)
+            return Result(message, "", None, message, hint=hint, unread=unread, printed=shown)
+        except NeedAnswer:
+            raise
         except RecursionError:
             # A result with thousands of terms nests deeper than Python's stack allows.
             message = TIError(errors.MEMORY).message_in(self.dialect)
@@ -123,7 +154,8 @@ class Session:
             self._arbitrary = cas.ArbitraryConstants(
                 max(self._arbitrary.c, used.c), max(self._arbitrary.n, used.n, counters.held)
             )
-        return Result(text, latex, value, None, full, tuple(evaluator.warnings))
+        warnings = tuple(evaluator.warnings)
+        return Result(text, latex, value, None, full, warnings, printed=tuple(dialogue.printed))
 
     def set_ans(self, line: str | None) -> None:
         """Make `Ans` the value of `line`, the last result left in the history after an undo or a

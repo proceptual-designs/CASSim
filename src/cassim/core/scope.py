@@ -16,7 +16,7 @@ class Function:
     """A user function. The body stays as typed and is evaluated at each call."""
 
     params: tuple[str, ...]
-    body: ast.Expr
+    body: ast.Expr | ast.Program
 
 
 type Variable = Value | Function
@@ -68,6 +68,18 @@ class Scope:
         self.locked = {name.casefold() for name in self.locked}
         for name in sorted(before | set(items)):
             self._touch(name)
+
+    def snapshot(self) -> tuple[dict[str, Variable], set[str]]:
+        """What `restore` puts back: the variables, and which are locked."""
+        return dict(self._items), set(self.locked)
+
+    def restore(self, before: tuple[dict[str, Variable], set[str]]) -> None:
+        items, locked = before
+        for name in sorted(items.keys() | self._items.keys() | locked | self.locked):
+            held = items.get(name) is self._items.get(name)
+            if not held or (name in locked) != (name in self.locked):
+                self._touch(name)
+        self._items, self.locked = dict(items), set(locked)
 
     def clear(self) -> None:
         for name in sorted(self._items):

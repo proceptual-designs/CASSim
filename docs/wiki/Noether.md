@@ -37,7 +37,7 @@ A menu item that asks for values (Normal Cdf…, Derivative at a point…, Windo
 
 **CASSim ▸ Tutorials** puts a lesson beside the handheld, which is the view it uses while it is on. **Guide me** takes one step at a time, with a ring round the key to press next; **Show me** plays the keys for you; **Test me** sets a problem and checks your answer. Your own document is put aside when a lesson starts and comes back when you press **End**. The keys a step names are drawn like keys, and the screen it expects is drawn as the handheld draws it. The lesson sits right beside the handheld and keeps its size as you go, with its buttons at the bottom; drag the grip in its bottom-right corner to make it wider, narrower, taller or shorter. On a phone or in a narrow window the handheld keeps its full size and the lesson slides in over its screen from the right, leaving the keys free: tap **❯** in the lesson's title to slide it away, and the tab left at the right edge shows the step and the next key; tap the tab to bring the lesson back. During a lesson it slides away by itself as soon as you press a key (but not **ctrl** or **shift** on their own), so you can see what the key did, and it stays away until you tap the tab. The tab says when a step is done (**Step 2 done · tap for step 3**) or the whole lesson is (**Lesson done · tap to see**), and after a key the step does not want it names the key to try for a moment (**Not that key: try** …). **Show me** slides it away as it starts pressing keys. With no lesson running it steps aside while a menu or dialog is open and comes back when it closes. Closing the lesson (its ✕, or **CASSim ▸ Tutorials**, which the CASSim key opens even during a lesson) brings back your own document and the view you were in.
 
-There are 50 lessons, by topic. Each lesson is listed with its topic, such as **Algebra: Solve an equation**, and your own lessons with theirs under My tutorials. The topic choice above the list (it starts at **All topics**) lists one topic's lessons only, and is remembered for next time.
+There are 51 lessons, by topic. Each lesson is listed with its topic, such as **Algebra: Solve an equation**, and your own lessons with theirs under My tutorials. The topic choice above the list (it starts at **All topics**) lists one topic's lessons only, and is remembered for next time.
 
 - **Getting started:** set up for your course, a first calculation, fix a mistake, use the last answer, store and use a value, find a command in the menu.
 - **Algebra:** solve an equation (and restrict its domain), define a function and use it, expand and factorise, solve simultaneous equations, solve an exponential equation.
@@ -117,6 +117,27 @@ Graph one with **Menu ▸ Graph entry/edit ▸ Relation**, such as `x^2/9-y^2/4=
 ### Conditions and logic
 
 `and`, `or`, `not`, `xor`, `nand` and `nor` join conditions, and so do `⇒` (implies, typed `=>`) and `⇔` (the same truth value, typed `<=>`). The answer is written with `and`, `or` and `not`: `a⇒b` is `not a or b`, which is a quick way to check a line of a truth table. Only the number that settles a condition is kept: `x≥3 and x≥4` is `x≥4`. Between two whole numbers, all of these work on the binary digits.
+
+### Functions and programs
+
+A function that needs a decision or a loop is written between `Func` and `EndFunc`, and a program, which does things instead of giving an answer, between `Prgm` and `EndPrgm`. Type them on a Calculator page, with `:` between statements, or build them from **Menu ▸ Functions & programs**:
+
+- `Define tax(x)=Func:If x≤18200 Then:Return 0:Else:Return 0.16*(x-18200):EndIf:EndFunc`, then `tax(30000)` gives `1888.`
+- `Define table(n)=Prgm:Local i:For i,1,n:Disp i,i^2:EndFor:EndPrgm`, then `table(3)` shows three lines and `Done`
+
+| To | Use |
+|---|---|
+| Keep a variable to the function | `Local a,b` |
+| Choose | `If c:statement`, or `If c Then … ElseIf d Then … Else … EndIf` |
+| Repeat | `For i,1,10 … EndFor` (a fourth value is the step), `While c … EndWhile`, `Loop … EndLoop` |
+| Leave a loop, or go to its next pass | `Exit`, `Cycle` |
+| Finish | `Return answer` in a function, `Return` or `Stop` in a program |
+| Carry on after an error | `Try … Else … EndTry`; `errCode` is the error's number, `ClrErr` clears it and `PassErr` passes it on |
+| Show something (programs only) | `Disp "x is",x`; `Text "message"` waits for OK |
+| Ask for something (programs only) | `Request "Radius:",r`; `RequestStr` keeps the answer as text |
+| Change a mode until the end | `setMode(2,1)`, from **Functions & programs ▸ Mode** |
+
+A function without `Return` gives the last value it worked out. It can use the Problem's variables but not change them, so make its own with `Local`; a program can change them. A condition must be true or false: `tax(a)` is an error if `a` has no value. For a function of two or three pieces that you want to graph or differentiate, use the piecewise template instead. Esc stops a program that runs on, and one that takes more than 100,000 steps is stopped.
 
 ### Symbols typed on a computer
 
