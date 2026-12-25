@@ -23,7 +23,7 @@ CASSim is still being built. This page says what you can use now, what is not bu
 Greyed menu items are on the handheld but not in CASSim yet. The main gaps:
 
 - **Graphs:** a template's letters as boxes to fill in (they are typed over for now), custom sequences and web plots, inflection, integral and area on anything but a function, conditions on a graph's look, and a vertical slider
-- **Calculator:** units (`3_m`), other number bases as a setting, functions of a matrix such as `sin([1,2;3,4])` or `e^` of a matrix, `Lock`, and changing the mode with `setMode`
+- **Calculator:** units (`3_m`), other number bases as a setting, `Lock`, and changing the mode with `setMode`
 - **Notes:** templates, formatting, Chem boxes, shapes, comments, sliders and Calculations
 - TI-Basic programs (the Program Editor page) and the library functions (`mm_`, `sm_`, `gm_`)
 - Python and pseudocode pages inside a Noether document (the separate Pseudocode & Python app works now)

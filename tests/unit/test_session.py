@@ -252,7 +252,6 @@ def test_symbols_are_restricted_without_cas(line, settings):
     [
         "x@>Nonsense",
         "1/[1,2;3,4]",
-        "2^[1,2]",
     ],
 )
 def test_later_milestones_say_so_rather_than_guess(line):

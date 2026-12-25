@@ -3,6 +3,7 @@
 from collections.abc import Callable
 
 from cassim.core import angles, errors
+from cassim.core.catalog import matrix_functions
 from cassim.core.catalog.registry import Host, eager
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
@@ -53,6 +54,13 @@ def _note_non_real(host: Host, raw: Raw, result: Raw) -> None:
 def _unary(name: str) -> Callable[[Host, list[Value]], Value]:
     def run(host: Host, args: list[Value]) -> Value:
         settings = host.settings
+        given = args[0]
+        if (
+            isinstance(given, MatrixValue)
+            and name in matrix_functions.NAMES
+            and host.syntax.functions_of_matrices
+        ):
+            return matrix_functions.of_matrix(host, name, given)
 
         def one(value: Value) -> Value:
             raw = raw_of(value)
@@ -62,7 +70,7 @@ def _unary(name: str) -> Callable[[Host, list[Value]], Value]:
                 return Shown(Expr(result), f"{name}({host.text(Expr(raw))})")
             return Expr(result)
 
-        return map_value(one, args[0])
+        return map_value(one, given)
 
     return run
 
@@ -92,6 +100,8 @@ def is_prime(host: Host, args: list[Value]) -> Value:
 
 @eager("log", 1, 2)
 def log(host: Host, args: list[Value]) -> Value:
+    if isinstance(args[0], MatrixValue) and host.syntax.functions_of_matrices:
+        return matrix_functions.logarithm(host, args[0], args[1] if len(args) > 1 else None)
     base = raw_of(args[1]) if len(args) > 1 else None
 
     def one(value: Value) -> Value:

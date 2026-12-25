@@ -732,6 +732,10 @@ def from_float(value: float) -> Raw:
     return sp.Float(value, 15)
 
 
+def from_complex(value: complex) -> Raw:
+    return from_float(value.real) + (from_float(value.imag) * sp.I if value.imag else 0)
+
+
 def equal(left: Raw, right: Raw, tolerance: float | None = None) -> bool:
     """Decide mathematical equality, within a relative tolerance if one is given."""
     if left == right:

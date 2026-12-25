@@ -56,9 +56,10 @@ cassim/
       evaluator.py                  AST -> Value, mode-aware
       catalog/                      command registry by area: algebra, calculus, linalg, lists, stats, prob,
                                     finance, number, complex, string, trig/hyp, convert (►Polar etc.); list_tools (countIf, seqn, …),
-                                    information (getType, format, CopyVar, …), linear_models (ANOVA, MultReg)
-      compat/linear_models.py runge_kutta.py   analysis of variance and several-variable regression in
-                                    fractions; rk23's steps (no SymPy)
+                                    information (getType, format, CopyVar, …), linear_models (ANOVA, MultReg),
+                                    matrix_functions (sin, ln and powers of a square matrix)
+      compat/linear_models.py runge_kutta.py matrix_functions.py   analysis of variance and several-variable regression in
+                                    fractions; rk23's steps; a function of a matrix by its eigenvalues (no SymPy)
       compat/sympy_adapter.py       ONLY place that touches SymPy internals; TI-compat fixes (solve families
                                     @n1, cSolve, domain constraints, simplification/format differences)
       samples.py                    the spread, slope and p-value formulas Noether's and Cauchy's tests share (`math` only)

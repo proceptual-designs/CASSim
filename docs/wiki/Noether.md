@@ -72,6 +72,8 @@ Most Catalog commands work as on the handheld. Some that are easy to miss:
 
 **Matrices and numbers:** `m+3` adds 3 down the diagonal of a square matrix; `m.+3` adds it to every element. In the same way `m*n` is the matrix product and `m.*n` multiplies the elements in the same places. `m[1,2]` is one element, and `m[1,2]:=7` changes it.
 
+**Functions of a square matrix:** `sin(m)`, `ln(m)`, `ⅇ^m` and `2^m` are the matrix sine, logarithm and powers, not the function of each element, and are always decimals. For each element use the dot operator (`2.^m`), or make a list of them.
+
 **A regression's equation** is saved as a function: the **Save RegEqn to** box of the regression dialogs starts at the first of `f1`, `f2`, … that is not in use. Clear the box to save nothing.
 
 ## The pages

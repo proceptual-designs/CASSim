@@ -49,6 +49,7 @@ CIRCULAR = -14
 # Ours: a name called with itself in its arguments, `x(x+1)`, which reads as a product typed
 # without its `*`; the Nspire refuses it (tutorials check, T15).
 IMPLIED_MULTIPLY = -15
+NOT_DIAGONALIZABLE = 665
 NON_REAL = 800  # TI's number for a non-real result in Real mode
 ARGUMENT = 40  # TI's number: nfMax with a variable that has no value (emulator run 11, U3)
 

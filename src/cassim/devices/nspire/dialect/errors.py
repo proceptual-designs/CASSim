@@ -25,6 +25,7 @@ from cassim.core.errors import (
     NO_SOLUTION,
     NON_REAL,
     NOT_A_FUNCTION,
+    NOT_DIAGONALIZABLE,
     RECURSION,
     RESERVED_NAME,
     SINGULAR,
@@ -57,6 +58,7 @@ MESSAGES: dict[int, str] = {
     CIRCULAR: "A variable is defined in terms of itself",  # CASSim's own wording
     NOT_A_FUNCTION: "Name is not a function",
     MEMORY: "Memory",
+    NOT_DIAGONALIZABLE: "Matrix not diagonalizable",
     SINGULAR: "Singular matrix",
     VARIABLE_NAME_NEEDED: "Argument must be a variable name",
     USE_DERIVATIVE_AT_POINT: "Use Derivative at a Point",

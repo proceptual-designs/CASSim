@@ -79,6 +79,8 @@ class Syntax:
     sum_argument_factored: bool = False
     # A stored value is worked out again with the values its variables have now: `a:=x+1`,
     # `x:=2`, then a is 3 (the Nspire, check 6)
+    # `sin(m)` is the matrix sine, not the sine of each entry (the TI-Nspire's Reference Guide)
+    functions_of_matrices: bool = False
     # `m+3` adds 3 to the diagonal of a square matrix (the TI-Nspire's Reference Guide, + and -);
     # `m.+3` adds it to every entry
     number_added_to_diagonal: bool = False

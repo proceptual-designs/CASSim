@@ -12,6 +12,7 @@ from typing import Any
 from cassim.core import angles, ast, builtin_names, catalog, errors
 from cassim.core.catalog.conversions import polar_form
 from cassim.core.catalog.matrices import matrix_power
+from cassim.core.catalog.matrix_functions import exponential
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.dialect import Dialect, default_dialect
 from cassim.core.errors import TIError
@@ -240,6 +241,15 @@ def _combine_matrices(op: str, left: MatrixValue, right: MatrixValue) -> Value:
     raise _unsupported(f"matrix {op}")
 
 
+def _matrix_power(left: Value, right: Value) -> Value:
+    """`m^n`, where `m^-1` is an inverse and not each element's, and `2^m`."""
+    if isinstance(left, MatrixValue):
+        return matrix_power(left, right)
+    if isinstance(left, ListValue):
+        raise TIError(errors.DATA_TYPE)
+    return exponential(left, right)
+
+
 def _combine(op: str, left: Value, right: Value) -> Value:
     """Apply an arithmetic operator, broadcasting a scalar over a list or matrix."""
     if isinstance(left, Str) or isinstance(right, Str):
@@ -247,10 +257,10 @@ def _combine(op: str, left: Value, right: Value) -> Value:
     if isinstance(left, ListValue | MatrixValue) and type(left) is type(right):
         combine: Any = _combine_matrices if isinstance(left, MatrixValue) else _elementwise_lists
         return combine(op, left, right)
-    if op == "^" and isinstance(left, MatrixValue):
-        return matrix_power(left, right)  # m^-1 is an inverse, not an elementwise power
-    if op in ("/", "^") and isinstance(right, MatrixValue):
-        raise _unsupported(f"{op} by a matrix")
+    if op == "^" and (isinstance(left, MatrixValue) or isinstance(right, MatrixValue)):
+        return _matrix_power(left, right)
+    if op == "/" and isinstance(right, MatrixValue):
+        raise _unsupported("/ by a matrix")
     if isinstance(left, ListValue | MatrixValue):
         return map_value(lambda item: _combine(op, item, right), left)
     if isinstance(right, ListValue | MatrixValue):
@@ -998,6 +1008,16 @@ class Evaluator:
         names = second.items if isinstance(second, ast.ListLit) else (second,)
         return {self._key(name.text) for name in names if isinstance(name, ast.Name)}
 
+    def _dotted(self, node: ast.Binary, left: Value, right: Value) -> Value | None:
+        """A dot operator with a matrix, or None for another operator. In `2.^m` the point
+        belongs to the operator, though the lexer read `2.`."""
+        if node.op in _ELEMENTWISE:
+            return _cell_by_cell(_ELEMENTWISE[node.op], left, right)
+        typed = node.left.text if isinstance(node.left, ast.Number) else ""
+        if typed.endswith(".") and node.op in _ELEMENTWISE.values():
+            return _cell_by_cell(node.op, self._number(ast.Number(typed[:-1])), right)
+        return None
+
     def _binary(self, node: ast.Binary) -> Value:
         if node.op == "|":
             return self._constrain(node)
@@ -1006,8 +1026,10 @@ class Evaluator:
             power = ast.Binary("^", last[1], node.right)
             return self.expr(ast.Binary("*", last[0], power))
         left, right = self.expr(node.left), self.expr(node.right)
-        if node.op in _ELEMENTWISE and any(isinstance(v, MatrixValue) for v in (left, right)):
-            return _cell_by_cell(_ELEMENTWISE[node.op], left, right)
+        if isinstance(left, MatrixValue) or isinstance(right, MatrixValue):
+            dotted = self._dotted(node, left, right)
+            if dotted is not None:
+                return dotted
         op = _ELEMENTWISE.get(node.op, node.op)
         if op in ("+", "-") and self._syntax.number_added_to_diagonal:
             left, right = _on_diagonal(left, right), _on_diagonal(right, left)
