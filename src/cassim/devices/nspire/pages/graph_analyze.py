@@ -295,10 +295,13 @@ def start(graphs: Graphs, kind: str) -> None:
         raise ValueError(msg)
     indices = usable(graphs, kind)
     needed = _SPEC[kind][1]
-    if len(indices) < needed:
-        return  # nothing to analyse
-    graph_tools.leave(graphs)
     state = graphs.tools
+    if len(indices) < needed:
+        if graph_tools.plotting(graphs):  # its graph is on the way: `start_waiting`
+            graph_tools.leave(graphs)
+            state.waiting, state.waiting_analysis = Tool.ANALYZE, kind
+        return
+    graph_tools.leave(graphs)
     state.tool = Tool.ANALYZE
     state.analysis = kind
     names = [graphs.functions[index].name for index in indices]
@@ -307,6 +310,19 @@ def start(graphs: Graphs, kind: str) -> None:
     width, height = graphs.viewport_size
     state.pointer = state.pointer or (width / 2, height / 2)
     state.trace_index = indices[0]
+
+
+def start_waiting(graphs: Graphs) -> None:
+    """The engine has answered: an item chosen while its graph was being plotted starts now,
+    or is dropped if there is nothing to analyse (PLAN.md section 12, A26)."""
+    state = graphs.tools
+    if state.waiting is not Tool.ANALYZE:
+        return
+    kind = state.waiting_analysis
+    if len(usable(graphs, kind)) >= _SPEC[kind][1]:
+        start(graphs, kind)
+    elif not graph_tools.plotting(graphs):
+        state.waiting = None
 
 
 def prompt(graphs: Graphs) -> str:

@@ -17,6 +17,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from cassim.device.wizard import Field
+from cassim.devices.nspire.statistics import AT, GROUPS, LEVEL_ROW, VARIABLES
 
 RHO = chr(0x3C1)  # Greek rho, as the device writes it
 LIST = "{list}"  # a list field whose default is the cursor's column
@@ -48,7 +49,12 @@ class Form:
     args: tuple[str, ...]  # field names in the command's order; a literal starts with "="
 
     def command(self, name: str, values: Mapping[str, str]) -> str:
-        parts = [arg[1:] if arg.startswith("=") else values[arg].strip() for arg in self.args]
+        optional = {field.name for field in self.fields if field.optional}
+        parts = [
+            arg[1:] if arg.startswith("=") else values[arg].strip()
+            for arg in self.args
+            if arg not in optional or values.get(arg, "").strip()
+        ]
         return f"{name} " + ",".join(parts)
 
 
@@ -88,6 +94,11 @@ def _two_lists() -> tuple[Field, ...]:
         Field("freq2", "Frequency 2", "1"),
     )
 
+
+_VARIABLES = (Field("y", "Y List", LIST), *VARIABLES[1:])
+_GROUPS = (Field("list1", "List 1", LIST), *GROUPS[1:])
+
+MULTIPLE = Inference("Multiple Linear Regression", "MultReg", "F", _form(*_VARIABLES))
 
 INTERVALS = (
     Inference(
@@ -158,6 +169,7 @@ INTERVALS = (
             order=("x", "y", "freq", "=0", "level"),
         ),
     ),
+    Inference("Multiple Reg Intervals", "MultRegIntervals", "8", _form(*_VARIABLES, AT, _LEVEL)),
 )
 
 TESTS = (
@@ -251,8 +263,11 @@ TESTS = (
         ),
         save=True,
     ),
+    Inference("Multiple Reg Tests", "MultRegTests", "B", _form(*_VARIABLES)),
+    Inference("ANOVA", "ANOVA", "C", _form(*_GROUPS)),
+    Inference("ANOVA 2-Way", "ANOVA2way", "D", _form(*_GROUPS, LEVEL_ROW)),
 )
 
 
 def inference(command: str) -> Inference | None:
-    return next((item for item in (*INTERVALS, *TESTS) if item.command == command), None)
+    return next((item for item in (*INTERVALS, *TESTS, MULTIPLE) if item.command == command), None)

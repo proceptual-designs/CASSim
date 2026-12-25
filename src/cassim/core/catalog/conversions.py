@@ -328,3 +328,28 @@ def _rewrite_as(target: str) -> Callable[[Host, Value, list[Value]], Value]:
 conversion("exp")(_rewrite_as("exp"))
 conversion("sin")(_rewrite_as("sin"))
 conversion("cos")(_rewrite_as("cos"))
+
+
+def _logarithm_form(host: Host, value: Value, base: Raw | None) -> Value:
+    """An expression with its logarithms written in one base. Only the writing changes."""
+
+    def one(item: Value) -> Value:
+        raw = raw_of(item)
+        changed = cas.logarithms_in(raw, base)
+        return Shown(Expr(raw), host.text(Expr(changed)))
+
+    return map_value(one, value)
+
+
+@conversion("ln")
+def to_natural_logarithms(host: Host, value: Value, args: list[Value]) -> Value:
+    """`log(x,2)▶ln` is `ln(x)/ln(2)` (emulator check 6, run 12)."""
+    return _logarithm_form(host, value, None)
+
+
+@conversion("logbase")
+def to_logarithms_in_base(host: Host, value: Value, args: list[Value]) -> Value:
+    """`ln(x)▶logbase(2)` is `log(x,2)/log(ⅇ,2)`."""
+    if len(args) != 1:
+        raise TIError(errors.TOO_FEW_ARGUMENTS if not args else errors.TOO_MANY_ARGUMENTS)
+    return _logarithm_form(host, value, raw_of(args[0]))

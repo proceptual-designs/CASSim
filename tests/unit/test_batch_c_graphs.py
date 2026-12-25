@@ -104,6 +104,14 @@ def test_a_sequence_with_no_first_term_replaces_what_the_calculator_had() -> Non
     assert graphs.session.eval("u1(1)").text == "undef"
 
 
+def test_a_large_irrational_term_is_not_made_a_fraction() -> None:
+    """PR 40's review: some fraction is always near a number past a million."""
+    _, graphs = _page(("sequence", "10^7*√(n)", ""))
+    assert graphs.session.eval("u1(2)").text == "14142136."
+    graphs.submit(graphs.functions.index(_named(graphs, "u1")), "1000*(3/4)^n", "")
+    assert graphs.session.eval("u1(2)").text == "1125/2"
+
+
 def test_undo_puts_back_every_box() -> None:
     _, graphs = _page(("sequence", "u1(n-1)*2", "1"), ("diffeq", "x", "0", "1"))
     for name, box, text in (("u1", 1, "5"), ("d1", 2, "7")):
@@ -218,6 +226,23 @@ def test_a_trace_does_not_wait_for_a_graph_that_fails_or_for_none() -> None:
     empty = Graphs(RemoteSession(0))
     graph_tools.perform(empty, "tool:trace")
     assert empty.tools.waiting is None
+
+
+def test_analyze_graph_waits_for_its_graph() -> None:
+    """FR-GRAPH-003 (once PLAN.md section 12, A26): zero chosen before f1 is plotted starts when it
+    is; for a graph that fails, it is dropped."""
+    graphs, answer = _plotting("function", "x^2-1")
+    graph_analyze.start(graphs, "zero")
+    assert graphs.tools.tool is None
+    assert graph_tools.key(graphs, Binding("right"))  # meant for what is about to start
+    answer()
+    assert graphs.tools.tool is graph_tools.Tool.ANALYZE
+    assert graphs.tools.analysis == "zero"
+    assert graphs.tools.waiting is None
+    graphs, answer = _plotting("function", "[1,2]")
+    graph_analyze.start(graphs, "zero")
+    answer()
+    assert (graphs.tools.tool, graphs.tools.waiting) == (None, None)
 
 
 def test_a_page_not_shown_takes_its_functions() -> None:

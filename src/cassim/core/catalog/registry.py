@@ -14,7 +14,7 @@ from typing import Protocol
 
 from cassim.core import ast
 from cassim.core.builtin_names import canonical
-from cassim.core.scope import Scope
+from cassim.core.scope import Function, Scope
 from cassim.core.settings import Settings
 from cassim.core.syntax import Syntax
 from cassim.core.values import Raw, Value
@@ -60,6 +60,10 @@ class Host(Protocol):
         ...
 
     def bound(self, bindings: dict[str, Value]) -> AbstractContextManager[None]: ...
+
+    def store(self, target: ast.Expr, value: Value | Function) -> None:
+        """Store under the name a command was given, refusing what `:=` would refuse."""
+        ...
 
 
 type Eager = Callable[[Host, list[Value]], Value]

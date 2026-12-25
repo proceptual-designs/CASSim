@@ -14,6 +14,21 @@ ALTERNATIVE = Field(
 )
 POOLED = Field("pooled", "Pooled", "0", choices=(("0", "No"), ("1", "Yes")))
 
+
+def more_lists(label: str, first: int, last: int) -> tuple[Field, ...]:
+    """Boxes for the lists a command can also take; an empty one is left out."""
+    return tuple(Field(f"list{n}", f"{label} {n}", optional=True) for n in range(first, last + 1))
+
+
+# ANOVA and the multiple regressions take up to 20 or 10 lists. The device asks how many first (not
+# seen on the emulator); here there are a few boxes, and more lists can be typed.
+VARIABLES = (Field("y", "Y List"), Field("list1", "X1 List"), *more_lists("X List", 2, 5))
+GROUPS = (Field("list1", "List 1"), Field("list2", "List 2"), *more_lists("List", 3, 6))
+AT = Field("at", "XVal List")
+LEVEL_ROW = Field("levels", "Level Row (0: block)", "0")
+
+MULTIPLE = ("Multiple Linear Regression", "MultReg", "F", VARIABLES)
+
 INTERVALS = (
     (
         "z Interval",
@@ -88,6 +103,12 @@ INTERVALS = (
             Field("slope", "Slope", "0"),
             CONFIDENCE_LEVEL,
         ),
+    ),
+    (
+        "Multiple Reg Intervals",
+        "MultRegIntervals",
+        "8",
+        (*VARIABLES, AT, CONFIDENCE_LEVEL),
     ),
 )
 
@@ -200,18 +221,22 @@ TESTS = (
             ALTERNATIVE,
         ),
     ),
+    ("Multiple Reg Tests", "MultRegTests", "B", VARIABLES),
+    ("ANOVA", "ANOVA", "C", GROUPS),
+    ("ANOVA 2-Way", "ANOVA2way", "D", (*GROUPS, LEVEL_ROW)),
 )
 
 
 def command_wizard(title: str, name: str, fields: tuple[Field, ...]) -> Wizard:
-    names = [field.name for field in fields]
     return Wizard(
         title,
         fields,
         run=True,
-        build=lambda values: f"{name} " + ",".join(values[field] for field in names),
+        build=lambda values: build_command(name, fields, values),
     )
 
 
 def build_command(name: str, fields: tuple[Field, ...], values: Mapping[str, str]) -> str:
-    return f"{name} " + ",".join(values[field.name] for field in fields)
+    typed = [values[field.name] for field in fields]
+    kept = [t for t, field in zip(typed, fields, strict=True) if t.strip() or not field.optional]
+    return f"{name} " + ",".join(kept)

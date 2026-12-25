@@ -3,17 +3,18 @@
 from collections.abc import Callable
 
 from cassim.core import angles, errors
+from cassim.core.catalog import matrix_functions
 from cassim.core.catalog.registry import Host, eager
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
 from cassim.core.settings import Angle
 from cassim.core.valueops import as_expr, map_value, raw_of
-from cassim.core.values import Bool, Expr, Raw, Shown, Value
+from cassim.core.values import Bool, Expr, ListValue, MatrixValue, Raw, Shown, Value
 
 _FORWARD_TRIG = frozenset({"sin", "cos", "tan", "sec", "csc", "cot"})
 _INVERSE_TRIG = frozenset({"arcsin", "arccos", "arctan", "arcsec", "arccsc", "arccot"})
 _HYPERBOLIC = frozenset({"sinh", "cosh", "tanh", "sech", "csch", "coth"})
-_INVERSE_HYPERBOLIC = frozenset({"arcsinh", "arccosh", "arctanh"})
+_INVERSE_HYPERBOLIC = frozenset({"arcsinh", "arccosh", "arctanh", "arcsech", "arccsch", "arccoth"})
 
 
 def _compute(name: str, raw: Raw, angle: Angle) -> Raw:
@@ -53,6 +54,13 @@ def _note_non_real(host: Host, raw: Raw, result: Raw) -> None:
 def _unary(name: str) -> Callable[[Host, list[Value]], Value]:
     def run(host: Host, args: list[Value]) -> Value:
         settings = host.settings
+        given = args[0]
+        if (
+            isinstance(given, MatrixValue)
+            and name in matrix_functions.NAMES
+            and host.syntax.functions_of_matrices
+        ):
+            return matrix_functions.of_matrix(host, name, given)
 
         def one(value: Value) -> Value:
             raw = raw_of(value)
@@ -62,7 +70,7 @@ def _unary(name: str) -> Callable[[Host, list[Value]], Value]:
                 return Shown(Expr(result), f"{name}({host.text(Expr(raw))})")
             return Expr(result)
 
-        return map_value(one, args[0])
+        return map_value(one, given)
 
     return run
 
@@ -92,6 +100,8 @@ def is_prime(host: Host, args: list[Value]) -> Value:
 
 @eager("log", 1, 2)
 def log(host: Host, args: list[Value]) -> Value:
+    if isinstance(args[0], MatrixValue) and host.syntax.functions_of_matrices:
+        return matrix_functions.logarithm(host, args[0], args[1] if len(args) > 1 else None)
     base = raw_of(args[1]) if len(args) > 1 else None
 
     def one(value: Value) -> Value:
@@ -158,3 +168,96 @@ eager("nCr", 2)(_pair(cas.combinations))
 eager("gcd", 2)(_pair(cas.gcd))
 eager("lcm", 2)(_pair(cas.lcm))
 eager("mod", 2)(_pair(cas.modulo))
+
+
+@eager("intDiv", 2)
+def integer_quotient(host: Host, args: list[Value]) -> Value:
+    """The whole part of a quotient, towards 0: `intDiv(-7,2)` is -3."""
+
+    def divide(left: Value, right: Value) -> Value:
+        top, bottom = raw_of(left), raw_of(right)
+        if bottom == 0:
+            return Expr(cas.constant("undef"))
+        return Expr(cas.integer_part(top / bottom))
+
+    return _pairwise(divide, args[0], args[1])
+
+
+def _pairwise(function: Callable[[Value, Value], Value], left: Value, right: Value) -> Value:
+    """A function of two values, element by element over two lists or two matrices of one size,
+    or over one of them with a single value."""
+    if isinstance(left, ListValue) and isinstance(right, ListValue):
+        if len(left.items) != len(right.items):
+            raise TIError(errors.DIMENSION_MISMATCH)
+        pairs = zip(left.items, right.items, strict=True)
+        return ListValue(tuple(_pairwise(function, a, b) for a, b in pairs))
+    if isinstance(left, MatrixValue) and isinstance(right, MatrixValue):
+        if (len(left.rows), len(left.rows[0])) != (len(right.rows), len(right.rows[0])):
+            raise TIError(errors.DIMENSION_MISMATCH)
+        rows = zip(left.rows, right.rows, strict=True)
+        return MatrixValue(
+            tuple(
+                tuple(as_expr(function(a, b)) for a, b in zip(*pair, strict=True)) for pair in rows
+            )
+        )
+    if isinstance(left, ListValue | MatrixValue):
+        return map_value(lambda item: _pairwise(function, item, right), left)
+    if isinstance(right, ListValue | MatrixValue):
+        return map_value(lambda item: _pairwise(function, left, item), right)
+    return function(left, right)
+
+
+@eager("approxRational", 1, 2)
+def approximate_rational(host: Host, args: list[Value]) -> Value:
+    """`approxRational(value[, tolerance])`: a fraction within the tolerance (5ᴇ-14)."""
+    tolerance = cas.real_float(raw_of(args[1])) if len(args) > 1 else cas.APPROX_FRACTION_TOLERANCE
+    if tolerance is None or tolerance <= 0:
+        raise TIError(errors.DOMAIN)
+    return map_value(lambda item: Expr(cas.nearby_fraction(raw_of(item), tolerance)), args[0])
+
+
+# ---- polar and rectangular coordinates ---------------------------------------------------------
+
+
+def _polar(host: Host, args: list[Value], part: int) -> Value:
+    def one(length: Value, turn: Value) -> Value:
+        angle = raw_of(turn)
+        if cas.number_value(angle) is not None:
+            angle = angles.to_radians(angle, host.settings.angle)
+        return Expr(cas.polar_point(raw_of(length), angle)[part])
+
+    return _pairwise(one, args[0], args[1])
+
+
+@eager("P▶Rx", 2)
+def polar_to_x(host: Host, args: list[Value]) -> Value:
+    """`P▶Rx(r,θ)`: the x-coordinate."""
+    return _polar(host, args, 0)
+
+
+@eager("P▶Ry", 2)
+def polar_to_y(host: Host, args: list[Value]) -> Value:
+    """`P▶Ry(r,θ)`: the y-coordinate."""
+    return _polar(host, args, 1)
+
+
+@eager("R▶Pr", 2)
+def rectangular_to_length(host: Host, args: list[Value]) -> Value:
+    """`R▶Pr(x,y)`: the length r."""
+    return _pairwise(lambda x, y: Expr(cas.cylindrical(raw_of(x), raw_of(y))[0]), args[0], args[1])
+
+
+@eager("R▶Pθ", 2)
+@eager("R▶Ptheta", 2)
+def rectangular_to_angle(host: Host, args: list[Value]) -> Value:
+    """`R▶Pθ(x,y)`: the angle θ in the document's unit; with a variable, the device's form
+    `90·sign(y)-tan⁻¹(x/y)`."""
+
+    def one(x: Value, y: Value) -> Value:
+        across, up = raw_of(x), raw_of(y)
+        if cas.is_symbolic(across) or cas.is_symbolic(up):
+            quarter = angles.from_radians(cas.pi / 2, host.settings.angle)
+            return Expr(cas.polar_angle(across, up, quarter))
+        return Expr(angles.from_radians(cas.polar_angle(across, up), host.settings.angle))
+
+    return _pairwise(one, args[0], args[1])

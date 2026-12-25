@@ -13,7 +13,7 @@ _NSPIRE_COMMANDS = """
     zInterval_1Prop zInterval_2Prop zInterval_2Samp zTest zTest_1Prop zTest_2Prop
     zTest_2Samp χ²2way χ²GOF
 """
-_NSPIRE_ONE_CHAR_NAMES = frozenset("π∞ⅈⅇ√∫∏∑")
+_NSPIRE_ONE_CHAR_NAMES = frozenset("π∞ⅈⅇ√∫∏∑?")  # `?` is countIf's element
 
 SYNTAX = Syntax(
     operators=MappingProxyType(
@@ -55,5 +55,7 @@ SYNTAX = Syntax(
     arrow_name=r"(freqTable|list|mat|exp|P|R)(?:▶|►|@>)(list|mat|Rx|Ry|Pr|Pθ|Ptheta)(?=\()",
     own_name_call_errors=True,  # `x(4-x)` (tutorials check, T15)
     sum_argument_factored=True,  # `f(x+h)` is `(x+h)·(x+h-3)` (tutorials check, T10)
+    functions_of_matrices=True,
+    number_added_to_diagonal=True,
     stored_values_follow=True,  # `a:=x+1`, `x:=2`: a is 3 (check 6)
 )

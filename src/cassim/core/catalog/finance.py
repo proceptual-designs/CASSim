@@ -8,7 +8,7 @@ from cassim.core.compat import finance as fin
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
 from cassim.core.valueops import matrix_of, raw_of
-from cassim.core.values import Empty, Expr, Raw, Value
+from cassim.core.values import Empty, Expr, ListValue, Raw, Value
 
 # What the TI functions assume for the optional PpY, CpY and PmtAt arguments of `tvm*`.
 _TIMING_DEFAULTS = (1.0, 1.0, 0.0)
@@ -199,3 +199,91 @@ def sum_interest(host: Host, args: list[Value]) -> Value:
 def sum_principal(host: Host, args: list[Value]) -> Value:
     """`ΣPrn(NPmt1, NPmt2, N, I, PV, ...)`: principal paid from payment NPmt1 to NPmt2."""
     return _total(args, 2)
+
+
+# ---- cash flows and dates ----------------------------------------------------------------------
+
+_MOST_REPEATS = 10_000
+
+
+def _flows(first: Value, rest: Value, times: Value | None) -> list[float]:
+    """The cash flows in order: CF0, then each of CFList as often as CFFreq says."""
+    if not isinstance(rest, ListValue):
+        raise TIError(errors.DATA_TYPE)
+    amounts = _numbers(list(rest.items))
+    if times is None:
+        return [_real(first), *amounts]
+    if not isinstance(times, ListValue):
+        raise TIError(errors.DATA_TYPE)
+    repeats = _numbers(list(times.items))
+    if len(repeats) != len(amounts):
+        raise TIError(errors.DIMENSION_MISMATCH)
+    if any(n != int(n) or not 0 < n < _MOST_REPEATS for n in repeats):
+        raise TIError(errors.DOMAIN)
+    pairs = zip(amounts, repeats, strict=True)
+    return [_real(first), *(amount for amount, n in pairs for _ in range(int(n)))]
+
+
+@eager("npv", 3, 4)
+def npv(host: Host, args: list[Value]) -> Value:
+    """`npv(rate, CF0, CFList[, CFFreq])`: the cash flows' value now, the rate per period in
+    percent."""
+    rate = _real(args[0])
+    flows = _flows(args[1], args[2], args[3] if len(args) > 3 else None)  # noqa: PLR2004
+    return _answer(lambda: fin.net_present_value(rate, flows))
+
+
+@eager("irr", 2, 3)
+def irr(host: Host, args: list[Value]) -> Value:
+    """`irr(CF0, CFList[, CFFreq])`: the rate per period, in percent, that makes `npv` 0."""
+    flows = _flows(args[0], args[1], args[2] if len(args) > 2 else None)  # noqa: PLR2004
+    return _answer(lambda: fin.internal_rate(flows))
+
+
+@eager("mirr", 4, 5)
+def mirr(host: Host, args: list[Value]) -> Value:
+    """`mirr(financeRate, reinvestRate, CF0, CFList[, CFFreq])`: the rate with what is paid
+    financed at one rate and what is received reinvested at another."""
+    finance, reinvest = _real(args[0]), _real(args[1])
+    flows = _flows(args[2], args[3], args[4] if len(args) > 4 else None)  # noqa: PLR2004
+    return _answer(lambda: fin.modified_internal_rate(finance, reinvest, flows))
+
+
+def _days(args: list[Value], *, day_first: bool | None) -> Value:
+    """Days from the first date to the second; lists give a list."""
+
+    def between(first: Value, second: Value) -> Value:
+        start, end = (fin.date_number(_real(date), day_first=day_first) for date in (first, second))
+        return Expr(cas.integer(end - start))
+
+    lists = [arg for arg in args if isinstance(arg, ListValue)]
+    try:
+        if not lists:
+            return between(args[0], args[1])
+        size = len(lists[0].items)
+        if any(len(each.items) != size for each in lists):
+            raise TIError(errors.DIMENSION_MISMATCH)
+        columns = [arg.items if isinstance(arg, ListValue) else (arg,) * size for arg in args]
+        return ListValue(tuple(between(a, b) for a, b in zip(*columns, strict=True)))
+    except ValueError:
+        raise TIError(errors.DOMAIN) from None
+
+
+@eager("dbd", 2)
+def days_between_dates(host: Host, args: list[Value]) -> Value:
+    """`dbd(date1, date2)`, each `MM.DDYY` or `DDMM.YY`. The device now warns that the two
+    functions below replace it (Catalog run 9)."""
+    host.warn(errors.OLD_DATES)
+    return _days(args, day_first=None)
+
+
+@eager("dbd_MDY", 2)
+def days_between_month_first(host: Host, args: list[Value]) -> Value:
+    """Days between two dates written `MM.DDYY`."""
+    return _days(args, day_first=False)
+
+
+@eager("dbd_DMY", 2)
+def days_between_day_first(host: Host, args: list[Value]) -> Value:
+    """Days between two dates written `DDMM.YY`."""
+    return _days(args, day_first=True)

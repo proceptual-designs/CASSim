@@ -1826,6 +1826,49 @@
       }
     },
     {
+      "id": "count-with-a-condition",
+      "title": "Count the values you want",
+      "topic": "Statistics",
+      "course": ["methods", "general"],
+      "problem": "Ten students' test scores are 12, 7, 15, 9, 18, 12, 5, 14, 12 and 10. How many scored 12 or more, what fraction is that, and what do the scores of 12 or more add up to?",
+      "steps": [
+        {
+          "say": "Type s:={12,7,15,9,18,12,5,14,12,10}. For :=, press [ctrl] then [▦]. Press [enter].",
+          "do": [{"type": "s:={12,7,15,9,18,12,5,14,12,10}"}, {"key": "enter"}],
+          "done": {"result": "{12,7,15,9,18,12,5,14,12,10}"},
+          "why": "The scores are stored as the list s.",
+          "expect": "{12,7,15,9,18,12,5,14,12,10}"
+        },
+        {
+          "say": "Type countIf(s,?≥12). The question mark stands for each value in turn. Press [enter].",
+          "do": [{"type": "countIf(s,?≥12)"}, {"key": "enter"}],
+          "done": {"result": "6"},
+          "why": "Six values make ?≥12 true; a number in place of the condition, as in countIf(s,12), counts the values equal to it. The question mark is in the punctuation list, and on a computer keyboard.",
+          "expect": "6"
+        },
+        {
+          "say": "Type sumIf(s,?≥12). Press [enter].",
+          "do": [{"type": "sumIf(s,?≥12)"}, {"key": "enter"}],
+          "done": {"result": "83"},
+          "why": "sumIf adds the values that make the condition true: 12+15+18+12+14+12.",
+          "expect": "83"
+        },
+        {
+          "say": "Type countIf(s,?≥12)/dim(s). Press [enter].",
+          "do": [{"type": "countIf(s,?≥12)/dim(s)"}, {"key": "enter"}],
+          "done": {"result": "3/5"},
+          "why": "dim(s) is how many values the list has, so 3/5 of the students scored 12 or more. The same calculation gives a sample proportion.",
+          "expect": "3/5"
+        }
+      ],
+      "challenge": {
+        "problem": "How many of the values in {3,8,6,1,9,4,7} are between 3 and 8, not counting 3 and 8?",
+        "check": "ans=3",
+        "answer": [{"type": "countIf({3,8,6,1,9,4,7},3<?<8)"}, {"key": "enter"}],
+        "hint": "Use countIf with the condition 3<?<8."
+      }
+    },
+    {
       "id": "box-plot-and-histogram",
       "title": "A box plot and a histogram",
       "topic": "Statistics",

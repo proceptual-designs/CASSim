@@ -1653,8 +1653,24 @@ def test_the_statistics_menu():
     assert (rows[0].label, rows[2].label, rows[-1].enabled) == (
         "One-variable statistics…",
         "Linear regression (mx+b)…",
-        False,
+        True,
     )
+
+
+def test_anova_leaves_out_its_empty_boxes():
+    """FR-STAT-004: List 1 is the cursor's column; Lists 3 to 6 may be left empty."""
+    state, _ = stats_sheet()
+    state.run(Binding("sheet", "inference:ANOVA"))
+    wizard = state.wizards[-1]
+    assert dict((f.name, f.default) for f in wizard.fields)["list1"] == "c[]"
+    assert wizard.steps is not None
+    values = wizard.defaults() | {"list2": "{1,2,4}", "results": "d[]"}
+    (step,) = wizard.steps(values)
+    assert json.loads(step.arg)["args"]["formula"] == "ANOVA c[],{1,2,4}"
+    (refused,) = wizard.steps(values | {"list2": ""})
+    assert refused.arg.startswith("dialog:Input Error")
+    state.run(step)
+    assert shown(state, D, 2) == "F"  # the results are laid out from column D
 
 
 # ----- panes (decision 0034 item 2) ---------------------------------------------------------------
@@ -2024,7 +2040,7 @@ def test_the_stat_tests_and_intervals_lists():
         "1-Prop z Interval…",
         "2-Prop z Interval…",
         "Linear Reg t Intervals…",
-        "Multiple reg intervals…",
+        "Multiple Reg Intervals…",
     ]
     assert labels[1][:10] == [
         "z Test…",

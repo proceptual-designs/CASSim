@@ -5,6 +5,7 @@ from collections.abc import Callable
 
 from cassim.core import angles, ast, errors
 from cassim.core.catalog.registry import Host, lazy
+from cassim.core.compat import runge_kutta
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
 from cassim.core.settings import CasMode, variable_key
@@ -424,3 +425,133 @@ def arc_length(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     exact = host.expr(integral)
     circular = isinstance(exact, Expr) and cas.has_circular_measure(exact.raw)
     return host.expr(ast.Call("approx", (integral,))) if circular else exact
+
+
+# ---- series, central differences and Runge-Kutta ----------------------------------------------
+
+
+@lazy("series", 3, 4, cas=True)
+@_in_unit
+def series(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    """`series(expr, x, order[, point])`: the power series up to that degree, with negative and
+    fractional powers where it needs them; the call as typed if there is none."""
+    name = _name_of(host, args[1])
+    order = raw_of(host.expr(args[2]))
+    if not cas.is_rational(order):
+        raise TIError(errors.DOMAIN)
+    point = _point_of(host, args[3]) if len(args) == _WITH_POINT else cas.integer(0)
+
+    def expand(item: Value) -> Value:
+        expression = raw_of(item)
+        found = cas.generalized_series(expression, cas.symbol(name), order, point)
+        if found is None:
+            return Expr(cas.undefined_function("series", (expression, cas.symbol(name), order)))
+        return Expr(found)
+
+    return map_value(expand, _value(host, args[0], [name]))
+
+
+_WITH_TERM_POINT = 3
+
+
+@lazy("dominantTerm", 2, 3, cas=True)
+@_in_unit
+def dominant_term(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    """`dominantTerm(expr, x[, point])`: the first term of the power series about the point, the
+    highest power at ∞. With the domain warning at ∞, as on the device (calculator run 9)."""
+    name = _name_of(host, args[1])
+    point = _point_of(host, args[2]) if len(args) == _WITH_TERM_POINT else cas.integer(0)
+
+    def first(item: Value) -> Value:
+        expression = raw_of(item)
+        found = cas.dominant_term(expression, cas.symbol(name), point)
+        if found is None:
+            return _result(None, "dominantTerm", expression, name)
+        if cas.is_infinite(point):
+            host.warn(errors.DOMAIN_WIDER)
+        return Expr(found)
+
+    return map_value(first, _value(host, args[0], [name]))
+
+
+_CENTRAL_WITH_STEP = 3
+
+
+@lazy("centralDiff", 2, 3)
+@_in_unit
+def central_difference(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    """`centralDiff(expr, x[=value][, step])`: (f(x+h)-f(x-h))/(2h), h being 0.001 unless given;
+    a list of steps gives a list."""
+    name, point = _point(host, args[1])
+    if point is None:
+        now = raw_of(host.lookup(name) or Expr(cas.symbol(name)))
+        point = angles.trig_to_radians(now, host.settings.angle)
+    symbol = cas.symbol(name)
+    steps: Value = Expr(cas.from_float(_DEFAULT_STEP))
+    if len(args) == _CENTRAL_WITH_STEP:
+        steps = _converted(
+            host.expr(args[2]), lambda raw: angles.trig_to_radians(raw, host.settings.angle)
+        )
+    body = _value(host, args[0], [name])
+
+    def difference(item: Value, step: Raw) -> Value:
+        expression = raw_of(item)
+        ahead = cas.substitute(expression, symbol, point + step)
+        behind = cas.substitute(expression, symbol, point - step)
+        return Expr(cas.central_quotient(ahead, behind, step))
+
+    if isinstance(steps, ListValue):
+        return ListValue(tuple(difference(body, raw_of(step)) for step in steps.items))
+    return map_value(lambda item: difference(item, raw_of(steps)), body)
+
+
+_RK_WITH_TOLERANCE = 7
+_MOST_POINTS = 10_000
+
+
+@lazy("rk23", 6, 7)
+def rk23(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    """`rk23(expr, t, y, {t0, tMax}, y0, step[, tolerance])`: the Runge-Kutta method for
+    y'=expr, as a matrix of the t values over the y values. For a system, lists of expressions,
+    names and starting values give a row for each."""
+    t = _name_of(host, args[1])
+    system = isinstance(args[2], ast.ListLit)
+    names = (
+        [_name_of(host, node) for node in args[2].items]
+        if isinstance(args[2], ast.ListLit)
+        else [_name_of(host, args[2])]
+    )
+    slopes = _value(host, args[0], [t, *names])
+    parts = slopes.items if system and isinstance(slopes, ListValue) else (slopes,)
+    starts = host.expr(args[4])
+    first = starts.items if system and isinstance(starts, ListValue) else (starts,)
+    if not len(parts) == len(names) == len(first):
+        raise TIError(errors.DIMENSION_MISMATCH)
+    span = host.expr(args[3])
+    if not isinstance(span, ListValue) or len(span.items) != 2:  # noqa: PLR2004
+        raise TIError(errors.DIMENSION)
+    low, high = (_decimal_of(item) for item in span.items)
+    step = _decimal_of(host.expr(args[5]))
+    tolerance = _decimal_of(host.expr(args[6])) if len(args) == _RK_WITH_TOLERANCE else 0.001
+    if step == 0 or tolerance <= 0 or (high - low) * step < 0 or (high - low) / step > _MOST_POINTS:
+        raise TIError(errors.DOMAIN)
+    symbols = [cas.symbol(name) for name in (t, *names)]
+    expressions = [raw_of(part) for part in parts]
+
+    def slope(time: float, values: list[float]) -> list[float]:
+        return cas.numbers_at(expressions, symbols, [time, *values])
+
+    try:
+        rows = runge_kutta.table(
+            slope, (low, high), [_decimal_of(value) for value in first], step, tolerance
+        )
+    except ValueError, OverflowError, ZeroDivisionError:
+        raise TIError(errors.DOMAIN) from None
+    return matrix_of([[cas.from_float(number) for number in row] for row in rows])
+
+
+def _decimal_of(value: Value) -> float:
+    number = cas.real_float(raw_of(value))
+    if number is None:
+        raise TIError(errors.DATA_TYPE)
+    return number

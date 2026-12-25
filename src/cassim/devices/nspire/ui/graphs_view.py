@@ -572,7 +572,7 @@ class GraphsView:
             return f"{name} ={shown}" if slider.show_variable else shown
 
         shape = (
-            dataclasses.replace(slider, value=0.0, animating=0, known=None),
+            dataclasses.replace(slider, value=0.0, animating=0, known=None, asked=""),
             slider.inside,  # outside its range, the track has no knob (run 12 AE2)
             scale,
             self._width,

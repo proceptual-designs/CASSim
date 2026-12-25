@@ -1978,7 +1978,8 @@ class Spreadsheet:
             fields.append(Field("shade", "Draw: Shade P Value", "0", toggle=True))
 
         def steps(values: Mapping[str, str]) -> list[Binding]:
-            if any(not values.get(field.name, "").strip() for field in form.fields):
+            needed = [field.name for field in form.fields if not field.optional]
+            if any(not values.get(name, "").strip() for name in needed):
                 return [Binding("sheet", "dialog:Input Error:Required field is empty!")]
             column_name = values["results"].strip().removesuffix("[]")
             target = refs.address(f"{column_name}1")

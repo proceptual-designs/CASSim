@@ -126,14 +126,12 @@ MAIN = [
         ("[[1,2][3,4]]=>mat1", "mat1[2,1]"),
         STANDARD,
         "3",
-        marks=gap("matrix element mat1[2,1]"),
     ),
     pytest.param(
         "0221",
         ("[[1,2][3,4]]=>mat1", "5=>mat1[1,2]", "mat1"),
         STANDARD,
         "[[1,5][3,4]]",
-        marks=gap("storing into a matrix element"),
     ),
     pytest.param(
         "0233",

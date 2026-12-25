@@ -20,7 +20,7 @@ from cassim.device.menu import MenuItem
 from cassim.device.wizard import Field, Wizard
 from cassim.devices.nspire import sheet_inference
 from cassim.devices.nspire.pages.spreadsheet import STAT_CALCULATIONS
-from cassim.devices.nspire.statistics import INTERVALS, TESTS, command_wizard
+from cassim.devices.nspire.statistics import INTERVALS, MULTIPLE, TESTS, command_wizard
 from cassim.devices.nspire.syntax import COMMANDS, CONVERSIONS, FUNCTIONS
 
 NOT_YET = "Not in CASSim yet"
@@ -180,15 +180,27 @@ def polynomial(coefficients: str, var: str) -> str:
 
 
 def _poly_roots(v: Mapping[str, str]) -> str:
-    name = "polyRoots" if v["roots"] == "real" else "cZeros"
+    name = "polyRoots" if v["roots"] == "real" else "cPolyRoots"
     return f"{name}({polynomial(v['coeffs'], v['var'])},{v['var']})"
 
 
 def _regression(title: str, command: str) -> Wizard:
     """Stat Calculations: run the command and show `stat.results` at once, as the handheld does.
-    (The device also offers "Save RegEqn to", which needs `CopyVar`.)"""
-    fields = (Field("x", "X List"), Field("y", "Y List"), _FREQ)
-    return Wizard(title, fields, command + " {x},{y},{freq}: stat.results", run=True)
+    Save RegEqn to starts at the first of f1, f2, … not in use (`AppState._open_wizard`), as on a
+    sheet; left empty, the equation is only in stat.RegEqn."""
+    fields = (
+        Field("x", "X List"),
+        Field("y", "Y List"),
+        Field("save", "Save RegEqn to", optional=True),
+        _FREQ,
+    )
+
+    def build(values: Mapping[str, str]) -> str:
+        save = values["save"]
+        copy = f": CopyVar stat.RegEqn,{save}" if save else ""
+        return f"{command} {values['x']},{values['y']},{values['freq']}{copy}: stat.results"
+
+    return Wizard(title, fields, build=build, run=True)
 
 
 _TVM_ORDER = ("n", "i", "pv", "pmt", "fv")
@@ -310,7 +322,7 @@ _DISTRIBUTIONS = (
 
 _STAT_INFERENCE_WIZARDS = {
     name.casefold(): command_wizard(title, name, fields)
-    for title, name, _, fields in (*INTERVALS, *TESTS)
+    for title, name, _, fields in (*INTERVALS, *TESTS, MULTIPLE)
 }
 
 WIZARDS: dict[str, Wizard] = {
@@ -512,7 +524,7 @@ MENU = MenuItem(
                 "8",
                 wiz("Find roots of polynomial", "poly_roots", "1", FUNCTIONS["polyRoots"]),
                 fn("Real roots of polynomial", "polyRoots", "2"),
-                fn("Complex roots of polynomial", "cZeros", "3"),
+                fn("Complex roots of polynomial", "cPolyRoots", "3"),
                 fn("Remainder of polynomial", "polyRemainder", "4"),
                 fn("Quotient of polynomial", "polyQuotient", "5"),
                 fn("Greatest common divisor", "polyGcd", "6"),
@@ -530,8 +542,8 @@ MENU = MenuItem(
             sub(
                 "Convert expression",
                 "A",
-                todo("Convert to ln", "1"),
-                todo("Convert to logbase", "2"),
+                conv("Convert to ln", "▶ln", "1"),
+                conv("Convert to logbase", "▶logbase()", "2"),
                 conv("Convert to exp", "▶exp", "3"),
                 conv("Convert to sin", "▶sin", "4"),
                 conv("Convert to cos", "▶cos", "5"),
@@ -564,8 +576,8 @@ MENU = MenuItem(
                 "Series",
                 "C",
                 fn("Taylor polynomial", "taylor", "1"),
-                todo("Generalized series", "2"),
-                todo("Dominant term", "3"),
+                fn("Generalized series", "series", "2"),
+                fn("Dominant term", "dominantTerm", "3"),
             ),
             wiz("Differential equation solver", "desolve", "D", FUNCTIONS["deSolve"]),
             fn("Implicit differentiation", "impDif", "E"),
@@ -573,7 +585,7 @@ MENU = MenuItem(
                 "Numerical calculations",
                 "F",
                 fn("Numerical derivative at a point", "nDerivative", "1"),  # no dialog
-                todo("Central difference quotient with step", "2"),
+                fn("Central difference quotient with step", "centralDiff", "2"),
                 fn("Numerical integral", "nInt", "3"),
                 fn("Numerical function minimum", "nfMin", "4"),
                 fn("Numerical function maximum", "nfMax", "5"),
@@ -592,7 +604,7 @@ MENU = MenuItem(
                 fn("Integer", "randInt", "2"),
                 fn("Binomial", "randBin", "3"),
                 fn("Normal", "randNorm", "4"),
-                todo("Sample", "5"),
+                fn("Sample", "randSamp", "5"),
                 cmd("Seed", "RandSeed", "6"),
             ),
             DISTRIBUTIONS,
@@ -609,8 +621,8 @@ MENU = MenuItem(
                     wiz(title, command.casefold(), key, COMMANDS[command])
                     for title, command, key in _REGRESSIONS
                 ),
-                todo("Multiple linear regression…", "F"),
-                todo("Correlation matrix", "G"),
+                wiz("Multiple linear regression", "multreg", "F", COMMANDS["MultReg"]),
+                fn("Correlation matrix", "corrMat", "G"),
             ),
             MenuItem("Stat results", "insert", "stat.results", key="2", hint="stat.results"),
             sub(
@@ -633,7 +645,7 @@ MENU = MenuItem(
                 cmd("Sort ascending", "SortA", "1"),
                 cmd("Sort descending", "SortD", "2"),
                 fn("Cumulative sum list", "cumulativeSum", "3"),
-                todo("Fill", "4"),
+                cmd("Fill", "Fill", "4"),
                 fn("Sequence", "seq", "5"),
                 fn("Difference list", "ΔList", "6"),
                 fn("Augment", "augment", "7"),
@@ -651,7 +663,6 @@ MENU = MenuItem(
                     wiz(title, name.casefold(), key, COMMANDS.get(name, ""))
                     for title, name, key, _ in INTERVALS
                 ),
-                todo("Multiple reg intervals…", "8"),
             ),
             sub(
                 "Stat tests",
@@ -660,9 +671,6 @@ MENU = MenuItem(
                     wiz(title, name.casefold(), key, COMMANDS.get(name, ""))
                     for title, name, key, _ in TESTS
                 ),
-                todo("Multiple reg tests…", "B"),
-                todo("ANOVA…", "C"),
-                todo("ANOVA 2-way…", "D"),
             ),
         ),
         sub(
@@ -675,12 +683,12 @@ MENU = MenuItem(
                 fn("Zero matrix", "newMat", "2"),
                 fn("Identity", "identity", "3"),
                 fn("Diagonal", "diag", "4"),
-                todo("Random matrix", "5"),
-                todo("Fill", "6"),
+                fn("Random matrix", "randMat", "5"),
+                cmd("Fill", "Fill", "6"),
                 fn("Submatrix", "subMat", "7"),
                 fn("Augment", "augment", "8"),
                 fn("Column augment", "colAugment", "9"),
-                todo("Construct matrix", "A"),
+                fn("Construct matrix", "constructMat", "A"),
             ),
             conv("Transpose", "ᵀ", "2"),
             fn("Determinant", "det", "3"),
@@ -709,24 +717,24 @@ MENU = MenuItem(
                 fn("Multiply row", "mRow", "3"),
                 fn("Multiply row & add", "mRowAdd", "4"),
             ),
-            todo_sub(
+            sub(
                 "Element operations",
                 "A",
-                "Dot add",
-                "Dot subtract",
-                "Dot multiply",
-                "Dot divide",
-                "Dot power",
+                MenuItem("Dot add", "insert", ".+", key="1", hint="Matrix1.+Matrix2"),
+                MenuItem("Dot subtract", "insert", ".-", key="2", hint="Matrix1.-Matrix2"),
+                MenuItem("Dot multiply", "insert", ".*", key="3", hint="Matrix1.*Matrix2"),
+                MenuItem("Dot divide", "insert", "./", key="4", hint="Matrix1./Matrix2"),
+                MenuItem("Dot power", "insert", ".^", key="5", hint="Matrix1.^Value"),
             ),
             sub(
                 "Advanced",
                 "B",
                 fn("Trace", "trace", "1"),
-                todo("LU decomposition", "2"),
-                todo("QR decomposition", "3"),
+                cmd("LU decomposition", "LU", "2"),
+                cmd("QR decomposition", "QR", "3"),
                 fn("Eigenvalues", "eigVl", "4"),
                 fn("Eigenvectors", "eigVc", "5"),
-                todo("Characteristic polynomial", "6"),
+                fn("Characteristic polynomial", "charPoly", "6"),
             ),
             sub(
                 "Vector",
@@ -761,12 +769,12 @@ MENU = MenuItem(
                 fn("Interest paid", "ΣInt", "3"),
                 fn("Principal paid", "ΣPrn", "4"),
             ),
-            todo_sub(
+            sub(
                 "Cash flows",
                 "4",
-                "Net present value",
-                "Internal rate of return",
-                "Modified internal rate of return",
+                fn("Net present value", "npv", "1"),
+                fn("Internal rate of return", "irr", "2"),
+                fn("Modified internal rate of return", "mirr", "3"),
             ),
             sub(
                 "Interest conversion",
@@ -774,7 +782,12 @@ MENU = MenuItem(
                 fn("Nominal interest rate", "nom", "1"),
                 fn("Effective interest rate", "eff", "2"),
             ),
-            todo_sub("Days between dates", "6", "Month day format", "Day month format"),
+            sub(
+                "Days between dates",
+                "6",
+                fn("Month day format", "dbd_MDY", "1"),
+                fn("Day month format", "dbd_DMY", "2"),
+            ),
         ),
         sub(
             "Functions & programs",
@@ -856,8 +869,8 @@ MENU = MenuItem(
                 todo_sub("Base", "7", "Decimal", "Hex", "Binary"),
                 todo_sub("Unit system", "8", "SI", "Eng/US"),
                 fn("Get mode", "getMode", "9"),
-                todo("Get language info", "A"),
-                todo("Get platform info", "B"),
+                fn("Get language info", "getLangInfo", "A"),
+                fn("Get platform info", "getPlatform", "B"),
             ),
             todo("Add new line", "9"),
         ),
@@ -1264,7 +1277,7 @@ SHEET_MENU = MenuItem(
                 "1",
                 act("One-variable statistics…", "onevar", "1"),
                 *(act(f"{label}…", f"stat:{name}", key) for label, name, key in STAT_CALCULATIONS),
-                todo("Multiple linear regression…", "F"),
+                act("Multiple linear regression…", "inference:MultReg", "F"),
             ),
             # From a sheet these write their formula into the selected cell (run 4, S10)
             replace(
@@ -1285,7 +1298,6 @@ SHEET_MENU = MenuItem(
                     act(f"{item.title}…", f"inference:{item.command}", item.key)
                     for item in sheet_inference.INTERVALS
                 ),
-                todo("Multiple reg intervals…", "8"),
             ),
             sub(
                 "Stat tests",
@@ -1294,9 +1306,6 @@ SHEET_MENU = MenuItem(
                     act(f"{item.title}…", f"inference:{item.command}", item.key)
                     for item in sheet_inference.TESTS
                 ),
-                todo("Multiple reg tests…", "B"),
-                todo("ANOVA…", "C"),
-                todo("ANOVA 2-way…", "D"),
             ),
         ),
         sub(

@@ -23,6 +23,7 @@ from cassim.core.errors import (
     NO_SOLUTION,
     NON_REAL,
     NOT_A_FUNCTION,
+    NOT_DIAGONALIZABLE,
     RECURSION,
     RESERVED_NAME,
     SINGULAR,
@@ -54,6 +55,7 @@ MESSAGES: dict[int, str] = {
     RECURSION: "Insufficient Memory",
     NOT_A_FUNCTION: "Not Function Name or Program Name",
     MEMORY: "Insufficient Memory",
+    NOT_DIAGONALIZABLE: "Domain",  # [TBC]
     SINGULAR: "Domain",  # [TBC] the guide names no error for a singular matrix
     VARIABLE_NAME_NEEDED: "Argument must be a variable name",
     USE_DERIVATIVE_AT_POINT: "Wrong Argument Type",  # [TBC]

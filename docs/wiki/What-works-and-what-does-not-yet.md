@@ -4,14 +4,14 @@ CASSim is still being built. This page says what you can use now, what is not bu
 
 ## Works now
 
-- Noether's **Calculator** page: algebra, calculus, matrices, lists, probability, statistics and finance commands, with 2D templates for fractions, powers, roots, logs, piecewise, systems, sums, products, limits, derivatives and integrals
+- Noether's **Calculator** page: algebra, calculus, matrices, lists, probability, statistics and finance commands, and nearly every command in the handheld's Catalog outside programming, with 2D templates for fractions, powers, roots, logs, piecewise, systems, sums, products, limits, derivatives and integrals
 - Noether's **Graphs** page: functions, parametric, polar and scatter graphs, relations and the equation templates, sequences, differential equations with their slope field, sliders, Window / zoom, Trace, Analyze graph and the split-screen table
 - Noether's **Lists & Spreadsheet** and **Data & Statistics** pages: lists as columns, formulas, statistics calculations and tests, CSV and XLSX files; dot plots, box plots, histograms and scatter plots with regression lines, and the dot, bar and pie charts used in General Maths
 - Noether's **Notes** page: text and Math Boxes
 - A new Noether document opens on the list of applications, as the handheld does
 - Document settings, Problems and Pages, undo and redo
 - Computer, Tablet and Handheld views, with touch, mouse and keyboard
-- Tutorials beside the calculator: 45 lessons in Noether and 66 in Cauchy, and your own lessons from a file (see [[Writing tutorials]])
+- Tutorials beside the calculator: 46 lessons in Noether and 66 in Cauchy, and your own lessons from a file (see [[Writing tutorials]])
 - Save and open files, share links, autosave, install and offline use
 - Back on a phone closes what is open, then goes Home (see [[Getting started]])
 - The **Pseudocode & Python** app: run pseudocode, step through a trace table (including inside function calls, with a slider for long runs), insert symbols from the √π palette, and translate between pseudocode and Python (see [[Pseudocode]])
@@ -23,6 +23,7 @@ CASSim is still being built. This page says what you can use now, what is not bu
 Greyed menu items are on the handheld but not in CASSim yet. The main gaps:
 
 - **Graphs:** a template's letters as boxes to fill in (they are typed over for now), custom sequences and web plots, inflection, integral and area on anything but a function, conditions on a graph's look, and a vertical slider
+- **Calculator:** units (`3_m`), other number bases as a setting, `Lock`, and changing the mode with `setMode`
 - **Notes:** templates, formatting, Chem boxes, shapes, comments, sliders and Calculations
 - TI-Basic programs (the Program Editor page) and the library functions (`mm_`, `sm_`, `gm_`)
 - Python and pseudocode pages inside a Noether document (the separate Pseudocode & Python app works now)
