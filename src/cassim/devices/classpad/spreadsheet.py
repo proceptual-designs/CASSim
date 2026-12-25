@@ -28,6 +28,8 @@ import math
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from decimal import Decimal
+from fractions import Fraction
 
 from cassim.devices.classpad import statistics as stats
 from cassim.graph.scene import Align, Box, Fill, Label, Layer, Point, Scene, Segments, Shape, Stroke
@@ -275,10 +277,15 @@ class Spreadsheet:
                 continue
             entry = kept.get("entry", "")
             sheet.put(key, str(entry), calc=bool(kept.get("calc", False)))
+            style = kept.get("format")
+            style = str(style) if style in NUMBER_FORMATS else ""
             cell = sheet.cells.get(key)
+            if cell is None and (
+                style or kept.get("fraction") is True
+            ):  # an empty cell keeps the format given to it
+                cell = sheet.cells[key] = Cell()
             if cell is not None:
-                style = kept.get("format")
-                cell.style = str(style) if style in NUMBER_FORMATS else ""
+                cell.style = style
                 cell.fraction = kept.get("fraction") is True
         widths = raw.get("widths") if isinstance(raw, dict) else None
         for name, width in widths.items() if isinstance(widths, dict) else ():
@@ -525,24 +532,37 @@ def number_room(width: float) -> int:
     return max(1, int((width - 8) // 10))
 
 
+def size_of(value: Fraction | float | None) -> float | Decimal | None:
+    """A number to be written: a Decimal for one past a float's range (`200!`), and None for
+    one that is not finite."""
+    if value is None:
+        return None
+    try:
+        return float(value) if math.isfinite(value) else None
+    except OverflowError:
+        exact = Fraction(value)
+        return Decimal(exact.numerator) / Decimal(exact.denominator)
+
+
 def styled(text: str, room: int, style: str = "", *, fraction: bool = False) -> str:
     """A result as its cell shows it: a number that is not whole as a decimal (`7/3` as
     2.33333) unless the cell shows fractions, a whole one too long for the column with `ᴇ`
     (2.3ᴇ+10, check 5 AL6), one with a Number Format in it (Fix 2: 0.33, check 6 AX3) if it
     fits, and anything else as it is. The cell keeps the exact value for its formulas."""
     value = stats.number(text)
-    if value is None or not math.isfinite(value) or (fraction and "/" in text):
+    size = size_of(value)
+    if value is None or size is None or (fraction and "/" in text):
         return text
     kind, _, digits = style.partition(" ")
-    if kind == "Fix" and len(found := f"{float(value):.{digits}f}") <= room:
+    if kind == "Fix" and len(found := f"{size:.{digits}f}") <= room:
         return found
-    if kind == "Sci" and len(found := _powered(float(value), int(digits) or FIGURES)) <= room:
+    if kind == "Sci" and len(found := _powered(size, int(digits) or FIGURES)) <= room:
         return found
     if style == NORMAL_1 and 0 < abs(value) < 0.01:  # noqa: PLR2004 (as Basic Format's)
-        return _with_power(float(value), room)
+        return _with_power(size, room)
     if value == int(value) and len(text) <= room and "ᴇ" not in text:
         return text
-    return decimal(float(value), room)
+    return decimal(size, room)
 
 
 def needed(cell: Cell) -> float:
@@ -553,19 +573,19 @@ def needed(cell: Cell) -> float:
     return max(LEAST_W, len(text) * 10.0 + 8)
 
 
-def decimal(value: float, room: int = 7) -> str:
+def decimal(value: float | Decimal, room: int = 7) -> str:
     """A worked-out number as a cell shows it: as many significant figures as fit in `room`
     characters (ClassPad check 5: `=mean(B1:B3)` of 2, 4, 1 shows 2.33333, a sum 10.3333 and
     `=1/3` 0.33333, AL6), else `ᴇ` with fewer (23456789012 shows 2.3ᴇ+10; the form of a
     negative power is [TBC])."""
     for figures in range(FIGURES, 0, -1):
         text = f"{value:.{figures}g}"
-        if "e" not in text and len(text) <= room:
+        if "e" not in text.lower() and len(text) <= room:
             return text
     return _with_power(value, room)
 
 
-def _with_power(value: float, room: int) -> str:
+def _with_power(value: float | Decimal, room: int) -> str:
     """As many figures as fit before a power of ten, with no 0s at the end."""
     text = ""
     for figures in range(FIGURES, 0, -1):
@@ -578,8 +598,8 @@ def _with_power(value: float, room: int) -> str:
     return text
 
 
-def _powered(value: float, figures: int) -> str:
-    mantissa, _, power = f"{value:.{figures - 1}e}".partition("e")
+def _powered(value: float | Decimal, figures: int) -> str:
+    mantissa, _, power = f"{value:.{figures - 1}e}".lower().partition("e")
     return f"{mantissa}ᴇ{int(power):+d}"
 
 

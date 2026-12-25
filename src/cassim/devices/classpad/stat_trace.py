@@ -122,7 +122,7 @@ class Trace:
             return path.name, path.stops[min(self.stop, len(path.stops) - 1)]
         try:
             y = float(path.curve(self.x))
-        except ArithmeticError, ValueError:
+        except ArithmeticError, TypeError, ValueError:  # Power's curve is not real for x<0
             return path.name, Stop(self.x, float("nan"), f"xc={shown(self.x)}", "yc=Undefined")
         return path.name, _point(self.x, y)
 

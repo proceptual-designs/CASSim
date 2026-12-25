@@ -129,9 +129,12 @@ def bound(value: float | None, text: str) -> float | None:
 # ---- working it out ---------------------------------------------------------------------------
 
 _STEPS = 100
+_LEAST = 1e-100  # smaller than any answer: the steps are closing on 0
 _SCAN = tuple(
     10 ** (k / 8) for k in range(-32, 97)
 )  # how far from the start is looked: 1e-4 to 1e12
+
+_SIZES = range(-320, 321)  # and the sizes looked at, in eighths of a power: 1e-40 to 1e40
 
 
 def solve(f: Residual, start: float, low: float, high: float, digits: int = DIGITS) -> float:
@@ -147,26 +150,37 @@ def solve(f: Residual, start: float, low: float, high: float, digits: int = DIGI
         except ArithmeticError, TypeError, ValueError:
             return math.nan
 
-    found = _newton(safe, start, (low, high), digits)
+    bounds = (low, high)
+    found = _newton(safe, start, bounds, digits, least=0.0)
     if found is None:
-        found = _nearest_change(safe, start, (low, high))
+        found = _newton(safe, start, bounds, digits)
+    if found is None:
+        found = _nearest_change(safe, start, bounds)
+    if found is None:
+        found = _change_by_size(safe, start, bounds)
     if found is None:
         raise ValueError(NO_ANSWER)
     return found + 0.0
 
 
-def _slope(f: Residual, x: float) -> float:
-    h = 1e-6 * max(1.0, abs(x))
+def _slope(f: Residual, x: float, least: float) -> float:
+    h = 1e-6 * (max(least, abs(x)) or 1.0)
     return (f(x + h) - f(x - h)) / (2 * h)
 
 
-def _newton(f: Residual, x: float, bounds: tuple[float, float], digits: int) -> float | None:
+def _newton(
+    f: Residual, x: float, bounds: tuple[float, float], digits: int, *, least: float = 1.0
+) -> float | None:
+    """Newton's method from `x`. An answer is right to `digits` figures, or to that many places
+    when it is smaller than `least`: 0 finds one as small as 1ᴇ-10, but not one at 0 exactly."""
     low, high = bounds
     value = f(x)
     for _ in range(_STEPS):
         if value == 0:
             return x
-        slope = _slope(f, x)
+        if 0 < abs(x) < _LEAST:
+            break
+        slope = _slope(f, x, least)
         if not (math.isfinite(value) and math.isfinite(slope)) or slope == 0:
             return None
         step = value / slope
@@ -179,16 +193,18 @@ def _newton(f: Residual, x: float, bounds: tuple[float, float], digits: int) -> 
             new = min(max(x - step, low), high)
             after = f(new)
         else:
-            return x if _is_zero(f, x) else None
+            return x if _is_zero(f, x, least) else None
         moved, x, value = abs(new - x), new, after
-        if moved <= 10.0**-digits * max(1.0, abs(x)):
-            return x if _is_zero(f, x) else None
-    return None
+        if moved <= 10.0**-digits * max(least, abs(x)):
+            return x if _is_zero(f, x, least) else None
+    # still closing on 0, which no number of steps reaches
+    at_zero = abs(x) < 1e-9 and low <= 0 <= high and f(0.0) == 0  # noqa: PLR2004
+    return 0.0 if at_zero else None
 
 
-def _is_zero(f: Residual, x: float) -> bool:
+def _is_zero(f: Residual, x: float, least: float = 1.0) -> bool:
     """Whether `x` is where the steps settled on a zero, not on a turning point or an edge."""
-    size = max(abs(x), 1e-3)
+    size = max(abs(x), 1e-3 * least) or 1e-3
     around = max((abs(v) for v in (f(x - size / 10), f(x + size / 10)) if v == v), default=1.0)  # noqa: PLR0124 (not NaN)
     return abs(f(x)) <= 1e-9 * around
 
@@ -209,6 +225,24 @@ def _nearest_change(f: Residual, start: float, bounds: tuple[float, float]) -> f
                 root = _bisect(f, last, x)
                 if _is_zero(f, root):  # not a jump from -∞ to ∞
                     return root
+    return None
+
+
+def _change_by_size(f: Residual, start: float, bounds: tuple[float, float]) -> float | None:
+    """The change of sign nearest `start` in size, for an answer far larger or smaller than it
+    (a wavelength, a planet's distance): the start's own sign first."""
+    low, high = bounds
+    signs = (-1, 1) if start < 0 else (1, -1)
+    middle = math.log10(abs(start)) if start else 0.0
+    for sign in signs:
+        places = [x for power in _SIZES if low <= (x := sign * 10.0 ** (power / 8)) <= high]
+        values = [f(x) for x in places]
+        changes = [at for at in range(len(places) - 1) if values[at] * values[at + 1] <= 0]
+        changes.sort(key=lambda at: abs(math.log10(abs(places[at])) - middle))
+        for at in changes:
+            root = _bisect(f, places[at], places[at + 1])
+            if _is_zero(f, root, 0.0):
+                return root
     return None
 
 

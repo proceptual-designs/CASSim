@@ -12,7 +12,9 @@ from tests.devices.classpad.test_classpad_statistics import run
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import statgraph as graphs
 from cassim.devices.classpad import statistics as model
+from cassim.devices.classpad.stat_trace import Trace
 from cassim.devices.classpad.ui.app import STAT_APP, ClassPadApp
+from cassim.graph.sampling import Window
 
 
 def drawn(*, handheld: bool = True, regression: bool = True) -> ClassPadApp:
@@ -156,3 +158,12 @@ def test_every_regression_shows_its_equation() -> None:
         text = model.fitted(model.Report(name, rows, formula=formula))
         assert text.count("2") >= len(letters), (name, text)
         assert not [word for word in ("ln", "sin") if word in formula and word not in text]
+
+
+def test_a_curve_that_is_not_real_there_is_undefined() -> None:
+    """Review of the 2026-12-25 batch: a Power regression at x=-1 is a complex number."""
+    plot = graphs.Plot([], curve=lambda x: x**0.5, equation="y=x^0.5")
+    plot.window = Window(-3, 1, 0, 1)
+    here = Trace(plot).here()
+    assert here is not None
+    assert here[1].right == "yc=Undefined"

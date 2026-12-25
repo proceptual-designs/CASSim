@@ -336,3 +336,28 @@ def test_the_editor_comes_back_with_the_document() -> None:
 
 def test_it_is_on_the_application_menu() -> None:
     assert APP_LABELS[DIFFEQ_APP] == "DiffEq-Graph"
+
+
+def test_a_graph_wanted_while_one_is_made_is_made_after_it() -> None:
+    """Review of the 2026-12-25 batch: a second quick tap added a condition with no curve."""
+    app = opened("0.5*y")
+    drawn(app, ("0", "1"))
+    view = app.diffeq
+    view.menu("modify")
+    made = view.make_graph
+
+    async def tapped_meanwhile() -> bool:
+        view.make_graph = made
+        width, height = view._size()
+        view.tap(width / 4, height / 4)
+        return await made()
+
+    view.make_graph = tapped_meanwhile
+    width, height = view._size()
+    view.tap(width / 2, height / 2)
+    page: Any = app.page
+    page.run_tasks()
+    assert view.drawn is not None
+    ticked = [c for c in view.editor.conditions[model.FIRST] if c.ticked]
+    assert len(view.drawn.curves) == len(ticked) == 3
+    assert not view.drawing

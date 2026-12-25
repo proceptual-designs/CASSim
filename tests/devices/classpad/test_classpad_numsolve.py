@@ -218,3 +218,20 @@ def test_the_window_comes_back_with_the_document() -> None:
 
 def test_numsolve_is_on_the_application_menu() -> None:
     assert APP_LABELS[NUM_APP] == "NumSolve"
+
+
+@pytest.mark.parametrize(
+    ("f", "start", "root"),
+    [
+        (lambda f: 3e-19 - 6.63e-34 * f, 1, 3e-19 / 6.63e-34),  # a photon's frequency
+        (lambda r: 8.2e-8 - 8.99e9 * 1.6e-19**2 / r**2, 1,
+         math.sqrt(8.99e9 * 1.6e-19**2 / 8.2e-8)),  # an atom's radius
+        (lambda x: x * x - 1e-20, 1, 1e-10),
+        (lambda x: x * x - 1e-20, -1, -1e-10),
+        (lambda x: x**3 + x, 1, 0),
+        (lambda x: x * x, 1, 0),
+    ],
+)  # fmt: skip
+def test_answers_far_from_one(f: Callable[[float], float], start: float, root: float) -> None:
+    """Review of the 2026-12-25 batch: the sizes physics uses had No Answer or a wrong one."""
+    assert model.solve(f, start, *ALL) == pytest.approx(root, rel=1e-9, abs=1e-12 * (root == 0))

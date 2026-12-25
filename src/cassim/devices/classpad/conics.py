@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from fractions import Fraction
 
 TITLE = "Conics"
@@ -34,6 +34,8 @@ NO_EQUATION = "Type an equation in x and y, such as x^2+y^2=4, or choose a form.
 NOT_CONIC = "This is not the equation of a conic."
 NO_FIT = "This equation cannot be written in that form."
 _ZERO = 1e-10  # a coefficient this small beside the largest is 0
+_ENOUGH = 1e-4  # a square's coefficient this large beside the largest is known well
+_POWERS = 16  # conics up to about 10^15 units across
 
 type Number = Fraction | float
 type Point = tuple[float, float]
@@ -87,6 +89,27 @@ def _tidy(value: float) -> float:
 def coefficients(g: Callable[[float, float], float]) -> tuple[Number, ...]:
     """A, B, C, D, E and F of g(x, y) = left - right; exact when they are simple fractions.
     Raises ValueError when g is anything else."""
+    best: tuple[float, int, tuple[float, ...]] = (0.0, 1, ())
+    for power in range(_POWERS):  # out to where the squares count beside the rest
+        unit = 10**power
+        found = _sampled(lambda x, y, unit=unit: g(unit * x, unit * y))
+        share = max(abs(v) for v in found[:3]) / (max(abs(v) for v in found) or 1.0)
+        if share > best[0]:
+            best = (share, unit, found)
+        if share >= _ENOUGH:
+            break
+    share, unit, found = best
+    if share <= _ZERO:
+        raise ValueError(NOT_CONIC)  # a straight line, or nothing
+    size = max(abs(v) for v in found)
+    near = [_fraction(v, size) for v in found]
+    exact = [v for v in near if v is not None]
+    a, b, c, d, e, f = exact if len(exact) == len(near) else found
+    return a / unit**2, b / unit**2, c / unit**2, d / unit, e / unit, f
+
+
+def _sampled(g: Callable[[float, float], float]) -> tuple[float, ...]:
+    """The coefficients of g, from its values near the origin; ValueError if it has others."""
     try:
         f = g(0, 0)
         right, left, up, down = g(1, 0), g(-1, 0), g(0, 1), g(0, -1)
@@ -100,10 +123,9 @@ def coefficients(g: Callable[[float, float], float]) -> tuple[Number, ...]:
                 raise ValueError(NOT_CONIC)
     except (ArithmeticError, TypeError) as error:
         raise ValueError(NOT_CONIC) from error
-    if not math.isfinite(size) or max(abs(a), abs(b), abs(c)) <= _ZERO * size:
-        raise ValueError(NOT_CONIC)  # a straight line, or nothing
-    exact = [_fraction(v, size) for v in found]
-    return tuple(v for v in exact if v is not None) if None not in exact else found
+    if not math.isfinite(size):
+        raise ValueError(NOT_CONIC)
+    return found
 
 
 def _fraction(value: float, size: float) -> Fraction | None:
@@ -117,9 +139,20 @@ def _value(found: Sequence[Number], x: float, y: float) -> float:
 
 
 def conic(found: Sequence[Number]) -> Conic:
-    """The conic with these coefficients."""
-    size = max(abs(float(v)) for v in found)
-    a, b, c, d, e, f = (float(v) / size for v in found)
+    """The conic with these coefficients, worked out in a unit near its own size (a power of
+    2, which changes no digit), so that a large or a small one has no coefficient lost."""
+    a, b, c, d, e, f = (float(v) for v in found)
+    square = max(abs(a), abs(b), abs(c))
+    across = max(abs(d) / square, abs(e) / square, math.sqrt(abs(f) / square))
+    unit = 2.0 ** round(math.log2(across)) if across else 1.0
+    size = square * unit * unit
+    shape = _conic((a / square, b / square, c / square, d * unit / size, e * unit / size, f / size))
+    centre = (_tidy(shape.centre[0] * unit), _tidy(shape.centre[1] * unit))
+    return replace(shape, centre=centre, a=shape.a * unit, b=shape.b * unit)
+
+
+def _conic(found: tuple[float, ...]) -> Conic:
+    a, b, c, d, e, f = found
     # The quadratic part's two principal directions, at an angle that ends its xy term
     turn = math.atan2(b, a - c) / 2 if abs(b) > _ZERO else 0.0
     ux, uy = math.cos(turn), math.sin(turn)
