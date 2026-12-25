@@ -20,7 +20,7 @@ from cassim.graph.sampling import Window
 from cassim.graph.scene import Align, Label, Layer, Scene, Segments, Stroke
 
 _DOTS = 154  # a step is this part of the window (AW5: 4.8 across, 0.0311688 a step)
-_ARM = 6.0  # the pointer's cross, in pixels
+_ARM = 9.0  # the pointer's cross, in pixels: clear of the gridlines
 _FIVE = ("minX", "Q₁", "Med", "Q₃", "maxX")
 _UNBUILT = ("box", "auto")  # Auto is greyed on the device (AW5); Box is not built
 
@@ -167,14 +167,14 @@ class Trace:
         name, stop = here
         foot = scene.height - size * 1.4
         shapes: list[Label | Segments] = [
-            Label(4, 2, name, size, "ink"),
+            Label(4 + size * 1.4, 2, name, size, "ink"),
             Label(4, foot, stop.left, size, "ink"),
             Label(scene.width - 4, foot, stop.right, size, "ink", Align.RIGHT),
         ]
         if stop.y == stop.y:
             x, y = window.to_screen(stop.x, stop.y, scene.width, scene.height)
             cross = ((x - _ARM, y), (x + _ARM, y), (x, y - _ARM), (x, y + _ARM))
-            shapes.append(Segments(cross, Stroke("curve2", 2)))
+            shapes.append(Segments(cross, Stroke("curve2", 3)))
         return Scene(scene.width, scene.height, (*scene.layers, Layer("trace", tuple(shapes))))
 
 
