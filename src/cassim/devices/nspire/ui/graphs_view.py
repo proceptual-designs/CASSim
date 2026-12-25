@@ -567,12 +567,12 @@ class GraphsView:
         name = slider.variable
         width = 150 * scale
 
-        def caption(value: float) -> str:
-            shown = graph_sliders.value_text(value, slider.digits)
+        def caption(value: float, *, unset: bool = False) -> str:
+            shown = "_" if unset else graph_sliders.value_text(value, slider.digits)
             return f"{name} ={shown}" if slider.show_variable else shown
 
         shape = (
-            dataclasses.replace(slider, value=0.0, animating=0),
+            dataclasses.replace(slider, value=0.0, animating=0, known=None),
             slider.inside,  # outside its range, the track has no knob (run 12 AE2)
             scale,
             self._width,
@@ -581,13 +581,15 @@ class GraphsView:
         )
         old = kept.get(name)
         if old is not None and old.shape == shape:  # only the value moved: the same controls
-            old.label.value = caption(slider.value)
+            old.label.value = caption(slider.value, unset=slider.unset)
             if old.track is not None:
                 old.track.value = _on_track(slider)
             self._sliders[name] = old
             return old.placed
 
-        label = ft.Text(caption(slider.value), size=12 * scale, color=self.theme.screen_text)
+        label = ft.Text(
+            caption(slider.value, unset=slider.unset), size=12 * scale, color=self.theme.screen_text
+        )
         rows: list[ft.Control] = []
         box = ft.Container(
             ft.Column(rows, spacing=0, tight=True),

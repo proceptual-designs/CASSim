@@ -35,6 +35,7 @@ SEQUENCE_SPAN = (1.0, 99.0, 1.0)  # 1≤n≤99 nstep=1 (R12-AF1)
 _LABEL_NEAR = 0.08  # of the window: how near a label the graph is looked for
 _LABEL_X, _LABEL_Y = 0.75, 0.9  # the part of the window a label is best started in
 _MOST_DENOMINATOR = 10_000  # of a sequence's term written as a fraction
+_TRACE_STRIDE, _TRACE_PLACES = 0.1, 1000  # of t or θ
 _NOWHERE = 1e-6  # pixels
 _NEEDS_IT = "uses it."  # how the message for a missing sequence ends
 # y alone, a number before it or not: 0.5y
@@ -411,17 +412,34 @@ def as_curve(graphs: Graphs, entry: FunctionEntry) -> curves.Curve | None:
 
 
 def trace_points(graphs: Graphs, entry: FunctionEntry) -> list[TracePoint]:
-    """The points a trace visits on a graph that is not a function, in order; none on a
-    scatter plot. A relation's go along its curve, numbered."""
+    """The points a trace visits on a graph that is not a function, in order. A relation's go
+    along its curve, numbered, and a scatter plot's are its dots."""
+    if entry.kind == "scatter":
+        shown = graphs.pairs(entry) if entry.drawn else []
+        return [(float(n), x, y) for n, (x, y) in enumerate(shown)]
+    if entry.kind in ("parametric", "polar"):
+        return _parameter_points(graphs, entry, step=_trace_stride(graphs, entry))
     if entry.kind != "relation":
         return _parameter_points(graphs, entry)
     along = [point for line in lines(graphs, entry) for point in line]
     return [(float(n), x, y) for n, (x, y) in enumerate(along)]
 
 
-def _parameter_points(graphs: Graphs, entry: FunctionEntry) -> list[TracePoint]:
+def _trace_stride(graphs: Graphs, entry: FunctionEntry) -> float:
+    """How far a press moves t or θ: 0.1, whatever the graph's own step (emulator run 13,
+    AB15). In Degree, where that was not seen and would take 3600 presses to go round, the
+    graph's step; a very long range is taken in a thousand."""
+    low, high, step = entry.span
+    if graphs.session.settings.angle.half_turn != math.pi:
+        return step
+    return max(_TRACE_STRIDE, (high - low) / _TRACE_PLACES)
+
+
+def _parameter_points(
+    graphs: Graphs, entry: FunctionEntry, step: float | None = None
+) -> list[TracePoint]:
     """The points of a parametric or polar graph, a sequence or a differential equation's
-    solution; none for any other entry."""
+    solution, `step` apart if given; none for any other entry."""
     from cassim.devices.nspire.pages.graphs import PARAMETRIC, POLAR  # noqa: PLC0415
 
     if entry.kind == SEQUENCE:
@@ -433,7 +451,8 @@ def _parameter_points(graphs: Graphs, entry: FunctionEntry) -> list[TracePoint]:
         return [(x, x, y) for x, y in points]
     if entry.kind not in (PARAMETRIC, POLAR) or not entry.drawn:
         return []
-    low, high, step = entry.span
+    low, high, own = entry.span
+    step = step or own
     found: list[TracePoint] = []
     for n in range(min(int((high - low) / step + 1e-9), diffeq.MAX_STEPS) + 1):
         t = low + n * step

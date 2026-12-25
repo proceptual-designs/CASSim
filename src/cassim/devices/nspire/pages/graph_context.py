@@ -101,6 +101,7 @@ def _graph(graphs: Graphs, name: str) -> MenuItem | None:
     if index is None:
         return None
     is_function = graphs.functions[index].kind == "function"
+    tabled = is_function or graphs.functions[index].kind in ("parametric", "polar")
     return MenuItem(
         f"Graph {name}",
         items=(
@@ -117,8 +118,8 @@ def _graph(graphs: Graphs, name: str) -> MenuItem | None:
                 "graphs",
                 f"table_of:{name}",
                 key="9",
-                hint="" if is_function else "The table shows functions only",
-                enabled=is_function,
+                hint="" if tabled else "This kind of graph has no table",
+                enabled=tabled,
             ),
             _pin(graphs, graph_pick.CURVE, str(index), "A"),
             _colours(graphs, name, "B"),

@@ -963,6 +963,10 @@ class RemoteSession:
         key = variable_key(self._settings, name)
         return self.store.get(key) is not None or key in self._queued_names()
 
+    def is_queued(self, name: str) -> bool:
+        """Whether an op not yet answered may store `name`, so what the store has of it is old."""
+        return variable_key(self._settings, name) in self._queued_names()
+
     def _queued_names(self) -> frozenset[str]:
         """The names the queued ops may store, as the store keys them. A false alarm only
         means a slider is not offered; a new Problem queued starts again with nothing."""

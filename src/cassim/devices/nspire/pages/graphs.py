@@ -913,6 +913,7 @@ class Graphs:
     def update(self) -> None:
         self.follow_angle()
         graph_curves.say_missing(self)  # a page with a sequence used here may have gone
+        graph_sliders.follow(self)
         if not isinstance(self.session, RemoteSession):
             return
         # a Notes page's Math Box answers are left for it (`notes.REPLY_BASE`)
@@ -1211,6 +1212,15 @@ class Graphs:
         except ArithmeticError, TypeError, ValueError:
             return None
         return (x, y) if math.isfinite(x) and math.isfinite(y) else None
+
+    def radius(self, entry: FunctionEntry, turn: float) -> float | None:
+        """A polar graph's r at θ, in the document's angle unit; None if undefined."""
+        rule = entry.traced[0]
+        try:
+            found = math.nan if rule is None else float(rule(turn))
+        except ArithmeticError, TypeError, ValueError:
+            return None
+        return found if math.isfinite(found) else None
 
     def _relation_shapes(
         self, entry: FunctionEntry, viewport: Viewport, *, rough: bool = False

@@ -80,7 +80,8 @@ class GraphTableView:
                 else (lambda _, r=row, c=column: self.on_action("graphs", f"table_tap:{r},{c}")),
             )
 
-        names = ["x", *(f"{name}(x):=" for name in table.columns)]
+        variable = graph_table.variable(graphs)
+        names = [variable, *(f"{name}({variable}):=" for name in table.columns)]
         formulas = ["", *(graph_table.expression(graphs, name) for name in table.columns)]
         rows: list[ft.Control] = [
             ft.Row([cell(text, 0, c, head=True) for c, text in enumerate(names)], spacing=0),

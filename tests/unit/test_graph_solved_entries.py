@@ -201,7 +201,7 @@ def test_trace_follows_a_solution_and_a_polar_graph() -> None:
     while not graph_tools.readout(graphs).startswith("r1"):
         _keys(state, "Arrow Down")
     _keys(state, "Arrow Left", *"0", "Enter")
-    assert graph_tools.readout(graphs) == "r1: (2, 0), θ=0"
+    assert graph_tools.readout(graphs) == "r1: (2, 0 rad)"  # r and θ (emulator run 13, AB15)
     x, y = graphs.window.to_screen(0, 2, 400, 400)
     graph_tools.perform(graphs, f"tap:{x},{y}")
     assert graph_tools.readout(graphs).startswith("r1: (")
