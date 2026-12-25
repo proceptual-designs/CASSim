@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from types import MappingProxyType
 
 
 @dataclass(frozen=True)
@@ -62,6 +63,8 @@ class Syntax:
     # The dialect's own spellings of the shared constants, read exactly as written: the
     # ClassPad writes undef as `Undefined` and must read it back (name, constant)
     constant_names: tuple[tuple[str, str], ...] = ()
+    # A variable's name spelled in letters, in any case: the Nspire reads `theta` as θ
+    letter_names: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     # A line that starts with one of these operators starts with `ans` (the ClassPad)
     ans_before: str = ""
     # Each entry numbers its arbitrary constants from 1 again, `constn(1)`, `const(1)` (the

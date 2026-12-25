@@ -84,6 +84,7 @@ def _scan_name(src: str, start: int, space: bool, syntax: Syntax) -> tuple[Token
     text = src[start:end]
     if text.startswith("_@d"):  # `_@dC` typed for `_°C`
         text = "_°" + text[3:]
+    text = syntax.letter_names.get(text.casefold(), text)
     kind = Kind.OP if text.casefold() in syntax.word_operators else Kind.NAME
     if kind is Kind.NAME and syntax.primed_names:
         while end < len(src) and src[end] == "'":

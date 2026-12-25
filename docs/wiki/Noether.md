@@ -110,6 +110,23 @@ To make a unit of your own, store it: `_lap:=400_m`, and then `12_lap▶_km`.
 
 CASSim shows results in SI units only: the Eng/US unit system is not built.
 
+### Conditions and logic
+
+`and`, `or`, `not`, `xor`, `nand` and `nor` join conditions, and so do `⇒` (implies, typed `=>`) and `⇔` (the same truth value, typed `<=>`). The answer is written with `and`, `or` and `not`: `a⇒b` is `not a or b`, which is a quick way to check a line of a truth table. Only the number that settles a condition is kept: `x≥3 and x≥4` is `x≥4`. Between two whole numbers, all of these work on the binary digits.
+
+### Symbols typed on a computer
+
+These can be typed as plain characters, and become the symbol when you press Enter. Text between quote marks is left as it is.
+
+| Type | For | Type | For |
+|---|---|---|---|
+| `pi`, `theta`, `infinity` | `π`, `θ`, `∞` | `@d` | `°` (degrees) |
+| `<=`, `>=`, `/=` | `≤`, `≥`, `≠` | `@r`, `@g` | radians, gradians |
+| `=>`, `<=>` | `⇒`, `⇔` | `@t` | `ᵀ` (transpose) |
+| `@>` | `▶` (convert to) | `@<` | `∠` |
+| `=:` or `->` | `→` (store) | `@e`, `@i` | `ⅇ`, `ⅈ` |
+| `sqrt(2)` | `√2` | `@E` | `ᴇ` (times a power of ten) |
+
 ### Notes and Math Boxes
 
 Type text anywhere on a Notes page, with the keyboard or the on-screen keypad. To work something out, insert a Math Box with Ctrl+M or **Menu ▸ Insert ▸ Math box**, type the maths, and:

@@ -1122,7 +1122,7 @@ _SYMBOL_ROWS = (
     "∑ d ∫ ! © @ # $ % & |",
     '" : ; , . ? ( ) { } [',
     "] x̄ ȳ Σ μ σ F χ ² ⁻¹ ₁",
-    "₂ ₃ p̂ ŷ c n Δ µ Ω",
+    "₂ ₃ p̂ ŷ c n Δ µ Ω ⇒ ⇔",
 )
 # Then the Greek capitals and small letters, in Unicode order (no final sigma), 11 to a row.
 _GREEK = [chr(c) for c in (*range(0x391, 0x3AA), *range(0x3B1, 0x3CA)) if c not in (0x3A2, 0x3C2)]

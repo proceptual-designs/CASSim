@@ -1029,10 +1029,47 @@ def _closing(row: Row, start: int) -> int | None:
     return None
 
 
+# The ASCII spellings of a symbol, longest first, and the letters after `@` that are one
+_TYPED_SIGNS = (("<=>", "⇔"), ("@>", "▶"), ("@<", "∠"), ("<=", "≤"), (">=", "≥"), ("/=", "≠"),
+    ("=>", "⇒"), ("->", "→"), ("=:", "→"))  # fmt: skip
+_TYPED_LETTERS = {"d": "°", "r": "ʳ", "g": "ᵍ", "t": "ᵀ"}
+
+
+def _typed_symbol(row: Row, index: int) -> tuple[str, int] | None:
+    """The symbol typed in ASCII at `index` and how many characters it took, or None."""
+    after = [node if isinstance(node, str) else "" for node in row[index : index + 4]]
+    after += [""] * (4 - len(after))
+    text = "".join(after)
+    for typed, symbol in _TYPED_SIGNS:
+        if after[: len(typed)] == list(typed):
+            return symbol, len(typed)
+    if after[0] != "@" or not after[1]:
+        return None
+    before = row[index - 1] if index else ""
+    if after[1] == "E" and isinstance(before, str) and (before.isdigit() or before == "."):
+        return ("ᴇ", 2) if after[2].isdigit() or after[2] in ("+", "-") else None
+    if (symbol := _TYPED_LETTERS.get(after[1])) is None:
+        return None
+    degrees = after[1] == "d" and (before == "_" or (after[2].isdigit() and "'" in row[index:]))
+    return (symbol, 2) if degrees or not text[2:3].isalnum() else None
+
+
+def _symbol_or_text(row: Row, index: int) -> tuple[Row, int] | None:
+    """What stands at `index` in place of a symbol typed in ASCII, or text in quote marks as it
+    is; with how many characters of the row it takes. None for anything else."""
+    if row[index] == '"':
+        end = next((i for i in range(index + 1, len(row)) if row[i] == '"'), len(row) - 1)
+        return row[index : end + 1], end + 1 - index
+    symbol = _typed_symbol(row, index)
+    return None if symbol is None else ([symbol[0]], symbol[1])
+
+
 def modernised(row: Row) -> Row:
     """The line as a student would write it on paper: `pi` is π, `infinity` is ∞, `sqrt(x)` is a
     root template, `exp(x)` is ⅇ with a power, and a Catalog name typed in the wrong case is
-    spelled as the Catalog spells it (`SOLVE` is `solve`, `define` is `Define`). Used on a line
+    spelled as the Catalog spells it (`SOLVE` is `solve`, `define` is `Define`). A symbol typed
+    in ASCII is the symbol (`30@d` is 30°, `a<=>b` is a⇔b, `theta` is θ; emulator run 8, D1 F2),
+    and text between quote marks stays as it is. Used on a line
     once it has been entered; the typing is untouched until then, as on the device."""
     out: Row = []
     index = 0
@@ -1042,17 +1079,23 @@ def modernised(row: Row) -> Row:
             out.append(Template(node.kind, [modernised(slot) for slot in node.slots], node.cols))
             index += 1
             continue
+        if (kept := _symbol_or_text(row, index)) is not None:
+            out.extend(kept[0])
+            index += kept[1]
+            continue
         if not (node.isascii() and node.isalpha()) or (out and _is_name_char(out[-1])):
             out.append(node)
             index += 1
             continue
         end = index
-        while end < len(row) and _is_name_char(row[end]) and row[end] != ".":
+        while end < len(row) and _is_name_char(row[end]) and row[end] not in (".", "@"):
             end += 1
         word = "".join(str(n) for n in row[index:end]).casefold()
         close = _closing(row, end) if end < len(row) and row[end] == "(" else None
         if word in ("pi", "infinity"):
             out.append("π" if word == "pi" else "∞")
+        elif word == "theta":
+            out.append("θ")
         elif word == "sqrt" and close is not None:
             out.append(Template(Kind.ROOT, [modernised(row[end + 1 : close])]))
             end = close + 1
@@ -1418,6 +1461,11 @@ _SYMBOLS = {
     "°": r"^\circ ",
     "→": r"\to ",
     "▶": r"\triangleright ",
+    "⇒": r"\Rightarrow ",
+    "⇔": r"\Leftrightarrow ",
+    "ᵀ": r"^{\mathsf{T}}",
+    "ʳ": r"^{\mathrm{r}}",
+    "ᵍ": r"^{\mathrm{g}}",
     "ᴇ": r"\mathrm{E}",
 }
 
@@ -1479,8 +1527,12 @@ def name_styles(row: Row, is_defined: Callable[[str], bool]) -> dict[int, Style]
             continue
         if run:
             name = "".join(str(row[i]) for i in run)
+            before = "".join(str(node) for node in row[max(run[0] - 2, 0) : run[0]])
+            converts = before.endswith(("▶", "@>")) and name[0] != "_"  # `▶Polar`, `▶Decimal`
             style = (
-                Style.BOLD
+                Style.ROMAN
+                if converts
+                else Style.BOLD
                 if is_defined(name)
                 else Style.ROMAN
                 if is_catalog_name(name) or (name[0] == "_" and len(name) > 1)

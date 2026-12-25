@@ -350,18 +350,88 @@ _BITWISE = {
     "xor": operator.xor,
     "nand": lambda left, right: ~(left & right),
     "nor": lambda left, right: ~(left | right),
+    "⇒": lambda left, right: ~left | right,
+    "⇔": lambda left, right: ~(left ^ right),
 }
-_LOGICAL = {"and": sp.And, "or": sp.Or, "xor": sp.Xor, "nand": sp.Nand, "nor": sp.Nor}
+
+
+def _either(left: Raw, right: Raw, *, same: bool) -> Raw:
+    """`left` and `right` both true or both false (`same`), or just one of them true."""
+    other = right if same else sp.Not(right)
+    return sp.Or(sp.And(left, other), sp.And(sp.Not(left), sp.Not(other)))
+
+
+LOGIC_OPS = frozenset(_BITWISE)
+_LOGICAL = {
+    "and": sp.And,
+    "or": sp.Or,
+    "xor": lambda left, right: _either(left, right, same=False),
+    "nand": sp.Nand,
+    "nor": sp.Nor,
+    "⇒": lambda left, right: sp.Or(sp.Not(left), right),
+    "⇔": lambda left, right: _either(left, right, same=True),
+}
+
+
+def _one_bound(raw: Raw) -> Raw:
+    """`x≥3 and x≥4` is `x≥4`, and with `or` it is `x≥3` (emulator run 9, F): of the numbers a
+    letter must pass in one direction, the one that settles it. Bounds no number can meet are
+    false (`x>2 and x<1`), and ones every number does are true (`x>1 or x<2`)."""
+    if not isinstance(raw, sp.And | sp.Or):
+        return raw
+    both = isinstance(raw, sp.And)
+    kept: dict[tuple[Raw, bool], Raw] = {}  # by letter and direction: the part and its bound
+    others: list[Raw] = []
+    for part in map(_one_bound, raw.args):
+        bound = _bound(part)
+        if bound is None:
+            others.append(part)
+            continue
+        key = (bound.lhs, isinstance(bound, sp.Gt | sp.Ge))
+        before = _bound(kept[key]) if key in kept else None
+        if before is None or _settles(bound, before, upward=key[1] == both, strict=both):
+            kept[key] = part
+    for (letter, upward), part in kept.items():
+        if upward and (letter, False) in kept:
+            low, high = _bound(part), _bound(kept[letter, False])
+            assert low is not None
+            assert high is not None
+            strict = isinstance(low, sp.Gt), isinstance(high, sp.Lt)
+            if both and (low.rhs > high.rhs or (low.rhs == high.rhs and any(strict))):
+                return sp.false
+            if not both and (low.rhs < high.rhs or (low.rhs == high.rhs and not all(strict))):
+                return sp.true
+    return raw.func(*others, *kept.values())
+
+
+def _settles(bound: Raw, before: Raw, *, upward: bool, strict: bool) -> bool:
+    """Whether `bound` takes the place of `before`, the bound of the same letter and direction:
+    the further one `upward`; of two at one number, the `strict` one."""
+    if bound.rhs == before.rhs:
+        return isinstance(bound, sp.Gt | sp.Lt) == strict
+    return bool(bound.rhs > before.rhs) == upward
+
+
+def _bound(raw: Raw) -> Raw | None:
+    """`x<5` or `5>x` as a letter against a number, or None for any other condition."""
+    if not isinstance(raw, sp.Gt | sp.Ge | sp.Lt | sp.Le):
+        return None
+    turned = raw.reversed if raw.rhs.is_Symbol else raw
+    fits = turned.lhs.is_Symbol and turned.rhs.is_number and turned.rhs.is_extended_real
+    return turned if fits else None
 
 
 def logic(op: str, left: Raw, right: Raw) -> Raw | None:
-    """`and`, `or`, `xor`, `nand` and `nor`: bitwise on two integers (`3 or 4` is 7, `2 xor 3`
-    is 1), else logical; None if neither fits."""
+    """`and`, `or`, `xor`, `nand`, `nor`, `⇒` and `⇔`: bitwise on two integers (`3 or 4` is 7,
+    `2 xor 3` is 1), else logical, written with `and`, `or` and `not` alone (`a⇔b` is `not a and
+    not b or a and b`; emulator run 8, D1 F2); None if neither fits."""
     if left.is_Integer and right.is_Integer:
         return sp.Integer(_BITWISE[op](signed_word(int(left)), signed_word(int(right))))
     try:
         result = _LOGICAL[op](left, right)
-        return result.to_nnf() if op in ("nand", "nor") else result  # `x≤1 or x≥2`, with no `not`
+        if op not in ("and", "or"):
+            result = result.to_nnf()  # `x≤1 or x≥2`, with no `not`
+        return _one_bound(result)
     except TypeError:  # a number or expression that is not true or false
         return None
 
@@ -880,6 +950,9 @@ class _TILatexPrinter(LatexPrinter):
     def _print_And(self, e: Any) -> str:  # noqa: ANN401
         return self._joined(e, self.conventions.latex_and, r"\wedge", sp.Or)
 
+    def _print_Not(self, e: Any) -> str:  # noqa: ANN401
+        return rf"\mathrm{{not}}\ {self._print(e.args[0])}"
+
     def _print_Or(self, e: Any) -> str:  # noqa: ANN401
         return self._joined(e, self.conventions.latex_or, r"\vee", sp.And)
 
@@ -1071,6 +1144,7 @@ class _Printer:
             (sp.Piecewise, self._when),
             (sp.And, lambda raw: self._logic("and", raw)),
             (sp.Or, lambda raw: self._logic("or", raw)),
+            (sp.Not, lambda raw: ast.Unary("not", self.node(raw.args[0]))),
             # `a!` stays postfix, as typed (emulator check 6, A10 shows `a!=b`).
             (sp.factorial, lambda raw: ast.Postfix("!", self.node(raw.args[0]))),
             ((sp.Function,), self._call),
@@ -1278,13 +1352,26 @@ def _root_key(clause: Raw) -> tuple[tuple[float, float], str]:
     return (_real_key(at_zero) if usable else (math.inf, 0.0), str(rhs))
 
 
+def _literals(raw: Raw) -> list[tuple[str, bool]]:
+    """The conditions in a part of `and` or `or` by name, a `not` before the same one without
+    (`not a and not b or a and b`; emulator run 8, D1 F2)."""
+    if isinstance(raw, sp.Not):
+        return [(str(raw.args[0]), False)]
+    parts = raw.args if isinstance(raw, sp.And | sp.Or) else ()
+    return sorted(pair for part in parts for pair in _literals(part)) or [(str(raw), True)]
+
+
 def _ordered(op: str, args: tuple[Raw, ...]) -> list[Raw]:
     """Order the parts of `and` and `or` as TI reads them: roots rising, variables by name."""
     relational = sp.core.relational.Relational
-    if op == "or" and all(isinstance(arg, relational | sp.And) for arg in args):
+    if op == "or" and all(
+        isinstance(arg, relational)
+        or (isinstance(arg, sp.And) and all(isinstance(part, relational) for part in arg.args))
+        for arg in args
+    ):
         return sorted(args, key=_root_key)
     if not all(isinstance(arg, relational) for arg in args):
-        return list(args)
+        return sorted(args, key=_literals)
     if op == "and":
         # The equation for the unknown comes first, then conditions on parameters.
         return sorted(args, key=lambda arg: (not isinstance(arg, sp.Eq), str(arg.lhs)))

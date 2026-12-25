@@ -90,6 +90,8 @@ def _from_truth(raw: Raw) -> Value:
 
 
 def _not(value: Value) -> Value:
+    if isinstance(value, ListValue):
+        return map_value(_not, value)
     result = cas.logical_not(as_expr(value).raw)
     if result is None:
         raise _unsupported("the not operator here")  # `not a`, a variable with no value
@@ -97,7 +99,8 @@ def _not(value: Value) -> Value:
 
 
 def _logic(op: str, left: Value, right: Value) -> Value:
-    """`and`/`or`: element by element over lists, bitwise on integers, else logical."""
+    """`and`, `or` and the like: element by element over lists, bitwise on integers, else
+    logical."""
     if isinstance(left, ListValue) and isinstance(right, ListValue):
         if len(left.items) != len(right.items):
             raise TIError(errors.DIMENSION_MISMATCH)
@@ -1100,7 +1103,7 @@ class Evaluator:
         if op == "∠" and isinstance(left, Expr) and isinstance(right, Expr):
             turn = angles.to_radians(right.raw, self._settings.angle)
             return Expr(cas.polar_number(left.raw, turn))
-        if op in ("and", "or", "xor", "nand", "nor"):
+        if op in cas.LOGIC_OPS:
             return _logic(op, left, right)
         if op == "&" and isinstance(left, Str) and isinstance(right, Str):
             return Str(left.value + right.value)
