@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from cassim.devices.classpad.ui.app import ClassPadApp, Tool
 
 EQUATION, LOWER, UPPER = "equation", "lower", "upper"  # the boxes besides the letters' (`=x`)
-EXECUTE = "Solve"
+EXECUTE = "Execute"  # the toolbar button's name, as the menu item's: Solve is the menu
 CONVERGENCE = "Convergence"
 _NAME = "seq99"  # the engine's name while the equation is compiled; nothing stays defined
 _INVALID = "Invalid Data Type"
