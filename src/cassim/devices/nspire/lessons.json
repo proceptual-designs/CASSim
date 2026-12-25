@@ -1225,6 +1225,52 @@
       }
     },
     {
+      "id": "conic-features",
+      "title": "Vertices and asymptotes of a hyperbola",
+      "topic": "Functions and graphs",
+      "course": ["specialist"],
+      "problem": "Graph x²/9 − y²/4 = 1, then find its vertices and asymptotes.",
+      "start": {"pages": ["graphs"]},
+      "steps": [
+        {
+          "say": "Press [menu], then choose Graph entry/edit, then Relation.",
+          "do": [{"key": "menu"}, {"menu": ["Graph entry/edit", "Relation"]}],
+          "why": "A relation is an equation in x and y. It does not have to be a function."
+        },
+        {
+          "say": "Type x^2/9-y^2/4=1 and press [enter].",
+          "do": [{"type": "x^2/9-y^2/4=1"}, {"key": "enter"}],
+          "done": {"holds": "graph:rel1"},
+          "why": "After each power, press [▶] to come back down."
+        },
+        {
+          "say": "Press [menu], then choose Analyze graph, then Analyze conics, then Vertices.",
+          "do": [{"key": "menu"}, {"menu": ["Analyze graph", "Analyze conics", "Vertices"]}],
+          "done": {"holds": "point=(3,0)"},
+          "why": "The vertices are at x = ±3, since 9 = 3².",
+          "expect": "(3,0)"
+        },
+        {
+          "say": "Choose Analyze graph, then Analyze conics again, then Asymptotes.",
+          "do": [{"key": "menu"}, {"menu": ["Analyze graph", "Analyze conics", "Asymptotes"]}],
+          "why": "The labels are to three figures: 0.667 is 2/3, so the asymptotes are y = ±(2/3)x."
+        }
+      ],
+      "challenge": {
+        "problem": "Find the centre of the circle x² + y² − 6x + 4y = 12.",
+        "check": "point=(3,-2)",
+        "answer": [
+          {"key": "menu"},
+          {"menu": ["Graph entry/edit", "Relation"]},
+          {"type": "x^2+y^2-6x+4y=12"},
+          {"key": "enter"},
+          {"key": "menu"},
+          {"menu": ["Analyze graph", "Analyze conics", "Center"]}
+        ],
+        "hint": "Enter it as a relation, then use Center in Analyze conics."
+      }
+    },
+    {
       "id": "table-of-values",
       "title": "A table of values",
       "topic": "Functions and graphs",

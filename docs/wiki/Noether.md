@@ -37,7 +37,7 @@ A menu item that asks for values (Normal Cdf…, Derivative at a point…, Windo
 
 **CASSim ▸ Tutorials** puts a lesson beside the handheld, which is the view it uses while it is on. **Guide me** takes one step at a time, with a ring round the key to press next; **Show me** plays the keys for you; **Test me** sets a problem and checks your answer. Your own document is put aside when a lesson starts and comes back when you press **End**. The keys a step names are drawn like keys, and the screen it expects is drawn as the handheld draws it. The lesson sits right beside the handheld and keeps its size as you go, with its buttons at the bottom; drag the grip in its bottom-right corner to make it wider, narrower, taller or shorter. On a phone or in a narrow window the handheld keeps its full size and the lesson slides in over its screen from the right, leaving the keys free: tap **❯** in the lesson's title to slide it away, and the tab left at the right edge shows the step and the next key; tap the tab to bring the lesson back. During a lesson it slides away by itself as soon as you press a key (but not **ctrl** or **shift** on their own), so you can see what the key did, and it stays away until you tap the tab. The tab says when a step is done (**Step 2 done · tap for step 3**) or the whole lesson is (**Lesson done · tap to see**), and after a key the step does not want it names the key to try for a moment (**Not that key: try** …). **Show me** slides it away as it starts pressing keys. With no lesson running it steps aside while a menu or dialog is open and comes back when it closes. Closing the lesson (its ✕, or **CASSim ▸ Tutorials**, which the CASSim key opens even during a lesson) brings back your own document and the view you were in.
 
-There are 49 lessons, by topic. Each lesson is listed with its topic, such as **Algebra: Solve an equation**, and your own lessons with theirs under My tutorials. The topic choice above the list (it starts at **All topics**) lists one topic's lessons only, and is remembered for next time.
+There are 50 lessons, by topic. Each lesson is listed with its topic, such as **Algebra: Solve an equation**, and your own lessons with theirs under My tutorials. The topic choice above the list (it starts at **All topics**) lists one topic's lessons only, and is remembered for next time.
 
 - **Getting started:** set up for your course, a first calculation, fix a mistake, use the last answer, store and use a value, find a command in the menu.
 - **Algebra:** solve an equation (and restrict its domain), define a function and use it, expand and factorise, solve simultaneous equations, solve an exponential equation.
@@ -109,6 +109,10 @@ To change a unit, put `▶` and the new one last (`▶` is on the **π** key's l
 To make a unit of your own, store it: `_lap:=400_m`, and then `12_lap▶_km`.
 
 CASSim shows results in SI units only: the Eng/US unit system is not built.
+
+### Circles, ellipses, parabolas and hyperbolas
+
+Graph one with **Menu ▸ Graph entry/edit ▸ Relation**, such as `x^2/9-y^2/4=1`, or from the equation templates. Then **Menu ▸ Analyze graph ▸ Analyze conics** marks its center, vertices, foci, axes of symmetry, directrix, asymptotes, radius, eccentricity or latus rectum (its length). Points show their coordinates and lines are dashed, with their equations. A parabola that is a function, such as `f1(x)=x^2`, works too. If the curve has no such feature, a message says so. The marks follow the graph when you change it; right-click one (or press and hold) to delete it.
 
 ### Conditions and logic
 

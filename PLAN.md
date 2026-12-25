@@ -78,7 +78,8 @@ cassim/
                             zoom.py: the Window / Zoom windows and window values; implicit.py: relations in x and y by marching
                             squares and inequality regions filled column by column; diffeq.py (Euler and Runge-Kutta
                             solutions, slope fields); sequences.py (terms of recursive and explicit rules); curves.py
-                            (Trace and Analyze Graph on curves that are not functions)
+                            (Trace and Analyze Graph on curves that are not functions); conics.py (a conic's
+                            features from its equation, for Noether's Analyze conics and Cauchy's Conics)
     doc/                    Document > Problem > Page (and a split page's panes, layouts.py), the versioned JSON serialiser (migrations, replay_steps) and share
                             links. Page types are registered by the device, not named here (decision 0032, M2x step 2)
     device/                 headless device framework: key layers (shift/ctrl/var/menu/doc), menu tree (data-driven), input
@@ -395,7 +396,7 @@ navigation. Apply the same editor to Graphs and verify repeat when Graphs is int
 **Status (2026-11-30):** function graphs are built and usable by touch; the other entry types, Table and Notes are not started.
 - Built: function entry (`f1` to `f99`) with an entry line that hides after Enter or Esc; Window / Zoom; Trace and Analyze Graph with kept results; Actions (Attributes, Text, Coordinates and equations, Calculate); context menus by what was clicked; drags of labels, kept points, their labels and text; curve drags with a mouse or the keypad's pointer and arrows (decision 0034, items 9 and 10); the values at the ends of the axes typed over in place, and a tick spacing for each axis.
 - Touch (FR-GRAPH-007, the phone half): a pan or pinch is moved by the page and drawn once on release. On a Pixel 6 the full drawing follows about 0.2 s after the fingers lift, at any zoom, and about 400 rounds of random gestures gave no freeze (`docs/testing/pixel-6-results.md`). A Chromebook has not been timed.
-- Not built: custom sequences and web plots, Path Plot, Geometry Trace, Analyze Conics, full scene snapshots, and the corpus replay for Trace and Analyze.
+- Not built: custom sequences and web plots, Path Plot, Geometry Trace, full scene snapshots, and the corpus replay for Trace and Analyze.
 - CASSim differs from the device by choice: a drag along an axis rescales that axis alone (the device rescales both about the origin, as run 8 confirmed in both page sizes; Simon, 2026-11-30, confirmed 2026-12-05: rescaling one axis is useful); touch pan, pinch and wheel zoom (decision 0034).
 - Follow-ups: section 12, A14 to A18; and section L of `simulator-todo.md` in the evidence repository.
 

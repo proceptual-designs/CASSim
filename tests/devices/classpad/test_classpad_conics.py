@@ -16,12 +16,13 @@ from cassim.devices.classpad import conics as model
 from cassim.devices.classpad import document, gsolve
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad.ui.app import APP_LABELS, CONICS_APP, ClassPadApp
+from cassim.graph import conics as shapes
 
 type G = Callable[[float, float], float]
 
 
 def shape(g: G) -> model.Conic:
-    return model.conic(model.coefficients(g))
+    return shapes.conic(shapes.coefficients(g))
 
 
 def points(g: G, command: str) -> list[model.Point]:
@@ -30,7 +31,7 @@ def points(g: G, command: str) -> list[model.Point]:
 
 def lines(g: G, command: str) -> list[str]:
     found = model.answers(shape(g), command)
-    return [model.equation_of(a.line, lambda v: f"{v:.6g}") for a in found if a.line]
+    return [shapes.equation_of(a.line, lambda v: f"{v:.6g}") for a in found if a.line]
 
 
 def value(g: G, command: str) -> float:
@@ -68,9 +69,9 @@ def test_the_guides_parabola() -> None:
     assert lines(parabola, model.SYMMETRY) == ["y=1"]
     assert value(parabola, model.LATUS) == pytest.approx(0.5)
     assert value(parabola, model.ECCENTRICITY) == 1
-    found = model.crossings(model.coefficients(parabola), model.X_INTERCEPT)
+    found = model.crossings(shapes.coefficients(parabola), model.X_INTERCEPT)
     assert [a.point for a in found] == [(0, 0)]
-    found = model.crossings(model.coefficients(parabola), model.Y_INTERCEPT)
+    found = model.crossings(shapes.coefficients(parabola), model.Y_INTERCEPT)
     assert [a.point for a in found] == [(0, 0), (0, 2)]
 
 
@@ -174,13 +175,13 @@ def test_any_parabola_is_as_far_from_focus_as_directrix(
     ],
 )
 def test_fitting_a_form(g: G, form: str, text: str) -> None:
-    assert model.fit(model.coefficients(g), form) == text
+    assert model.fit(shapes.coefficients(g), form) == text
 
 
 @pytest.mark.parametrize("form", ["circle_1", "vertical_parabola_1", "vertical_hyperbola"])
 def test_a_form_that_does_not_fit(form: str) -> None:
     with pytest.raises(ValueError, match="cannot be written"):
-        model.fit(model.coefficients(ellipse), form)
+        model.fit(shapes.coefficients(ellipse), form)
 
 
 @pytest.mark.parametrize(
@@ -195,7 +196,7 @@ def test_a_form_that_does_not_fit(form: str) -> None:
 )
 def test_what_is_not_a_conic(g: G) -> None:
     with pytest.raises(ValueError, match="not the equation"):
-        model.coefficients(g)
+        shapes.coefficients(g)
 
 
 def test_points_and_pairs_of_lines_have_no_features() -> None:
@@ -210,7 +211,7 @@ def test_points_and_pairs_of_lines_have_no_features() -> None:
 
 
 def test_x_cal_and_y_cal() -> None:
-    found = model.coefficients(ellipse)
+    found = shapes.coefficients(ellipse)
     xs = [a.point for a in model.crossings(found, model.X_CAL, 0.5)]
     assert xs[0] == pytest.approx((1 - math.sqrt(3), 0.5))
     assert [a.point for a in model.crossings(found, model.Y_CAL, 1)] == [(1, -1), (1, 1)]
@@ -318,7 +319,7 @@ def test_what_will_not_do_is_said(monkeypatch: pytest.MonkeyPatch) -> None:
     for text in ("", "x^2+y^2", "y=x^3", "y=2x+1"):
         app.conics.fill("equation", text)
         assert not asyncio.run(app.conics.make_graph())
-    assert notices == [model.NO_EQUATION] * 2 + [model.NOT_CONIC] * 2
+    assert notices == [model.NO_EQUATION] * 2 + [shapes.NOT_CONIC] * 2
     app.conics.menu(model.FOCUS)
     assert notices[-1] == "Draw the graph first."
     app.conics.fill("equation", "x^2+y^2=4")
@@ -398,5 +399,5 @@ def test_conics_of_any_size(g: G, kind: str, a: float, b: float) -> None:
     "g", [lambda x, y: x + y - 1, lambda x, y: x * x + math.sin(y), lambda x, _: 1e9 * x - 3]
 )
 def test_what_is_not_a_conic_is_still_refused(g: G) -> None:
-    with pytest.raises(ValueError, match=model.NOT_CONIC):
-        model.coefficients(g)
+    with pytest.raises(ValueError, match=shapes.NOT_CONIC):
+        shapes.coefficients(g)

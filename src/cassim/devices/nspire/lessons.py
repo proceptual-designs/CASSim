@@ -479,7 +479,7 @@ def _marked(graphs: Graphs, wanted: list[float]) -> bool:
     """Whether Analyze Graph has marked the point `wanted` on the page."""
     for item in graphs.objects:
         found = graph_analyze.result(graphs, item)
-        point = found.point if found is not None else None
+        point = found.point if found is not None and found.line is None else None
         if point is not None and all(
             _close(a, b, _POINT_TOLERANCE) for a, b in zip(point, wanted, strict=True)
         ):
@@ -963,7 +963,9 @@ class LessonRun:
             return self.state.form is not None and self.state.form.title == value
         if name.startswith("graph:"):
             found = [f for f in graphs.functions if f.name == name[6:]] if graphs else []
-            return bool(found) and found[0].compiled is not None and found[0].visible
+            if not found or not found[0].visible:
+                return False
+            return found[0].compiled is not None or (found[0].kind != "function" and found[0].drawn)
         if name == "window" and graphs is not None:
             window = graphs.window
             have = (window.x_min, window.x_max, window.y_min, window.y_max)

@@ -44,7 +44,7 @@ from cassim.devices.nspire.pages import (
 )
 from cassim.devices.nspire.pages.graph_curves import DIFFEQ, SEQUENCE
 from cassim.doc.document import PageType
-from cassim.graph import diffeq, implicit
+from cassim.graph import conics, diffeq, implicit
 from cassim.graph.sampling import (
     FINE,
     ROUGH,
@@ -419,6 +419,7 @@ class Graphs:
         self.objects: list[graph_analyze.AnalysisObject] = []
         # Results on graphs that are not functions, by what they were worked out from
         self.worked_out: dict[object, graph_analyze.Result | None] = {}
+        self.conics: dict[object, conics.Conic] = {}  # the graphs that are conics, or not
         # Scatter plots' list expressions: the variables' revisions they were asked for at,
         # and their numbers
         # In the browser the Problem's pages share them: whichever page is shown takes the

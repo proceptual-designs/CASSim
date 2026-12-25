@@ -173,7 +173,7 @@ A check is a name, `=` and a value. Several can be joined: with ` & ` on Noether
 | `history=2` | the Calculator page has two lines |
 | `setting:angle=degree` | a Document Setting has this value |
 | `form=Window settings` | that dialog is open |
-| `graph:f1` | f1 is drawn |
+| `graph:f1` | f1 is drawn (`graph:rel1` for a relation) |
 | `window=-4,8,-12,10` | the graph window is this |
 | `point=(2,-9)` | Analyze Graph has marked this point |
 | `table=0,1` | the function table shows, starting at 0 in steps of 1 (`table` alone: any table) |
