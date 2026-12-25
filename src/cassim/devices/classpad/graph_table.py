@@ -16,7 +16,8 @@ A line's type (the ▼ beside `y=`; check 4, P12) changes its label and what it 
 polar graph in θ from tθ min to tθ max, `xt=` a parametric one (with its `yt` in `expression2`)
 over the same range, `x=` x as a function of y, and `y>` `y<` `y≥` `y≤` the region above or below
 y = f(x), shaded pale in the line's colour with the boundary dotted for a strict one. Still to
-come: the other sheets and `y◆`. The x inequalities shade right or left of x = f(y).
+come: the other sheets. `y◆` shades between two functions (`shade`).
+The x inequalities shade right or left of x = f(y).
 Nothing here imports Flet.
 """
 
@@ -151,16 +152,22 @@ DEFAULT_SCALES = Scales()
 # inequality (check 4, P12)
 Y_TYPE, POLAR, PARAMETRIC, X_TYPE = "y=", "r=", "xt=", "x="
 INEQUALITIES = ("y>", "y<", "y≥", "y≤", "x>", "x<", "x≥", "x≤")
+SHADE = "y◆"  # the region between two functions (`shade`)
 _STRICT = ("y>", "y<", "x>", "x<")
 _TYPES: dict[str, tuple[str, str]] = {
     Y_TYPE: ("y", "x"),
     POLAR: ("r", "θ"),
     PARAMETRIC: ("xt", "t"),
     X_TYPE: ("x", "y"),
+    SHADE: ("y", "x"),
     **{kind: (kind[0], "x" if kind[0] == "y" else "y") for kind in INEQUALITIES},
 }
 TYPES = tuple(_TYPES)
 _SHADE = 0.25  # an inequality's shading: the line's colour, pale
+
+
+type Bounds = tuple[float, float]
+EVERYWHERE: Bounds = (-math.inf, math.inf)
 
 
 @dataclass
@@ -180,6 +187,12 @@ class GraphFunction:
     expression2: str = ""  # a parametric line's yt
     source2: str | None = None
     compiled2: CompiledFunction | None = field(default=None, repr=False, compare=False)
+    bounds: Bounds = EVERYWHERE  # a `y◆` line's x from and to
+
+    @property
+    def second_needed(self) -> bool:
+        """A line of two functions: xt and yt, or a shaded region's lower and upper."""
+        return self.kind in (PARAMETRIC, SHADE)
 
     @property
     def number(self) -> str:
@@ -224,11 +237,12 @@ class GraphFunction:
     @property
     def ready(self) -> bool:
         """Defined well enough to draw: a parametric line needs both its parts."""
-        return self.compiled is not None and (self.kind != PARAMETRIC or self.compiled2 is not None)
+        return self.compiled is not None and (not self.second_needed or self.compiled2 is not None)
 
     def clear(self) -> None:
         self.expression, self.source, self.error, self.compiled = "", None, "", None
         self.expression2, self.source2, self.compiled2 = "", None, None
+        self.bounds = EVERYWHERE
 
     def stroke(self, colour: str) -> Stroke:
         """How the line is drawn in its style, in the scene colour `colour`; a strict
@@ -256,6 +270,7 @@ class GraphTable:
     picture2: dict[str, tuple[str, CompiledFunction | None]] = field(
         default_factory=dict, repr=False, compare=False
     )  # each graph's type and a parametric one's yt, as last drawn
+    picture_bounds: dict[str, Bounds] = field(default_factory=dict, repr=False, compare=False)
 
     def named(self, name: str) -> GraphFunction:
         found = next((f for f in self.functions if f.name == name), None)
@@ -277,6 +292,7 @@ class GraphTable:
         """Draw the graphs as the Graph Editor has them now (the draw button)."""
         self.picture = {f.name: f.compiled for _, f in self.plotted() if f.compiled is not None}
         self.picture2 = {f.name: (f.kind, f.compiled2) for _, f in self.plotted()}
+        self.picture_bounds = {f.name: f.bounds for _, f in self.plotted()}
 
     def shown(self) -> list[tuple[str, CompiledFunction]]:
         """The graphs on the screen, in the editor's order: the picture last drawn."""
@@ -344,6 +360,10 @@ class GraphTable:
                 curves.extend(_polar(compiled, viewport, self.theta, stroke, angle))
             elif kind == PARAMETRIC and second is not None:
                 curves.extend(_parametric(compiled, second, viewport, self.theta, stroke))
+            elif kind == SHADE and second is not None:
+                kept = self.picture_bounds if self.picture is not None else {}
+                bounds = kept.get(name, function.bounds)
+                curves.extend(_between(compiled, second, bounds, viewport, colour))
             elif kind == X_TYPE:
                 curves.extend(_of_y(compiled, viewport, stroke))
             elif kind in INEQUALITIES and kind[0] == "x":
@@ -408,6 +428,44 @@ def _shaded(function: CompiledFunction, viewport: Viewport, kind: str, colour: s
     to the screen, so a column whose boundary is far off screen is all shaded or not at all:
     y1<x² is shaded right across the default window (batch review)."""
     return _column_fills(function, viewport, above=kind in ("y>", "y≥"), colour=colour)
+
+
+def _between(
+    lower: CompiledFunction,
+    upper: CompiledFunction,
+    bounds: Bounds,
+    viewport: Viewport,
+    colour: str,
+) -> list[Fill]:
+    """A `y◆` line: the region between two functions over its bounds, pale and with no outline
+    (check 6, AV8); where either is undefined it breaks."""
+    window, width, height = viewport.window, viewport.width, viewport.height
+    low, high = max(bounds[0], window.x_min), min(bounds[1], window.x_max)
+    if low >= high:
+        return []
+    fills: list[Fill] = []
+    run: list[tuple[tuple[float, float], tuple[float, float]]] = []
+
+    def close() -> None:
+        if len(run) >= 2:  # noqa: PLR2004 (a region needs two columns)
+            edge = [first for first, _ in run] + [last for _, last in reversed(run)]
+            fills.append(Fill(tuple(edge), colour, _SHADE))
+        run.clear()
+
+    columns = max(2, math.ceil(width * (high - low) / (window.x_max - window.x_min)))
+    for column in range(columns + 1):
+        x = low + (high - low) * column / columns
+        ends = _value(lower, x), _value(upper, x)
+        if not all(math.isfinite(y) for y in ends):
+            close()
+            continue
+        first, last = (
+            window.to_screen(x, min(max(y, window.y_min), window.y_max), width, height)
+            for y in ends
+        )
+        run.append((first, last))
+    close()
+    return fills
 
 
 def _shaded_across(

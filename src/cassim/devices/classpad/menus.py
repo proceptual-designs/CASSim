@@ -465,12 +465,14 @@ MORE = "◆"  # the menu at the end of the bar
 CLEAR_ALL = "Clear All"  # Edit's last item, and the title of the question it asks
 EDITOR_WINDOW, GRAPH_WINDOW, TABLE_WINDOW = "editor", "graph", "table"
 _INEQUALITIES = tuple(
-    Choice(f"{side}{sign}Type") for side in ("y", "x") for sign in (">", "<", "≥", "≤")
+    Choice(f"{side}{sign}Type", f"type:{side}{sign}")
+    for side in ("y", "x")
+    for sign in (">", "<", "≥", "≤")
 )
 # The Graph Editor's ▼ beside `y=`: a palette of the line types, three to a row, in the device's
-# order (check 3, O7). CASSim draws every type but `y◆`, which is greyed (check 4, P12)
+# order (check 3, O7); `y◆` shades between two functions (`shade`; check 6, AV8)
 GRAPH_TYPES = ("y=", "y>", "x>", "xt=", "y<", "x<", "r=", "y≥", "x≥", "x=", "y≤", "x≤", "y◆")
-BUILT_TYPES = frozenset(GRAPH_TYPES) - {"y◆"}
+BUILT_TYPES = frozenset(GRAPH_TYPES)
 GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
     EDITOR_WINDOW: (
         ("File", (Choice("Open Graph Memory"), Choice("Save Graph Memory"))),
@@ -487,19 +489,19 @@ GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
         (
             "Type",
             (
-                Choice("y=Type", "y_type"),
-                Choice("r=Type"),
-                Choice("ParamType"),
-                Choice("x=Type"),
+                Choice("y=Type", "type:y="),
+                Choice("r=Type", "type:r="),
+                Choice("ParamType", "type:xt="),
+                Choice("x=Type", "type:x="),
                 Choice("Inequality", items=_INEQUALITIES),
-                Choice("ShadeType"),
+                Choice("ShadeType", "type:y◆"),
             ),
         ),
         (
             MORE,
             (
                 Choice("Dynamic Graph"),
-                Choice("Draw Shade"),
+                Choice("Draw Shade", "draw_shade"),
                 Choice("Built-In"),
                 Choice(
                     "Sheet", items=(Choice("Clear Sheet", "clear_editor"), Choice("Default Name"))
@@ -528,7 +530,7 @@ GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
                 Choice("Clear Picture"),
                 Choice("Fade I/O"),
                 Choice("Dynamic Graph"),
-                Choice("Draw Shade"),
+                Choice("Draw Shade", "draw_shade"),
                 Choice("ReDraw", "redraw"),
             ),
         ),

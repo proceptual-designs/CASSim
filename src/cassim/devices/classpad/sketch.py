@@ -42,9 +42,16 @@ MENU: tuple[tuple[str, str], ...] = (
     ("Horizontal", "horizontal"),
 )
 LABELS = {action: label for label, action in MENU}
+LABELS["distance"] = "Distance"  # G-Solve's, which waits for two taps as Line does
 NEEDS = {"vertical": "x", "horizontal": "y"}  # a value asked for at once
 POINTER = frozenset({"tangent", "normal"})  # a pointer and a live line, fixed by EXE
-TAPS = {"plot": 1, "line": 2, "circle": 2, "text": 1}  # the taps on the graph each takes
+TAPS = {
+    "plot": 1,
+    "line": 2,
+    "circle": 2,
+    "text": 1,
+    "distance": 2,
+}  # the taps on the graph each takes
 KEPT_THROUGH_A_NEW_WINDOW = frozenset(
     {"point", "line", "vertical", "curve", "circle", "text", "fixed"}
 )
@@ -61,6 +68,7 @@ class Mark:
     kind: str  # "point", "segment", "line" (y = slope·x + intercept), "vertical" (x = at),
     # "curve" (`points`, in the graph's coordinates; a None breaks it; `name` the graph it is
     # the inverse of), "circle" (centre x, y through x2, y2), "text" (`text` at x, y) or
+    # "cross" (an end of G-Solve's Distance), or
     # "fixed" (a point Trace's EXE leaves: a red dot with its `text`, `(0.1,0.01)`, above)
     x: float = 0.0
     y: float = 0.0
@@ -167,6 +175,18 @@ def kept_through(marks: list[Mark], function_of: Callable[[str], Function | None
     return kept
 
 
+def _pointed(mark: Mark, x: float, y: float) -> tuple[Shape, ...]:
+    """A point an answer left at (x, y) on the screen: a Distance end's cross, or Trace's
+    fixed dot with its coordinates above."""
+    if mark.kind == "cross":
+        arms = ((x - 4, y - 4), (x + 4, y + 4), (x - 4, y + 4), (x + 4, y - 4))
+        return (Segments(arms, Stroke("pointer", 2.0)),)
+    dot = 2 * _DOT
+    square = ((x - dot, y - dot), (x + dot, y - dot), (x + dot, y + dot), (x - dot, y + dot))
+    words = Label(x, y - 16, mark.text, size=11, colour="ink", align=Align.CENTRE)
+    return Fill(square, "fixed", 1.0), words
+
+
 def layer(marks: list[Mark], window: Window, width: float, height: float) -> Layer:
     """The sketches in screen pixels, clipped to the window by the canvas."""
     if width <= 0 or height <= 0:
@@ -187,17 +207,8 @@ def layer(marks: list[Mark], window: Window, width: float, height: float) -> Lay
             extra.append(Fill(square, "sketch", 1.0))
         elif mark.kind == "text":
             extra.append(Label(*px(mark.x, mark.y), mark.text, size=12, colour="sketch"))
-        elif mark.kind == "fixed":
-            x, y = px(mark.x, mark.y)
-            dot = 2 * _DOT
-            square = (
-                (x - dot, y - dot),
-                (x + dot, y - dot),
-                (x + dot, y + dot),
-                (x - dot, y + dot),
-            )
-            extra.append(Fill(square, "fixed", 1.0))
-            extra.append(Label(x, y - 16, mark.text, size=11, colour="ink", align=Align.CENTRE))
+        elif mark.kind in {"fixed", "cross"}:
+            extra.extend(_pointed(mark, *px(mark.x, mark.y)))
         elif mark.kind == "circle":
             (cx, cy), (ex, ey) = px(mark.x, mark.y), px(mark.x2, mark.y2)
             r = math.hypot(ex - cx, ey - cy)
