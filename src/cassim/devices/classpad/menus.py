@@ -492,7 +492,13 @@ CLEAR_SHEET = "Clear Sheet"  # an item, and the title of its question
 DELETE_TABLE = "Delete Table"  # an item, and the title of its question
 GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
     EDITOR_WINDOW: (
-        ("File", (Choice("Open Graph Memory"), Choice("Save Graph Memory"))),
+        (
+            "File",
+            (
+                Choice("Open Graph Memory", "open_memory"),
+                Choice("Save Graph Memory", "save_memory"),
+            ),
+        ),
         (
             "Edit",
             (

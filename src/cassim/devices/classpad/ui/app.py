@@ -133,6 +133,7 @@ from cassim.devices.classpad.ui.conics_view import ConicsView
 from cassim.devices.classpad.ui.diffeq_view import DiffEqView
 from cassim.devices.classpad.ui.eactivity_view import EActivityView
 from cassim.devices.classpad.ui.financial_view import FinancialView
+from cassim.devices.classpad.ui.graph_memory import GraphMemory
 from cassim.devices.classpad.ui.graph_sheets import GraphSheets
 from cassim.devices.classpad.ui.numsolve_view import NumSolveView
 from cassim.devices.classpad.ui.sequence_view import SequenceView
@@ -385,6 +386,7 @@ class ClassPadApp:
             self.link_graph, visible=False, expand=True, alignment=ft.Alignment.BOTTOM_LEFT
         )
         self.graph_place = "lower"  # where the graph is on the page: "lower", "link" or ""
+        self.memory = GraphMemory(self)  # File ▸ Save and Open Graph Memory
         self.sheets = GraphSheets(self)  # the Graph Editor's tabs
         self.summary = SummaryView(self)  # the Summary Table, in the lower half
         self.table_cursor = TableCursor()
@@ -1491,6 +1493,8 @@ class ClassPadApp:
                 "Are you sure?",
                 lambda: self.clear_graph_editor(self.graph.front),
             ),
+            "save_memory": self.memory.open_save,
+            "open_memory": self.memory.open_open,
             "default_name": lambda: self.sheets.name(self.graph.sheet, ""),
             "clear_graph": lambda: self.confirm(menus.CLEAR_ALL, "Are you sure?", self.clear_graph),
             "redraw": self.draw_graphs,
@@ -6859,9 +6863,7 @@ class ClassPadApp:
             name,
             self.calculator.settings,
             self.area.entries(),
-            [document.Graph(f.name, f.expression, f.checked, f.style, f.colour, f.kind,
-                            f.expression2)
-             for f in self.graph.functions if f.expression],
+            self.graph_lines(),
             (w.x_min, w.x_max, w.y_min, w.y_max),
             table=None if self.table_input == TableInput() else (
                 self.table_input.start, self.table_input.end, self.table_input.step
@@ -6870,6 +6872,7 @@ class ClassPadApp:
                 self.graph.scales.x, self.graph.scales.y
             ),
             sheet=self.graph.sheet,
+            memory=self.memory.kept,
             sheet_names=[
                 (at, name)
                 for at, name in enumerate(self.graph.sheet_names)
@@ -6922,6 +6925,32 @@ class ClassPadApp:
                 self.use_settings(chosen)
         self.restored = True
 
+    def graph_lines(self) -> list[document.Graph]:
+        """The Graph Editor's lines that hold something, as a document keeps them."""
+        return [
+            document.Graph(
+                f.name, f.expression, f.checked, f.style, f.colour, f.kind, f.expression2
+            )
+            for f in self.graph.functions
+            if f.expression
+        ]
+
+    async def replace_graph_lines(self, lines: Iterable[document.Graph]) -> None:
+        """Open Graph Memory: the lines on every sheet replaced; the draw button draws them."""
+        gone = [f.label for f in self.graph.functions if f.expression]
+        gone += [f.label2 for f in self.graph.functions if f.expression2]
+        for label in gone:
+            await self.calculator.define_graph(label, "")
+        fresh = GraphTable(picture={})
+        self.graph.functions, self.graph.picture, self.graph.points = fresh.functions, {}, None
+        self.sliders, self.graph_part2, self.graph_kind = [], False, Y_TYPE
+        self.analysis, self.shaded = None, []
+        self.clear_sketches()
+        self._open_graph_lines(lines)
+        await self._define_graphs()
+        self.table_kept = None
+        self.refresh()
+
     def _open_graph_lines(self, lines: Iterable[document.Graph]) -> None:
         """A document's lines in the Graph Editor, its front sheet's shown."""
         for saved in lines:
@@ -6961,6 +6990,7 @@ class ClassPadApp:
             self.table_input = TableInput(*kept.table) if kept.table else TableInput()
             self.table_cursor = TableCursor()
             self.graph_format = kept.graph_format
+            self.memory.kept = dict(kept.memory)
             self._open_graph_lines(kept.graphs)
             self.sliders = [dynamic.Slider(*bar) for bar in kept.sliders]
             self.stored = {*kept.variables, *(slider.name for slider in self.sliders)}
