@@ -94,7 +94,7 @@ Greyed menu items are on the handheld but not in CASSim yet. [[What works and wh
 
 ### Vectors by length and direction
 
-Type a vector as `[length,∠angle]` and CASSim gives its parts: `[2,∠π/3]` is `[1  √3]`, so you can add it to another vector or use it in `dotP(`. In three dimensions, `[r,∠θ,z]` and `[r,∠θ,∠φ]` work too, with φ measured from the z axis. The angle is in the document's angle unit, and `°` after it means degrees whatever the unit. `∠` is in the keypad's symbol list, or type `@<`.
+Type a vector as `[length,∠angle]` and CASSim gives its parts: `[2,∠π/3]` is `[1  √3]`, so you can add it to another vector or use it in `dotP(`. In three dimensions, `[r,∠θ,z]` and `[r,∠θ,∠φ]` work too, with φ measured from the z axis. The angle is in the document's angle unit, and `°` after it means degrees whatever the unit. `∠` is in the **π** key's list; on a computer, type `@<`.
 
 To see a vector's length and direction, put `▶Polar` after it (typed `@>Polar`): `[1,1]▶Polar` is `[√2 ∠π/4]`. Only the display changes, so `ans` is still `[1  1]`.
 
