@@ -193,6 +193,12 @@ def test_pages_and_problems_render_fold_and_scroll(
     ):
         app.press("ctrl+i")
         app.press(key)
+        if name == "Program Editor":  # it asks for the program's name first (FR-PROG-002)
+            box = page.get_by_role("textbox", name="Name")
+            box.click()
+            app.type_text("area")
+            expect(box).to_have_value("area")
+            button(page, "OK").click()
         expect(page_button(page, f"1.{number}", name)).to_be_attached()
     app.press("ctrl+alt+i")
     app.press("1")

@@ -150,7 +150,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-GRAPH-008 | Should | `tests/app/test_flet_events.py`, `tests/devices/classpad/test_classpad_graph_feedback.py`, `tests/devices/nspire/test_graphs_view.py` and 7 more |
 | FR-NOTE-001 | Should | `tests/devices/nspire/test_notes_page.py` |
 | FR-PROG-001 | Could | `tests/devices/nspire/test_programs_page.py`, `tests/unit/test_programs.py` |
-| FR-PROG-002 | Could | `tests/devices/nspire/test_program_page.py` |
+| FR-PROG-002 | Could | `tests/devices/nspire/test_program_page.py`, `tests/e2e/test_sidebar_browser.py` |
 | FR-DEV-001 | Must | `tests/app/test_keyboard.py`, `tests/device/test_calculator.py`, `tests/device/test_editor.py` and 8 more |
 | FR-DEV-002 | Must | `tests/app/test_flet_diff.py`, `tests/devices/classpad/test_classpad_client.py`, `tests/devices/nspire/test_computer_columns.py` and 1 more |
 | FR-DEV-003 | Should | `tests/app/test_fold.py`, `tests/app/test_orientation.py`, `tests/app/test_screen_form_drawing.py` and 9 more |
