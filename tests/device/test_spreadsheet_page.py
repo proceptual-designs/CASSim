@@ -2204,7 +2204,7 @@ def test_the_random_list_math_and_list_operations_submenus():
         ("Cumulative sum list", True),
         ("Difference list", True),
         ("Augment", True),
-        ("Convert matrix to list", False),
+        ("Convert matrix to list", True),
         ("Left", True),
         ("Mid", True),
         ("Right", True),
@@ -2517,3 +2517,36 @@ def test_undo_on_the_sheet_reaches_the_shade_page_too():
     keys(state, "undo")
     assert len(state.document.problems[0].pages) == 2
     assert state.document.current.model is sheet
+
+
+def test_select_formula_range_points_at_cells_for_a_formula() -> None:
+    """FR-SHEET-008, Actions ▸ Select ▸ 3: for the keypad, which has no F2. Greyed unless a
+    formula is being typed."""
+
+    def item(state) -> bool:
+        state.run(Binding("open_menu", "menu"))
+        assert state.menu is not None
+        found = state.menu.root.items[0].items[2].items[2]
+        assert found.label == "Select formula range"
+        return found.enabled
+
+    state = sheet_app()
+    sheet = sheet_of(state)
+    assert not item(state)
+    state.menu = None
+    sheet.go((B, 1))
+    state.run(Binding("insert", "=sum(a1"))
+    assert item(state)
+    keys(state, "1", "3", "3")
+    state.run(Binding("select_cells", "row:1"))
+    assert sheet.editing == "=sum(a1:a2)"
+
+
+def test_convert_matrix_to_list_starts_a_column_formula() -> None:
+    state = sheet_app()
+    sheet = sheet_of(state)
+    sheet.go((B, 2))
+    state.run(Binding("open_menu", "menu"))
+    keys(state, "3", "7", "4")
+    assert sheet.cursor == (B, FORMULA_ROW)
+    assert sheet.editing in ("=mat▶list(", "=mat▶list()")

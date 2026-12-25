@@ -686,6 +686,8 @@ class Spreadsheet:
                 enabled = graph
             elif item.action == "sheet" and item.arg == "insert_cell" and in_results:
                 enabled = False  # grey in a results column (run 6, R6-C8)
+            elif item.action == "sheet_ref_mode":
+                enabled = self._formula_editing() and not (self.editor and self.editor.in_string)
             elif menu and key in MENU_ENABLED_FOR and item is not root:
                 enabled = enabled and kind in MENU_ENABLED_FOR[key]
             if items == item.items and enabled == item.enabled:
@@ -897,6 +899,7 @@ class Spreadsheet:
             "sheet_choose": self._resend,
             "sheet_tap": self.tap,
             "sheet_drag": self.drag,
+            "sheet_ref_mode": lambda _: None,  # only while a formula is typed
             "sheet_bar": lambda _: self.edit_bar(),
         }
 
@@ -937,7 +940,7 @@ class Spreadsheet:
             "paste": self._paste_editing,
             "place": lambda target: self._place(target, extend=False),
             "extend": lambda target: self._place(target, extend=True),
-            "sheet_ref_mode": lambda _: self.toggle_reference_mode(),
+            "sheet_ref_mode": self._reference_mode_key,
             "sheet_ref_fixed": lambda _: self.toggle_reference_fixed(),
             "sheet_bar": lambda _: self.edit_bar(),
         }
@@ -1167,6 +1170,11 @@ class Spreadsheet:
         self._edit_arrow(
             amount if axis == "col" else 0, amount if axis == "row" else 0, extend=True
         )
+
+    def _reference_mode_key(self, arg: str) -> None:
+        """F2 turns pointing at cells on and off; Select formula range (`on`) only turns it on."""
+        if arg != "on" or not self._can_point():
+            self.toggle_reference_mode()
 
     def toggle_reference_mode(self) -> None:
         self.selected = False
