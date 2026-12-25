@@ -98,9 +98,8 @@ from cassim.devices.nspire.ui.state import (
     System,
 )
 from cassim.devices.nspire.ui.views import (
+    FONTS,
     POINTER_TICK,
-    SYMBOL_FONT,
-    SYMBOL_FONT_FILE,
     CalculatorView,
     label_text,
     settings_dialog,
@@ -380,7 +379,7 @@ class App:
         self.starting = True  # refresh callbacks can run before the autosave has been recovered
         page = self.page
         page.title = f"{about.product_name()} Noether"
-        page.fonts = {SYMBOL_FONT: SYMBOL_FONT_FILE}
+        page.fonts = dict(FONTS)
         page.theme_mode = ft.ThemeMode.DARK
         page.bgcolor = self.theme.background
         page.padding = 0
@@ -1044,7 +1043,8 @@ class App:
         if self.sink_focused and self.soft_keyboard and binding.action in _SINK_KEYS:
             return  # typed into the hidden box: on_sink turns it into keys
         notes = state.notes
-        if notes is not None and notes.focused and binding.action in _NOTE_KEYS:
+        covered = state.covered  # a dialog or a menu over the page has the keys
+        if notes is not None and notes.focused and not covered and binding.action in _NOTE_KEYS:
             return  # typed into the Notes page's text box, which keeps it itself
         if self.busy:  # Esc cancels the run and what was typed after it; other keys wait
             if binding.action == "escape":
@@ -1506,7 +1506,7 @@ class App:
         calculator = next(
             (
                 model
-                for page in problem.pages
+                for page in problem.apps
                 if (model := calculator_of(page)) is not None
                 and model.pending is None
                 and model.error is None

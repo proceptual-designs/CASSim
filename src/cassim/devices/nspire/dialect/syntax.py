@@ -25,6 +25,7 @@ SYNTAX = Syntax(
             ">=": "≥",
             "/=": "≠",
             "->": "→",
+            "=:": "→",
             "@>": "▶",
             "@<": "∠",
             "►": "▶",  # the guide's glyph; ▶ is the one the handheld shows
@@ -42,6 +43,8 @@ SYNTAX = Syntax(
     ),
     postfix_at=MappingProxyType({"t": "ᵀ", "r": "ʳ", "g": "ᵍ", "d": "°"}),
     at_constants=MappingProxyType({"e": "ⅇ", "i": "ⅈ"}),
+    programs=True,
+    letter_names=MappingProxyType({"theta": "θ"}),  # emulator run 8, D1 F2
     word_operators=frozenset({"and", "or", "not", "xor", "nor", "nand"}),
     one_char_names=_NSPIRE_ONE_CHAR_NAMES,
     not_name_chars=_NSPIRE_ONE_CHAR_NAMES | frozenset("ᵀʳᵍᴇ"),
@@ -57,5 +60,7 @@ SYNTAX = Syntax(
     sum_argument_factored=True,  # `f(x+h)` is `(x+h)·(x+h-3)` (tutorials check, T10)
     functions_of_matrices=True,
     number_added_to_diagonal=True,
+    squares_make_one=True,
+    units=True,  # `3_m`, `2_km▶_m`, `tmpCnv(100_°C,_°F)` (Catalog run 9, part F)
     stored_values_follow=True,  # `a:=x+1`, `x:=2`: a is 3 (check 6)
 )

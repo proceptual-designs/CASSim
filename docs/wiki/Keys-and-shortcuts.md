@@ -51,6 +51,16 @@ for itself: most browsers keep Ctrl+N (new window) and Ctrl+T (new tab). Use the
 on-screen keypad in that case. On some keyboard layouts, Ctrl+Alt also acts as AltGr, so
 Ctrl+Alt+I may conflict with typing.
 
+### Pages with several applications
+
+| Key | What it does |
+|---|---|
+| Ctrl+K | Go to the next application on the page (on the keypad: ctrl then **tab**) |
+| Ctrl+4 | Group: put the next page beside this one, on one page |
+| Ctrl+6 | Ungroup: give each application a page of its own |
+
+Most browsers keep Ctrl+4 and Ctrl+6 for their tabs: use **Doc ▸ Page layout**, or the keypad's ctrl and then the number.
+
 ### Graphs
 
 | Key | What it does |
@@ -78,6 +88,15 @@ Tap the graph to give it the keys again, or tap the table to give them back. Wit
 On the spreadsheet, right-click a cell or row number for its CASSim context menu. Hold the
 physical keyboard's Ctrl key while right-clicking to use the browser's menu instead. This is
 different from the on-screen keypad's ctrl key; browser or system gestures may vary by platform.
+
+### Program Editor
+
+| Key | What it does |
+|---|---|
+| Ctrl+B | Check the syntax and store the function or program |
+| Ctrl+F | Find some text |
+| Ctrl+G | Go to a line |
+| Ctrl+R | Store it, then type its name on a Calculator page |
 
 ### Notes
 

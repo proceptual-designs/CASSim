@@ -74,7 +74,7 @@ Mac users substitute Cmd for ctrl. "Hand" is the handheld keypad (in CASSim, Han
 | ctrl+E | Insert chem box (Notes) | A, B, C | Won't | |
 | ctrl+F, ctrl+H | Find, replace (program editor) | A | M7 | |
 | ctrl+B, ctrl+R | Check syntax and store, run (program editor) | A | M7 | |
-| ctrl+4, ctrl+6, ctrl+K, ctrl+Tab | Split screen, select page | A, B, C | M2e | |
+| ctrl+4, ctrl+6, ctrl+K, ctrl+Tab | Group, Ungroup, Select app, next pane of a split page | A, B, C | built 2026-12-26 | In CASSim ctrl+K goes to the next pane at once |
 
 ## 5. Typed spellings (the parser reads these; no device model needed)
 `pi` π, `theta` θ, `infinity` ∞, `<=` ≤, `>=` ≥, `/=` ≠, `=>` ⇒, `<=>` ⇔, `=:` →, `abs(` , `sqrt(`, `sumSeq(`, `prodSeq(`, `arcsin(`, `@e`, `@E`, `@t`, `@r`, `@d`, `@g`, `@<`, `@>`, `@i`, `@c1`, `@n1`. Already in the corpus and `to_ascii` (decision 0007).

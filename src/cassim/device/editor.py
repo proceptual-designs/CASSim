@@ -19,6 +19,7 @@ from enum import StrEnum
 
 from cassim.core.builtin_names import is_builtin, spelling
 from cassim.core.dialect import default_dialect
+from cassim.core.syntax import PROGRAM_WORDS
 from cassim.device.accents import next_accent
 from cassim.device.templates import GRIDS, SPECS, WALKED, Kind, spec_of
 
@@ -127,14 +128,14 @@ class Editor:
 
     @property
     def in_string(self) -> bool:
-        """Whether the cursor is inside quoted text."""
+        """Whether the cursor is inside quoted text, or a comment."""
         row = self.root
         prefix = ""
         for index, slot in self.path:
             prefix += linear_text(row[:index])
             row = _template(row[index]).slots[slot]
         prefix += linear_text(row[: self.pos])
-        return prefix.count('"') % 2 == 1
+        return quoted_at_end(prefix)
 
     def _parent(self) -> Template:
         row = self.root
@@ -942,8 +943,10 @@ class Editor:
         return missing_closers(self.root)
 
     def complete_brackets(self) -> None:
-        """Close the brackets left open at the end of the line (what Enter does)."""
-        self.root.extend(self.missing_closers())
+        """Close the brackets left open at the end of the line (what Enter does), before any
+        comment there."""
+        maths, remark = split_comment(self.root)
+        self.root[:] = [*maths, *self.missing_closers(), *remark]
 
     def latex(
         self, *, cursor: bool = True, is_defined: Callable[[str], bool] = lambda _: False
@@ -960,21 +963,50 @@ def row_latex(row: Row, is_defined: Callable[[str], bool] = lambda _: False) -> 
 
 
 _CLOSERS = {"(": ")", "[": "]", "{": "}"}
+COMMENT = "©"  # the rest of the line is a remark, not maths (Actions ▸ Insert comment)
+
+
+def text_places(row: Sequence[Node]) -> set[int]:
+    """The places in `row` that are text, not maths: between quotes, and after a `©`."""
+    found: set[int] = set()
+    in_text = False
+    for index, node in enumerate(row):
+        if node == COMMENT and not in_text:
+            found.update(range(index + 1, len(row)))
+            break
+        if node == '"':
+            in_text = not in_text
+        elif in_text:
+            found.add(index)
+    return found
+
+
+def quoted_at_end(text: str) -> bool:
+    """Whether something typed after `text` is inside its quotes or its comment."""
+    quotes = 0
+    for char in text:
+        if char == COMMENT and quotes % 2 == 0:
+            return True
+        quotes += char == '"'
+    return quotes % 2 == 1
+
+
+def split_comment(row: Sequence[Node]) -> tuple[Row, Row]:
+    """`row` as its maths and its comment, which starts at the `©`."""
+    inside = text_places(row)
+    at = next((n for n, x in enumerate(row) if x == COMMENT and n not in inside), len(row))
+    return list(row[:at]), list(row[at:])
 
 
 def missing_closers(row: Row) -> str:
     """The closing brackets the line lacks at its end, innermost first (`sin(2*(3+4` needs `))`).
     Brackets inside a text string do not count."""
     wanted: list[str] = []
-    in_text = False
-    for node in row:
-        if not isinstance(node, str):
+    text = text_places(row)
+    for index, node in enumerate(row):
+        if not isinstance(node, str) or index in text:
             continue
-        if node == '"':
-            in_text = not in_text
-        elif in_text:
-            continue
-        elif node in _CLOSERS:
+        if node in _CLOSERS:
             wanted.append(_CLOSERS[node])
         elif wanted and node == wanted[-1]:
             wanted.pop()
@@ -998,42 +1030,97 @@ def _closing(row: Row, start: int) -> int | None:
     return None
 
 
+# The ASCII spellings of a symbol, longest first, and the letters after `@` that are one
+_TYPED_SIGNS = (("<=>", "⇔"), ("@>", "▶"), ("@<", "∠"), ("<=", "≤"), (">=", "≥"), ("/=", "≠"),
+    ("=>", "⇒"), ("->", "→"), ("=:", "→"))  # fmt: skip
+_TYPED_LETTERS = {"d": "°", "r": "ʳ", "g": "ᵍ", "t": "ᵀ"}
+
+
+def _typed_symbol(row: Row, index: int) -> tuple[str, int] | None:
+    """The symbol typed in ASCII at `index` and how many characters it took, or None."""
+    after = [node if isinstance(node, str) else "" for node in row[index : index + 4]]
+    after += [""] * (4 - len(after))
+    text = "".join(after)
+    for typed, symbol in _TYPED_SIGNS:
+        if after[: len(typed)] == list(typed):
+            return symbol, len(typed)
+    if after[0] != "@" or not after[1]:
+        return None
+    before = row[index - 1] if index else ""
+    if after[1] == "E" and isinstance(before, str) and (before.isdigit() or before == "."):
+        return ("ᴇ", 2) if after[2].isdigit() or after[2] in ("+", "-") else None
+    if (symbol := _TYPED_LETTERS.get(after[1])) is None:
+        return None
+    degrees = after[1] == "d" and (before == "_" or (after[2].isdigit() and "'" in row[index:]))
+    return (symbol, 2) if degrees or not text[2:3].isalnum() else None
+
+
+def _symbol_or_text(row: Row, index: int) -> tuple[Row, int] | None:
+    """What stands at `index` in place of a symbol typed in ASCII, or text in quote marks as it
+    is; with how many characters of the row it takes. None for anything else."""
+    if row[index] == '"':
+        end = next((i for i in range(index + 1, len(row)) if row[i] == '"'), len(row) - 1)
+        return row[index : end + 1], end + 1 - index
+    symbol = _typed_symbol(row, index)
+    return None if symbol is None else ([symbol[0]], symbol[1])
+
+
 def modernised(row: Row) -> Row:
     """The line as a student would write it on paper: `pi` is π, `infinity` is ∞, `sqrt(x)` is a
     root template, `exp(x)` is ⅇ with a power, and a Catalog name typed in the wrong case is
-    spelled as the Catalog spells it (`SOLVE` is `solve`, `define` is `Define`). Used on a line
+    spelled as the Catalog spells it (`SOLVE` is `solve`, `define` is `Define`). A symbol typed
+    in ASCII is the symbol (`30@d` is 30°, `a<=>b` is a⇔b, `theta` is θ; emulator run 8, D1 F2),
+    and text between quote marks stays as it is. Used on a line
     once it has been entered; the typing is untouched until then, as on the device."""
     out: Row = []
     index = 0
+    program_words = _program_words(row)
     while index < len(row):
         node = row[index]
         if isinstance(node, Template):
             out.append(Template(node.kind, [modernised(slot) for slot in node.slots], node.cols))
             index += 1
             continue
+        if (kept := _symbol_or_text(row, index)) is not None:
+            out.extend(kept[0])
+            index += kept[1]
+            continue
         if not (node.isascii() and node.isalpha()) or (out and _is_name_char(out[-1])):
             out.append(node)
             index += 1
             continue
         end = index
-        while end < len(row) and _is_name_char(row[end]) and row[end] != ".":
+        while end < len(row) and _is_name_char(row[end]) and row[end] not in (".", "@"):
             end += 1
         word = "".join(str(n) for n in row[index:end]).casefold()
         close = _closing(row, end) if end < len(row) and row[end] == "(" else None
         if word in ("pi", "infinity"):
             out.append("π" if word == "pi" else "∞")
+        elif word == "theta":
+            out.append("θ")
         elif word == "sqrt" and close is not None:
             out.append(Template(Kind.ROOT, [modernised(row[end + 1 : close])]))
             end = close + 1
         elif word == "exp" and close is not None:
             out.extend(["ⅇ", Template(Kind.POWER, [modernised(row[end + 1 : close])])])
             end = close + 1
-        elif (name := catalog_spelling(word)) is not None:
+        elif (name := program_words.get(word) or catalog_spelling(word)) is not None:
             out.extend(name)
         else:
             out.extend(row[index:end])
         index = end
     return out
+
+
+def _program_words(row: Row) -> Mapping[str, str]:
+    """The words of `Func…EndFunc` and `Prgm…EndPrgm`, for a line that has such a block: on any
+    other line `if` and `then` are names like the rest (FR-PROG-001)."""
+    typed = {word.casefold() for word in re.findall(r"[A-Za-z]+", _characters(row))}
+    return PROGRAM_WORDS if typed & {"func", "prgm"} else {}
+
+
+def _characters(row: Row) -> str:
+    return "".join(node if isinstance(node, str) else " " for node in row)
 
 
 def catalog_spelling(word: str) -> str | None:
@@ -1387,6 +1474,11 @@ _SYMBOLS = {
     "°": r"^\circ ",
     "→": r"\to ",
     "▶": r"\triangleright ",
+    "⇒": r"\Rightarrow ",
+    "⇔": r"\Leftrightarrow ",
+    "ᵀ": r"^{\mathsf{T}}",
+    "ʳ": r"^{\mathrm{r}}",
+    "ᵍ": r"^{\mathrm{g}}",
     "ᴇ": r"\mathrm{E}",
 }
 
@@ -1406,9 +1498,15 @@ _WORDS = frozenset({"ans", "and", "or", "xor", "not", "true", "false", "undef"})
 _SYSTEM_PREFIXES = ("tvm.", "stat.")
 
 
+_PROGRAM_SPELLINGS = frozenset(PROGRAM_WORDS.values())
+
+
 def is_catalog_name(name: str) -> bool:
-    """Whether `name` is in the Catalog: a function, a command such as `DelVar`, or `Define`."""
+    """Whether `name` is in the Catalog: a function, a command such as `DelVar`, `Define`, or a
+    program's word spelled as the Catalog does, such as `EndIf` (`endif` is a variable)."""
     word = name.casefold()
+    if name in _PROGRAM_SPELLINGS:
+        return True
     return word in _WORDS or word in _commands() or word == "define" or is_builtin(word)
 
 
@@ -1430,13 +1528,15 @@ def name_styles(row: Row, is_defined: Callable[[str], bool]) -> dict[int, Style]
     (between quotes) are text, so they are upright too."""
     styles: dict[int, Style] = {}
     run: list[int] = []
-    in_text = False
+    text = text_places(row)
     for index, node in enumerate([*row, ""]):
-        if node == '"':
-            in_text = not in_text
-        elif in_text:
+        if index in text:
             if isinstance(node, str) and node.isalpha():
                 styles[index] = Style.ROMAN
+            continue
+        in_unit = bool(run) and row[run[0]] == "_" and isinstance(node, str)
+        if in_unit and (node.isalnum() or (node == "°" and len(run) == 1)):
+            run.append(index)  # `_μm`, `_inH2O`, `_°C`
             continue
         if isinstance(node, str) and node.isascii() and (node.isalpha() or node == "_"):
             run.append(index)
@@ -1446,11 +1546,19 @@ def name_styles(row: Row, is_defined: Callable[[str], bool]) -> dict[int, Style]
             continue
         if run:
             name = "".join(str(row[i]) for i in run)
+            before = "".join(str(node) for node in row[max(run[0] - 2, 0) : run[0]])
+            converts = before.endswith(("▶", "@>")) and name[0] != "_"  # `▶Polar`, `▶Decimal`
             style = (
-                Style.BOLD if is_defined(name) else Style.ROMAN if is_catalog_name(name) else None
+                Style.ROMAN
+                if converts
+                else Style.BOLD
+                if is_defined(name)
+                else Style.ROMAN
+                if is_catalog_name(name) or (name[0] == "_" and len(name) > 1)
+                else None
             )
             if style is not None:
-                styles.update(dict.fromkeys(run, style))
+                styles.update({i: style for i in run if name[0] != "_" or str(row[i]).isalnum()})
         run = []
     return styles
 
@@ -1502,13 +1610,11 @@ def _stretch_brackets(row: Row, pieces: list[str], span: tuple[int, int]) -> Non
     highlight box cannot hold one half of a `\\left \\right` pair."""
     low, high = span
     opened: list[int] = []
-    in_text = False
+    text = text_places(row)
     for index, node in enumerate(row):
-        if node == '"':
-            in_text = not in_text
-        elif in_text:
+        if index in text:
             continue
-        elif node == "(":
+        if node == "(":
             opened.append(index)
         elif node == ")" and opened:
             start = opened.pop()

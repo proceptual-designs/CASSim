@@ -6,7 +6,7 @@ gives back an equal tree. Names keep the spelling they were typed with: case fol
 resolving constants such as `pi` and `ⅈ` are the evaluator's job.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import IntEnum
 
 
@@ -251,7 +251,7 @@ class Convert(Node):
     """A conversion such as `x▶Polar` or `0.3▶approxFraction(0.001)`."""
 
     value: Expr
-    target: Name | Call
+    target: Expr  # a Name or a Call; or a unit, which may be a product: `▶_km/_hr`
 
     @property
     def prec(self) -> int:
@@ -283,7 +283,7 @@ class Assign(Node):
     """`target:=value`."""
 
     target: Expr
-    value: Expr
+    value: Expr | Program
 
     def __str__(self) -> str:
         return f"{self.target}:={self.value}"
@@ -305,7 +305,7 @@ class Define(Node):
     """`Define f(x)=body`, optionally `LibPub` or `LibPriv`."""
 
     target: Expr
-    body: Expr
+    body: Expr | Program
     visibility: str | None = None
 
     def __str__(self) -> str:
@@ -324,7 +324,105 @@ class Command(Node):
         return f"{self.name} {_join(self.args)}" if self.args else self.name
 
 
-type Stmt = Expr | Assign | Store | Define | Command
+@dataclass(frozen=True, slots=True)
+class Program(Node):
+    """The body of a multi-line function (`Func…EndFunc`) or a program (`Prgm…EndPrgm`)."""
+
+    is_function: bool
+    body: tuple[Step, ...]
+    source: str = field(default="", compare=False)  # as typed, with its lines and remarks
+
+    def __str__(self) -> str:
+        if self.source:
+            return self.source
+        word = "Func" if self.is_function else "Prgm"
+        return _block(word, self.body) + f"End{word}"
+
+
+@dataclass(frozen=True, slots=True)
+class If(Node):
+    """`If…Then…ElseIf…Else…EndIf`, or `If condition` with one statement after it (`short`)."""
+
+    branches: tuple[tuple[Expr, tuple[Step, ...]], ...]
+    otherwise: tuple[Step, ...] | None = None
+    short: bool = False
+
+    def __str__(self) -> str:
+        if self.short:
+            ((condition, (statement,)),) = self.branches
+            return f"If {condition}:{statement}"
+        parts = [_block(f"If {test} Then", body) for test, body in self.branches]
+        if self.otherwise is not None:
+            parts.append(_block("Else", self.otherwise))
+        return (
+            "Else".join(parts[: len(self.branches)])
+            + "".join(parts[len(self.branches) :])
+            + "EndIf"
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class For(Node):
+    """`For var,low,high[,step]…EndFor`."""
+
+    variable: Name
+    low: Expr
+    high: Expr
+    step: Expr | None
+    body: tuple[Step, ...]
+
+    def __str__(self) -> str:
+        values = (self.variable, self.low, self.high) + ((self.step,) if self.step else ())
+        return _block(f"For {_join(values)}", self.body) + "EndFor"
+
+
+@dataclass(frozen=True, slots=True)
+class Repeat(Node):
+    """`While condition…EndWhile`, or `Loop…EndLoop` with no condition."""
+
+    condition: Expr | None
+    body: tuple[Step, ...]
+
+    def __str__(self) -> str:
+        if self.condition is None:
+            return _block("Loop", self.body) + "EndLoop"
+        return _block(f"While {self.condition}", self.body) + "EndWhile"
+
+
+@dataclass(frozen=True, slots=True)
+class Try(Node):
+    """`Try…Else…EndTry`: the second block runs if the first has an error."""
+
+    body: tuple[Step, ...]
+    handler: tuple[Step, ...]
+
+    def __str__(self) -> str:
+        return _block("Try", self.body) + _block("Else", self.handler) + "EndTry"
+
+
+@dataclass(frozen=True, slots=True)
+class Return(Node):
+    """`Return value`, or `Return` alone in a program."""
+
+    value: Expr | None = None
+
+    def __str__(self) -> str:
+        return "Return" if self.value is None else f"Return {self.value}"
+
+
+@dataclass(frozen=True, slots=True)
+class Jump(Node):
+    """`Exit`, `Cycle` and `Stop`; `Goto label`; and `Lbl label`, where a Goto goes."""
+
+    word: str
+    label: str = ""
+
+    def __str__(self) -> str:
+        return f"{self.word} {self.label}" if self.label else self.word
+
+
+type Stmt = Expr | Assign | Store | Define | Command  # an entry line's
+type Step = Stmt | If | For | Repeat | Try | Return | Jump  # a program's
 
 
 @dataclass(frozen=True, slots=True)
@@ -335,6 +433,11 @@ class Line(Node):
 
     def __str__(self) -> str:
         return ":".join(str(s) for s in self.statements)
+
+
+def _block(head: str, body: tuple[Step, ...]) -> str:
+    """A block's first line and its statements, each with the `:` that ends it."""
+    return "".join(f"{line}:" for line in (head, *body))
 
 
 def _wrap(node: Expr, minimum: int) -> str:

@@ -15,7 +15,8 @@ from typing import TYPE_CHECKING, Any
 
 from cassim.core.settings import Settings, updated
 from cassim.device.engine import RemoteSession, local_session
-from cassim.doc.document import Document, Page, PageTypes
+from cassim.doc import layouts
+from cassim.doc.document import EMPTY, SPLIT, Document, Page, PageTypes, Problem
 
 if TYPE_CHECKING:
     from cassim.core.session import Session
@@ -23,8 +24,9 @@ if TYPE_CHECKING:
 # Schema 2 writes Calculator rows as runs of text. Schema 3 adds the optional split-app state to
 # spreadsheet pages. Schema 4 adds complete Graphs and Data & Statistics page state. Schema 5 keeps
 # a sheet page's other apps as one list of up to three panes (decision 0034 item 2).
+# Schema 6 adds split pages: a page of the kind "split" with its panes, layout, focus and dividers.
 # At the v1.0 release the format restarts at 1 (PLAN.md section 12, A8).
-SCHEMA = 5
+SCHEMA = 6
 FORMAT = "cassim-document"
 FIRST_DEVICE = "nspire"  # files written before files named their device
 SUFFIX = ".cassim"
@@ -49,13 +51,7 @@ def to_dict(document: Document) -> dict[str, Any]:
     """The document as JSON-ready data."""
     problems = []
     for problem in document.problems:
-        pages = []
-        for page in problem.pages:
-            item: dict[str, Any] = {"kind": str(page.kind)}
-            if page.model is not None:
-                item.update(page.type.dump(page.model))
-            pages.append(item)
-        problems.append({"pages": pages})
+        problems.append({"pages": [_page_dict(page) for page in problem.pages]})
     return {
         "format": FORMAT,
         "schema": SCHEMA,
@@ -66,6 +62,17 @@ def to_dict(document: Document) -> dict[str, Any]:
         "page": document.page,
         "problems": problems,
     }
+
+
+def _page_dict(page: Page) -> dict[str, Any]:
+    item: dict[str, Any] = {"kind": str(page.kind)}
+    if page.panes:
+        item["layout"], item["focus"] = page.layout, page.focus
+        item["split"] = list(page.split)
+        item["panes"] = [_page_dict(pane) for pane in page.panes]
+    elif page.model is not None:
+        item.update(page.type.dump(page.model))
+    return item
 
 
 def dumps(document: Document, *, compact: bool = False) -> str:
@@ -179,13 +186,7 @@ def replay_steps(
             document.problem = len(document.problems) - 1
             document.add_problem()  # a fresh Problem (and Session) at the end, with one page
             problem = document.problems[document.problem]
-            problem.pages.clear()
-            for page_data in saved["pages"]:
-                page_type = types[page_data["kind"]]
-                model = yield from page_type.load(page_type, problem, page_data)
-                problem.pages.append(Page(page_type, model))
-            for page in problem.pages:
-                page.type.after(page.model)
+            yield from _load_pages(problem, saved["pages"])
         document.go(
             min(int(data.get("problem", 0)), len(document.problems) - 1),
             0,
@@ -198,6 +199,55 @@ def replay_steps(
         raise DocumentFileError(msg) from error
     document.forget_history()
     return document
+
+
+def _load_pages(problem: Problem, saved: list[dict[str, Any]]) -> Generator[Any]:
+    """A Problem's pages. Those whose names the others use go first (`PageType.names`): a
+    Calculator page's `f1(3)` or `mean(xs)` is worked out again whichever page is before which."""
+    every: list[dict[str, Any]] = []  # each application's part of the file, in page order
+    for data in saved:
+        every += data["panes"] if data["kind"] == SPLIT.kind else [data]
+
+    def later(at: int) -> bool:
+        kind = every[at]["kind"]
+        return kind == EMPTY.kind or not problem.types[kind].names
+
+    # (a pane cannot itself be split: `types` has no such kind, so `later` refuses it)
+    found: dict[int, Page] = {}
+    problem.pages.clear()
+    others = any(later(at) for at in range(len(every)))
+    for at in sorted(range(len(every)), key=later):
+        page = found[at] = yield from _load_app(problem, every[at])
+        problem.pages.append(page)  # a page may look for those before it
+        if others and not later(at):
+            page.type.after(page.model)
+    apps = iter(found[at] for at in range(len(every)))
+    problem.pages[:] = [
+        _split_page(data, [next(apps) for _ in data["panes"]])
+        if data["kind"] == SPLIT.kind
+        else next(apps)
+        for data in saved
+    ]
+    for page in problem.apps:
+        page.type.after(page.model)
+
+
+def _load_app(problem: Problem, data: dict[str, Any]) -> Generator[Any, None, Page]:
+    if data["kind"] == EMPTY.kind:
+        return Page(EMPTY)
+    page_type = problem.types[data["kind"]]
+    model = yield from page_type.load(page_type, problem, data)
+    return Page(page_type, model)
+
+
+def _split_page(data: dict[str, Any], panes: list[Page]) -> Page:
+    layout = int(data["layout"])
+    if layouts.SIZES[layout] != len(panes) or len(panes) == 1:
+        msg = f"layout {layout} does not have {len(panes)} panes"
+        raise ValueError(msg)
+    across, down = (float(part) for part in data["split"])
+    focus = max(0, min(int(data["focus"]), len(panes) - 1))
+    return Page(SPLIT, None, panes, layout, focus, layouts.moved((across, down), 0, 0))
 
 
 def parse(text: str) -> dict[str, Any]:

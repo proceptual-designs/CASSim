@@ -9,7 +9,17 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Protocol
 
 from cassim.app.keyboard import key_name
-from cassim.core.settings import Angle, Ascii, Calc, Case, Domain, Settings, VectorFormat, updated
+from cassim.core.settings import (
+    Angle,
+    Ascii,
+    Base,
+    Calc,
+    Case,
+    Domain,
+    Settings,
+    VectorFormat,
+    updated,
+)
 from cassim.device.editor import MARK
 from cassim.device.engine import RemoteSession, local_session
 from cassim.device.keys import Action, Binding, Keyboard, Keypad
@@ -48,6 +58,15 @@ from cassim.devices.nspire.pages.graphs import (
     span_wizard,
 )
 from cassim.devices.nspire.pages.notes import Notes, notes_of
+from cassim.devices.nspire.pages.program import (
+    ProgramPage,
+    find_wizard,
+    line_wizard,
+    new_wizard,
+    open_wizard,
+    program_menu,
+    program_of,
+)
 from cassim.devices.nspire.pages.spreadsheet import (
     NAME_ROW,
     SHEET_ACTIONS,
@@ -59,12 +78,14 @@ from cassim.devices.nspire.pages.statistics import REGRESSIONS, Statistics, stat
 from cassim.devices.nspire.pages.statistics_axis import key as statistics_axis_key
 from cassim.devices.nspire.pages.statistics_axis import perform as statistics_axis_tap
 from cassim.devices.nspire.screen import Screen, render
-from cassim.doc.document import Document, Page
+from cassim.devices.nspire.ui.page_layout import FILL, PageLayout
+from cassim.doc.document import EMPTY, Document, Page
 from cassim.graph.sampling import Window
 from cassim.stats.plots import PlotType
 
 if TYPE_CHECKING:
     from cassim.core.session import Session
+    from cassim.devices.nspire.pages.calculator import Calculator
 
 _MENU_ONLY = frozenset({"menu_pick", "menu_back", "menu_page", "select"})
 RETURN = Binding("select", "return")  # the keypad's small ⏎ key
@@ -399,6 +420,7 @@ _SETTINGS = (
         tuple((name, name.title()) for name in ("normal", "scientific", "engineering")),
     ),
     ("vector", "Vector format", _choices(VectorFormat)),
+    ("base", "Base", _choices(Base)),
     ("case", "Letter case", _choices(Case)),
     ("ascii", "Results as keyboard text", _choices(Ascii)),
     ("logic", "Join conditions with", (("words", "and, or"), ("symbols", "∧, ∨"))),
@@ -482,6 +504,7 @@ class AppState:
         self.show_dialog: Callable[[str], None] | None = None  # set by the GUI: named dialogs
         self.show_wizard: Callable[[Wizard], None] | None = None  # set by the GUI: field dialogs
         self.menu: MenuState | None = None
+        self.layout = PageLayout()  # Doc > Page layout
         self._graphs_context = "plot"  # what a Graphs context menu was last opened on
         self._prepared: object = None  # the page the last drawing was prepared for
         self._catalog_at: list[int] = []  # the Catalog's tab and row, where it opens next time
@@ -545,7 +568,7 @@ class AppState:
     def replace_document(self, document: Document) -> None:
         """Open another document (a new one, a file or the autosave) and close any menu."""
         self.document = document
-        self.menu = None
+        self.menu = self.layout.mode = None
         self.form = self.screen_form = self._reopen = None  # its dialogs go with it
         self.sorting = False
         self.keypad_keys.pending = ""
@@ -558,11 +581,7 @@ class AppState:
     @property
     def statistics(self) -> Statistics | None:
         """The current page's Data & Statistics model, if built."""
-        current = statistics_of(self.document.current)
-        if current is not None:
-            return current
-        sheet = self.sheet
-        return sheet.split_statistics[-1] if sheet is not None and sheet.split_statistics else None
+        return statistics_of(self.document.current)
 
     @property
     def graphs(self) -> Graphs | None:
@@ -577,18 +596,25 @@ class AppState:
     def prepare(self) -> None:
         """Before drawing: the current sheet takes the engine's replies and asks for the cells
         it shows; a dialog it wants opened is opened."""
-        for page in self.document.problems[self.document.problem].pages:
+        for page in self.document.problems[self.document.problem].apps:
             if (graphs_page := graphs_of(page)) is not None:
                 graphs_page.follow_angle()
         graphs_page = self.graphs
         if graphs_page is not None and graphs_page.tools.request is not None:
             self._graphs_request(graphs_page)
+        for place in self.layout.others(self.document):
+            with self.layout.looking_at(self.document, place) as pane:
+                self.layout.update(pane)
+        asking = calculator_of(self.document.current)
+        if asking is not None:
+            self._open_question(asking)
         sheet = self.sheet
         if sheet is not None:
             sheet.update()
+            self._place_plots(sheet)
             self._place_shade_pages(sheet)
             self._open_sheet_wizard(sheet)
-            for page in self.document.problems[self.document.problem].pages:
+            for page in self.document.problems[self.document.problem].apps:
                 functions = graphs_of(page)  # its function table (ctrl+T) shows them
                 if functions is not None:
                     functions.take_functions()
@@ -604,6 +630,18 @@ class AppState:
                 notes.recalculate()  # shown again: the Problem's variables may have changed
             notes.take_replies()
         self._prepared = self.document.current
+
+    def _place_plots(self, sheet: Spreadsheet) -> None:
+        """Quick Graph and Summary Plot split the page: the plot is an application of its own
+        beside the sheet, with its own menus, and is the one in use (R5-Q1, R11-R2 to R4; data 8
+        and 9). One undo step."""
+        document = self.document
+        while sheet.plots:
+            plot, new = sheet.plots.pop(0)
+            place = document.whole.focus
+            document.add_application(PageKind.STATISTICS, plot, remember=new)
+            if not new and document.whole.panes:  # a file's: the sheet stays in use
+                document.focus_pane(place)
 
     def _place_shade_pages(self, sheet: Spreadsheet) -> None:
         """A shaded test with no room left on its page goes on a new Data & Statistics page
@@ -632,7 +670,10 @@ class AppState:
                 )
                 if found is None:
                     continue
-                home = next((q for q, page in enumerate(pages) if page.model is sheet), None)
+                home = next(
+                    (q for q, page in enumerate(pages) if any(a.model is sheet for a in page.apps)),
+                    None,
+                )
                 document.go(p, found)
                 document.forget_page(document.current)  # no document undo brings it back
                 document.delete_page(remember=False)
@@ -660,7 +701,7 @@ class AppState:
         """After pages are added, deleted, moved or brought back: each Problem's engine keeps
         exactly the sheets of its pages (a deleted sheet frees the lists it linked)."""
         for problem in self.document.problems:
-            sheets = [page.model for page in problem.pages if isinstance(page.model, Spreadsheet)]
+            sheets = [page.model for page in problem.apps if isinstance(page.model, Spreadsheet)]
             link_for(problem.session).retain(sheets)
 
     def _open_sheet_wizard(self, sheet: Spreadsheet) -> None:
@@ -669,6 +710,24 @@ class AppState:
         if sheet.wizard is not None and (self.can_present() or self.gate is not None):
             wizard, sheet.wizard = sheet.wizard, None
             self._show_wizard(wizard)
+
+    def _open_question(self, calculator: Calculator) -> None:
+        """The dialog of a program that asks (`Request`) or tells (`Text`), once for each."""
+        question = calculator.question
+        if question is None or self.form is not None or not self.can_present():
+            return
+        box = (Field("answer", "Answer", optional=True),) if question.wants_answer else ()
+        self._show_wizard(
+            Wizard(
+                "Program",
+                box,
+                message=question.prompt,
+                notice=not question.wants_answer,
+                variables=False,
+                enter_is_ok=True,
+                steps=lambda values: [Binding("answer", values.get("answer", ""))],
+            )
+        )
 
     def new_document(self) -> None:
         """A blank document with the current Document Settings, once any unsaved changes have
@@ -714,6 +773,10 @@ class AppState:
         if self.on_new_document is not None:
             self.on_new_document()  # still a new document: nothing to save yet
 
+    def _fill_pane(self, kind: PageKind) -> None:
+        if self.document.current.type is EMPTY:
+            self.document.fill_pane(kind)
+
     def screen(self) -> Screen:
         view = self.menu.view() if self.menu is not None and self.menu.open else None
         status = self.profile.status(self.document.settings)
@@ -723,6 +786,11 @@ class AppState:
     def page_name(self, kind: str) -> str:
         """The device's name for a page type ("Lists & Spreadsheet")."""
         return self.profile.pages.get(str(kind), str(kind))
+
+    def page_title(self, problem: int, page: int) -> str:
+        """A page's name in the page list: a split page's is its applications' names."""
+        apps = self.document.problems[problem].pages[page].apps
+        return ", ".join(self.page_name(app.kind) for app in apps) or "Empty page"
 
     def press_keypad(self, name: str) -> None:
         ran = self._perform(self.keypad_keys, name)
@@ -834,6 +902,7 @@ class AppState:
             (left is not None and graph_drag.lets_go(left, binding) is False)
             or self._shell_action(binding)
             or self._document_action(binding)
+            or self._program_action(binding)
         ):
             if left is not None and left is not self.graphs:
                 left.axis_edit = None  # an axis value left open on the page that was left
@@ -866,6 +935,7 @@ class AppState:
             and not (binding.action in ("undo", "redo") and self._page_undo(binding.action))
         ):
             calculator.perform(binding)
+            self._open_question(calculator)
             if binding.action in ("copy", "cut") and self.clipboard_out is not None:
                 self.clipboard_out(self.document.clipboard.text)
 
@@ -1219,11 +1289,6 @@ class AppState:
         if binding.action == "context_menu":
             self._open_menu(sheet.context_menu())
             return
-        if binding.action == "statistics_point":
-            return
-        if binding.action == "statistics" and sheet.split_statistics:
-            self._statistics_action(sheet.split_statistics[-1], binding.arg)
-            return
         undo = binding.action in ("undo", "redo") and not sheet.dialogs and sheet.mode is None
         if undo and sheet.editing is None:
             can = sheet.can_undo if binding.action == "undo" else sheet.can_redo
@@ -1236,6 +1301,7 @@ class AppState:
             self._drop_shade_pages(sheet)
         if binding.action in ("copy", "cut") and self.clipboard_out is not None:
             self.clipboard_out(self.document.clipboard.text)
+        self._place_plots(sheet)
         self._open_sheet_wizard(sheet)
 
     def _move_first(self, action: str) -> bool:
@@ -1280,6 +1346,8 @@ class AppState:
 
     def _shell_action(self, binding: Binding) -> bool:
         """Caps lock, menus and dialogs, which belong to the shell and not to a page."""
+        if self.layout.key(self.document, binding):
+            return True
         if binding.action == "caps":
             self.caps = not self.caps
         elif self.menu is not None and self.menu.open:
@@ -1349,6 +1417,7 @@ class AppState:
                         in {
                             "variables",
                             "cassim",
+                            "doc",
                             "graphs_history",
                             "menu_sheet",
                             "menu_graphs",
@@ -1412,25 +1481,34 @@ class AppState:
         else:
             document.go(problem, page)
 
+    def _page_menu(self) -> str | None:
+        """The menu of the application in use."""
+        if self.document.current.type is EMPTY:
+            return FILL  # an empty pane: its application is chosen
+        if self.sheet is not None:
+            return "menu_sheet" if self.sheet_table() is None else graph_table.MENU
+        if self.statistics is not None:
+            return "menu_statistics"
+        if self.graphs is not None:
+            # with the table focused, the table's own menu (graphs3 D28)
+            table = self.graphs.table
+            return graph_table.MENU if table is not None and table.focused else "menu_graphs"
+        if self.notes is not None:
+            return "menu_notes"
+        return None if calculator_of(self.document.current) is None else "menu"
+
     def _menu_root(self, name: str) -> MenuItem | None:
         if name == "menu":
-            if self.sheet is not None:
-                name = "menu_sheet" if self.sheet_table() is None else graph_table.MENU
-            elif self.statistics is not None:
-                name = "menu_statistics"
-            elif self.graphs is not None:
-                # with the table focused, the table's own menu (graphs3 D28)
-                table = self.graphs.table
-                name = graph_table.MENU if table is not None and table.focused else "menu_graphs"
-            elif self.notes is not None:
-                name = "menu_notes"
-            elif calculator_of(self.document.current) is None:
+            found = self._page_menu()
+            if found is None:
                 return None  # a page CASSim has not built yet has no Menu
+            name = found
         if name == "cassim" and self.cassim_menu is not None:
             return self.cassim_menu()
         if name == "menu_statistics" or name.startswith("statistics_"):
             return self._statistics_menu(name)
         built = {
+            "doc": lambda: self.layout.menu(self.document),
             "graphs_history": self._graphs_history_menu,
             "menu_graphs": self._graphs_menu,
             "menu_notes": self._notes_menu,
@@ -1508,6 +1586,8 @@ class AppState:
         notes = self.notes
         if notes is None:
             return None
+        if program_of(self.document.current) is not None:
+            return program_menu()
         in_box = notes.block.math
 
         def grey(label: str, key: str) -> MenuItem:
@@ -1687,6 +1767,8 @@ class AppState:
             "statistics_split",
         }:
             purpose = name.removeprefix("statistics_")
+            if purpose == "y" and statistics.summary_name and not statistics.y_name:
+                purpose = "summary"  # the y label of a summary plot changes its list (R11-R1)
             choices = statistics.lists
             if purpose in ("summary", "y"):
                 choices = statistics.numeric_lists
@@ -1723,7 +1805,9 @@ class AppState:
             return (
                 statistics_menus.add_list(statistics, name[-1])
                 if name in ("statistics_add_x", "statistics_add_y")
-                else self._statistics_context_menu(name.removeprefix("statistics_context_"))
+                else statistics_menus.context_menu(
+                    statistics, name.removeprefix("statistics_context_")
+                )
             )
         if name != "menu_statistics":
             return None
@@ -1968,86 +2052,6 @@ class AppState:
             ),
         )
 
-    def _statistics_context_menu(self, target: str) -> MenuItem | None:
-        statistics = self.statistics
-        if statistics is None:
-            return None
-        if target in statistics_menus.TARGETS:  # a box, a bar or a regression (stats4, R5-G2)
-            return statistics_menus.context_menu(statistics, target)
-        window = statistics.plot_type not in (PlotType.DOT_CHART, PlotType.BAR, PlotType.PIE)
-        # an axis's box and the plot area, as the device numbers them (emulator run 9, R9-H6
-        # and R9-FU-H6: a right-click or ctrl+menu give the same)
-        if target == "x":
-            return MenuItem(
-                "X axis",
-                items=(
-                    MenuItem(
-                        "Force categorical X"
-                        if not statistics.categorical_x
-                        else "Force numeric X",
-                        "statistics",
-                        "toggle-force-x",
-                        key="1",
-                        enabled=bool(statistics.x_name) and not statistics.more_x,
-                    ),
-                    statistics_menus.remove_variable(statistics, "x", "2"),
-                    statistics_menus.zoom("3", window=window),
-                ),
-            )
-        if target == "y":
-            return MenuItem(
-                "Y axis",
-                items=(
-                    statistics_menus.add_variable(statistics, "y", "1"),
-                    MenuItem("Force categorical Y", key="2", enabled=False),  # not built
-                    statistics_menus.remove_variable(statistics, "y", "3"),
-                    statistics_menus.zoom("4", window=window),
-                ),
-            )
-
-        def connect(key: str) -> MenuItem:
-            return MenuItem(
-                "Connect data points",
-                "statistics",
-                "toggle-connect",
-                key=key,
-                enabled=bool(statistics.y_name)
-                and statistics.plot_type in (PlotType.SCATTER, PlotType.XY_LINE),
-            )
-
-        if target == "point":
-            return MenuItem(
-                "Point", items=(statistics_menus.zoom("1", window=window), connect("2"))
-            )
-        # Empty plot area: the plot's own choices too, so a click beside the marks still changes
-        # the plot type (Simon's check, 2026-12-13). The device's items are not recorded yet
-        # (simulator-todo S1, S2): a guess.
-        plot_types = tuple(
-            MenuItem(
-                plot.value,
-                "statistics",
-                f"plot:{plot.value}",
-                key=str(number),
-                enabled=plot is not statistics.plot_type,
-            )
-            for number, plot in enumerate(statistics.available_plot_types(), start=1)
-        )
-        return MenuItem(
-            "Plot",
-            items=(
-                MenuItem(
-                    "Plot type",
-                    key="1",
-                    items=plot_types,
-                    enabled=bool(statistics.x_name) and bool(plot_types),
-                ),
-                statistics_menus.add_variable(statistics, "x", "2"),
-                statistics_menus.add_variable(statistics, "y", "3"),
-                statistics_menus.zoom("4", window=window),
-                connect("5"),
-            ),
-        )
-
     def _statistics_action(self, statistics: Statistics, action: str) -> None:
         if statistics_axis_tap(statistics, action):
             return  # a click on an axis value, or off the one picked
@@ -2186,6 +2190,11 @@ class AppState:
         )
         self.present(wizard)
 
+    @property
+    def covered(self) -> bool:
+        """Whether a dialog or a menu is over the page, and has the keys."""
+        return self.screen_form is not None or self.menu is not None
+
     def can_present(self) -> bool:
         """Whether a dialog can be shown: on the screen (Handheld, Tablet), or by the GUI."""
         return self.mode.device or self.show_wizard is not None
@@ -2240,8 +2249,9 @@ class AppState:
             live=live is not None,
             copies=wizard.copies,
             values=dict(values or {}),
-            arrow_focus=True,
-            required=live is None,  # an empty box: a second dialog says which (R9-I6)
+            arrow_focus=not wizard.enter_is_ok,
+            required=live is None
+            and not wizard.enter_is_ok,  # an empty box: a second dialog says which (R9-I6)
             variables=self._form_variables if wizard.variables else None,
         )
         self._open_screen(form, lambda kept: self._wizard_elsewhere(wizard, kept))
@@ -2398,11 +2408,15 @@ class AppState:
     def close_form(self) -> None:
         """The open dialog was closed without OK."""
         form, self.form = self.form, None
+        asking = calculator_of(self.document.current)
         screen = self.screen_form
         if form is not None and screen is not None and screen.title == form.title:
             self.screen_form = self._reopen = None
         if form is not None and self.gate is not None:
             self.gate.closed_form(form)
+        if form is not None and asking is not None and asking.question is not None:
+            asking.answer(None)  # Cancel in a program's dialog: the program goes on
+            self._open_question(asking)
 
     def finish_wizard(self, wizard: Wizard, values: dict[str, str]) -> list[str]:
         """Paste what a dialog built. Returns the problems instead if a field will not do."""
@@ -2453,12 +2467,16 @@ class AppState:
             self.run(chosen)
 
     def _document_action(self, binding: Binding) -> bool:
-        if binding.action in ("undo", "redo"):
-            return self._move_first(binding.action)
         document = self.document
+        if binding.action in ("undo", "redo"):
+            if document.current.type is EMPTY:  # an empty pane has no steps of its own
+                (document.undo if binding.action == "undo" else document.redo)()
+                self.retain_sheets()
+                return True
+            return self._move_first(binding.action)
         kind = (
             PageKind(binding.arg or PageKind.CALCULATOR)
-            if binding.action.startswith(("add", "first_page"))
+            if binding.action.startswith(("add", "first_page", FILL))
             else None
         )
         steps = int(binding.arg or 1) if binding.action.startswith("move") else 0
@@ -2468,6 +2486,8 @@ class AppState:
             ),
             "add_problem": lambda: document.add_problem(kind or PageKind.CALCULATOR),
             "first_page": lambda: self._first_page(kind or PageKind.CALCULATOR),
+            "fill_pane": lambda: self._fill_pane(kind or PageKind.CALCULATOR),
+            "page_layout": lambda: self.layout.perform(document, binding.arg),
             "delete_page": document.delete_page,
             "next_page": lambda: self._turn_page(1),
             "prev_page": lambda: self._turn_page(-1),
@@ -2487,7 +2507,71 @@ class AppState:
             return False
         action()
         self.retain_sheets()
+        page = program_of(document.current)
+        if page is not None and page.asks_name and self.can_present():
+            page.asks_name = False
+            self._show_wizard(new_wizard())
         return True
+
+    def _program_action(self, binding: Binding) -> bool:
+        """The Program Editor's own actions. Open… is on a Calculator page's Menu too, and always
+        opens a page of its own, so that nothing written is lost (FR-PROG-002)."""
+        document = self.document
+        page = program_of(document.current)
+        if binding.action == "recalculate" and page is not None:  # ctrl+R there runs it
+            binding = Binding("program", "run")
+        if binding.action == "goto" and page is not None:  # and ctrl+G goes to a line
+            binding = Binding("program", "line")
+        if binding.action != "program":
+            return False
+        verb, _, rest = binding.arg.partition(":")
+        session = document.problems[document.problem].session
+        if verb == "choose":
+            self._show_wizard(open_wizard(session.variables()))
+        elif verb == "open":
+            found = next((row for row in session.variables() if row.name == rest), None)
+            if found is not None and document.can_add_page():
+                document.add_page(PageKind.PROGRAM)
+                page = program_of(document.current)
+                assert page is not None
+                page.open(found)
+        elif page is not None:
+            self._on_program(page, verb, rest)
+        return True
+
+    def _on_program(self, page: ProgramPage, verb: str, rest: str) -> None:
+        """What is done to the program shown. Find and Go to line ask first, with no `rest`."""
+        if verb in ("find", "line") and not rest:
+            self._show_wizard(find_wizard(page) if verb == "find" else line_wizard(page))
+            return
+        actions: dict[str, Callable[[], None]] = {
+            "new": lambda: page.new(*rest.split(":", 1)),
+            "check": lambda: page.check(store=False),
+            "store": lambda: page.check(store=True),
+            "find": lambda: page.find(rest),
+            "line": lambda: page.go_to_line(int(rest)),
+            "run": lambda: self._run_program(page),
+        }
+        if verb in actions:
+            actions[verb]()
+
+    def _run_program(self, page: ProgramPage) -> None:
+        """Store what is written, then type its name on the Problem's first Calculator page, or
+        on a new one, for its values to be put in."""
+        if page.text != page.stored:
+            page.check(store=True)
+        if page.mistaken:
+            return
+        document = self.document
+        pages = document.problems[document.problem].pages
+        found = next((n for n, each in enumerate(pages) if calculator_of(each) is not None), None)
+        if found is not None:
+            document.go(document.problem, found)
+        elif document.can_add_page():
+            document.add_page(PageKind.CALCULATOR)
+        else:
+            return
+        self.run(Binding("insert_linear", f"{page.name}({MARK})"))
 
     def _dialog(self, name: str) -> None:
         """A named dialog the GUI draws; Document Settings is also kept as the open `form`."""

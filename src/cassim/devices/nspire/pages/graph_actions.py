@@ -483,6 +483,7 @@ def calculate(graphs: Graphs, index: int) -> None:
     session = graphs.session
     line = graphs.texts[index].text
     if isinstance(session, RemoteSession):
+        graphs.calculating.add(index)
         session.outbox.append(graph_calc_op(index, line))
         return
     place_calculation(graphs, index, graph_calc(session, index, line)["text"])

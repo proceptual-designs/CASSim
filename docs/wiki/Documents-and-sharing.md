@@ -12,6 +12,28 @@ A **document** holds Problems; a Problem holds pages. Variables belong to a Prob
 - Move between pages with Alt+Left and Alt+Right (Ctrl+Left and Ctrl+Right do the same when nothing is being typed), or click the page list.
 - Delete the current page with **Doc ▸ Page layout ▸ Delete page**.
 
+## Several applications on one page
+
+A page can show up to four applications at once, such as a graph beside a Calculator. They share the Problem's variables, so a change in one shows in the others.
+
+1. Choose **Doc ▸ Page layout ▸ Select layout**, then a layout. There are eight: one application; two side by side or one above the other; three in four arrangements; and four, two by two. What the page has keeps its place, and the new parts say **Press menu**.
+2. Click or tap an empty part and choose its application from the list. (Or go to it with the keys and press **menu**.)
+
+The part with the coloured border is the one in use: the keys and **Menu** are its. Click or tap another to use it, or press Ctrl+K (on the keypad: ctrl then **tab**).
+
+The rest of **Doc ▸ Page layout** changes the page:
+
+| Item | What it does |
+|---|---|
+| Custom split | Moves the dividing lines: press the arrows, or drag anywhere on the page. + and − go through the layouts. Enter, or a tap, ends it |
+| Select app | Goes to the next application, as Ctrl+K does |
+| Swap applications | Marks another application; Enter swaps it with the one in use. With three or four, the arrows choose which, or tap one |
+| Delete application | Takes the one in use off the page, and the one beside it fills the space |
+| Group | Puts the next page beside this one, on one page (Ctrl+4) |
+| Ungroup | Gives each application a page of its own again (Ctrl+6) |
+
+Undo takes a layout change back.
+
 ## The page sorter
 
 The **page sorter** (Ctrl+Up, or click the problem.page number at the top left of the screen) shows the pages as tiles on the calculator's screen, a row per Problem, so the keypad still works.

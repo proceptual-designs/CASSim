@@ -17,6 +17,11 @@ The result stays on the page as an object that keeps only its graphs' names and 
 it is worked out again from the function each time the page is drawn: a marked point moves
 when the function is redefined, and an integral's shading and value follow it (R5-D32,
 R5-D33).
+
+Analyze conics (menu 9, its items in run 13's order, AS10) asks only `graph?`, on a relation or
+a function whose graph is a conic. Each answer is an object of its own: a point with its
+coordinates, a dashed line with its equation, or a value such as `e=0.6`. How the device shows
+them has not been seen (evidence `simulator-todo.md`, BS).
 """
 
 from __future__ import annotations
@@ -29,7 +34,7 @@ from typing import TYPE_CHECKING, Any
 from cassim.device.menu import MenuItem
 from cassim.devices.nspire.pages import graph_tools
 from cassim.devices.nspire.pages.graph_tools import Tool, coordinate_text, plotted, to_graph
-from cassim.graph import curves
+from cassim.graph import conics, curves
 from cassim.graph.analysis import (
     bounded_area,
     derivative,
@@ -46,7 +51,7 @@ from cassim.graph.zoom import parse_window_value
 
 if TYPE_CHECKING:
     from cassim.device.keys import Binding
-    from cassim.devices.nspire.pages.graphs import Graphs
+    from cassim.devices.nspire.pages.graphs import FunctionEntry, Graphs
     from cassim.graph.sampling import Viewport
 
 type Function = Callable[[float], float]
@@ -62,7 +67,21 @@ ITEMS: tuple[tuple[str, str, int, int], ...] = (
     ("integral", "Integral", 1, 2),
     ("bounded", "Bounded Area", 2, 2),
 )
+# Menu > 6 > 9 Analyze Conics (run 13, AS10): argument, label, the feature it asks for
+CONIC_ITEMS: tuple[tuple[str, str, str], ...] = (
+    ("conic_center", "Center", conics.CENTER),
+    ("conic_vertices", "Vertices", conics.VERTEX),
+    ("conic_foci", "Foci", conics.FOCUS),
+    ("conic_axes", "Axes of symmetry", conics.SYMMETRY),
+    ("conic_directrix", "Directrix", conics.DIRECTRIX),
+    ("conic_asymptotes", "Asymptotes", conics.ASYMPTOTES),
+    ("conic_radius", "Radius", conics.RADIUS),
+    ("conic_eccentricity", "Eccentricity", conics.ECCENTRICITY),
+    ("conic_latus", "Latus rectum", conics.LATUS),
+)
+_FEATURE = {name: feature for name, _, feature in CONIC_ITEMS}
 _SPEC = {name: (label, graphs, bounds) for name, label, graphs, bounds in ITEMS}
+_SPEC |= {name: (label, 1, 0) for name, label, _ in CONIC_ITEMS}
 # A point Enter leaves during a trace (R6-A3): kept like the results, not on the menu
 _SPEC["point"] = ("Point", 1, 1)
 # The items for functions alone: the others work on parametric, polar and relation graphs too
@@ -71,7 +90,9 @@ _POINTER_STEPS = 160  # 2 handheld px a press, as the zoom pointer (R6-A6)
 _SHADE_POINTS = 80
 _KEPT_RESULTS = 50
 _MIN_FILL_POINTS = 2
+_MOST_PARTS = 4  # an ellipse's vertices
 _EDGE = 1e-6  # a turning point this close to a bound (as a share of the span) is the bound
+_LABEL_ALONG = 0.8  # how far along a line in the window its label is
 _TINY = 1e-8  # a found coordinate this small is shown as 0, as the device does
 _TYPED = frozenset("0123456789.-−")
 
@@ -89,6 +110,7 @@ class AnalysisObject:
     # moves because its function changed, and goes with the point when the point is dragged
     # (run 9, R9-J1, R9-J2)
     place: tuple[float, float] | None = None
+    part: int = 0  # which of a conic's answers: its first vertex, its second...
 
     def dump(self) -> dict[str, Any]:
         data = {"kind": self.kind, "names": list(self.names), "bounds": list(self.bounds)}
@@ -96,6 +118,8 @@ class AnalysisObject:
             data["label"] = list(self.label)
         if self.place is not None:
             data["place"] = list(self.place)
+        if self.part:
+            data["part"] = self.part
         return data
 
     @classmethod
@@ -120,6 +144,7 @@ class AnalysisObject:
             tuple(float(value) for value in bounds),
             _pair(data.get("label")),
             _pair(data.get("place")),
+            part if isinstance(part := data.get("part"), int) and 0 <= part < _MOST_PARTS else 0,
         )
 
 
@@ -141,10 +166,82 @@ def _pair(saved: object) -> tuple[float, float] | None:
 class Result:
     point: tuple[float, float] | None = None  # a marked point
     value: float | None = None  # an integral, an area or a slope
+    name: str = "dy/dx"  # what the value at a point is
+    line: conics.Line | None = None  # a conic's line, `point` being where its label goes
 
 
 NEEDS_TWO = "Needs two graphs on the page"
 FUNCTIONS_ONLY = "Works on functions only"
+NEEDS_CONIC = "Needs a conic, such as x²+y²=4"
+
+
+def as_conic(graphs: Graphs, entry: FunctionEntry) -> conics.Conic | None:
+    """The conic an entry draws: a relation such as x²+y²=4 (an inequality's edge too), or a
+    function such as x². None for any other graph."""
+    relation, function = entry.relation, entry.compiled
+    if entry.kind == "relation" and relation is not None:
+        equation = relation
+    elif function is not None:
+
+        def equation(x: float, y: float) -> float:
+            return y - function(x)
+    else:
+        return None
+    key = ("conic", relation, function)
+    if key not in graphs.conics:
+        try:
+            shape = conics.conic(conics.coefficients(equation))
+        except ValueError:
+            shape = conics.Conic(conics.OTHER)
+        if len(graphs.conics) > _KEPT_RESULTS:
+            graphs.conics.clear()
+        graphs.conics[key] = shape
+    found = graphs.conics[key]
+    return None if found.kind == conics.OTHER else found
+
+
+def _conic_result(graphs: Graphs, item: AnalysisObject) -> Result | None:
+    entry = next((entry for entry in graphs.functions if entry.name == item.names[0]), None)
+    shape = None if entry is None else as_conic(graphs, entry)
+    found = [] if shape is None else conics.features(shape, _FEATURE[item.kind])
+    if shape is None or item.part >= len(found):
+        return None
+    answer = found[item.part]
+    if answer.line is not None:
+        return Result(_line_label_at(graphs, answer.line), line=answer.line)
+    if answer.point is not None:
+        return Result(answer.point)
+    if item.kind == "conic_latus":  # a length: beside the focus it goes through
+        return Result(conics.features(shape, conics.FOCUS)[0].point, answer.value, "length")
+    return Result(shape.centre, answer.value, answer.name)
+
+
+def _line_label_at(graphs: Graphs, line: conics.Line) -> tuple[float, float]:
+    """A point of a line in the window for its label, near its right (or top) end."""
+    ends = _line_ends(graphs, line)
+    if ends is None:  # out of sight: the point of the line nearest the origin
+        return line.a * line.c, line.b * line.c
+    (x, y), (right, top) = ends
+    return x + (right - x) * _LABEL_ALONG, y + (top - y) * _LABEL_ALONG
+
+
+def _line_ends(
+    graphs: Graphs, line: conics.Line
+) -> tuple[tuple[float, float], tuple[float, float]] | None:
+    """Where a line enters and leaves the window, from the left or from below."""
+    window = graphs.window
+    found = []
+    if abs(line.b) > conics.ZERO:
+        for x in (window.x_min, window.x_max):
+            y = (line.c - line.a * x) / line.b
+            if window.y_min <= y <= window.y_max:
+                found.append((x, y))
+    if abs(line.a) > conics.ZERO:
+        for y in (window.y_min, window.y_max):
+            x = (line.c - line.b * y) / line.a
+            if window.x_min <= x <= window.x_max:
+                found.append((x, y))
+    return (min(found), max(found)) if len(found) > 1 and min(found) != max(found) else None
 
 
 def usable(graphs: Graphs, kind: str) -> list[int]:
@@ -152,6 +249,12 @@ def usable(graphs: Graphs, kind: str) -> list[int]:
     relation graphs too."""
     from cassim.devices.nspire.pages import graph_curves  # noqa: PLC0415
 
+    if kind in _FEATURE:
+        return [
+            index
+            for index, entry in enumerate(graphs.functions)
+            if entry.visible and as_conic(graphs, entry) is not None
+        ]
     functions = plotted(graphs)
     if kind in _FUNCTIONS_ONLY:
         return functions
@@ -185,10 +288,22 @@ def menu(graphs: Graphs | None = None) -> MenuItem:
         else MenuItem(label, "graphs", f"analyze:{name}", key=str(number))
         for number, (name, label, _, _) in enumerate(ITEMS, start=1)
     )
+    lacking = "" if graphs is None or usable(graphs, "conic_center") else NEEDS_CONIC
+    features = tuple(
+        MenuItem(
+            label,
+            "" if lacking else "graphs",
+            "" if lacking else f"analyze:{name}",
+            key=str(number),
+            hint=lacking,
+            enabled=not lacking,
+        )
+        for number, (name, label, _) in enumerate(CONIC_ITEMS, start=1)
+    )
     return MenuItem(
         "Analyze graph",
         key="6",
-        items=(*items, MenuItem("Analyze conics", key="9", enabled=False)),
+        items=(*items, MenuItem("Analyze conics", key="9", items=features)),
     )
 
 
@@ -219,6 +334,8 @@ def _at_bound(
 
 def result(graphs: Graphs, item: AnalysisObject) -> Result | None:
     """The object's result from the functions as they are now, or None if there is none."""
+    if item.kind in _FEATURE:
+        return _conic_result(graphs, item)
     functions = [_function(graphs, name) for name in item.names]
     if any(function is None for function in functions):
         return _curve_result(graphs, item)
@@ -300,6 +417,9 @@ def start(graphs: Graphs, kind: str) -> None:
         if graph_tools.plotting(graphs):  # its graph is on the way: `start_waiting`
             graph_tools.leave(graphs)
             state.waiting, state.waiting_analysis = Tool.ANALYZE, kind
+        elif kind in _FEATURE:
+            graph_tools.leave(graphs)
+            state.tool, state.analysis, state.message = Tool.ANALYZE, kind, NEEDS_CONIC
         return
     graph_tools.leave(graphs)
     state.tool = Tool.ANALYZE
@@ -310,6 +430,24 @@ def start(graphs: Graphs, kind: str) -> None:
     width, height = graphs.viewport_size
     state.pointer = state.pointer or (width / 2, height / 2)
     state.trace_index = indices[0]
+    if kind in _FEATURE and state.picked:
+        _mark_conic(graphs)
+
+
+def _mark_conic(graphs: Graphs) -> None:
+    """The answers for the conic just chosen, each kept as an object; or why there are none."""
+    state = graphs.tools
+    kind, (name,) = state.analysis, state.picked
+    entry = next(entry for entry in graphs.functions if entry.name == name)
+    shape = as_conic(graphs, entry)
+    found = [] if shape is None else conics.features(shape, _FEATURE[kind])
+    if not found:
+        what = "This graph" if shape is None else f"This {shape.kind}"
+        state.message = f"{what} has no {_SPEC[kind][0].lower()}"
+        return
+    items = [AnalysisObject(kind, (name,), (), part=part) for part in range(len(found))]
+    graphs.objects.extend(item for item in items if item not in graphs.objects)
+    graph_tools.leave(graphs)
 
 
 def start_waiting(graphs: Graphs) -> None:
@@ -344,6 +482,8 @@ def _choose_graph(graphs: Graphs, name: str) -> None:
     state = graphs.tools
     if name not in state.picked:
         state.picked.append(name)
+    if state.analysis in _FEATURE:
+        _mark_conic(graphs)
 
 
 def _set_bound(graphs: Graphs, x: float) -> None:
@@ -555,7 +695,7 @@ def marked_points(graphs: Graphs) -> list[tuple[float, float]]:
     found = []
     for item in graphs.objects:
         outcome = result(graphs, item)
-        if outcome is not None and outcome.point is not None:
+        if outcome is not None and outcome.point is not None and outcome.line is None:
             found.append(outcome.point)
     return found
 
@@ -577,8 +717,12 @@ def point_labels(
             continue
         x, y = window.to_screen(*outcome.point, width, height)
         text = _point_label(outcome.point, graphs.label_digits)
-        if outcome.value is not None:
-            text = f"dy/dx={coordinate_text(outcome.value, graphs.label_digits)}"
+        if outcome.line is not None:
+            text = conics.equation_of(
+                outcome.line, lambda value: coordinate_text(value, graphs.label_digits)
+            )
+        elif outcome.value is not None:
+            text = f"{outcome.name}={coordinate_text(outcome.value, graphs.label_digits)}"
         if item.place is not None:
             corner = window.to_screen(*item.place, width, height)
         else:
@@ -599,7 +743,14 @@ def object_shapes(graphs: Graphs, viewport: Viewport) -> tuple[Shape, ...]:
     for index, item in enumerate(graphs.objects):  # in their order: a later one is drawn over
         if index in points:
             point, corner, text = points[index]
-            found.extend((Dots((point,), "ink", 7), Label(*corner, text, POINT_LABEL_SIZE)))
+            outcome = result(graphs, item)
+            line = None if outcome is None else outcome.line
+            if line is None:
+                found.append(Dots((point,), "ink", 7))
+            elif (ends := _line_ends(graphs, line)) is not None:
+                shown = tuple(window.to_screen(*end, width, height) for end in ends)
+                found.append(Segments(shown, Stroke("ink", 1, dashed=True)))
+            found.append(Label(*corner, text, POINT_LABEL_SIZE))
             continue
         outcome = result(graphs, item)
         if outcome is None:

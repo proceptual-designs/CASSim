@@ -12,11 +12,10 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
-from cassim.device.editor import Node
 from cassim.device.keys import Binding
 from cassim.devices.nspire.editor_storage import dump_nodes, load_nodes
-from cassim.devices.nspire.pages import graphs, notes, spreadsheet
-from cassim.devices.nspire.pages.calculator import Calculator
+from cassim.devices.nspire.pages import graphs, notes, program, spreadsheet
+from cassim.devices.nspire.pages.calculator import Calculator, Entry
 from cassim.devices.nspire.pages.spreadsheet import Spreadsheet
 from cassim.devices.nspire.pages.statistics import (
     Statistics,
@@ -52,19 +51,19 @@ def _new_calculator(problem: Problem) -> Calculator:
     return Calculator(problem.session, problem.clipboard)
 
 
-def _dump_entry(nodes: tuple[Node, ...], *, approximate: bool) -> str | list[Any] | dict[str, Any]:
+def _dump_entry(entry: Entry) -> str | list[Any] | dict[str, Any]:
     """An entry as typed: its row alone, or `{"nodes": row, "approximate": true}` for one
-    entered with ctrl+enter."""
-    row = dump_nodes(nodes)
-    return {"nodes": row, "approximate": True} if approximate else row
+    entered with ctrl+enter, and with the `answers` given to what its programs asked."""
+    row = dump_nodes(entry.source or entry.nodes)
+    more: dict[str, Any] = {"approximate": True} if entry.approximate else {}
+    if entry.answers:
+        more["answers"] = list(entry.answers)
+    return {"nodes": row, **more} if more else row
 
 
 def _dump_calculator(calculator: Calculator) -> dict[str, Any]:
     return {
-        "entries": [
-            _dump_entry(entry.source or entry.nodes, approximate=entry.approximate)
-            for entry in calculator.history
-        ],
+        "entries": [_dump_entry(entry) for entry in calculator.history],
         "entry": dump_nodes(calculator.editor.root),
     }
 
@@ -79,9 +78,15 @@ def _load_calculator(
         calculator.editor.clear()
         calculator.editor.root = load_nodes(entry["nodes"])
         calculator.editor.pos = len(calculator.editor.root)
+        calculator.answers = tuple(entry.get("answers", ()))
         calculator.perform(Binding("approximate" if entry.get("approximate") else "enter"))
         if calculator.pending is not None:
             yield calculator
+        while calculator.question is not None:  # more than was saved: as if cancelled
+            calculator.answer(None)
+            if calculator.pending is not None:
+                yield calculator
+        calculator.answers = ()
         calculator.error = None  # an entry that fails now was kept as typed; drop its dialog
     calculator.editor.clear()
     calculator.editor.root = load_nodes(data.get("entry", []))
@@ -129,6 +134,8 @@ PAGES = PageTypes(
             graphs.new_graphs,
             graphs.dump_graphs,
             graphs.load_graphs,
+            graphs.after_graphs,
+            names=True,
         ),
         PageType(
             PageKind.SPREADSHEET,
@@ -137,6 +144,7 @@ PAGES = PageTypes(
             spreadsheet.dump,
             _load_sheet,
             _after_sheet,
+            names=True,
         ),
         PageType(
             PageKind.STATISTICS,
@@ -146,7 +154,13 @@ PAGES = PageTypes(
             _load_statistics,
         ),
         PageType(PageKind.NOTES, "Notes", notes.new_notes, notes.dump_notes, notes.load_notes),
-        PageType(PageKind.PROGRAM, "Program Editor"),
+        PageType(
+            PageKind.PROGRAM,
+            "Program Editor",
+            program.new_program,
+            program.dump_program,
+            program.load_program,
+        ),
         PageType(PageKind.PYTHON, "Python"),
         PageType(PageKind.PSEUDOCODE, "Pseudocode"),
     ),

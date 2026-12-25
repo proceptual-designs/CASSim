@@ -24,6 +24,7 @@ from cassim.app.theme import Theme
 from cassim.device.editor import format_target
 from cassim.device.keys import Action
 from cassim.device.math_layout import lines
+from cassim.devices.nspire.pages.sheet_colours import PALETTE
 from cassim.devices.nspire.pages.spreadsheet import DEFAULT_WIDTH, Dialog, Spreadsheet
 from cassim.devices.nspire.sheet_scene import ROW, cell_at, context_regions, fit, sheet_scene
 from cassim.graph.scene import Layer
@@ -43,6 +44,7 @@ def sheet_colours(theme: Theme) -> dict[str, str]:
         "cursor": theme.screen_accent,
         "selection": theme.selection,
         "edit": theme.sheet_edit,
+        **{token: getattr(theme, token) for token, _ in PALETTE},
     }
 
 

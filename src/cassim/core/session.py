@@ -1,18 +1,21 @@
 """The engine's public API: one calculator session, as specified in docs/testing/TESTING.md."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import replace
 
 from cassim.core import ast, errors
-from cassim.core.catalog.conversions import asks_for_parts, in_vector_format
+from cassim.core.catalog.conversions import as_set
+from cassim.core.catalog.random_numbers import random_state, restore_random
 from cassim.core.compat import sympy_adapter as cas
+from cassim.core.compat.sympy_adapter import Raw
 from cassim.core.dialect import Dialect, default_dialect
 from cassim.core.errors import TIError
 from cassim.core.evaluator import Evaluator
+from cassim.core.programs import MOST_WAYS, Dialogue, NeedAnswer, Signal, Undecided
 from cassim.core.results import Result, VariableInfo
 from cassim.core.scope import Function, Scope
 from cassim.core.settings import Ascii, Calc, Case, Logic, Settings, updated, variable_key
-from cassim.core.valueops import map_value, raw_of
+from cassim.core.valueops import map_value, parts_of, raw_of
 from cassim.core.values import (
     Bool,
     Expr,
@@ -49,21 +52,82 @@ class Session:
             self.scope.fold_names()
         self._settings = settings
 
-    def eval(self, line: str, *, approximate: bool = False) -> Result:
+    def eval(
+        self,
+        line: str,
+        *,
+        approximate: bool = False,
+        answers: Sequence[str | None] | None = None,
+    ) -> Result:
         """Evaluate one entry line. TI errors come back in `Result.error`.
 
         `approximate=True` is Ctrl+Enter on the handheld: the same as wrapping the entry in
         `approx(...)`, whatever the Calculation Mode is. On an empty line it gives the previous
         result (`Ans`) as a decimal, and does nothing if there is no previous result.
+
+        `answers` are for the dialogs a program opens (`Request`), None for one cancelled. When
+        they run out the entry has done nothing, and `Result.asks` is the next question: call
+        again with its answer added. Without `answers` at all, a program cannot ask.
         """
-        return self._evaluate(line, approximate=approximate, remember=True)
+        if answers is None:
+            return self._evaluate(line, approximate=approximate, remember=True)
+        before, random = self.scope.snapshot(), random_state()
+        try:
+            return self._evaluate(
+                line, approximate=approximate, remember=True, dialogue=Dialogue(answers)
+            )
+        except NeedAnswer as asked:
+            self.scope.restore(before)
+            restore_random(random)
+            return Result("", "", None, None, asks=asked.question)
 
-    def preview(self, line: str, *, approximate: bool = False) -> Result:
+    def preview(self, line: str, *, approximate: bool = False, based: bool = False) -> Result:
         """Evaluate a line without changing Ans: graph compilation, Calculate on a graph's text,
-        a Notes page's Math Box. `approximate` works it out as ctrl+Enter does."""
-        return self._evaluate(line, approximate=approximate, remember=False)
+        a Notes page's Math Box. `approximate` works it out as ctrl+Enter does; `based`
+        shows whole numbers in the document's Base, for a result that is read by a person."""
+        return self._evaluate(line, approximate=approximate, remember=False, based=based)
 
-    def _evaluate(self, line: str, *, approximate: bool, remember: bool) -> Result:
+    def each_way(self, line: str) -> Result:
+        """`preview`, for a graph: a `Func` that tests a variable with no value (`If x<0`) is
+        worked out once for each way the test can go, and the answer is the pieces together. A
+        way that ends in an error, such as a function with no Return there, is undefined."""
+        errors_met: list[Result] = []
+        ways = 0
+
+        def worked(choices: dict[Raw, bool]) -> Raw:
+            nonlocal ways
+            ways += 1
+            if ways > MOST_WAYS:
+                raise TIError(errors.UNDECIDED_TEST)
+            try:
+                taken = Dialogue(choices=choices)
+                found = self._evaluate(line, approximate=False, remember=False, dialogue=taken)
+            except Undecided as test:
+                holds = worked({**choices, test.condition: True})
+                return cas.when(test.condition, holds, worked({**choices, test.condition: False}))
+            if isinstance(found.value, Expr):
+                return found.value.raw
+            errors_met.append(found)
+            return cas.undef()
+
+        try:
+            raw = worked({})
+        except TIError as error:
+            message = error.message_in(self.dialect)
+            return Result(message, "", None, message)
+        if errors_met and cas.is_undefined(raw):
+            return errors_met[0]
+        return Result("", "", Expr(raw), None)
+
+    def _evaluate(
+        self,
+        line: str,
+        *,
+        approximate: bool,
+        remember: bool,
+        based: bool = True,
+        dialogue: Dialogue | None = None,
+    ) -> Result:
         if approximate and not line.strip():
             if self._ans is None:
                 return Result("", "", None, None)
@@ -71,6 +135,7 @@ class Session:
         fresh = self.dialect.syntax.constants_restart  # the ClassPad (check 2, H4a, H4e)
         counters = cas.ArbitraryConstants() if fresh else replace(self._arbitrary)
         unread = True
+        dialogue = Dialogue() if dialogue is None else dialogue
         try:
             tree: ast.Line = self.dialect.parse(line)
             unread = False
@@ -79,6 +144,7 @@ class Session:
                 self._ans,
                 self.scope,
                 dialect=self.dialect,
+                dialogue=dialogue,
             )
             with cas.arbitrary_constants(counters):
                 value = evaluator.line(tree)
@@ -87,9 +153,8 @@ class Session:
             if approximate:
                 value = _approximated(value, self.settings)
             dialect = self.dialect
-            result = value  # Ans keeps the vector itself, whatever format shows it
-            if not asks_for_parts(tree):
-                value = in_vector_format(evaluator, value)
+            result = value  # Ans keeps the value itself, whatever format or base shows it
+            value = as_set(evaluator, tree, value, based=based)
             text = dialect.text(value, self.settings)
             if self.settings.ascii is Ascii.ON:
                 text = dialect.ascii(text)
@@ -103,7 +168,10 @@ class Session:
         except TIError as error:
             message = error.message_in(self.dialect)  # in this session's dialect's words
             unread = unread or error.code == errors.TOO_FEW_ARGUMENTS  # `sin()`
-            return Result(message, "", None, message, hint=error.hint, unread=unread)
+            hint, shown = error.hint, tuple(dialogue.printed)
+            return Result(message, "", None, message, hint=hint, unread=unread, printed=shown)
+        except Signal:
+            raise
         except RecursionError:
             # A result with thousands of terms nests deeper than Python's stack allows.
             message = TIError(errors.MEMORY).message_in(self.dialect)
@@ -113,7 +181,7 @@ class Session:
             return Result(message, "", None, message)
         value = result
         if remember and not isinstance(value, Void):
-            self._ans = value
+            self._ans = parts_of(value)
         if remember:
             # Only the constants the answer shows are used up, not those of a discarded attempt,
             # and those an answer holds without showing them (emulator run 8, R8-A6).
@@ -121,7 +189,8 @@ class Session:
             self._arbitrary = cas.ArbitraryConstants(
                 max(self._arbitrary.c, used.c), max(self._arbitrary.n, used.n, counters.held)
             )
-        return Result(text, latex, value, None, full, tuple(evaluator.warnings))
+        warnings = tuple(evaluator.warnings)
+        return Result(text, latex, value, None, full, warnings, printed=tuple(dialogue.printed))
 
     def set_ans(self, line: str | None) -> None:
         """Make `Ans` the value of `line`, the last result left in the history after an undo or a
@@ -152,6 +221,7 @@ class Session:
         text, latex = self.dialect.text, self.dialect.latex
         for name in sorted(names):
             item = self.scope.get(name)
+            locked = name in self.scope.locked
             if isinstance(item, Function):
                 head = f"{name}({','.join(item.params)})"
                 rows.append(
@@ -161,6 +231,7 @@ class Session:
                         rf"\mathbf{{{name}}}({','.join(item.params)})",
                         True,
                         source=f"{name}({','.join(item.params)}):={item.body}",
+                        locked=locked,
                     )
                 )
             elif item is not None:
@@ -185,6 +256,7 @@ class Session:
                         False,
                         items,
                         f"{name}:={text(item, replace(self.settings, digits='float14'))}",
+                        locked,
                     )
                 )
         return rows
@@ -195,8 +267,10 @@ class Session:
 
     def store_numbers(self, numbers: dict[str, float]) -> None:
         """Set variables to numbers from outside the entry line, as a dialog does (`tvm.n`).
-        Whole numbers are stored as integers, the rest as decimals."""
+        Whole numbers are stored as integers, the rest as decimals; a locked one is left."""
         for name, number in numbers.items():
+            if variable_key(self.settings, name) in self.scope.locked:
+                continue
             raw = cas.integer(int(number)) if number.is_integer() else cas.from_float(number)
             self.scope.define(variable_key(self.settings, name), Expr(raw))
 
@@ -234,7 +308,13 @@ def _approximated(value: Value, settings: Settings) -> Value:
     if isinstance(value, Shown) and value.decimal is not None:
         return Shown(_approximated(value.value, settings), *value.decimal)
     decimal = replace(settings, calc=Calc.APPROXIMATE)
-    return map_value(lambda v: Expr(cas.finish(raw_of(v), decimal)), value)
+
+    def one(item: Value) -> Value:
+        if isinstance(item, Shown) and item.decimal is not None:
+            return _approximated(item, settings)
+        return Expr(cas.finish(raw_of(item), decimal))
+
+    return map_value(one, value)
 
 
 def same_value(left: Value, right: Value, tolerance: float | None = None) -> bool:

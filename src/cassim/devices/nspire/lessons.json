@@ -1225,6 +1225,99 @@
       }
     },
     {
+      "id": "conic-features",
+      "title": "Vertices and asymptotes of a hyperbola",
+      "topic": "Functions and graphs",
+      "course": ["specialist"],
+      "problem": "Graph x²/9 − y²/4 = 1, then find its vertices and asymptotes.",
+      "start": {"pages": ["graphs"]},
+      "steps": [
+        {
+          "say": "Press [menu], then choose Graph entry/edit, then Relation.",
+          "do": [{"key": "menu"}, {"menu": ["Graph entry/edit", "Relation"]}],
+          "why": "A relation is an equation in x and y. It does not have to be a function."
+        },
+        {
+          "say": "Type x^2/9-y^2/4=1 and press [enter].",
+          "do": [{"type": "x^2/9-y^2/4=1"}, {"key": "enter"}],
+          "done": {"holds": "graph:rel1"},
+          "why": "After each power, press [▶] to come back down."
+        },
+        {
+          "say": "Press [menu], then choose Analyze graph, then Analyze conics, then Vertices.",
+          "do": [{"key": "menu"}, {"menu": ["Analyze graph", "Analyze conics", "Vertices"]}],
+          "done": {"holds": "point=(3,0)"},
+          "why": "The vertices are at x = ±3, since 9 = 3².",
+          "expect": "(3,0)"
+        },
+        {
+          "say": "Choose Analyze graph, then Analyze conics again, then Asymptotes.",
+          "do": [{"key": "menu"}, {"menu": ["Analyze graph", "Analyze conics", "Asymptotes"]}],
+          "why": "The labels are to three figures: 0.667 is 2/3, so the asymptotes are y = ±(2/3)x."
+        }
+      ],
+      "challenge": {
+        "problem": "Find the centre of the circle x² + y² − 6x + 4y = 12.",
+        "check": "point=(3,-2)",
+        "answer": [
+          {"key": "menu"},
+          {"menu": ["Graph entry/edit", "Relation"]},
+          {"type": "x^2+y^2-6x+4y=12"},
+          {"key": "enter"},
+          {"key": "menu"},
+          {"menu": ["Analyze graph", "Analyze conics", "Center"]}
+        ],
+        "hint": "Enter it as a relation, then use Center in Analyze conics."
+      }
+    },
+    {
+      "id": "function-that-decides",
+      "title": "A function that decides",
+      "topic": "Functions and graphs",
+      "course": ["methods", "specialist", "general"],
+      "problem": "A taxi costs $3 for up to 5 km, then $2 more for each extra km. Write a function for the fare.",
+      "steps": [
+        {
+          "say": "Type t(x):= then press [menu] and choose Functions & programs, then Func…EndFunc.",
+          "do": [{"type": "t(x):="}, {"key": "menu"}, {"menu": ["Functions & programs", "Func…EndFunc"]}],
+          "done": {"entry": "t(x):=Func::EndFunc"},
+          "why": "The cursor is left between Func and EndFunc. A colon ends each statement."
+        },
+        {
+          "say": "Type If x≤5:Return 3:Return 3+2(x-5) and press [enter].",
+          "do": [{"type": "t(x):=Func:If x≤5:Return 3:Return 3+2(x-5):EndFunc"}, {"key": "enter"}],
+          "done": {"holds": "history=1"},
+          "why": "Return gives the answer and leaves the function, so the second Return is only for x > 5."
+        },
+        {
+          "say": "Type t(4) and press [enter].",
+          "do": [{"type": "t(4)"}, {"key": "enter"}],
+          "expect": "3",
+          "why": "4 km is within the first 5 km."
+        },
+        {
+          "say": "Type t(12) and press [enter].",
+          "do": [{"type": "t(12)"}, {"key": "enter"}],
+          "expect": "17",
+          "why": "7 extra km at $2 each, and the first $3."
+        }
+      ],
+      "challenge": {
+        "problem": "Entry is $10 each for up to 20 people, and $8 each for a larger group. Write c(n) and find the cost for 30 people.",
+        "check": "ans=240",
+        "answer": [
+          {"type": "c(n):="},
+          {"key": "menu"},
+          {"menu": ["Functions & programs", "Func…EndFunc"]},
+          {"type": "c(n):=Func:If n≤20:Return 10n:Return 8n:EndFunc"},
+          {"key": "enter"},
+          {"type": "c(30)"},
+          {"key": "enter"}
+        ],
+        "hint": "Return 10n if n ≤ 20; otherwise Return 8n."
+      }
+    },
+    {
       "id": "table-of-values",
       "title": "A table of values",
       "topic": "Functions and graphs",
@@ -1621,6 +1714,94 @@
       }
     },
     {
+      "id": "units",
+      "title": "Work with units",
+      "topic": "Algebra",
+      "course": ["specialist"],
+      "problem": "A car travels at 60 km/h. Find its speed in m/s, and how far it goes in 5 seconds.",
+      "start": {"course": "specialist"},
+      "steps": [
+        {
+          "say": "Type 60_km/_hr and press [enter]. For the underscore, press [ctrl] then the space key.",
+          "do": [{"type": "60_km/_hr"}, {"key": "enter"}],
+          "done": {"result": "16.666667*_m/_s"},
+          "why": "A name that starts with an underscore is a unit. Answers are in SI units: 60 km/h is about 16.7 m/s.",
+          "expect": "16.666667*_m/_s"
+        },
+        {
+          "say": "Now multiply by the time: type ans*5_s and press [enter].",
+          "do": [{"type": "ans*5_s"}, {"key": "enter"}],
+          "done": {"result": "83.333333*_m"},
+          "why": "The seconds cancel, which leaves metres. Units are a check: an answer in the wrong unit means a wrong step.",
+          "expect": "83.333333*_m"
+        },
+        {
+          "say": "Change the answer to kilometres: type ans▶_km and press [enter]. ▶ is on the [π] key's list, or type @> on a computer.",
+          "do": [{"type": "ans▶_km"}, {"key": "enter"}],
+          "done": {"result": "0.08333333*_km"},
+          "why": "▶ converts to the unit after it. The calculator still keeps the distance in metres.",
+          "expect": "0.08333333*_km"
+        }
+      ],
+      "challenge": {
+        "problem": "Find the total length of 3 m and 45 cm. Use units, and let the calculator convert them.",
+        "check": "ans=3.45*_m",
+        "answer": [{"type": "3_m+45_cm"}, {"key": "enter"}],
+        "hint": "Type a unit after each number: 3_m and 45_cm."
+      }
+    },
+    {
+      "id": "vectors-by-direction",
+      "title": "Add vectors given by length and direction",
+      "topic": "Matrices and vectors",
+      "course": ["specialist"],
+      "problem": "a is 6 units long in the direction of i, and b is 4 units long at an angle of π/3 to i. Find a + b, its length and its direction.",
+      "start": {"course": "specialist"},
+      "steps": [
+        {
+          "say": "Type a:=[6,∠0] and press [enter]. For ∠, press [π] and choose it, or type @< on a computer.",
+          "do": [{"type": "a:=[6,∠0]"}, {"key": "enter"}],
+          "done": {"result": "[6,0]"},
+          "why": "A vector can be typed as its length and its angle from i. The calculator stores its parts: 6i + 0j.",
+          "expect": "[6,0]"
+        },
+        {
+          "say": "Type b:=[4,∠π/3] and press [enter].",
+          "do": [{"type": "b:=[4,∠π/3]"}, {"key": "enter"}],
+          "done": {"result": "[2,2*√(3)]"},
+          "why": "The parts are 4cos(π/3) = 2 and 4sin(π/3) = 2√3. The angle is in the document's unit, here radians.",
+          "expect": "[2,2*√(3)]"
+        },
+        {
+          "say": "Type norm(a+b) and press [enter].",
+          "do": [{"type": "norm(a+b)"}, {"key": "enter"}],
+          "done": {"result": "2*√(19)"},
+          "why": "a + b = 8i + 2√3j, so its length is √(64 + 12) = 2√19.",
+          "expect": "2*√(19)"
+        },
+        {
+          "say": "Type a+b, then press [menu] and choose Matrix & vector, Vector, Convert to polar.",
+          "do": [
+            {"type": "a+b"},
+            {"key": "menu"},
+            {"menu": ["Matrix & vector", "Vector", "Convert to polar"]}
+          ],
+          "done": {"entry": "a+b▶Polar"}
+        },
+        {
+          "say": "Press [ctrl] then [enter] for decimals.",
+          "do": [{"key": "ctrl+enter"}],
+          "why": "The length is about 8.72 and the direction about 0.41 radians, or 23°, above i."
+        }
+      ],
+      "challenge": {
+        "problem": "p is 2 units long at an angle of π/6 to i, and q = i + j. Find p·q.",
+        "check": "ans=1+√(3)",
+        "answer": [{"type": "dotP([2,∠π/6],[1,1])"}, {"key": "enter"}],
+        "hint": "Type p as [2,∠π/6] inside dotP."
+      }
+    },
+    {
       "id": "angle-between-two-lines-in-space",
       "title": "The angle between two lines",
       "topic": "Matrices and vectors",
@@ -1866,6 +2047,59 @@
         "check": "ans=3",
         "answer": [{"type": "countIf({3,8,6,1,9,4,7},3<?<8)"}, {"key": "enter"}],
         "hint": "Use countIf with the condition 3<?<8."
+      }
+    },
+    {
+      "id": "two-applications-on-a-page",
+      "title": "A graph and a calculator side by side",
+      "topic": "Functions and graphs",
+      "course": ["methods", "specialist", "general"],
+      "problem": "Show the graph of y = x² − 4x beside a Calculator, and find where y = 5.",
+      "steps": [
+        {
+          "say": "Press [doc], then choose Page layout, then Select layout, then Layout 2.",
+          "do": [{"key": "doc"}, {"menu": ["Page layout", "Select layout", "Layout 2"]}],
+          "why": "The page now has two halves. The Calculator keeps the left one, and its border shows that it takes the keys."
+        },
+        {
+          "say": "Press [ctrl] then [tab] to go to the right half.",
+          "do": [{"key": "ctrl+tab"}],
+          "done": {"holds": "page=empty"},
+          "why": "Or click or tap the half you want. On a computer keyboard, press Ctrl+K."
+        },
+        {
+          "say": "Press [menu], then choose Add Graphs.",
+          "do": [{"key": "menu"}, {"menu": ["Add Graphs"]}],
+          "done": {"holds": "page=graphs"},
+          "why": "An empty half has one menu: the applications that can go there."
+        },
+        {
+          "say": "On the entry line f1(x)=, type x^2-4x and press [enter].",
+          "do": [{"type": "x^2-4x"}, {"key": "enter"}],
+          "done": {"holds": "graph:f1"}
+        },
+        {
+          "say": "Press [ctrl] then [tab] to go back to the Calculator.",
+          "do": [{"key": "ctrl+tab"}],
+          "done": {"holds": "page=calculator"}
+        },
+        {
+          "say": "Type solve(f1(x)=5,x) and press [enter].",
+          "do": [{"type": "solve(f1(x)=5,x)"}, {"key": "enter"}],
+          "done": {"result": "x=-1 or x=5"},
+          "why": "The two halves share the Problem's functions and variables, so the Calculator knows f1. The graph is at a height of 5 at x = −1 and x = 5.",
+          "expect": "x=-1 or x=5"
+        }
+      ],
+      "challenge": {
+        "problem": "Put the graph of y = 2x + 3 beside a Calculator.",
+        "check": "graph:f1 & page=graphs",
+        "answer": [
+          {"key": "doc"}, {"menu": ["Page layout", "Select layout", "Layout 2"]},
+          {"key": "ctrl+tab"}, {"key": "menu"}, {"menu": ["Add Graphs"]},
+          {"type": "2x+3"}, {"key": "enter"}
+        ],
+        "hint": "Choose Layout 2 from Page layout in the [doc] menu, then go to the empty half."
       }
     },
     {

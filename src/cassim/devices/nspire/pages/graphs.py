@@ -44,7 +44,7 @@ from cassim.devices.nspire.pages import (
 )
 from cassim.devices.nspire.pages.graph_curves import DIFFEQ, SEQUENCE
 from cassim.doc.document import PageType
-from cassim.graph import diffeq, implicit
+from cassim.graph import conics, diffeq, implicit
 from cassim.graph.sampling import (
     FINE,
     ROUGH,
@@ -387,6 +387,8 @@ class Graphs:
         self.session = session
         self._angle = session.settings.angle  # the unit its graphs were compiled in
         self.number = next(_NUMBERS)  # in the names its replies come back by (`_reply_name`)
+        self.loaded_with: dict[str, str] | None = None  # variables when a file's page was loaded
+        self.calculating: set[int] = set()  # text objects whose answers the engine is to send
         # The Problem's Graphs pages, this one too: a sequence may use one on another page
         self.pages: Callable[[], list[Graphs]] = lambda: [self]
         self.clipboard = clipboard if clipboard is not None else Clipboard()
@@ -417,6 +419,7 @@ class Graphs:
         self.objects: list[graph_analyze.AnalysisObject] = []
         # Results on graphs that are not functions, by what they were worked out from
         self.worked_out: dict[object, graph_analyze.Result | None] = {}
+        self.conics: dict[object, conics.Conic] = {}  # the graphs that are conics, or not
         # Scatter plots' list expressions: the variables' revisions they were asked for at,
         # and their numbers
         # In the browser the Problem's pages share them: whichever page is shown takes the
@@ -888,7 +891,7 @@ class Graphs:
         if definition.error is not None:
             entry.error = definition.error
             return
-        parameter = "_cassim_graph_parameter"
+        parameter = "cassim_graph_parameter"
         while session.is_defined(parameter):
             parameter += "_"
         expanded = session.preview(f"{entry.name}({parameter})")
@@ -916,11 +919,14 @@ class Graphs:
         graph_sliders.follow(self)
         if not isinstance(self.session, RemoteSession):
             return
-        # a Notes page's Math Box answers are left for it (`notes.REPLY_BASE`)
+        # a Notes page's Math Box answers are left for it (`notes.REPLY_BASE`), and a text
+        # object's for the Graphs page that asked, as two can be on a split page
         inbox = self.session.graph_calc_inbox
-        calculated = [reply for reply in inbox if reply["index"] < notes.REPLY_BASE]
-        inbox[:] = [reply for reply in inbox if reply["index"] >= notes.REPLY_BASE]
-        lists = [reply for reply in calculated if reply["index"] >= SCATTER_REPLIES]
+        lists = [reply for reply in inbox if SCATTER_REPLIES <= reply["index"] < notes.REPLY_BASE]
+        calculated = [reply for reply in inbox if reply["index"] in self.calculating]
+        taken = {-1, *(reply["index"] for reply in (*lists, *calculated))}
+        inbox[:] = [reply for reply in inbox if reply["index"] not in taken]
+        self.calculating -= taken
         self._take_lists(lists)
         graph_sliders.take_numbers(self)
         for reply in calculated:
@@ -1710,7 +1716,7 @@ def _grid_shapes(
 def new_graphs(problem: Problem) -> Graphs:
     reserved = tuple(
         entry.name
-        for page in problem.pages
+        for page in problem.apps
         if (graphs := graphs_of(page)) is not None
         for entry in graphs.functions
         if entry.expression
@@ -1720,7 +1726,7 @@ def new_graphs(problem: Problem) -> Graphs:
 
     def pages() -> list[Graphs]:
         found = [made]
-        for page in problem.pages:
+        for page in problem.apps:
             each = graphs_of(page)
             if each is not None and each is not made:
                 found.append(each)
@@ -1995,8 +2001,26 @@ def load_graphs(
     _load_objects(graphs, data)
     _load_active(graphs, data)
     graphs.table = graph_table.GraphTable.load(data.get("table"))
+    graphs.loaded_with = _variables(graphs.session)
     yield from ()
     return graphs
+
+
+def _variables(session: Session | RemoteSession) -> dict[str, str]:
+    return {row.name: row.text for row in session.variables()}
+
+
+def after_graphs(graphs: Graphs) -> None:
+    """A document's other pages are loaded: the variables they set are in the graphs, and the
+    sliders show them. The page was loaded first, for `f1(3)` on a Calculator page."""
+    now = _variables(graphs.session)
+    if graphs.loaded_with is None or now == graphs.loaded_with:
+        return
+    graphs.loaded_with = now
+    graph_sliders.take_values(graphs)
+    for entry in graphs.functions:
+        if entry.kind != SCATTER and entry.expression:
+            graphs._recompile(entry)
 
 
 def graphs_of(page: Page | None) -> Graphs | None:

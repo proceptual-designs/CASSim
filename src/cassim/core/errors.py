@@ -49,7 +49,21 @@ CIRCULAR = -14
 # Ours: a name called with itself in its arguments, `x(x+1)`, which reads as a product typed
 # without its `*`; the Nspire refuses it (tutorials check, T15).
 IMPLIED_MULTIPLY = -15
+LOCKED = 980  # the guide's "Variable is protected"
 NOT_DIAGONALIZABLE = 665
+INCONSISTENT_UNITS = 345
+# TI's numbers for functions and programs (Reference Guide, Error Codes and Messages)
+NO_VALUE_RETURNED = 10
+UNDECIDED_TEST = 20
+INVALID_IN_FUNCTION = 450
+OUTSIDE_PROGRAM = 550
+OUTSIDE_LOOP = 560
+NOT_DEFINED = 960
+LABEL_NOT_FOUND = -16  # Ours
+DISPLAY_LINE = -19  # Ours: `DispAt` with a line that is not 1 to 8
+CANNOT_ASK = -18  # Ours: `Request` where there is no one to answer (a graph, a sheet)
+TOO_MANY_STEPS = -17  # Ours: a program that does not end
+INVALID_UNITS = 650  # not a temperature, in tmpCnv
 NON_REAL = 800  # TI's number for a non-real result in Real mode
 ARGUMENT = 40  # TI's number: nfMax with a variable that has no value (emulator run 11, U3)
 

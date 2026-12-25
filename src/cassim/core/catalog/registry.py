@@ -59,6 +59,15 @@ class Host(Protocol):
         """The value a variable has now (a binding, then the Problem), if it has one."""
         ...
 
+    def stored(self, name: str) -> Value | Function | None:
+        """What a name holds, for a command that changes it: a running program's own variable,
+        else the Problem's (FR-PROG-001)."""
+        ...
+
+    def change_modes(self, changes: dict[str, str]) -> None:
+        """Change settings until the running function or program ends (`setMode`)."""
+        ...
+
     def bound(self, bindings: dict[str, Value]) -> AbstractContextManager[None]: ...
 
     def store(self, target: ast.Expr, value: Value | Function) -> None:

@@ -20,7 +20,7 @@ from sympy.logic.boolalg import And, Boolean, Not, Or
 from sympy.printing.latex import LatexPrinter
 from sympy.simplify.fu import TR8
 
-from cassim.core import ast
+from cassim.core import ast, units
 from cassim.core.compat.math_source import ARGUMENTS, check_math_source
 from cassim.core.conventions import Conventions
 from cassim.core.settings import CasMode, Settings
@@ -334,19 +334,114 @@ def boolean(value: bool) -> Raw:
     return sp.true if value else sp.false
 
 
-_BITWISE = {"and": operator.and_, "or": operator.or_, "xor": operator.xor}
-_LOGICAL = {"and": sp.And, "or": sp.Or, "xor": sp.Xor}
+_WORD_BITS = 64
+
+
+def signed_word(number: int) -> int:
+    """A whole number as the signed 64-bit one with the same last 64 bits, as the device's bit by
+    bit operators and other bases take it: 2^64 is 0, and 0hFFFFFFFFFFFFFFFF is -1."""
+    half = 1 << (_WORD_BITS - 1)
+    return (number + half) % (1 << _WORD_BITS) - half
+
+
+_BITWISE = {
+    "and": operator.and_,
+    "or": operator.or_,
+    "xor": operator.xor,
+    "nand": lambda left, right: ~(left & right),
+    "nor": lambda left, right: ~(left | right),
+    "⇒": lambda left, right: ~left | right,
+    "⇔": lambda left, right: ~(left ^ right),
+}
+
+
+def _either(left: Raw, right: Raw, *, same: bool) -> Raw:
+    """`left` and `right` both true or both false (`same`), or just one of them true."""
+    other = right if same else sp.Not(right)
+    return sp.Or(sp.And(left, other), sp.And(sp.Not(left), sp.Not(other)))
+
+
+LOGIC_OPS = frozenset(_BITWISE)
+_LOGICAL = {
+    "and": sp.And,
+    "or": sp.Or,
+    "xor": lambda left, right: _either(left, right, same=False),
+    "nand": sp.Nand,
+    "nor": sp.Nor,
+    "⇒": lambda left, right: sp.Or(sp.Not(left), right),
+    "⇔": lambda left, right: _either(left, right, same=True),
+}
+
+
+def _one_bound(raw: Raw) -> Raw:
+    """`x≥3 and x≥4` is `x≥4`, and with `or` it is `x≥3` (emulator run 9, F): of the numbers a
+    letter must pass in one direction, the one that settles it. Bounds no number can meet are
+    false (`x>2 and x<1`), and ones every number does are true (`x>1 or x<2`)."""
+    if not isinstance(raw, sp.And | sp.Or):
+        return raw
+    both = isinstance(raw, sp.And)
+    kept: dict[tuple[Raw, bool], Raw] = {}  # by letter and direction: the part and its bound
+    others: list[Raw] = []
+    for part in map(_one_bound, raw.args):
+        bound = _bound(part)
+        if bound is None:
+            others.append(part)
+            continue
+        key = (bound.lhs, isinstance(bound, sp.Gt | sp.Ge))
+        before = _bound(kept[key]) if key in kept else None
+        if before is None or _settles(bound, before, upward=key[1] == both, strict=both):
+            kept[key] = part
+    for (letter, upward), part in kept.items():
+        if upward and (letter, False) in kept:
+            low, high = _bound(part), _bound(kept[letter, False])
+            assert low is not None
+            assert high is not None
+            strict = isinstance(low, sp.Gt), isinstance(high, sp.Lt)
+            if both and (low.rhs > high.rhs or (low.rhs == high.rhs and any(strict))):
+                return sp.false
+            if not both and (low.rhs < high.rhs or (low.rhs == high.rhs and not all(strict))):
+                return sp.true
+    return raw.func(*others, *kept.values())
+
+
+def _settles(bound: Raw, before: Raw, *, upward: bool, strict: bool) -> bool:
+    """Whether `bound` takes the place of `before`, the bound of the same letter and direction:
+    the further one `upward`; of two at one number, the `strict` one."""
+    if bound.rhs == before.rhs:
+        return isinstance(bound, sp.Gt | sp.Lt) == strict
+    return bool(bound.rhs > before.rhs) == upward
+
+
+def _bound(raw: Raw) -> Raw | None:
+    """`x<5` or `5>x` as a letter against a number, or None for any other condition."""
+    if not isinstance(raw, sp.Gt | sp.Ge | sp.Lt | sp.Le):
+        return None
+    turned = raw.reversed if raw.rhs.is_Symbol else raw
+    fits = turned.lhs.is_Symbol and turned.rhs.is_number and turned.rhs.is_extended_real
+    return turned if fits else None
 
 
 def logic(op: str, left: Raw, right: Raw) -> Raw | None:
-    """`and`/`or`/`xor`: bitwise on two integers (`3 or 4` is 7, `2 xor 3` is 1), else logical;
-    None if neither fits."""
+    """`and`, `or`, `xor`, `nand`, `nor`, `⇒` and `⇔`: bitwise on two integers (`3 or 4` is 7,
+    `2 xor 3` is 1), else logical, written with `and`, `or` and `not` alone (`a⇔b` is `not a and
+    not b or a and b`; emulator run 8, D1 F2); None if neither fits."""
     if left.is_Integer and right.is_Integer:
-        return sp.Integer(_BITWISE[op](int(left), int(right)))
+        return sp.Integer(_BITWISE[op](signed_word(int(left)), signed_word(int(right))))
     try:
-        return _LOGICAL[op](left, right)
+        result = _LOGICAL[op](left, right)
+        if op not in ("and", "or"):
+            result = result.to_nnf()  # `x≤1 or x≥2`, with no `not`
+        return _one_bound(result)
     except TypeError:  # a number or expression that is not true or false
         return None
+
+
+def logical_not(raw: Raw) -> Raw | None:
+    """`not`: every bit of an integer turned over (`not 5` is -6), or a condition's opposite;
+    None if neither fits."""
+    if raw.is_Integer:
+        return sp.Integer(~signed_word(int(raw)))
+    return sp.Not(raw).to_nnf() if isinstance(raw, Boolean) else None
 
 
 def logic_all(relations: list[Raw]) -> Raw:
@@ -502,6 +597,11 @@ def real_power(base: Raw, exponent: Raw) -> Raw | None:
 
 def is_symbolic(raw: Raw) -> bool:
     return bool(raw.free_symbols or raw.atoms(AppliedUndef))
+
+
+def is_symbol(raw: Raw) -> bool:
+    """Whether `raw` is just a variable with no value. SymPy counts one as a condition too."""
+    return bool(raw.is_Symbol)
 
 
 def undef() -> Raw:
@@ -855,6 +955,9 @@ class _TILatexPrinter(LatexPrinter):
     def _print_And(self, e: Any) -> str:  # noqa: ANN401
         return self._joined(e, self.conventions.latex_and, r"\wedge", sp.Or)
 
+    def _print_Not(self, e: Any) -> str:  # noqa: ANN401
+        return rf"\mathrm{{not}}\ {self._print(e.args[0])}"
+
     def _print_Or(self, e: Any) -> str:  # noqa: ANN401
         return self._joined(e, self.conventions.latex_or, r"\vee", sp.And)
 
@@ -1046,6 +1149,7 @@ class _Printer:
             (sp.Piecewise, self._when),
             (sp.And, lambda raw: self._logic("and", raw)),
             (sp.Or, lambda raw: self._logic("or", raw)),
+            (sp.Not, lambda raw: ast.Unary("not", self.node(raw.args[0]))),
             # `a!` stays postfix, as typed (emulator check 6, A10 shows `a!=b`).
             (sp.factorial, lambda raw: ast.Postfix("!", self.node(raw.args[0]))),
             ((sp.Function,), self._call),
@@ -1253,13 +1357,26 @@ def _root_key(clause: Raw) -> tuple[tuple[float, float], str]:
     return (_real_key(at_zero) if usable else (math.inf, 0.0), str(rhs))
 
 
+def _literals(raw: Raw) -> list[tuple[str, bool]]:
+    """The conditions in a part of `and` or `or` by name, a `not` before the same one without
+    (`not a and not b or a and b`; emulator run 8, D1 F2)."""
+    if isinstance(raw, sp.Not):
+        return [(str(raw.args[0]), False)]
+    parts = raw.args if isinstance(raw, sp.And | sp.Or) else ()
+    return sorted(pair for part in parts for pair in _literals(part)) or [(str(raw), True)]
+
+
 def _ordered(op: str, args: tuple[Raw, ...]) -> list[Raw]:
     """Order the parts of `and` and `or` as TI reads them: roots rising, variables by name."""
     relational = sp.core.relational.Relational
-    if op == "or" and all(isinstance(arg, relational | sp.And) for arg in args):
+    if op == "or" and all(
+        isinstance(arg, relational)
+        or (isinstance(arg, sp.And) and all(isinstance(part, relational) for part in arg.args))
+        for arg in args
+    ):
         return sorted(args, key=_root_key)
     if not all(isinstance(arg, relational) for arg in args):
-        return list(args)
+        return sorted(args, key=_literals)
     if op == "and":
         # The equation for the unknown comes first, then conditions on parameters.
         return sorted(args, key=lambda arg: (not isinstance(arg, sp.Eq), str(arg.lhs)))
@@ -3676,17 +3793,92 @@ def nearby_fraction(raw: Raw, tolerance: float) -> Raw:
 def polar_parts(raw: Raw) -> tuple[Raw, Raw]:
     """(modulus, argument in radians) of a complex number. An argument with no exact value is
     written from the imaginary axis, `π/2-tan⁻¹(3/4)` for 3+4ⅈ, as the device writes it."""
-    argument = sp.arg(raw)
-    real, imaginary = raw.as_real_imag()
-    if argument.has(sp.atan) and imaginary.is_nonzero:
-        argument = sp.sign(imaginary) * sp.pi / 2 - sp.atan(real / imaginary)
-    return sp.Abs(raw), argument
+    return sp.Abs(raw), _from_the_side(sp.arg(raw), *raw.as_real_imag())
+
+
+def _from_the_side(angle: Raw, x: Raw, y: Raw) -> Raw:
+    """The direction of (x, y), when it has no exact value, from the y axis: the device writes
+    `π/2-tan⁻¹(1/2)` for [1,2] (Catalog run 9) and `sign(y)·π/2-tan⁻¹(x/y)` for letters."""
+    letters = angle.has(sp.atan2)
+    if (letters or angle.has(sp.atan)) and not y.is_zero and (letters or y.is_nonzero):
+        return sp.sign(y) * sp.pi / 2 - sp.atan(sp.radsimp(x / y))
+    return angle
 
 
 def polar_number(modulus: Raw, argument: Raw) -> Raw:
     """`(r∠θ)`, θ in radians: exact as a+bⅈ where the angle is a known one, else `r·ⅇ^(ⅈ·θ)`."""
     turned = sp.exp(sp.I * argument)
     return modulus * turned if turned.has(sp.exp) else sp.expand(modulus * turned)
+
+
+# ---- units (`core/units.py`) ------------------------------------------------------------------
+
+
+def unit_symbol(name: str) -> Raw:
+    return sp.Symbol(name, positive=True)
+
+
+def quantity(size: Fraction, powers: Sequence[int], *, exact: bool) -> Raw:
+    """`size` base units to `powers`: a decimal unless `exact`, as on the device, where `3_m` is
+    `3.·_m` (emulator check 5, D32)."""
+    number = sp.Rational(size.numerator, size.denominator)
+    names = zip(units.BASE, powers, strict=True)
+    product = sp.Mul(*(unit_symbol(name) ** power for name, power in names if power))
+    return (number if exact else sp.Float(number, 15)) * product
+
+
+def _units_in(raw: Raw) -> set[Raw]:
+    return {s for s in getattr(raw, "free_symbols", ()) if s.name.startswith("_")}
+
+
+def has_units(raw: Raw) -> bool:
+    return bool(_units_in(raw))
+
+
+def without_units(raw: Raw) -> Raw:
+    """`raw` with each unit taken as 1, to see what else is in it."""
+    return raw.subs(dict.fromkeys(_units_in(raw), 1))
+
+
+def units_agree(raw: Raw) -> bool:
+    """Whether every sum in `raw` adds like quantities; a variable may stand for anything."""
+    for total in raw.atoms(sp.Add) if has_units(raw) else ():
+        kinds = {
+            term.as_independent(*_units_in(total), as_Add=False)[1]
+            for term in total.args
+            if not (term.free_symbols - _units_in(total))
+        }
+        if len(kinds) > 1:
+            return False
+    return True
+
+
+def in_named_unit(raw: Raw) -> Raw:
+    """A quantity in the one named unit that fits it exactly: `_kg·_m/_s²` is `_N`."""
+    if not isinstance(raw, sp.Mul):
+        return raw
+    size, unit = raw.as_independent(*_units_in(raw), as_Add=False)
+    powers = unit.as_powers_dict()
+    name = units.NAMED.get(tuple(powers.get(unit_symbol(base), 0) for base in units.BASE))
+    if name is None or len(powers) != sum(unit_symbol(base) in powers for base in units.BASE):
+        return raw
+    return size * unit_symbol(name)
+
+
+def quotient(left: Raw, right: Raw) -> Raw:
+    return left / right
+
+
+def is_sum(raw: Raw) -> bool:
+    return raw.is_Add
+
+
+def exact_fraction(raw: Raw) -> Fraction | None:
+    """A real number as a fraction (a decimal's own value), or None."""
+    number = raw if raw.is_Rational else raw.evalf(15)
+    if not number.is_Float and not number.is_Rational:
+        return None
+    return Fraction(str(number)) if number.is_finite else None
 
 
 def names_in(raw: Raw) -> set[str]:
@@ -3705,11 +3897,18 @@ def rectangular(raw: Raw) -> Raw:
 
 def _azimuth(x: Raw, y: Raw) -> Raw:
     """The angle round from the x-axis; 0 for a vector with no length across it."""
-    return sp.Integer(0) if x.is_zero and y.is_zero else sp.atan2(y, x)
+    return sp.Integer(0) if x.is_zero and y.is_zero else _from_the_side(sp.atan2(y, x), x, y)
 
 
 def cylindrical(x: Raw, y: Raw) -> tuple[Raw, Raw]:
-    return sp.sqrt(x**2 + y**2), _azimuth(x, y)
+    return _length(x, y), _azimuth(x, y)
+
+
+def _length(*parts: Raw) -> Raw:
+    """√(x²+y²…), with sin² and cos² of one angle taken together: a vector typed with an angle
+    that has no exact sine has its own length back."""
+    square = sp.Add(*(part**2 for part in parts))
+    return sp.sqrt(sp.trigsimp(square) if square.has(sp.sin) and square.has(sp.cos) else square)
 
 
 def polar_point(length: Raw, turn: Raw) -> tuple[Raw, Raw]:
@@ -3717,7 +3916,7 @@ def polar_point(length: Raw, turn: Raw) -> tuple[Raw, Raw]:
 
 
 def spherical(x: Raw, y: Raw, z: Raw) -> tuple[Raw, Raw, Raw]:
-    radius = sp.sqrt(x**2 + y**2 + z**2)
+    radius = _length(x, y, z)
     return radius, _azimuth(x, y), sp.Integer(0) if radius.is_zero else sp.acos(z / radius)
 
 
@@ -3810,6 +4009,30 @@ def _has_trig_power(raw: Raw, *, even: bool = False) -> bool:
         and (power.exp.is_even or not even)
         for power in raw.atoms(sp.Pow)
     )
+
+
+def squares_joined(raw: Raw) -> Raw:
+    """`a·sin(u)²+a·cos(u)²` as `a`, anywhere in a result (corpus m4.trig.inverse-and-solve).
+    Nothing else changes: `1-cos(x)²` stays as it is."""
+    if not (isinstance(raw, sp.Basic) and raw.has(sp.sin) and raw.has(sp.cos)):
+        return raw
+    return raw.replace(lambda part: isinstance(part, sp.Add), _join_squares)
+
+
+def _join_squares(total: Raw) -> Raw:
+    terms = list(sp.Add.make_args(total))
+    found: dict[tuple[Raw, Raw], Raw] = {}  # what multiplies each cos(u)², by it and u
+    for term in terms:
+        for factor in sp.Mul.make_args(term):
+            if isinstance(factor, sp.Pow) and factor.exp == 2 and isinstance(factor.base, sp.cos):  # noqa: PLR2004
+                found[(term / factor, factor.base.args[0])] = term
+    for (rest, angle), cosine in found.items():
+        sine = rest * sp.sin(angle) ** 2
+        if cosine in terms and sine in terms:
+            terms.remove(cosine)
+            terms.remove(sine)
+            terms.append(rest)
+    return sp.Add(*terms)
 
 
 def _has_pythagorean_pair(raw: Raw) -> bool:

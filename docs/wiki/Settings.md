@@ -11,12 +11,17 @@ Noether has two sets of settings: Document settings, which are saved with the do
 | Angle | Radian, Degree or Gradian |
 | Calculation mode | Auto, Exact or Approximate |
 | Real or complex | Real, Rectangular or Polar |
-| Display digits | Float 1 to 12, or Fix 0 to 9 |
+| Display digits | Float, Float 1 to 12, or Fix 0 to 12 |
+| Exponential format | Normal, Scientific or Engineering |
+| Vector format | Rectangular, Cylindrical or Spherical: whether `[1,1]` is shown by its parts or as `[√2 ∠π/4]` |
+| Base | Decimal, Hex or Binary: how whole-number results are shown. 255 is `0hFF` in hexadecimal and `0b11111111` in binary |
 | Letter case | How letters are typed |
 | Results as keyboard text | Show results with plain keyboard spellings |
 | Join conditions with | Write `and` and `or` as words, or as ∧ and ∨ |
 
 On the handheld, VCE Methods usually uses Radian, Auto, Real; Specialist uses Radian, Auto, Rectangular; and General Mathematics usually uses Degree, Approximate, Real. Set the document up first, as you would on the handheld, because these settings change how answers look.
+
+In any Base, a number you type is decimal unless it starts with `0h` (hexadecimal) or `0b` (binary): zero, not the letter O. A negative number is shown as its 64-bit two's complement, so −1 in hexadecimal is `0h` followed by sixteen Fs. To convert one number and leave the setting alone, put `▶Base2`, `▶Base10` or `▶Base16` after it. `and`, `or`, `xor`, `nand`, `nor` and `not` work bit by bit on whole numbers, and `shift(` and `rotate(` move their bits.
 
 ## Handheld setup
 

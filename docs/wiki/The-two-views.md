@@ -31,6 +31,8 @@ Drag a line between two columns to resize them. Tap **<** in the middle of the l
 
 Click **Pages** or **Variables** to hide or show each section. On a Problem's first page, use its button to collapse or expand the other pages. Both sections scroll when needed.
 
+A padlock beside a variable means it is locked: `Lock a` on a Calculator page (**Menu ▸ Actions ▸ Lock**) stops anything from changing or deleting `a` until `unLock a`.
+
 Variables with the same dotted prefix, such as `stat.` or `tvm.`, can be collapsed together; they remain separate variables. Lists and matrices start on one line, and their **…** button expands them into numbered items or rows. Click the button again to collapse them. Long values show more items in batches with **Show more**.
 
 On a tablet, tap the entry line (or a spreadsheet cell) and the device's own on-screen keyboard opens, so you can type there too.

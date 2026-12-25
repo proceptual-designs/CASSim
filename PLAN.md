@@ -47,6 +47,7 @@ cassim/
       lexer.py parser.py ast.py     TI grammar -> AST (Pratt parser)
       syntax.py                     the shape of a dialect's spellings for the lexer and parser (stage 2b)
       conventions.py                the shape of a dialect's output habits, read by the adapter's printers (stage 4)
+      units.py                      units of measurement and physical constants, in base units
       writer.py pretty.py           a value as linear text, a 2D drawing or LaTeX, with a dialect's conventions and numbers
       values.py                     typed Value union: Number, Expr, List, Matrix, Str, Bool, Eq, Void, Unit
       settings.py                   angle, calc mode (Auto/Exact/Approx), Real/Rect/Polar, float digits, base
@@ -63,9 +64,10 @@ cassim/
       compat/sympy_adapter.py       ONLY place that touches SymPy internals; TI-compat fixes (solve families
                                     @n1, cSolve, domain constraints, simplification/format differences)
       samples.py                    the spread, slope and p-value formulas Noether's and Cauchy's tests share (`math` only)
+      programs.py                   runs `Func…EndFunc` and `Prgm…EndPrgm`: control flow, Local, Try, Disp, Request, Text
+                                    (SDD-09); the parser reads them, the evaluator works out their expressions
       results.py builtin_names.py   what the UI holds without importing SymPy (decision 0027)
       errors.py                     error codes the CAS raises (the wording is the dialect's)
-    basic/                  [placeholder] TI-Basic lexer/parser/interpreter (Prgm, Func, control flow, Disp/Request/Text, Try)
     pylib/                  [placeholder] Python-script bridge + sandbox API (see 5.4)
     libs/                   [placeholder] native Python ports of mm_/sm_/gm_ style libraries, registered as lib\fn
     sheet/                  Lists & Spreadsheet engine, headless (slice 3a): refs.py (cell, `$`, range and `a[]`
@@ -77,8 +79,9 @@ cassim/
                             zoom.py: the Window / Zoom windows and window values; implicit.py: relations in x and y by marching
                             squares and inequality regions filled column by column; diffeq.py (Euler and Runge-Kutta
                             solutions, slope fields); sequences.py (terms of recursive and explicit rules); curves.py
-                            (Trace and Analyze Graph on curves that are not functions)
-    doc/                    Document > Problem > Page, the versioned JSON serialiser (migrations, replay_steps) and share
+                            (Trace and Analyze Graph on curves that are not functions); conics.py (a conic's
+                            features from its equation, for Noether's Analyze conics and Cauchy's Conics)
+    doc/                    Document > Problem > Page (and a split page's panes, layouts.py), the versioned JSON serialiser (migrations, replay_steps) and share
                             links. Page types are registered by the device, not named here (decision 0032, M2x step 2)
     device/                 headless device framework: key layers (shift/ctrl/var/menu/doc), menu tree (data-driven), input
                             editor and the entry session each page's entry line uses (entry_session.py: undo, clipboard,
@@ -125,7 +128,7 @@ cassim/
                             the lexer's spellings, its conventions, numbers.py (Display digits, free of SymPy), format.py (its number rules, ASCII spellings
                             and the shared writer with them); registered as the default, SDD-16 3.1); pages/ (page types, Calculator and
                             Graphs models); screen.py, runner.py, document.py; lessons.py (its tutorial lessons and their run
-                            on the app's state, SDD-17; the lessons are in lessons.json, decision 0050); ui/ (FLET: app.py joins state.py to views.py,
+                            on the app's state, SDD-17; the lessons are in lessons.json, decision 0050); ui/ (FLET: app.py joins state.py to views.py, page_layout.py and split_view.py: split pages,
                             layout.py and the Graphs controls; the only part of a device that imports Flet)
     pseudocode/             DEVICE; standalone Code view in ui/ (Flet), backed by runtime/pseudocode/
     scientific/             DEVICE (SDD-14); CASSim Scientific scientific calculator: keys.py (keypad and keyboard),
@@ -384,7 +387,7 @@ navigation. Apply the same editor to Graphs and verify repeat when Graphs is int
   3. Result rows as the device shows them: every test starts with Alternate Hyp; intervals list CLower, CUpper, the estimate, ME; 2-Sample t Interval adds x̄1, x̄2, sx1, sx2, n1, n2; Linear Reg t Test has its 13 rows (RegEqn, r², r, Resid). The run 6 values are tests. TI's t distribution differs from SciPy's in the 8th figure for the 2-Sample t Interval bounds (about 2ᴇ-8; CASSim agrees with SciPy). The 2-Sample z and t Test row orders are by analogy, not captured.
   4. Fill and Insert Cell already matched and are tested; Insert Cell is now grey in a results column, and Insert Row leaves inference result labels in place (Delete Row not captured).
   5. The Calculator Statistics menus match the run 6 lists (`χ² 2-way Test` spelt as on the device) and are pinned by a test. The sheet's Stat Calculations has no G Correlation Matrix; the device's sheet list was not captured past its top.
-- Greyed, not built: the movable line, Data Capture, Multiple Regression, ANOVA 2-Way and Custom Split. A page holds up to four panes (decision 0034 item 2): Quick Graph, Summary Plot, Shade P Value and Shade area add one, going from halves to three panes to 2×2.
+- Greyed, not built: the movable line and Data Capture. A page holds up to four panes (decision 0034 item 2): Quick Graph, Summary Plot, Shade P Value and Shade area add one, going from halves to three panes to 2×2.
 - Exit: General Maths spreadsheet and live-data workflows run headlessly and in the browser; timings are reported in decision 0031. These flows are hand-worked examples, not simulator captures or a claim that every cas-solver workflow has been reproduced.
 
 **M4 — Graphs and Tables (L)**
@@ -394,7 +397,7 @@ navigation. Apply the same editor to Graphs and verify repeat when Graphs is int
 **Status (2026-11-30):** function graphs are built and usable by touch; the other entry types, Table and Notes are not started.
 - Built: function entry (`f1` to `f99`) with an entry line that hides after Enter or Esc; Window / Zoom; Trace and Analyze Graph with kept results; Actions (Attributes, Text, Coordinates and equations, Calculate); context menus by what was clicked; drags of labels, kept points, their labels and text; curve drags with a mouse or the keypad's pointer and arrows (decision 0034, items 9 and 10); the values at the ends of the axes typed over in place, and a tick spacing for each axis.
 - Touch (FR-GRAPH-007, the phone half): a pan or pinch is moved by the page and drawn once on release. On a Pixel 6 the full drawing follows about 0.2 s after the fingers lift, at any zoom, and about 400 rounds of random gestures gave no freeze (`docs/testing/pixel-6-results.md`). A Chromebook has not been timed.
-- Not built: custom sequences and web plots, Path Plot, Geometry Trace, Analyze Conics, full scene snapshots, and the corpus replay for Trace and Analyze.
+- Not built: custom sequences and web plots, Path Plot, Geometry Trace, full scene snapshots, and the corpus replay for Trace and Analyze.
 - CASSim differs from the device by choice: a drag along an axis rescales that axis alone (the device rescales both about the origin, as run 8 confirmed in both page sizes; Simon, 2026-11-30, confirmed 2026-12-05: rescaling one axis is useful); touch pan, pinch and wheel zoom (decision 0034).
 - Follow-ups: section 12, A14 to A18; and section L of `simulator-todo.md` in the evidence repository.
 
@@ -466,7 +469,7 @@ navigation. Apply the same editor to Graphs and verify repeat when Graphs is int
 - Exit: as MS, for each model.
 
 **M6 — Programming and extensions (L), Could.**
-- TI-Basic interpreter + Program Editor; library mechanism; native ports of mm_/sm_/gm_ libraries (licence check first), each verified on the simulator.
+- TI-Basic interpreter and Program Editor (built 2026-12-26: `core/programs.py`, `pages/program.py`, SDD-09); library mechanism; native ports of mm_/sm_/gm_ libraries (licence check first), each verified on the simulator.
 - Reuse M5's program-tree and runtime work where useful; the Python and Pseudocode pages remain part of M5.
 
 **M7 — Polish and extras (M).**

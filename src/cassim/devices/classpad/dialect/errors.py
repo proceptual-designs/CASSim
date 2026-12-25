@@ -14,6 +14,7 @@ from cassim.core.errors import (
     DOMAIN,
     INVALID_INPUT,
     INVALID_LIST_OR_MATRIX,
+    LOCKED,
     MEMORY,
     MISSING_CLOSE_BRACE,
     MISSING_CLOSE_BRACKET,
@@ -61,6 +62,7 @@ MESSAGES: dict[int, str] = {
     USE_DERIVATIVE_AT_POINT: "Wrong Argument Type",  # [TBC]
     NO_SOLUTION: "No Solution",
     VARIABLE_IN_USE: "Variable in Use",
+    LOCKED: "Variable in Use",  # no entry locks a variable here yet
     INVALID_INPUT: "Not Appropriate Numerical Value Input",
     NON_REAL: "Non-Real in Calc",
     CIRCULAR: "Circular Reference",  # at Define (check 2, G3)

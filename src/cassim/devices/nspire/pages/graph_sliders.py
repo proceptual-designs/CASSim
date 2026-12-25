@@ -169,12 +169,18 @@ def add(graphs: Graphs, slider: Slider) -> None:
 def set_value(graphs: Graphs, variable: str, value: float) -> None:
     """A slider moved: its value in the Problem, and every graph that uses it drawn again."""
     slider = find(graphs, variable)
-    if slider is None:
+    if slider is None or _is_locked(graphs, variable):
         return
     slider.value = slider.snapped(value)
     slider.unset, slider.known, slider.asked = False, None, ""
     graphs.session.store_numbers({variable: slider.value})
     graphs.redraw_using(variable)
+
+
+def _is_locked(graphs: Graphs, variable: str) -> bool:
+    """`Lock a` on a Calculator page: its slider stays where it is."""
+    key = variable_key(graphs.session.settings, variable)
+    return any(row.locked for row in graphs.session.variables() if row.name == key)
 
 
 def follow(graphs: Graphs) -> None:
@@ -450,6 +456,8 @@ def _settle(graphs: Graphs, variable: str, values: dict[str, Any]) -> None:
         add(graphs, slider)
     else:
         graphs.session.store_numbers({slider.variable: slider.value})
+    if _is_locked(graphs, slider.variable):
+        take_values(graphs)  # it keeps the value it is locked at
     graphs.redraw_using(slider.variable)
     if old != slider.variable:
         graphs.redraw_using(old)
@@ -490,13 +498,21 @@ def load(graphs: Graphs, saved: object) -> None:
                 add(graphs, slider)
             continue
         slider.unset = False
-        text = _problem_text(graphs, slider.variable)
-        known = None if text is None else _numeric(text)
-        if known is not None:
-            slider.value = round(known, 12)  # outside the range: no knob (run 12 AE2)
-        else:
-            slider.asked = text or ""
         graphs.sliders.append(slider)
+    take_values(graphs)
+
+
+def take_values(graphs: Graphs) -> None:
+    """Every slider shows its variable's value in the Problem, when that is a number. Outside
+    the range it has no knob (run 12 AE2)."""
+    for slider in graphs.sliders:
+        text = _problem_text(graphs, slider.variable)
+        if text is None:
+            continue
+        known = _numeric(text)
+        slider.unset, slider.known, slider.asked = False, None, text if known is None else ""
+        if known is not None:
+            slider.value = round(known, 12)
 
 
 def _problem_text(graphs: Graphs, variable: str) -> str | None:

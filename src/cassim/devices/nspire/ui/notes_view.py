@@ -16,6 +16,7 @@ import flet as ft
 from cassim.app.theme import Theme
 from cassim.device.keys import Action
 from cassim.devices.nspire.pages.notes import ARROW, Block, Notes
+from cassim.devices.nspire.pages.program import ProgramPage
 
 
 class NotesView:
@@ -30,6 +31,9 @@ class NotesView:
         self.on_action = on_action
         self.scale = scale
         self.column = ft.Column(spacing=0, scroll=ft.ScrollMode.AUTO, expand=True)
+        # A Program Editor page's name, and what its last check said
+        self.heading = ft.Text(weight=ft.FontWeight.W_500, color=theme.screen_text, no_wrap=True)
+        self.message = ft.Text(color=theme.screen_text, expand=True)
         self.control = ft.Container(self.column, expand=True)
         self.boxes: list[ft.TextField] = []
         self._shown: Notes | None = None
@@ -39,6 +43,10 @@ class NotesView:
         # and the phone's keyboard stays down (the App sets this)
         self.device_keys = device_keys
         self._keys = False
+        self._program = False
+        # Where a box drawn again is to have its cursor (block, start, end). A new box puts it at
+        # the end of its text and reports that, which is not the user's doing: it is put back.
+        self._cursor: tuple[int, int, int] | None = None
 
     def _box(self, index: int, block: Block) -> ft.TextField:
         scale = self.scale()
@@ -47,7 +55,7 @@ class NotesView:
             min_lines=1,
             border=ft.InputBorder.UNDERLINE if block.math else ft.InputBorder.NONE,
             border_color=self.theme.graph_red,
-            hint_text="Math box" if block.math else ("Type a note" if index == 0 else None),
+            hint_text=self._hint(index, block),
             autocorrect=False,
             keyboard_type=ft.KeyboardType.TEXT if block.math else ft.KeyboardType.MULTILINE,
             # Flet ignores `keyboard_type` on a multiline box, so with the device's keys the box
@@ -67,6 +75,13 @@ class NotesView:
             on_blur=lambda _: self.on_action("notes_focus", "-1"),
         )  # Enter in a Math Box reaches the page as a key, so the box sends nothing itself
 
+    def _hint(self, index: int, block: Block) -> str | None:
+        if block.math:
+            return "Math box"
+        if self._program:
+            return "Define name()="
+        return "Type a note" if index == 0 else None
+
     def _focused(self, index: int) -> None:
         """The box tapped has the cursor. With the device's keys it does not type itself, so the
         page keeps every key (Enter's new line too)."""
@@ -76,6 +91,12 @@ class NotesView:
 
     def _selected(self, index: int, event: ft.TextSelectionChangeEvent) -> None:
         start, end = event.selection.start, event.selection.end
+        wanted, self._cursor = self._cursor, None
+        if wanted is not None and wanted[0] == index and index < len(self.boxes):
+            box = self.boxes[index]
+            if start == end == len(box.value or ""):
+                box.selection = ft.TextSelection(base_offset=wanted[1], extent_offset=wanted[2])
+                return
         if start is not None and end is not None:
             self.on_action("notes_caret", f"{index}:{start},{end}")
 
@@ -90,9 +111,20 @@ class NotesView:
         )
         return ft.Row([ft.Container(box, expand=True), answer], spacing=6 * self.scale())
 
-    def refresh(self, notes: Notes) -> None:
+    def refresh(self, notes: Notes, *, covered: bool = False) -> None:
+        """Show the page. While a dialog or a menu is over it (`covered`) its boxes are
+        read-only: the one with the keyboard keeps it, but what is typed is not for it."""
+        self._draw(notes)
+        for box in self.boxes:
+            box.read_only = covered or self._keys
+
+    def _draw(self, notes: Notes) -> None:
         scale = self.scale()
         self.control.padding = ft.Padding.symmetric(horizontal=8 * scale, vertical=4 * scale)
+        self._program = isinstance(notes, ProgramPage)
+        if isinstance(notes, ProgramPage):
+            self.heading.value, self.message.value = notes.title, notes.message
+            self.heading.size = self.message.size = 13 * scale
         ids = [block.id for block in notes.blocks]
         # A new page, a block added or taken away, or text the page changed itself: draw the
         # boxes again. A box's own typing is in it already, and writing it back would move its
@@ -110,10 +142,27 @@ class NotesView:
         self.column.controls = [
             self._row(box, block) for box, block in zip(self.boxes, notes.blocks, strict=True)
         ]
+        if self._program:
+            top = ft.Row([self.heading, self.message], spacing=12 * scale)
+            self.column.controls.insert(0, top)
         for index, (box, block) in enumerate(zip(self.boxes, notes.blocks, strict=True)):
             box.value = block.text
             if index == notes.current:
                 box.selection = ft.TextSelection(base_offset=notes.start, extent_offset=notes.end)
-                box.autofocus = notes.focused or block.math or keys
+                box.autofocus = notes.focused or block.math or keys or self._program
+                if notes.start < len(block.text):
+                    self._cursor = index, notes.start, notes.end
         notes.pushed = False
         self._shown, self._ids, self._scale, self._keys = notes, ids, scale, keys
+        if self._program:
+            self._take_keyboard(self.boxes[0])
+
+    def _take_keyboard(self, box: ft.TextField) -> None:
+        """Give a program's text the focus, once it is on the page: `autofocus` does nothing
+        while something else has it."""
+        try:
+            page = self.control.page
+        except RuntimeError:  # not on a page yet, as in the tests
+            return
+        if isinstance(page, ft.Page):
+            page.run_task(box.focus)

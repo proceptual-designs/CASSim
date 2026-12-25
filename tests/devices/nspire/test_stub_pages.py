@@ -13,9 +13,9 @@ from cassim.devices.nspire.ui.state import AppState, Mode
 from cassim.devices.nspire.ui.views import STUB_NOTICE, CalculatorView
 from cassim.doc.serialize import dumps
 
-# The Program Editor is still a stub (ctrl+I then 9); Notes was until 2026-11-30.
+# Python is still a stub (ctrl+I then A); the Program Editor was until 2026-12-26.
 STUBS = [
-    ("program", PageKind.PROGRAM, "Program Editor"),
+    ("python", PageKind.PYTHON, "Python"),
 ]
 
 
@@ -84,7 +84,7 @@ def test_the_view_says_the_page_is_still_to_be_built(key: str, kind: PageKind, n
 
 def test_typing_on_a_stub_page_does_nothing_and_it_has_no_menu() -> None:
     state = AppState()
-    insert(state, "program")
+    insert(state, "python")
     for char in "2+3":
         state.key_event(char)
     state.key_event("Enter")

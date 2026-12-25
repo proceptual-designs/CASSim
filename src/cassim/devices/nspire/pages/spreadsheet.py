@@ -22,7 +22,7 @@ from __future__ import annotations
 import copy
 import json
 import math
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 from cassim.device.editor import MARK, Editor, Kind, Row, Template, linear_text, parse_target
@@ -34,6 +34,7 @@ from cassim.device.sheet_link import SheetLink, link_for
 from cassim.device.wizard import Field, Wizard
 from cassim.devices.nspire import sheet_inference
 from cassim.devices.nspire.editor_storage import dump_nodes, load_nodes
+from cassim.devices.nspire.pages.sheet_colours import KINDS, SheetColours
 from cassim.devices.nspire.pages.statistics import Statistics, dump_statistics, load_statistics
 from cassim.devices.nspire.statistics_plot import AreaPlot, PValuePlot
 from cassim.sheet import refs
@@ -172,7 +173,7 @@ class AreaPane:
     plot: AreaPlot
 
 
-type Pane = Statistics | ShadePane | AreaPane
+type Pane = ShadePane | AreaPane
 MAX_PANES = 4  # the sheet and up to three more (decision 0034 item 2); Custom Split stays grey
 
 
@@ -228,9 +229,9 @@ def pane_boxes(count: int, width: float, height: float) -> list[tuple[float, flo
 class Snapshot:
     cells: dict[Key, tuple[str, str]]
     columns: tuple[ColumnPayload, ...]
-    panes: tuple[Pane, ...] | None = None  # set for a step that changed the page's panes
     # set for the step that put a shaded test on a page of its own: undoing it removes that page
     shade_page: PValuePlot | None = None
+    colours: SheetColours = field(default_factory=SheetColours)
 
 
 @dataclass(frozen=True)
@@ -254,6 +255,8 @@ class SheetScreen:
     sliver: int | None = None  # the column off to the left, a sliver of it shown (check 6, E13)
     reference: tuple[int, int, int, int] | None = None
     edit_selection: tuple[int, int] | None = None
+    fills: dict[Key, str] = field(default_factory=dict)  # the coloured cells on show
+    inks: dict[Key, str] = field(default_factory=dict)  # and those whose text is coloured
 
 
 def letter(column: int) -> str:
@@ -356,10 +359,15 @@ class Spreadsheet:
         self.cells: dict[Key, tuple[str, str]] = {}
         self.columns: list[ColumnPayload] = [(None, None, None)] * COLUMNS
         self.widths: dict[int, int] = {}
+        self.colours = SheetColours()
         # The cells on show, from the engine's last view.
         self.view: dict[Key, CellView] = {}
         # The page's other panes, after the sheet (decision 0034 item 2).
         self.panes: list[Pane] = []
+        # Plots to be put beside the sheet, each an application of the page (`AppState` does it):
+        # Quick Graph and Summary Plot make one, and so does a file saved before 2026-12-26,
+        # where a sheet kept its plots itself. The flag: made now, so an undo step.
+        self.plots: list[tuple[Statistics, bool]] = []
         # ctrl+T: the Problem's functions in a table over the sheet (`graph_table.for_sheet`)
         self.function_table: Graphs | None = None
         self._pending_shade: ShadePane | None = None  # waits for its test's results
@@ -421,13 +429,16 @@ class Spreadsheet:
     def _send(self, action: str, *, undoable: bool = True, **args: object) -> None:
         """Send an action that changes the sheet; it can be undone."""
         if undoable:
-            self._undo.append(self._snapshot())
-            del self._undo[:-UNDO_DEPTH]
-            self._redo.clear()
+            self._remember()
         op = self.op(action, **args)
         self.last = op
         self.link.send(op)
         self.update()
+
+    def _remember(self) -> None:
+        self._undo.append(self._snapshot())
+        del self._undo[:-UNDO_DEPTH]
+        self._redo.clear()
 
     def restore_op(self) -> SheetOp:
         """The op that rebuilds this sheet in an engine from its definitions."""
@@ -438,23 +449,13 @@ class Spreadsheet:
         columns = [list(info) for info in snapshot.columns]
         return self.op("restore", cells=cells, columns=columns)
 
-    def _snapshot(self, *, panes: bool = False) -> Snapshot:
-        return Snapshot(dict(self.cells), tuple(self.columns), tuple(self.panes) if panes else None)
+    def _snapshot(self) -> Snapshot:
+        return Snapshot(dict(self.cells), tuple(self.columns), colours=self.colours.copy())
 
-    @property
-    def split_statistics(self) -> list[Statistics]:
-        """The Data & Statistics panes, in page order."""
-        return [pane for pane in self.panes if isinstance(pane, Statistics)]
-
-    def add_pane(self, pane: Pane, *, undoable: bool = True) -> None:
-        """Put another app on the page: a second pane on the right, a third under it, a fourth
+    def add_pane(self, pane: Pane) -> None:
+        """Put a shaded pane on the page: a second pane on the right, a third under it, a fourth
         making a 2×2 page whose new pane is bottom left (R5-I2). A full page replaces its newest
-        pane. `undoable`: one ctrl+Z removes it again (R5-Q1: Quick Graph); a shaded pane stays
-        when its cell is undone (R5-H14), so it is not."""
-        if undoable:
-            self._undo.append(self._snapshot(panes=True))
-            del self._undo[:-UNDO_DEPTH]
-            self._redo.clear()
+        pane. It stays when its cell is undone (R5-H14)."""
         if len(self.panes) >= MAX_PANES - 1:
             self.panes[1] = pane
         else:
@@ -476,8 +477,6 @@ class Spreadsheet:
     def update(self) -> None:
         """Take the engine's replies, then ask for the cells on show if they are out of date."""
         self.take_replies()
-        for statistics in self.split_statistics:
-            statistics.update()
         if isinstance(self.session, RemoteSession) and self.session.journal:
             self.session.compact(self.id, self.restore_op())
         span = self._wanted_span()
@@ -555,7 +554,7 @@ class Spreadsheet:
                     marker = Snapshot({}, (), shade_page=pane.plot)
                     self._undo.insert(max(len(self._undo) - 1, 0), marker)
                 else:
-                    self.add_pane(pane, undoable=False)
+                    self.add_pane(pane)
 
     def _failed(self, error: SheetErrorPayload) -> None:
         """A refused action: Data Loss asks first, Conflict Detected asks Cell or Variable for
@@ -686,6 +685,8 @@ class Spreadsheet:
                 enabled = graph
             elif item.action == "sheet" and item.arg == "insert_cell" and in_results:
                 enabled = False  # grey in a results column (run 6, R6-C8)
+            elif item.action == "sheet_ref_mode":
+                enabled = self._formula_editing() and not (self.editor and self.editor.in_string)
             elif menu and key in MENU_ENABLED_FOR and item is not root:
                 enabled = enabled and kind in MENU_ENABLED_FOR[key]
             if items == item.items and enabled == item.enabled:
@@ -752,6 +753,18 @@ class Spreadsheet:
         }
         for key, text in self.waiting.items():
             cells[key] = (text, False)
+        first = left - 1 if left > 0 else left  # the sliver of the column off to the left too
+        fills, inks = (
+            {
+                (c, r): token
+                for c in range(first, right + 1)
+                for r in rows
+                if (token := self.colours.of(kind, c, r))
+            }
+            if self.colours
+            else {}
+            for kind in KINDS
+        )
         editing = None
         if self.editing is not None:
             editing = self._marked()
@@ -770,6 +783,8 @@ class Spreadsheet:
             left - 1 if left > 0 else None,
             self._reference_span(),
             self._text_selection(),
+            fills,
+            inks,
         )
 
     def _marker(self) -> tuple[int, int, int, int] | None:
@@ -897,6 +912,7 @@ class Spreadsheet:
             "sheet_choose": self._resend,
             "sheet_tap": self.tap,
             "sheet_drag": self.drag,
+            "sheet_ref_mode": lambda _: None,  # only while a formula is typed
             "sheet_bar": lambda _: self.edit_bar(),
         }
 
@@ -937,7 +953,7 @@ class Spreadsheet:
             "paste": self._paste_editing,
             "place": lambda target: self._place(target, extend=False),
             "extend": lambda target: self._place(target, extend=True),
-            "sheet_ref_mode": lambda _: self.toggle_reference_mode(),
+            "sheet_ref_mode": self._reference_mode_key,
             "sheet_ref_fixed": lambda _: self.toggle_reference_fixed(),
             "sheet_bar": lambda _: self.edit_bar(),
         }
@@ -1167,6 +1183,11 @@ class Spreadsheet:
         self._edit_arrow(
             amount if axis == "col" else 0, amount if axis == "row" else 0, extend=True
         )
+
+    def _reference_mode_key(self, arg: str) -> None:
+        """F2 turns pointing at cells on and off; Select formula range (`on`) only turns it on."""
+        if arg != "on" or not self._can_point():
+            self.toggle_reference_mode()
 
     def toggle_reference_mode(self) -> None:
         self.selected = False
@@ -1541,7 +1562,7 @@ class Spreadsheet:
             self._redo.append(snapshot)
             self.unplaced_shades.append(snapshot.shade_page)
             return
-        self._redo.append(self._snapshot(panes=snapshot.panes is not None))
+        self._redo.append(self._snapshot())
         self._sendback(snapshot)
 
     def redo(self) -> None:
@@ -1552,14 +1573,11 @@ class Spreadsheet:
             self._undo.append(snapshot)
             self.shade_pages.append(snapshot.shade_page)
             return
-        self._undo.append(self._snapshot(panes=snapshot.panes is not None))
+        self._undo.append(self._snapshot())
         self._sendback(snapshot)
 
     def _sendback(self, snapshot: Snapshot) -> None:
-        if snapshot.panes is not None:
-            self.panes = list(snapshot.panes)
-            if snapshot.cells == self.cells and snapshot.columns == tuple(self.columns):
-                return
+        self.colours = snapshot.colours.copy()
         op = self._restore_of(snapshot)
         self.last = op
         self.link.send(op)
@@ -1607,6 +1625,8 @@ class Spreadsheet:
             self.mode = "resize"
         elif name in ("maximize", "minimize"):
             self.widths[column] = WIDE if name == "maximize" else NARROW
+        elif name == "colour":
+            self._colour(*rest.split(":"))
         elif name == "formula":  # List Math and List Operations: `=mean(` in the formula row
             self.go((column, FORMULA_ROW))
             self.begin_edit(rest)
@@ -1647,17 +1667,20 @@ class Spreadsheet:
         if name in ("insert_row", "delete_row", "insert_column", "delete_column"):
             verb, what = name.split("_")
             self._send(verb, what=what, column=column, row=max(row, 1))
+            self.colours.shift(what, column, max(row, 1), 1 if verb == "insert" else -1)
         elif name == "insert_cell" and (
             column in self.results_columns() or self.selection() is not None
         ):
             pass  # grey in a results column and with a range selected (run 6, R6-C8)
         elif name in ("insert_cell", "delete_cell"):
             self._send(name.split("_", maxsplit=1)[0], what="cell", column=column, row=max(row, 1))
+            self.colours.shift("cell", column, max(row, 1), 1 if name == "insert_cell" else -1)
         elif name == "delete_cells":
             left, top, right, bottom = self._span()
             for c in range(left, right + 1):
                 for _ in range(top, bottom + 1):
                     self._send("delete", what="cell", column=c, row=top)
+                    self.colours.shift("cell", c, top, -1)
         elif name == "clear":
             self.clear()
         elif name == "fill":
@@ -1667,6 +1690,16 @@ class Spreadsheet:
         elif name == "sort":
             self._sort_dialog()
         return True
+
+    def _colour(self, kind: str, token: str) -> None:
+        """Color ▸ Fill color or Text color, for what is selected; the name and formula cells
+        stand for their column. One undo step."""
+        column, row = self.cursor
+        span = self.selection() or (
+            (column, 1, column, ROWS) if row <= FORMULA_ROW else (column, row, column, row)
+        )
+        self._remember()
+        self.colours.paint("fill" if kind == "fill" else "text", span, token)
 
     def _quick_graph(self) -> None:
         """A dot plot of one selected list, or a scatter plot of two (the first column on x),
@@ -1678,7 +1711,11 @@ class Spreadsheet:
         statistics.perform(f"x:{lists[0]}")
         if len(lists) > 1:
             statistics.perform(f"y:{lists[1]}")
-        self.add_pane(statistics)
+        self._add_plot(statistics)
+
+    def _add_plot(self, statistics: Statistics) -> None:
+        statistics.forget_undo()  # choosing its lists is not a step: ctrl+Z takes it away whole
+        self.plots.append((statistics, True))
 
     def _summary_plot_wizard(self) -> Wizard | None:
         """Summary Plot (R5-Q2): X List is a category or a numeric list, Summary List a numeric
@@ -1741,7 +1778,7 @@ class Spreadsheet:
         statistics = Statistics(self.session)
         statistics.perform(f"x:{values['x']}")
         statistics.perform(f"summary:{values['summary']}")
-        self.add_pane(statistics)
+        self._add_plot(statistics)
 
     def import_rows(self, rows: list[list[FileCell]]) -> None:
         if not rows:
@@ -1885,7 +1922,7 @@ class Spreadsheet:
         if all(number is not None for number in numbers):
             lower, upper, mu, sigma = cast("list[float]", numbers)
             if math.isfinite(mu) and math.isfinite(sigma) and sigma > 0:
-                self.add_pane(AreaPane(AreaPlot(lower, upper, mu, sigma)), undoable=False)
+                self.add_pane(AreaPane(AreaPlot(lower, upper, mu, sigma)))
         column, row = self.cursor[0], max(self.cursor[1], 1)
         self.go((column, row))
         text = "=normCdf(" + ",".join(parts) + ")"
@@ -2082,6 +2119,7 @@ class Spreadsheet:
                 self.mode = None
                 if self._move_to != self.cursor[0]:
                     self._send("move", column=self.cursor[0], to=self._move_to)
+                    self.colours.move_column(self.cursor[0], self._move_to)
                     self.go((self._move_to, self.cursor[1]))
         elif self.mode == "resize":
             column = self.cursor[0]
@@ -2208,8 +2246,12 @@ def dump(sheet: Spreadsheet) -> dict[str, Any]:
         "columns": columns,
         "widths": {letter(c): w for c, w in sorted(sheet.widths.items())},
     }
-    if sheet.panes:
-        data["panes"] = [_dump_pane(pane) for pane in sheet.panes]
+    # a file opened and saved with the sheet not yet looked at still has its old plots waiting
+    waiting = [{"kind": "statistics", **dump_statistics(plot)} for plot, _ in sheet.plots]
+    if sheet.panes or waiting:
+        data["panes"] = [*map(_dump_pane, sheet.panes), *waiting]
+    if sheet.colours:
+        data["colours"] = sheet.colours.dump()
     entries = [
         [column, row, dump_nodes(nodes)]
         for ((column, row), text), nodes in sheet.entry_nodes.items()
@@ -2222,8 +2264,6 @@ def dump(sheet: Spreadsheet) -> dict[str, Any]:
 
 
 def _dump_pane(pane: Pane) -> dict[str, Any]:
-    if isinstance(pane, Statistics):
-        return {"kind": "statistics", **dump_statistics(pane)}
     if isinstance(pane, ShadePane):
         plot = pane.plot
         return {
@@ -2252,8 +2292,6 @@ def _saved_number(value: object) -> float | None:
 
 def _load_pane(sheet: Spreadsheet, saved: dict[str, Any]) -> Pane:
     kind = saved.get("kind")
-    if kind == "statistics":
-        return load_statistics(Statistics(sheet.session), saved)
     if kind == "shade":
         variable = saved.get("variable") if saved.get("variable") in ("z", "t") else "z"
         alternative = saved.get("alternative")
@@ -2304,10 +2342,15 @@ def load(sheet: Spreadsheet, data: dict[str, Any]) -> Spreadsheet:
         refs.column_index(name): min(max(int(w), MIN_WIDTH), MAX_WIDTH)
         for name, w in data.get("widths", {}).items()
     }
+    sheet.colours = SheetColours.load(data.get("colours"))
     panes = data.get("panes", [])
     if not isinstance(panes, list) or not all(isinstance(saved, dict) for saved in panes):
         raise ValueError("invalid panes")
-    sheet.panes = [_load_pane(sheet, saved) for saved in panes[: MAX_PANES - 1]]
+    for saved in panes[: MAX_PANES - 1]:
+        if saved.get("kind") == "statistics":
+            sheet.plots.append((load_statistics(Statistics(sheet.session), saved), False))
+        else:
+            sheet.panes.append(_load_pane(sheet, saved))
     return sheet
 
 

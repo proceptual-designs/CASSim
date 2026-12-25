@@ -345,6 +345,8 @@ class Sheet:
         stored = self._session.scope.get(name)
         if stored is not None and not isinstance(stored, ListValue):
             raise SheetError(SYNTAX_ERROR, INVALID_INPUT)  # run 4, S14: k:=5, then a column named k
+        if name in self._session.scope.locked:
+            raise SheetError(SYNTAX_ERROR, INVALID_INPUT)  # the sheet would have to write to it
         info.name, info.shown_name = name, text
         outcome = _Outcome()
         if isinstance(stored, ListValue) and info.formula is None:
@@ -623,6 +625,8 @@ class Sheet:
         if save:
             equation = scope.get("stat.regeqn")
             if isinstance(equation, Function):
+                if self._key(save) in scope.locked:
+                    raise TIError(errors.LOCKED)
                 scope.define(self._key(save), equation)
         return ListValue(tuple(row[1] for row in results.rows))
 

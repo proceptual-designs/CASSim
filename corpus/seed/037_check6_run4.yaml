@@ -330,5 +330,4 @@ cases:
     captured: '2026-11-14'
     reviewed_by: claude (transcribed from Cowork's check 6 run 4 results); human review pending
     evidence: ../docs/testing/pages-shots-6/R4-B8-units-c-g-mixed.png
-  status: xfail
-  xfail_reason: CASSim has no unit constants yet (simulator-todo D32).
+  status: pass
