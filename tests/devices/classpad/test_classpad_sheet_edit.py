@@ -3,16 +3,17 @@ FR-SHEET-006), against ClassPad check 6, AX1, AX2 and AX4."""
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
-from tests.devices.classpad.test_classpad_main import type_entry
+from tests.devices.classpad.test_classpad_main import started, type_entry
 from tests.devices.classpad.test_classpad_spreadsheet import opened, shown, type_cell
 from tests.devices.classpad.test_classpad_statistics import run
 
-from cassim.devices.classpad import sheet_edit
+from cassim.devices.classpad import document, sheet_edit, sheet_graph
 from cassim.devices.classpad import spreadsheet as model
 from cassim.devices.classpad.ui.app import ClassPadApp
 
@@ -180,3 +181,46 @@ def test_import_and_export() -> None:
     shell: Any = app.shell
     assert "Undefined" in shell.notices[-1][1]
     assert shown(app, "A1") == "1"
+
+
+def test_an_exported_variable_is_kept_in_the_document() -> None:
+    """Review of the 2026-12-25 batch: it was only on the engine, and a reload lost it."""
+    app = opened()
+    app.cassim_action("view:handheld")
+    type_cell(app, "A1", "4")
+    fill_in(app.sheet.open_export(), variable="r", type="EXPR", range="A1")
+    run(app)
+    again = started()
+    asyncio.run(again._open(document.loads(app._dump("s"))))
+    type_entry(again, "r+1")
+    assert again.area.pairs[-1].text == "5"
+
+
+def test_a_calculation_cells_references_follow_an_insert() -> None:
+    sheet = held(A1="3", B1="7")
+    sheet.put((1, 1), "A1+1", calc=True)
+    sheet.put((1, 2), "A1+1", calc=False)  # text, as typed
+    sheet_edit.insert(sheet, 0, 1)
+    assert sheet.cell((1, 2)).entry == "A2+1"
+    assert sheet.cell((1, 3)).entry == "A1+1"
+
+
+def test_a_number_past_a_floats_range() -> None:
+    """`=200!` stopped the sheet (review); it is drawn, sorted and written to a file."""
+    huge = "7" + "0" * 400
+    assert model.styled(huge, 7) == "7ᴇ+400"
+    assert model.styled(huge, 7, "Fix 2") == "7ᴇ+400"
+    assert model.styled(huge, 9, "Sci 3") == "7.00ᴇ+400"
+    assert model.styled(huge + "/3", 9) == "2.33ᴇ+400"
+    sheet = held(A1=huge, A2="5")
+    sheet_edit.sort(sheet, (0, 0), (0, 1), 0)
+    assert [sheet.cell((0, row)).entry for row in (0, 1)] == ["5", huge]
+    sheet.cell((0, 1)).entry = "=x"
+    assert sheet_edit.csv_rows(sheet) == [["5"], [huge]]
+    assert sheet_graph.series(sheet, (0, 0), (0, 1))[0].cells == (5.0, None)
+
+
+def test_an_empty_cell_keeps_its_number_format() -> None:
+    sheet = model.Spreadsheet.from_dict({"cells": {"B2": {"entry": "", "format": "Fix 2"}}})
+    assert sheet.cell((1, 1)).style == "Fix 2"
+    assert model.Spreadsheet.from_dict(sheet.to_dict()).cell((1, 1)).style == "Fix 2"

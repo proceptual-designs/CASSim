@@ -373,3 +373,30 @@ def test_view_window_and_the_document() -> None:
     assert other.conics.window()[:2] == (-5, 5)
     assert other.conics.boxes["=R"].value == "2"
     assert APP_LABELS[CONICS_APP] == "Conics"
+
+
+@pytest.mark.parametrize(
+    ("g", "kind", "a", "b"),
+    [
+        (lambda x, y: x * x + y * y - 200000**2, model.CIRCLE, 2e5, 2e5),
+        (lambda x, y: x * x / 149600000**2 + y * y / 149580000**2 - 1,
+         model.ELLIPSE, 149600000, 149580000),
+        (lambda x, y: x * x - y * y - 4e18, model.HYPERBOLA, 2e9, 2e9),
+        (lambda x, y: y - x * x / 4e9, model.PARABOLA, 1e9, 0),
+        (lambda x, y: x * x + y * y - 1e-10, model.CIRCLE, 1e-5, 1e-5),
+    ],
+)  # fmt: skip
+def test_conics_of_any_size(g: G, kind: str, a: float, b: float) -> None:
+    """Review of the 2026-12-25 batch: an orbit in kilometres was refused."""
+    found = shape(g)
+    assert found.kind == kind
+    assert (found.a, found.b) == pytest.approx((a, b), rel=1e-9)
+    assert found.centre == pytest.approx((0, 0), abs=1e-3)
+
+
+@pytest.mark.parametrize(
+    "g", [lambda x, y: x + y - 1, lambda x, y: x * x + math.sin(y), lambda x, _: 1e9 * x - 3]
+)
+def test_what_is_not_a_conic_is_still_refused(g: G) -> None:
+    with pytest.raises(ValueError, match=model.NOT_CONIC):
+        model.coefficients(g)

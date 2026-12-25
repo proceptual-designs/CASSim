@@ -132,3 +132,12 @@ def test_the_results_four_buttons_wrap_rather_than_run_off() -> None:
     card: Any = report_card(app, report, app.sheet._report_buttons())
     row = card.content.controls[-1]
     assert (len(row.controls), row.wrap) == (4, True)
+
+
+def test_statistics_has_its_own_lists_back_after_a_wizard() -> None:
+    """Review of the 2026-12-25 batch: Draw used the sheet's columns."""
+    app = filled()
+    app.sheet.menu("infer:Test")
+    assert app.stat.borrowed is not None
+    app.show_app(STAT_APP)
+    assert app.stat.borrowed is None

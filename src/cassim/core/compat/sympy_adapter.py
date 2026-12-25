@@ -4149,6 +4149,8 @@ def _real_linear_factors(base: Raw) -> list[Raw]:
 def factored_out(raw: Raw, divisor: Raw) -> Raw:
     """`raw` as `divisor` times the rest, the rest expanded: `2·x·(3·x+2)`."""
     rest = sp.expand(sp.cancel(raw / divisor))
+    if rest == 1:
+        return divisor
     return sp.Mul(*sp.Mul.make_args(divisor), rest, evaluate=False)
 
 
@@ -4172,6 +4174,14 @@ def relation_sides(raw: Raw) -> tuple[Raw, Raw] | None:
 def with_sides(relation: Raw, left: Raw, right: Raw) -> Raw:
     """The same relation between two other sides, left as written."""
     return relation.func(left, right, evaluate=False)
+
+
+def on_each_side(function: Callable[[Raw], Raw], raw: Raw) -> Raw:
+    """`function` of an expression, or of each side of an equation or an inequality."""
+    sides = relation_sides(raw)
+    if sides is None:
+        return function(raw)
+    return with_sides(raw, function(sides[0]), function(sides[1]))
 
 
 def exchanged(relation: Raw) -> Raw:

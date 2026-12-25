@@ -9,10 +9,10 @@ range keeps the cells it has left, and grows with one put in its middle (a guess
 
 from __future__ import annotations
 
-import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from fractions import Fraction
 
 from cassim.devices.classpad import statistics as stats
 from cassim.devices.classpad.spreadsheet import (
@@ -29,6 +29,7 @@ from cassim.devices.classpad.spreadsheet import (
     column_index,
     column_name,
     moved,
+    size_of,
 )
 from cassim.sheet.fileio import read_csv
 
@@ -74,7 +75,7 @@ def _shifted(sheet: Spreadsheet, shift: Shift, *, columns: bool) -> None:
         new = shift(column if columns else row)
         if new is None:
             continue
-        if cell.entry.startswith("="):
+        if cell.worked_out:  # a calculation cell's `A1+1` too
             cell.entry = _followed(cell.entry, shift, columns=columns)
         cells[(new, row) if columns else (column, new)] = cell
     sheet.cells = cells
@@ -137,10 +138,10 @@ def sort(sheet: Spreadsheet, start: Key, end: Key, key: int, *, descending: bool
     """The range's rows in order of column `key`, each row moving whole and blanks last (AX2).
     Numbers come before text, as in Excel; a formula's relative references move with it."""
 
-    def order(row: int) -> tuple[int, float, str]:
+    def order(row: int) -> tuple[int, Fraction | float, str]:
         cell = sheet.cell((key, row))
         value = stats.number(cell.value) if cell.value else None
-        return (0, float(value), "") if value is not None else (1, 0.0, cell.shown.lower())
+        return (0, value, "") if value is not None else (1, 0.0, cell.shown.lower())
 
     rows = range(start[1], end[1] + 1)
     filled = [row for row in rows if sheet.cell((key, row)).entry.strip()]
@@ -236,9 +237,10 @@ def _for_file(cell: Cell) -> str:
     if not cell.worked_out:  # a number as it was typed, with every digit
         return cell.entry.strip().replace("−", "-").replace("ᴇ", "e")
     value = stats.number(cell.value)
-    if value is None or not math.isfinite(value):
+    size = size_of(value)
+    if value is None or size is None:
         return cell.text
-    return str(int(value)) if value == int(value) else f"{float(value):.15g}"
+    return str(int(value)) if value == int(value) else f"{size:.15g}"
 
 
 def exported(sheet: Spreadsheet, start: Key, end: Key, kind: str) -> str:

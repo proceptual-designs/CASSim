@@ -181,3 +181,18 @@ def test_every_dialog_makes_an_entry_that_works() -> None:
     assert wizard is not None
     assert menus.built(wizard, {"box1": "0.95", "box2": "8"}) == "invTCDf(0.95,8)"
     assert menus.dialog("rFactor", "x^2-3") is None  # the expression is all it needs
+
+
+@pytest.mark.parametrize(
+    ("line", "text"),
+    [
+        ("rFactor(x^2-3=0)", "(x+√3)*(x-√3)=0"),
+        ("collect(a*x+b*x=x+a*x)", "x*(a+b)=x*(a+1)"),
+        ("factorOut(6x^2+4x=2x,2x)", "2*x*(3*x+2)=2*x"),
+        ("numerator(x/2=y/3)", "Wrong Argument Type"),
+        ("denominator(x/2=y/3)", "Wrong Argument Type"),
+    ],
+)
+def test_an_equation_in_the_transformation_commands(line: str, text: str) -> None:
+    """Review of the 2026-12-25 batch: each was an Internal error."""
+    assert shown(line) == text

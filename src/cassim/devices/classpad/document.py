@@ -64,6 +64,7 @@ class Saved:
     financial: dict[str, Any] = field(default_factory=dict)  # the Financial app's pages
 
     sliders: tuple[tuple[str, float], ...] = ()  # Dynamic Graph's bars: a letter and its value
+    variables: dict[str, str] = field(default_factory=dict)  # those no entry in Main makes
     numsolve: dict[str, Any] = field(default_factory=dict)  # the Numeric Solver's window
     diffeq: dict[str, Any] = field(default_factory=dict)  # DiffEq-Graph's editor
     verify: dict[str, Any] = field(default_factory=dict)  # Verify's lines
@@ -118,6 +119,7 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     graph_format: GraphFormat = START_FORMAT,
     theta: tuple[float, float, float] | None = None,
     sliders: Iterable[tuple[str, float]] = (),
+    variables: dict[str, str] | None = None,
     statistics: dict[str, Any] | None = None,
     sequence: dict[str, Any] | None = None,
     spreadsheet: dict[str, Any] | None = None,
@@ -156,6 +158,7 @@ def dumps(  # noqa: PLR0913  (each part of the document)
         graph_table["graph_format"] = kept
     document["graph_table"] = graph_table
     applications = {
+        "variables": variables,  # stored by an application, not by an entry
         "statistics": statistics,  # its lists, columns and Cal formulas
         "sequence": sequence,  # its lines, type and Table Input
         "spreadsheet": spreadsheet,  # its cells
@@ -224,6 +227,7 @@ def loads(text: str) -> Saved:
         _statistics(data.get("spreadsheet")),
         _statistics(data.get("financial")),
         tuple((bar.name, bar.value) for bar in dynamic.load(part.get("sliders"))),
+        _variables(data.get("variables")),
         _statistics(data.get("numsolve")),
         _statistics(data.get("diffeq")),
         _statistics(data.get("verify")),
@@ -237,6 +241,16 @@ def _statistics(part: object) -> dict[str, Any]:
     it is loaded: `StatisticsView.load` takes only names and text, and `SequenceEditor` only
     what it knows)."""
     return dict(part) if isinstance(part, dict) else {}
+
+
+def _variables(part: object) -> dict[str, str]:
+    """The variables an application stored: a name and its value; what is not one is left out."""
+    items = part.items() if isinstance(part, dict) else ()
+    return {
+        name: text
+        for name, text in items
+        if isinstance(text, str) and text.strip() and name.isidentifier()
+    }
 
 
 def _theta(part: object) -> tuple[float, float, float] | None:

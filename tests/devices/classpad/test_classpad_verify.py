@@ -170,3 +170,11 @@ def test_the_values_tried_are_mixed() -> None:
     assert len(set(rows)) == len(rows)
     assert any(len(set(row)) == 3 for row in rows)
     assert all(v > 0 for row in model.places(2, model.POSITIVE) for v in row)
+
+
+def test_a_blank_line_is_passed_over() -> None:
+    """Review of the 2026-12-25 batch: Check every line stopped there and said nothing."""
+    verdicts = checked("2x+2x", "", "4x", "5x").verify.verdicts
+    assert {at: found.mark for at, found in verdicts.items()} == {2: model.RIGHT, 3: model.WRONG}
+    assert checked("", "2x+2x", "4x").verify.verdicts == {2: model.Verdict(model.RIGHT)}
+    assert checked("", "").verify.verdicts == {}
