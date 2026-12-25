@@ -111,7 +111,14 @@ class NotesView:
         )
         return ft.Row([ft.Container(box, expand=True), answer], spacing=6 * self.scale())
 
-    def refresh(self, notes: Notes) -> None:
+    def refresh(self, notes: Notes, *, covered: bool = False) -> None:
+        """Show the page. While a dialog or a menu is over it (`covered`) its boxes are
+        read-only: the one with the keyboard keeps it, but what is typed is not for it."""
+        self._draw(notes)
+        for box in self.boxes:
+            box.read_only = covered or self._keys
+
+    def _draw(self, notes: Notes) -> None:
         scale = self.scale()
         self.control.padding = ft.Padding.symmetric(horizontal=8 * scale, vertical=4 * scale)
         self._program = isinstance(notes, ProgramPage)

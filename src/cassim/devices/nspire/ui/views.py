@@ -803,7 +803,7 @@ class CalculatorView:
             return False
         self._calculator_shown = False
         self.body.controls = [self.notes_view.control]
-        self.notes_view.refresh(notes)
+        self.notes_view.refresh(notes, covered=self.state.covered)
         self._follow = False
         self._error(screen)
         self._menu(screen.menu)

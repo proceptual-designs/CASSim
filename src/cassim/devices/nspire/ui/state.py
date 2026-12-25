@@ -2190,6 +2190,11 @@ class AppState:
         )
         self.present(wizard)
 
+    @property
+    def covered(self) -> bool:
+        """Whether a dialog or a menu is over the page, and has the keys."""
+        return self.screen_form is not None or self.menu is not None
+
     def can_present(self) -> bool:
         """Whether a dialog can be shown: on the screen (Handheld, Tablet), or by the GUI."""
         return self.mode.device or self.show_wizard is not None

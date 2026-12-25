@@ -3,14 +3,19 @@
 
 from __future__ import annotations
 
+import asyncio
+from types import SimpleNamespace
+from typing import Any, cast
+
 import pytest
+from tests.devices.nspire.test_splitter_drag import handheld_app
 
 from cassim.core.session import Session
 from cassim.device.engine import EngineCore, RemoteSession
 from cassim.devices.nspire.document import PageKind, loads
 from cassim.devices.nspire.pages.calculator import calculator_on
 from cassim.devices.nspire.pages.program import ProgramPage, find_wizard, listing, program_of
-from cassim.devices.nspire.ui.state import AppState
+from cassim.devices.nspire.ui.state import AppState, Mode
 from cassim.devices.nspire.ui.views import CalculatorView
 from cassim.doc.serialize import dumps
 
@@ -289,3 +294,35 @@ def test_the_view_shows_the_name_the_message_and_the_text() -> None:
     )
     assert view.notes_view.boxes[0].value == STEPS
     assert view.notes_view.boxes[0].multiline
+
+
+def test_a_dialog_or_a_menu_over_the_page_has_what_is_typed() -> None:
+    """The text box keeps the keyboard under them: the 2 typed for Go to line went into the
+    program (seen in a browser, 2026-12-26)."""
+    app, _ = handheld_app()
+    state = app.state
+    state.mode = Mode.TABLET
+    state.run_action("add_page", "program")
+    assert state.finish_form({"name": "steps", "kind": "Prgm", "library": "none"}) == []
+    state.close_form()
+    state.run_action("notes_text", f"0:{STEPS}")
+    state.run_action("notes_focus", "0")
+    view = CalculatorView(state)
+
+    def press(key: str, *, ctrl: bool = False) -> bool:
+        """Press a key; whether the text box is then one that can be typed in."""
+        event = SimpleNamespace(key=key, shift=False, ctrl=ctrl, alt=False, meta=False)
+        asyncio.run(app.on_key(cast("Any", event)))
+        view.refresh()
+        return not view.notes_view.boxes[0].read_only
+
+    assert not press("G", ctrl=True)
+    assert state.screen_form is not None
+    press("5")
+    assert press("Enter")
+    assert editor(state).message == "Line 5"
+    assert not press("F2")
+    press("1")  # Actions
+    press("6")  # Go to line…
+    assert state.screen_form is not None
+    assert editor(state).text == STEPS

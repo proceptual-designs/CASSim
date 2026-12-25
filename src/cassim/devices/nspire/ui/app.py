@@ -1043,7 +1043,8 @@ class App:
         if self.sink_focused and self.soft_keyboard and binding.action in _SINK_KEYS:
             return  # typed into the hidden box: on_sink turns it into keys
         notes = state.notes
-        if notes is not None and notes.focused and binding.action in _NOTE_KEYS:
+        covered = state.covered  # a dialog or a menu over the page has the keys
+        if notes is not None and notes.focused and not covered and binding.action in _NOTE_KEYS:
             return  # typed into the Notes page's text box, which keeps it itself
         if self.busy:  # Esc cancels the run and what was typed after it; other keys wait
             if binding.action == "escape":
