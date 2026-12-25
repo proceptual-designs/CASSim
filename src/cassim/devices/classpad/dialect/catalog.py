@@ -19,7 +19,7 @@ from cassim.core.catalog import SHARED, Catalog
 from cassim.core.catalog.registry import EagerEntry, Entry, Host, LazyEntry, eager, lazy
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import DATA_TYPE, DIMENSION_MISMATCH, DOMAIN, NON_REAL, SYNTAX, TIError
-from cassim.core.settings import Angle, Domain, variable_key
+from cassim.core.settings import Angle, Calc, Domain, variable_key
 from cassim.core.valueops import (
     map_value,
     matrix_of,
@@ -601,6 +601,8 @@ def _factor_complex(host: Host, args: list[Value]) -> Value:
     the ClassPad keeps `cFactor(z^2+9)` as an unknown function (emulator check 1, factor-over-c)."""
     real = _shared("factor")
     assert isinstance(real, EagerEntry)
+    if host.settings.calc is Calc.APPROXIMATE and all(raw_of(arg).is_number for arg in args):
+        return args[0]  # in Decimal a number stays one [TBC]; the Nspire writes `(2.)^3·…`
     if host.settings.domain is Domain.REAL:
         return real.run(host, args)
     if len(args) > 1:

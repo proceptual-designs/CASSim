@@ -1,5 +1,6 @@
 """The ONLY module allowed to touch SymPy internals; TI-compat fixes live here."""
 
+import contextlib
 import math
 import operator
 import re
@@ -1082,7 +1083,10 @@ class _Printer:
         # Highest degree first, as TI orders terms: `t^2+k`, `x^3+a*x+2`. A negative leading
         # term is taken out: `-(3*c1-1)`, `-(√3+2)` (emulator check 6, K4 and K7), and always
         # in a numerator of sines and cosines of a multiple angle: `-(cos(2·x)-1)/2` (R10-O3).
-        first, *rest = self._terms(raw)
+        terms = self._terms(raw)
+        if self._conventions.imaginary_last:
+            terms.sort(key=_is_imaginary_family)
+        first, *rest = terms
         negative_out = self._conventions.negative_sum_out
         if (
             negative_out
@@ -1221,6 +1225,11 @@ class _Printer:
         given = raw.args[:1] if raw.func is sp.Heaviside else raw.args  # its second is H(0)
         args = tuple(self.node(arg) for arg in given)
         return ast.Call(self._conventions.function_names.get(name, name), args)
+
+
+def _is_imaginary_family(term: Raw) -> bool:
+    """`(2·n1·π+π/4)·ⅈ`, which the device writes after the real part (run 13, AC1)."""
+    return sp.I in term.args and has_arbitrary_integer(term)
 
 
 def _root_key(clause: Raw) -> tuple[tuple[float, float], str]:
@@ -1485,6 +1494,12 @@ def _prime_powers(n: int) -> PrimePowers | None:
             else:
                 return None
     return sorted((int(prime), int(power)) for prime, power in found.items())
+
+
+def as_whole(raw: Raw) -> Raw:
+    """A decimal with a whole value as that whole number, for factor; others as they are."""
+    whole = isinstance(raw, sp.Float) and abs(raw) < 10**12 and raw == int(raw)
+    return sp.Integer(int(raw)) if whole else raw
 
 
 def prime_factors(raw: Raw) -> tuple[int, PrimePowers, PrimePowers] | None:
@@ -1894,7 +1909,7 @@ def _family(found: Raw, variable: Raw) -> Raw | None:
         # A lone family is written about 0, multiplied out: `x=2·n1·π-π/2` for sin(x)=-1
         # (emulator run 9, R9-A6), `x=n1·π+π/4` for tan(x)=1.
         ((offset, step),) = merged
-        family = sp.expand(_offset_about_zero(offset, step) + step * counter)
+        family = _parts_apart(sp.expand(_offset_about_zero(offset, step) + step * counter))
         return sp.Eq(variable, family, evaluate=False)
     return sp.Or(
         *[
@@ -1902,6 +1917,19 @@ def _family(found: Raw, variable: Raw) -> Raw | None:
             for offset, step in _offsets_from_nearest(merged)
         ]
     )
+
+
+def _parts_apart(raw: Raw) -> Raw:
+    """A complex family's real part, then its imaginary part in one bracket:
+    `ln(2)/2+(2·n1·π+π/4)·ⅈ` for ⅇ^z=1+ⅈ (emulator run 13, AC1)."""
+    terms = sp.Add.make_args(raw)
+    imaginary = [term for term in terms if term.has(sp.I)]
+    if len(imaginary) < 2:  # noqa: PLR2004 (nothing to collect)
+        return raw
+    bracket = sp.Add(*(sp.expand(term / sp.I) for term in imaginary))
+    if bracket.has(sp.I):
+        return raw
+    return sp.Add(*(t for t in terms if not t.has(sp.I)), sp.Mul(bracket, sp.I, evaluate=False))
 
 
 def _offsets_from_nearest(families: list[tuple[Raw, Raw]]) -> list[tuple[Raw, Raw]]:
@@ -2419,19 +2447,9 @@ def substitute(raw: Raw, variable: Raw, value: Raw) -> Raw:
     return raw.subs(variable, value)
 
 
-def unbounded_at(raw: Raw, variable: Raw, points: tuple[Raw, ...]) -> bool:
-    """Whether `raw` has no finite value at one of the `points` (a numeric one): the slope
-    of `√(1-x²)` at 1, for arcLen."""
-    for point in points:
-        if not isinstance(point, sp.Expr) or point.free_symbols:
-            continue
-        try:
-            value = sp.simplify(raw.subs(variable, point))
-        except TypeError, ValueError:
-            continue
-        if value.has(sp.zoo, sp.oo, -sp.oo, sp.nan):
-            return True
-    return False
+def has_circular_measure(raw: Raw) -> bool:
+    """Whether a value has π or an inverse trigonometric function in it, for arcLen."""
+    return raw.has(sp.pi, sp.asin, sp.acos, sp.atan)
 
 
 def _polynomial_denominator(raw: Raw) -> Raw:
@@ -3897,13 +3915,25 @@ def _fourier_of_waves(expression: Raw, variable: Raw, parameter: Raw, b: Raw) ->
 def numerator_denominator(raw: Raw) -> tuple[Raw, Raw]:
     """`getNum` and `getDenom`: over a reduced common denominator, the numerator expanded and
     the denominator factored (emulator run 12, AN1: `getDenom(x/(x+1)+2/x)` is `x·(x+1)`),
-    unless it has a decimal in it: SymPy would give `1.5·x·(0.33333333·x+1.)` (batch review)."""
+    unless it has a decimal in it: then the leading number is divided out of both, so
+    `1/(2.5x²-2.5)` is 0.4 over `x²-1.` (run 13, AP44)."""
     numerator, denominator = sp.fraction(sp.together(raw))
     common = sp.gcd(numerator, denominator)
     denominator = sp.cancel(denominator / common)
+    numerator = sp.cancel(numerator / common)
     if not denominator.has(sp.Float):
-        denominator = sp.factor(denominator)
-    return sp.cancel(numerator / common), denominator
+        return numerator, sp.factor(denominator)
+    if symbols := sorted(denominator.free_symbols, key=str):
+        with contextlib.suppress(sp.PolynomialError):
+            leading = sp.Poly(denominator, *symbols).LC()
+            scaled = sp.expand(denominator / leading)
+            whole = {one: 1 for one in scaled.atoms(sp.Float) if float(one) == 1}
+            terms = [
+                term.xreplace(whole) if term.free_symbols else term
+                for term in sp.Add.make_args(scaled)
+            ]
+            return sp.expand(numerator / leading), sp.Add(*terms)
+    return numerator, denominator
 
 
 def denominator_has_variables(raw: Raw) -> bool:
@@ -4060,17 +4090,17 @@ def _size(raw: Raw) -> float:
 _HYPERBOLIC = (sp.sinh, sp.cosh, sp.tanh, sp.coth, sp.sech, sp.csch)
 
 
-def rewritten(raw: Raw, target: str, *, real: bool = False) -> Raw:
+def rewritten(raw: Raw, target: str) -> Raw:
     """`▶exp`, `▶sin` and `▶cos`, as the emulator gives them (run 12, AN6).
 
-    ▶exp writes hyperbolic functions with ⅇ, and trigonometric ones too unless `real` (Real
-    mode): there `sin(x)▶exp` stays `sin(x)`. ▶sin writes tan, cot, sec and csc with sin and
+    ▶exp writes hyperbolic functions with ⅇ and leaves trigonometric ones, in Rectangular mode
+    too (run 13, AP2). ▶sin writes tan, cot, sec and csc with sin and
     cos and an even power of cos with sin (`cos(x)^2▶sin` is `1-sin(x)^2`, as the Reference
     Guide's example has it); ▶cos the other way about. A term that keeps a cos (a sin for
     ▶cos) is left as it was: `tan(x)▶sin` is `tan(x)`. A denominator is written with its
     highest power positive: `sec(x)^2▶sin` is `-1/(sin(x)^2-1)`."""
     if target == "exp":
-        return raw.rewrite(list(_HYPERBOLIC), sp.exp) if real else raw.rewrite(sp.exp)
+        return raw.rewrite(list(_HYPERBOLIC), sp.exp)
     gone, kept = (sp.cos, sp.sin) if target == "sin" else (sp.sin, sp.cos)
 
     def even_power(node: Raw) -> bool:

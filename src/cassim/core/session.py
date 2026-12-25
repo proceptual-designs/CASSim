@@ -70,8 +70,10 @@ class Session:
             line = "ans"
         fresh = self.dialect.syntax.constants_restart  # the ClassPad (check 2, H4a, H4e)
         counters = cas.ArbitraryConstants() if fresh else replace(self._arbitrary)
+        unread = True
         try:
             tree: ast.Line = self.dialect.parse(line)
+            unread = False
             evaluator = Evaluator(
                 self.settings,
                 self._ans,
@@ -100,7 +102,8 @@ class Session:
                 full = dialect.ascii(full) if self.settings.ascii is Ascii.ON else full
         except TIError as error:
             message = error.message_in(self.dialect)  # in this session's dialect's words
-            return Result(message, "", None, message, hint=error.hint)
+            unread = unread or error.code == errors.TOO_FEW_ARGUMENTS  # `sin()`
+            return Result(message, "", None, message, hint=error.hint, unread=unread)
         except RecursionError:
             # A result with thousands of terms nests deeper than Python's stack allows.
             message = TIError(errors.MEMORY).message_in(self.dialect)
@@ -228,6 +231,8 @@ def _approximated(value: Value, settings: Settings) -> Value:
     """The decimal form of a result; text, truth values and `Done` are left as they are."""
     if isinstance(value, Void | Str | Bool | Unevaluated):
         return value
+    if isinstance(value, Shown) and value.decimal is not None:
+        return Shown(_approximated(value.value, settings), *value.decimal)
     decimal = replace(settings, calc=Calc.APPROXIMATE)
     return map_value(lambda v: Expr(cas.finish(raw_of(v), decimal)), value)
 

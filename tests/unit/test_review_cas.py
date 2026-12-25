@@ -60,8 +60,8 @@ def test_a_negated_negation_is_the_operand() -> None:
 @pytest.mark.parametrize(
     ("line", "text"),
     [
-        ("cSolve(@e^(z)=1+@i,z)", "z=2*@n1*π*ⅈ+ln(2)/2+π/4*ⅈ"),
-        ("cSolve(@e^(z)=@i,z)", "z=2*@n1*π*ⅈ+π/2*ⅈ"),
+        ("cSolve(@e^(z)=1+@i,z)", "z=ln(2)/2+(2*@n1*π+π/4)*ⅈ"),
+        ("cSolve(@e^(z)=@i,z)", "z=(2*@n1*π+π/2)*ⅈ"),
     ],
 )
 def test_a_complex_family_keeps_its_offset(line: str, text: str) -> None:

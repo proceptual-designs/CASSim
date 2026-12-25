@@ -100,6 +100,7 @@ class Runner:
                 found["full"],
                 tuple(found["warnings"]),
                 found["hint"],
+                found["unread"],
             ),
             pending.text,
             pending.approximate,

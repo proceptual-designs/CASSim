@@ -21,7 +21,7 @@ def walk(control: ft.Control) -> Iterator[ft.Control]:
 
 def test_error_history_uses_ascii_quotes() -> None:
     state = AppState()
-    state.run(Binding("insert", "solve("))
+    state.run(Binding("insert", "getMode(9"))
     state.run(Binding("enter"))
     view = CalculatorView(state)
     view.refresh()

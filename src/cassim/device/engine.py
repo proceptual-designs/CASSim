@@ -240,6 +240,7 @@ class ResultPayload(TypedDict):
     full: str
     warnings: list[str]
     hint: str
+    unread: bool
 
 
 class Row(TypedDict):
@@ -741,6 +742,7 @@ class EngineCore:
                         "full": done.full,
                         "warnings": list(done.warnings),
                         "hint": done.hint,
+                        "unread": done.unread,
                     }
                 case "graph_compile":
                     graph_compiles.append(
@@ -960,6 +962,10 @@ class RemoteSession:
         Graphs page must not offer a slider that would set it back to 1 (review)."""
         key = variable_key(self._settings, name)
         return self.store.get(key) is not None or key in self._queued_names()
+
+    def is_queued(self, name: str) -> bool:
+        """Whether an op not yet answered may store `name`, so what the store has of it is old."""
+        return variable_key(self._settings, name) in self._queued_names()
 
     def _queued_names(self) -> frozenset[str]:
         """The names the queued ops may store, as the store keys them. A false alarm only

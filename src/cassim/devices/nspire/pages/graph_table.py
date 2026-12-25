@@ -9,6 +9,10 @@ column asks which function to add. With the table focused, Menu has the table's 
 (1 Actions, 2 Table). ctrl+T again, or Table > Remove Table, closes it and leaves the window as it
 was.
 
+A parametric graph's table has `t` and its x1(t) and y1(t) (emulator run 13, AB8); a polar
+graph's, θ and r1(θ), was not tried there. A table has one independent variable, so choosing a
+graph of another kind starts it again with that graph's columns.
+
 On a Lists & Spreadsheet page ctrl+T, or Menu > 5 Table > 1, shows the same table over the
 sheet, of the functions on the Problem's Graphs pages; ctrl+T goes back.
 
@@ -100,14 +104,44 @@ def _has_values(entry: FunctionEntry) -> bool:
     return bool(entry.kind == "function" and entry.expression and entry.error in ("", PLOTTING))
 
 
+def _tabled(entry: FunctionEntry) -> bool:
+    """Whether the table beside the graph can show it: a function, or a parametric or polar
+    graph entered (`_has_values`: a spreadsheet page's table shows functions alone)."""
+    if entry.kind in ("parametric", "polar"):
+        return bool(entry.expression) and (entry.drawn or not entry.error)
+    return _has_values(entry)
+
+
+def _found(graphs: Graphs, name: str) -> tuple[FunctionEntry, int] | None:
+    """The graph a column belongs to and which of its rules it is: `y1` is x1's second."""
+    for entry in graphs.functions:
+        if name in entry.names and _tabled(entry):
+            return entry, entry.names.index(name)
+    return None
+
+
+def variable(graphs: Graphs) -> str:
+    """The first column's heading: x, or t or θ for parametric or polar graphs."""
+    names = graphs.table.columns if graphs.table is not None else []
+    found = next((place for name in names if (place := _found(graphs, name)) is not None), None)
+    return "x" if found is None else found[0].variable
+
+
 def plotted(graphs: Graphs) -> list[str]:
-    """The functions a new table shows: every one with a definition, hidden or not (run 6
-    R6-D6: f1 hidden is still listed)."""
-    return [entry.name for entry in graphs.functions if _has_values(entry)]
+    """What a new table shows: every function with a definition, hidden or not (run 6 R6-D6:
+    f1 hidden is still listed), or every parametric or polar graph when the entry line was last
+    on one, or the page has no function."""
+    shown = [entry for entry in graphs.functions if _tabled(entry)]
+    kinds = [entry.kind for entry in shown]
+    if not kinds:
+        return []
+    last = graphs.functions[graphs.active_index].kind if graphs.functions else ""
+    kind = last if last in kinds else "function" if "function" in kinds else kinds[0]
+    return [name for entry in shown if entry.kind == kind for name in entry.names]
 
 
 def can_open(graphs: Graphs) -> bool:
-    """Menu > 7 Table is greyed while no function is defined (graphs D1)."""
+    """Menu > 7 Table is greyed while nothing the table can show is defined (graphs D1)."""
     return bool(plotted(graphs))
 
 
@@ -156,11 +190,15 @@ def for_sheet(problem: Problem, kept: Graphs | None = None) -> Graphs | None:
 
 
 def value(graphs: Graphs, name: str, x: float) -> float | None:
-    entry = next((item for item in graphs.functions if item.name == name), None)
-    if entry is None or entry.compiled is None:
+    found = _found(graphs, name)
+    if found is None:
+        return None
+    entry, part = found
+    rule = entry.compiled if entry.kind == "function" else (*entry.traced, None, None)[part]
+    if rule is None:
         return None
     try:
-        result = float(entry.compiled(x))
+        result = float(rule(x))
     except ArithmeticError, TypeError, ValueError:
         return None
     return result if math.isfinite(result) else None
@@ -172,10 +210,10 @@ _BRACKETED_POWER = re.compile(r"\^\(([\w.]+)\)")
 def expression(graphs: Graphs, name: str) -> str:
     """A function's definition as its column's header shows it: `4-x^2`, not the `4-x^(2)` the
     entry line keeps for a power typed with its template."""
-    entry = next((item for item in graphs.functions if item.name == name), None)
+    entry = next((item for item in graphs.functions if name in item.names), None)
     if entry is None:
         return ""
-    return _BRACKETED_POWER.sub(r"^\1", entry.expression)
+    return _BRACKETED_POWER.sub(r"^\1", entry.texts[entry.names.index(name)])
 
 
 def cells(graphs: Graphs) -> list[tuple[str, list[str]]]:
@@ -250,7 +288,13 @@ def wants_choice(graphs: Graphs) -> bool:
 def choose(graphs: Graphs, name: str) -> None:
     """3 Choose…: the cursor's column shows `name` instead; past the last, a new column."""
     table = graphs.table
-    if table is None or not any(entry.name == name for entry in graphs.functions):
+    found = _found(graphs, name)
+    if table is None or found is None:
+        return
+    if table.columns and found[0].variable != variable(graphs):
+        table.columns[:] = found[0].names  # another independent variable: a new table
+        table.column = found[1] + 1
+        table.top = table.row = 0
         return
     if table.column > len(table.columns) or table.column == 0:
         table.columns.append(name)
@@ -380,13 +424,16 @@ def menu(graphs: Graphs) -> MenuItem:
 
 
 def choose_menu(graphs: Graphs) -> MenuItem:
-    """3 Choose… (graphs3 D17): every function the page defines."""
+    """3 Choose… (graphs3 D17): every function the page defines, x1(t) and r1(θ) too."""
     return MenuItem(
         "Choose",
         items=tuple(
-            MenuItem(f"{entry.name}(x)={entry.expression}", "graphs", f"table_choose:{entry.name}")
+            MenuItem(
+                f"{name}({entry.variable})={entry.texts[part]}", "graphs", f"table_choose:{name}"
+            )
             for entry in graphs.functions
-            if entry.kind == "function" and entry.expression and not entry.error
+            if _tabled(entry) and not entry.error
+            for part, name in enumerate(entry.names)
         ),
     )
 

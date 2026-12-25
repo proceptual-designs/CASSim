@@ -100,7 +100,7 @@ def test_a_sequence_with_no_first_term_replaces_what_the_calculator_had() -> Non
     _, graphs = _page(("sequence", "n^2", ""))
     assert graphs.session.eval("u1(5)").text == "25"
     graphs.submit(graphs.functions.index(_named(graphs, "u1")), "1/(n-1)", "")
-    assert graphs.session.eval("u1(5)").text == "0.25"
+    assert graphs.session.eval("u1(5)").text == "1/4"  # exact (emulator run 13, AS24)
     assert graphs.session.eval("u1(1)").text == "undef"
 
 
@@ -276,7 +276,7 @@ def test_a_pinned_curve_is_not_dragged_from_a_point_on_its_vertex() -> None:
     assert target() is None
 
 
-def test_the_table_item_is_for_functions_only() -> None:
+def test_the_table_item_is_for_graphs_it_can_show() -> None:
     _, graphs = _page(("function", "x^2"), ("polar", "3"))
 
     def enabled(name: str) -> bool:
@@ -285,7 +285,7 @@ def test_the_table_item_is_for_functions_only() -> None:
         return next(item for item in menu.items if item.label == "Table").enabled
 
     assert enabled("f1")
-    assert not enabled("r1")
+    assert enabled("r1")  # by θ (emulator run 13, AB8, has x1 and y1 by t)
 
 
 def test_the_dots_drawn_by_trace_all_are_on_its_line() -> None:

@@ -37,7 +37,8 @@ def test_get_denom_with_a_decimal_is_not_factored() -> None:
     """Batch review (FR-CAT-001): getDenom factors only a denominator with no decimal in it;
     SymPy's factoring of decimals (`1.5·x·(0.33333333·x+1.)`) is left out. getNum is never
     factored."""
-    assert result("getDenom(1/(0.5x^2+1.5x))").text == "0.5*x^2+1.5*x"
+    # the 0.5 is divided out (run 13, AP44)
+    assert result("getDenom(1/(0.5x^2+1.5x))").text == "x^2+3.*x"
     assert result("getDenom(x/(x+1)+2/x)").text == "x*(x+1)"
     assert result("getNum((0.5x^2-0.5)/x)").text == "0.5*x^2-0.5"
 
@@ -83,10 +84,10 @@ def test_the_convert_tools_as_the_device_gives_them(line: str, wanted: str) -> N
     assert result(line).text == wanted
 
 
-def test_sin_to_exp_in_rectangular_mode_still_uses_complex_exponentials() -> None:
-    """Run 12 AN6 tried Real mode only; Rectangular keeps CASSim's earlier form."""
+def test_sin_to_exp_in_rectangular_mode_stays_too() -> None:
+    """Run 13 AP2: Rectangular is as Real mode was in run 12 AN6."""
     session = Session(Settings(domain=Domain.RECTANGULAR))
-    assert "ⅈ" in session.eval("sin(x)▶exp").text
+    assert session.eval("sin(x)▶exp").text == "sin(x)"
 
 
 def test_ref_with_a_variable_pivot_carries_the_domain_triangle() -> None:

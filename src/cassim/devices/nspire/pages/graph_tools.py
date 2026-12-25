@@ -181,7 +181,8 @@ def _nearest(points: list[tuple[float, float, float]], at: float) -> int:
 
 def _here(graphs: Graphs, index: int, points: list[tuple[float, float, float]]) -> int:
     """Which of a graph's points the trace is on: by its parameter, but on a relation, whose
-    points are numbered afresh when the window changes, the one nearest where it was."""
+    points are numbered afresh when the window changes, the one nearest where it was. A trace
+    that comes to a scatter plot goes to the dot nearest in x (`_trace_on`)."""
     state = graphs.tools
     if graphs.functions[index].kind != "relation":
         return _nearest(points, state.trace_x or 0.0)
@@ -190,7 +191,18 @@ def _here(graphs: Graphs, index: int, points: list[tuple[float, float, float]]) 
 
 
 # Graphs traced by something other than x: t, θ, or a point's number
-_OWN_PARAMETER = ("parametric", "polar", "relation")
+_OWN_PARAMETER = ("parametric", "polar", "relation", "scatter")
+
+
+def _on_curve(graphs: Graphs, index: int, t: float) -> tuple[float, float, float] | None:
+    """A parametric or polar graph at t or θ itself, for one typed between two steps of the
+    trace; None outside its range, where it is undefined, and on any other graph."""
+    entry = graphs.functions[index]
+    low, high, _ = entry.span
+    if entry.kind not in ("parametric", "polar") or not low <= t <= high:
+        return None
+    place = graphs.curve_point(entry, t)
+    return None if place is None else (t, *place)
 
 
 def trace_place(graphs: Graphs, index: int) -> tuple[float, float, float] | None:
@@ -199,6 +211,10 @@ def trace_place(graphs: Graphs, index: int) -> tuple[float, float, float] | None
     at = state.trace_x
     if at is None:
         return None
+    if index != state.trace_index and graphs.functions[index].kind == "scatter":
+        across = at if state.trace_at is None else state.trace_at[0]  # Trace All
+        dots = trace_points(graphs, index)
+        return min(dots, key=lambda dot: abs(dot[1] - across)) if dots else None
     if (
         state.trace_at is not None
         and graphs.functions[state.trace_index].kind in _OWN_PARAMETER
@@ -210,7 +226,7 @@ def trace_place(graphs: Graphs, index: int) -> tuple[float, float, float] | None
             return points[_nearest(points, at)]
     points = trace_points(graphs, index)
     if points:
-        return points[_here(graphs, index, points)]
+        return _on_curve(graphs, index, at) or points[_here(graphs, index, points)]
     y = _value(graphs.functions[index], at)
     return None if y is None else (at, at, y)
 
@@ -326,7 +342,8 @@ def _trace_to(graphs: Graphs, x: float) -> None:
     points = trace_points(graphs, state.trace_index)
     y: float | None
     if points:  # x is the parameter: the nearest point's t, θ or n, or a relation's number
-        state.trace_x, x, y = points[_nearest(points, x)]
+        place = _on_curve(graphs, state.trace_index, x) or points[_nearest(points, x)]
+        state.trace_x, x, y = place
         state.trace_at = x, y
     else:
         state.trace_x = x
@@ -362,8 +379,13 @@ def _trace_on(graphs: Graphs) -> None:
     """The trace has come to a graph: go to its point nearest where the trace was."""
     state = graphs.tools
     points = trace_points(graphs, state.trace_index)
-    if points and graphs.functions[state.trace_index].kind == "relation":
+    kind = graphs.functions[state.trace_index].kind
+    if points and kind == "relation":
         _trace_to(graphs, points[_here(graphs, state.trace_index, points)][0])
+        return
+    if points and kind == "scatter":
+        x, y = state.trace_at or points[0][1:]
+        _trace_to(graphs, min(points, key=lambda dot: (abs(dot[1] - x), abs(dot[2] - y)))[0])
         return
     if not points and state.trace_at is not None:
         state.trace_x = state.trace_at[0]  # to a function: the same x, not a t, θ or n
@@ -401,8 +423,8 @@ def _trace_key(graphs: Graphs, binding: Binding, held: float) -> bool:
     if action in ("left", "right"):
         state.typed = ""
         points = trace_points(graphs, state.trace_index)
-        # a sequence's terms are far apart and few: none is passed over
-        sequence = graphs.functions[state.trace_index].kind == "sequence"
+        # a sequence's terms and a scatter plot's dots are few: none is passed over
+        sequence = graphs.functions[state.trace_index].kind in ("sequence", "scatter")
         move = (1 if action == "right" else -1) * (1 if sequence else trace_speed(held))
         if points:
             at = _here(graphs, state.trace_index, points) + move
@@ -426,6 +448,8 @@ def _typed_key(graphs: Graphs, binding: Binding) -> bool:
     """Typing an x during a trace, then Enter to go there (graphs4 D11)."""
     state = graphs.tools
     action = binding.action
+    if action == "insert" and graphs.functions[state.trace_index].kind == "scatter":
+        return True  # a typed number does nothing there (emulator run 13, AB15)
     if action == "insert":
         if all(character in _TYPED for character in binding.arg):
             state.typed += binding.arg.replace("−", "-")
@@ -588,8 +612,12 @@ def readout(graphs: Graphs) -> str:
     digits = graphs.label_digits
     place = trace_place(graphs, state.trace_index)
     at, x, y = place or (state.trace_x, state.trace_x, None)
+    if entry.kind == "polar" and (radius := graphs.radius(entry, at)) is not None:
+        # r and θ, not x and y: `r1: ( 4 , 0 rad )` (emulator run 13, AB15)
+        unit = " rad" if graphs.session.settings.angle.half_turn == math.pi else "°"
+        return f"{name}: ({coordinate_text(radius, digits)}, {coordinate_text(at, digits)}{unit})"
     text = f"{name}: ({coordinate_text(x, digits)}, {coordinate_text(y, digits)})"
-    if entry.variable == "x":
+    if entry.variable in ("x", ""):  # a function, or a scatter plot's dot
         return text
     # `u1: ( 3 , 3.08 ), n= 3` (emulator run 12, R12-AF5)
     return f"{text}, {entry.variable}={coordinate_text(at, digits)}"
