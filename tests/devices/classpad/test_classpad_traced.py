@@ -13,8 +13,8 @@ from cassim.core.settings import Angle
 from cassim.devices.classpad import gsolve, traced
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad.graph_table import DEFAULT_THETA, DEFAULT_WINDOW
-from cassim.devices.classpad.ui.app import ClassPadApp
-from cassim.graph.scene import Label
+from cassim.devices.classpad.ui.app import ClassPadApp, _point_words
+from cassim.graph.scene import Align, Label
 
 
 def app_with(*lines: tuple[str, str, str]) -> ClassPadApp:
@@ -184,3 +184,15 @@ def test_where_a_line_is_not_defined() -> None:
     app.start_trace()
     assert app.analysis is None
     assert gsolve.NEEDS["y_cal"] == "x"
+
+
+def test_the_points_label_stays_on_the_graph() -> None:
+    """Near the right edge it goes at the left of the cross, and near the foot above it."""
+    text = "(2.963065,0.31286893)"
+    usual = _point_words(text, (50, 50), 10, 300, 180)
+    assert (usual.x, usual.y, usual.align) == (56, 54, Align.LEFT)
+    right = _point_words(text, (280, 50), 10, 300, 180)
+    assert (right.x, right.align) == (274, Align.RIGHT)
+    assert _point_words(text, (50, 175), 10, 300, 180).y < 175
+    narrow = _point_words(text, (60, 50), 10, 130, 180)  # room on neither side: from the edge
+    assert narrow.x - len(text) * 5.6 >= 0

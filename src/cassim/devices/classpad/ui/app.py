@@ -2806,7 +2806,8 @@ class ClassPadApp:
                 shapes.append(_trace_guides(window, x, y, width, height))
             if 0 <= x <= width and 0 <= y <= height:
                 shapes.append(Segments(_cross(x, y), Stroke("pointer", 2.0)))
-                shapes.append(Label(x + 6, y + 4, gsolve.point_label(point), size * 0.85, "ink"))
+                words = gsolve.point_label(point)
+                shapes.append(_point_words(words, (x, y), size * 0.85, width, band))
         shapes.append(Label(width - 4, band - size * 1.4, label, size, "ink", Align.RIGHT))
         strip = ((0, band), (width, band), (width, height), (0, height))
         shapes.append(Fill(strip, "screen", opacity=1.0))
@@ -6238,6 +6239,19 @@ class ClassPadApp:
 # The ClassPad's graph colours in order: y1 blue, y2 red, y3 green, y4 magenta, y5 black, then
 # blue again (emulator screenshot `classpad-shots/skin-graph-table.png`)
 _CURVES = ("graph_blue", "graph_red", "graph_green", "graph_magenta", "screen_text")
+
+
+def _point_words(
+    text: str, at: tuple[float, float], size: float, width: float, bottom: float
+) -> Label:
+    """A point's (x,y) beside its cross: at the right and below, or at the left or above where
+    it would run off the graph or under the readout."""
+    x, y = at
+    room = len(text) * size * 0.56  # about its width: digits are this wide
+    top = y + 4 if y + 4 + size * 1.2 <= bottom else y - 4 - size * 1.2
+    if x + 6 + room <= width:
+        return Label(x + 6, top, text, size, "ink")
+    return Label(max(x - 6, room + 2), top, text, size, "ink", Align.RIGHT)
 
 
 def _trace_guides(window: Window, x: float, y: float, width: float, height: float) -> Segments:
