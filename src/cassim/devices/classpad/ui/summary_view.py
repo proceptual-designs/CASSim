@@ -67,6 +67,15 @@ class SummaryView:
             self.kept = (key, model.summary(function, self.host.graph.window))
         return self.kept[1]
 
+    def place(self) -> tuple[str, float] | None:
+        """The graph, and the x of the cursor's column (the one before it, between two)."""
+        table = self.table()
+        if table is None:
+            return None
+        places = table.columns[: max(1, self.cursor.column)]
+        x = next(c.x for c in reversed(places) if isinstance(c, model.Place))
+        return self.name, x
+
     def draw(self, width: float, height: float) -> None:
         self.canvas.width, self.canvas.height = width, height
         table = self.table()

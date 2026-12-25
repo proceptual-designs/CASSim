@@ -69,6 +69,15 @@ def test_where_there_is_no_derivative_or_no_value() -> None:
     assert table(math.sqrt).places[1].cells == (0, None, None, 0)
 
 
+def test_the_arrows_rise_or_fall_and_bend() -> None:
+    for (slope, bend), line in model._ARROWS.items():
+        (x0, y0), (xm, ym), (x1, y1) = line[0], line[len(line) // 2], line[-1]
+        assert math.copysign(1, y0 - y1) == slope or slope == 0
+        if len(line) > 2:  # the chord is above a curve that is concave up (y is down)
+            chord = y0 + (y1 - y0) * (xm - x0) / (x1 - x0)
+            assert math.copysign(1, ym - chord) == bend
+
+
 def test_the_foot_in_words() -> None:
     found = table(lambda x: x**3 - 3 * x)
     assert model.described(found.columns[1], 1) == "f is increasing, concave down"
@@ -199,3 +208,72 @@ def test_built_in_types_a_formula_for_dynamic_graph() -> None:
     settle(app)
     app.open_dynamic()
     assert [slider.name for slider in app.sliders] == ["a", "b", "c"]
+
+
+def pointer(app: ClassPadApp) -> tuple[str, float]:
+    assert app.analysis is not None
+    assert not app.analysis.active  # the table has the keys
+    return app.analysis.name, app.analysis.given[0]
+
+
+@pytest.mark.parametrize("handheld", [True, False])
+def test_link_puts_a_pointer_on_the_tables_row(handheld: bool) -> None:
+    """AV15: the graph over the table, its pointer on the row chosen; ▼ moves it."""
+    app = app_with(CUBIC, ("r=", "2θ", ""))
+    if handheld:
+        app.cassim_action("view:handheld")
+    app.show_table()
+    app.graph_menu_action("link")
+    assert app.link_box.visible
+    assert not app.editor_box.visible
+    assert app.link_graph.content is app.graph_stack
+    assert pointer(app) == ("y1", 1)
+    app.press(kb.Key("▼", action=kb.DOWN))
+    assert pointer(app) == ("y1", 2)
+    for _ in range(3):  # θ, then r2
+        app.press(kb.Key("▶", action=kb.RIGHT))
+    assert pointer(app) == ("y2", 2)
+    app.graph_menu_action("row:delete")
+    assert pointer(app) == ("y2", 3)
+    app.graph_menu_action("link")
+    assert app.analysis is None
+    assert app.editor_box.visible
+    app.graph_menu_action("link")
+    app.show_graph()
+    assert not app.linked
+    assert app.editor_box.visible
+    assert app.graph_canvas.content is app.graph_gestures
+
+
+def test_the_graph_gets_new_canvases_wherever_it_goes() -> None:
+    """Canvases taken off the page and put back kept an old readout in the browser."""
+    app = opened(CUBIC)
+    seen = []
+    for step in ("link", "link", "table", "link", "graph", "table", "graph"):
+        if step == "link":
+            app.graph_menu_action("link")
+        else:
+            app.tap_tool("Table") if step == "table" else app.show_graph()
+        if app.graph_place:
+            seen.append(app.graph_layers["analysis"])
+    assert len(seen) == 4
+    assert len({id(canvas) for canvas in seen}) == 4
+    kept = app.graph_layers["analysis"]
+    app.refresh()
+    assert app.graph_layers["analysis"] is kept  # the same place: the same canvases
+
+
+def test_link_with_the_summary_table_and_with_no_graph() -> None:
+    app = opened(CUBIC)
+    app.graph_menu_action("link")
+    assert pointer(app) == ("y1", -7.7)
+    for _ in range(4):
+        app.press(kb.Key("▶", action=kb.RIGHT))
+    assert pointer(app) == ("y1", -1)  # between -1 and 0
+    app.tap_tool("Graph Editor")
+    assert not app.linked
+    empty = app_with()
+    empty.show_table()
+    empty.graph_menu_action("link")
+    shell: Any = empty.shell
+    assert shell.notices[-1][0] == "Link"

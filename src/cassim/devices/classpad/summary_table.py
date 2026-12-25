@@ -230,13 +230,20 @@ def described(column: Place | Between, row: int) -> str:
     return f"f is {way}, concave {'up' if column.bend > 0 else 'down'}"
 
 
-# The arrows' lines in a unit square, y down, by the signs of f' and f'': the last point is the
-# arrow's end. Ours; the device's bend the same way.
+def _bent(slope: int, bend: int) -> tuple[Point, ...]:
+    """A quarter of an ellipse in a unit square, y down, that rises or falls and bends as f does
+    (the device draws a right-angled hook)."""
+    turns = [step * math.pi / 12 for step in range(7)]
+    if slope == bend:  # flat, then steep
+        across = [(math.sin(turn), 1 - math.cos(turn)) for turn in turns]
+    else:  # steep, then flat
+        across = [(1 - math.cos(turn), math.sin(turn)) for turn in turns]
+    return tuple((0.05 + 0.9 * x, 0.5 - slope * (0.9 * y - 0.45)) for x, y in across)
+
+
+# The arrows by the signs of f' and f'': the last point is the arrow's end
 _ARROWS: dict[tuple[int, int], tuple[Point, ...]] = {
-    (1, -1): ((0.15, 0.95), (0.15, 0.3), (0.95, 0.3)),
-    (1, 1): ((0.05, 0.8), (0.75, 0.8), (0.75, 0.05)),
-    (-1, -1): ((0.05, 0.2), (0.75, 0.2), (0.75, 0.95)),
-    (-1, 1): ((0.15, 0.05), (0.15, 0.7), (0.95, 0.7)),
+    **{(slope, bend): _bent(slope, bend) for slope in (1, -1) for bend in (1, -1)},
     (1, 0): ((0.1, 0.9), (0.9, 0.1)),
     (-1, 0): ((0.1, 0.1), (0.9, 0.9)),
     (0, 0): ((0.05, 0.5), (0.95, 0.5)),

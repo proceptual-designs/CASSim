@@ -127,7 +127,7 @@ from cassim.devices.classpad.graph_table import (
 from cassim.devices.classpad.lessons import MODIFY_PATH, gsolve_path
 from cassim.devices.classpad.main import ENTRY, RESULT, Calculator, MainArea, Pair
 from cassim.devices.classpad.number_table import TableCursor, TableInput
-from cassim.devices.classpad.ui import skin, tutorials
+from cassim.devices.classpad.ui import skin, summary_view, tutorials
 from cassim.devices.classpad.ui.conics_view import ConicsView
 from cassim.devices.classpad.ui.diffeq_view import DiffEqView
 from cassim.devices.classpad.ui.eactivity_view import EActivityView
@@ -181,6 +181,7 @@ AUTOSAVE_KEY = "autosave"  # the open document, kept through a reload
 HANDHELD_WIDTH = 480  # px: the widest the Handheld view's device is drawn
 KEYS_WIDTH = 440  # px: the icon panel, hard keys and keypad
 SUMMARY = "Summary table"  # its toolbar button's name
+_GRAPH_SPACING = 6  # between the toolbar and the two halves of Graph & Table
 DYNAMIC = "Dynamic Graph"  # the toolbar button's name, and the ◆ menu's item
 MAIN_APP, GRAPH_APP, MENU_APP, STAT_APP = "main", "graph", "menu", "statistics"
 SEQ_APP, SHEET_APP, FIN_APP = "sequence", "spreadsheet", "financial"
@@ -376,6 +377,12 @@ class ClassPadApp:
         self.table_input = TableInput()  # 1, 5 and 1 (check 2, row I13)
         # the table's x values once a row was typed over, put in or taken out
         self.table_rows: list[float] | None = None
+        self.linked = False  # ◆ ▸ Link: the graph over the table, its pointer on the cursor's row
+        self.link_graph = ft.Container(clip_behavior=ft.ClipBehavior.HARD_EDGE)
+        self.link_box = ft.Container(
+            self.link_graph, visible=False, expand=True, alignment=ft.Alignment.BOTTOM_LEFT
+        )
+        self.graph_place = "lower"  # where the graph is on the page: "lower", "link" or ""
         self.summary = SummaryView(self)  # the Summary Table, in the lower half
         self.table_cursor = TableCursor()
         self.lower = "graph"  # what Graph & Table's lower half shows: "graph" or "table"
@@ -1490,6 +1497,7 @@ class ClassPadApp:
             ),
             "table_to_list": self.save_table_column,
             "retable": self.remake_table,
+            "link": self.link_table,
         }
         if name in actions:
             actions[name]()
@@ -1499,6 +1507,70 @@ class ClassPadApp:
         table, column = self._table_columns(), self.table_cursor.column
         if column < len(table):
             self.open_save_list(table[column].values)
+
+    def link_table(self) -> None:
+        """◆ ▸ Link: the graph in the upper half, with a pointer that follows the table's cursor
+        (check 6 AV15); Link again, or the Graph Editor, ends it."""
+        if self.linked:
+            self._unlink()
+        elif self._linked_place() is None:
+            self.shell.notice("Link", summary_view.NO_GRAPH)
+            return
+        else:
+            self.graph.draw()
+            self.linked = True
+        self.refresh()
+
+    def _unlink(self) -> None:
+        if self.linked:
+            self.linked, self.analysis = False, None
+
+    def _linked_place(self) -> tuple[str, float] | None:
+        """The graph the pointer is on and where along it: the table's cursor's column (the
+        first graph's in the column of x) and row."""
+        if self.lower == "summary":
+            return self.summary.place()
+        table, cursor = self._table_columns(), self.table_cursor
+        column = next((c for c in table[min(cursor.column, len(table) - 1) :] if c.graph), None)
+        if column is None or cursor.row >= len(column.values):
+            return None
+        variable = self.graph.named(column.graph).variable
+        value = next(c.values[cursor.row] for c in table if not c.graph and c.name == variable)
+        return None if value is None else (column.graph, value)
+
+    def _point_to_row(self) -> None:
+        place = self._linked_place()
+        self.analysis = None
+        if place is not None:
+            self.analysis = Analysis("trace", place[0], given=(place[1],), active=False)
+
+    def _house_graph(self, place: str) -> None:
+        """New canvases for the graph when it goes to another place on the page ("" for none):
+        ones taken off the page and put back kept an old readout on the screen (2026-12-25)."""
+        if place == self.graph_place:
+            return
+        self.graph_place = place
+        if place:
+            self.graph_layers.clear()
+            self.graph_stack = ft.Stack()
+            self.graph_gestures.content = self.box_gestures.content = None
+
+    def _draw_link(self, height: float) -> None:
+        """Link's graph where the Graph Editor was, or the editor again."""
+        if self.linked and self.lower == "graph":  # the graph window took the lower half
+            self._unlink()
+        self.link_box.visible, self.editor_box.visible = self.linked, not self.linked
+        self.link_graph.bgcolor = self.theme.screen
+        if not self.linked:
+            self.link_graph.content = None
+            return
+        self._point_to_row()
+        self._house_graph("link")
+        # on the device the upper half is less the toolbar's and its own spacing
+        shown = height - 2 * _GRAPH_SPACING if self.device else height
+        self.link_graph.height = shown
+        self._draw_graph_layers(self._graph_width(), shown)
+        self.link_graph.content = self.graph_stack
 
     def remake_table(self) -> None:
         """ReTable: the table from Table Input again, or the Summary Table worked out again."""
@@ -1764,6 +1836,7 @@ class ClassPadApp:
     def show_table(self) -> None:
         """The table in the lower half, as the active window (the table button)."""
         self.end_sketch_tool()
+        self._unlink()
         self.box_zoom, self.box_from = False, None
         self.analysis = None
         if self.app_name != GRAPH_APP:
@@ -1776,6 +1849,7 @@ class ClassPadApp:
         self.end_sketch_tool()
         if not self.summary.show():
             return
+        self._unlink()
         self.box_zoom, self.box_from, self.analysis = False, None, None
         self.lower, self.table_active, self.editor_focused = "summary", True, False
         self.refresh()
@@ -1799,6 +1873,7 @@ class ClassPadApp:
 
     def activate_editor(self) -> None:
         """The Graph Editor as the active window (its toolbar button, or a tap on a line)."""
+        self._unlink()
         self._graph_focus(self.graph_line)
         self.refresh()
         self.page.run_task(self._focus)  # line input: the line's text field takes the keys
@@ -1925,11 +2000,13 @@ class ClassPadApp:
         self.sliders_moved: set[str] = set()  # letters moved while the graphs are drawn
         self.sliding = False
         self.slider_box = ft.Container(right=0, bottom=0, visible=False)
-        editor = ft.Stack([self.graph_editor, self.slider_box], expand=True)
+        self.editor_box = ft.Stack([self.graph_editor, self.slider_box], expand=True)
         self.modify_bar = ft.Container(visible=False)  # Modify's formula (check 6, AV11)
         self.modifying = self.modify_again = False  # its graph being worked out, and again
         self.graph_part = ft.Column(
-            [toolbar, editor, self.graph_canvas, self.modify_bar], spacing=6, expand=True
+            [toolbar, self.editor_box, self.link_box, self.graph_canvas, self.modify_bar],
+            spacing=_GRAPH_SPACING,
+            expand=True,
         )
 
     def show_app(self, name: str) -> None:
@@ -2141,9 +2218,12 @@ class ClassPadApp:
         """The lower half: the graph, the table or the Summary Table."""
         height = self._graph_height()
         self.graph_canvas.height = height
+        self._draw_link(height)
         self.graph_canvas.border_radius = 0 if self.device else 6
         self.graph_canvas.border = ft.Border.all(1, theme.chip_edge) if self.device else None
         self.graph_canvas.bgcolor = theme.screen
+        if not self.linked:
+            self._house_graph("lower" if self.lower == "graph" else "")
         if self.app_name == GRAPH_APP and self.lower == "table":
             self._draw_table(self._graph_width(), height)
             self.graph_canvas.content = self.table_gestures
@@ -4129,6 +4209,9 @@ class ClassPadApp:
             kept = self.table_layers.get(name)
             if kept is not None:
                 _safe_update(kept)
+        if self.linked:
+            self._point_to_row()
+            self._draw_analysis()
 
     def move_table_cursor(self, *, down: int = 0, across: int = 0) -> None:
         table = self._table_columns()

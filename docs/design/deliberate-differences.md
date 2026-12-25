@@ -12,6 +12,8 @@ CASSim aims to be close enough not to confuse a student or teacher (decision 002
 | The cobweb diagram's steps | EXE only | A Step button too, for a computer or a finger | check 6, AX8 |
 | Verify's marks | A right line is taken silently; a wrong one gives a message that it is not equivalent | ✓, ✗ or ? beside each line, with values where two lines differ, to help find the mistake; ? is for a step CASSim cannot settle | check 6, AY6 |
 | Conics' letters | In the equation (how they get values is to check, BH1) | A box for each letter, and a first window that shows the whole curve | simulator-todo BH1 |
+| The Summary Table's arrows | Right-angled hooks | Curves, which show whether the graph is concave up or down | check 6, AV14 |
+| G-Plot and G-Connect from a table | The graph above, the table still below | The graph alone, with the Graph Editor above it; ◆ ▸ Link shows a graph and its table together | check 6, AV15 |
 | CSV files | None on the calculator | Import and Export CSV under the Spreadsheet's File menu | decision 0033 |
 
 ## Noether (TI-Nspire)

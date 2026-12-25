@@ -386,7 +386,7 @@ class GraphTable:
         if self.points is not None:
             curves = [
                 Dots(tuple(self.window.to_screen(x, y, width, height) for x, y in points),
-                     self.colour(name), 5.0, Marker.SQUARE)
+                     self.colour(name), 7.0, Marker.SQUARE)
                 for name, points in self.points.items()
             ]  # fmt: skip
         axes_layer = axes(viewport, self.scales, look=look, label_size=label_size)
