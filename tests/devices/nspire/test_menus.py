@@ -1,7 +1,7 @@
 # Requirements traced here: FR-DEV-008
 """Menus walked from keys: the Doc and Menu trees come from the profile (FR-DEV-001, FR-DEV-007)."""
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from types import SimpleNamespace
 from typing import Any
 
@@ -367,24 +367,21 @@ def _assert_action_dispatches(
     calculator = calculator_of(state.document.current)
     sheet = state.sheet
     handled: list[str] = []
-    shell_action = state._shell_action
-    document_action = state._document_action
 
-    def shell(candidate: Binding) -> bool:
-        result = shell_action(candidate)
-        if result:
-            handled.append("shell")
-        return result
+    def watched(name: str) -> Callable[[Binding], bool]:
+        action = getattr(state, name)
 
-    def document(candidate: Binding) -> bool:
-        result = document_action(candidate)
-        if result:
-            handled.append("document")
-        return result
+        def run(candidate: Binding) -> bool:
+            taken = action(candidate)
+            if taken:
+                handled.append(name)
+            return taken
+
+        return run
 
     with monkeypatch.context() as patch:
-        patch.setattr(state, "_shell_action", shell)
-        patch.setattr(state, "_document_action", document)
+        for name in ("_shell_action", "_document_action", "_program_action"):
+            patch.setattr(state, name, watched(name))
         if notes_page:
             notes_key = state._notes_key
 
@@ -971,7 +968,8 @@ def test_ctrl_i_ctrl_doc_and_insert_problem_offer_the_applications():
     assert next(row for row in view.rows if row.label == "Add Graphs").hint == ""
     assert next(row for row in view.rows if row.label == "Add Data & Statistics").hint == ""
     assert next(row for row in view.rows if row.label == "Add Notes").hint == ""  # built
-    assert next(row for row in view.rows if row.label == "Add Program Editor").hint  # a stub
+    assert next(row for row in view.rows if row.label == "Add Program Editor").hint == ""
+    assert next(row for row in view.rows if row.label == "Add Python").hint  # a stub
     state.key_event("Escape")
     assert state.screen().title == "1.1"  # nothing added
     state.press_keypad("ctrl")

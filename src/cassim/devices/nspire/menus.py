@@ -99,6 +99,18 @@ def todo_sub(label: str, key: str, *labels: str) -> MenuItem:
     return MenuItem(label, key=key, items=tuple(todo(name) for name in labels))
 
 
+def program_editor(key: str) -> MenuItem:
+    """The Program Editor's submenu, on a Calculator page and in Doc > Insert."""
+    return sub(
+        "Program Editor",
+        key,
+        MenuItem("New…", "add_page", "program", key="1"),
+        MenuItem("Open…", "program", "choose", key="2"),
+        todo("Import…", "3"),
+        todo("View…", "4"),
+    )
+
+
 def call(name: str, *args: str) -> str:
     """`name(a,b,c)` with empty trailing arguments dropped (they are optional)."""
     kept = list(args)
@@ -823,7 +835,7 @@ MENU = MenuItem(
         sub(
             "Functions & programs",
             "9",
-            todo_sub("Program Editor", "1", "New…", "Open…", "Import…", "View…"),
+            program_editor("1"),
             step("Func…EndFunc", "2"),
             step("Prgm…EndPrgm", "3"),
             step("Local", "4"),
@@ -971,7 +983,7 @@ DOC = MenuItem(
             MenuItem("Notes", "add_page", "notes", key="8"),
             todo("Vernier DataQuest™", "9"),
             todo("Widget", "A"),
-            todo_sub("Program Editor", "B", "New…", "Open…", "Import…", "View…"),
+            program_editor("B"),
             todo_sub("Add Python", "C", "New…", "Open…", "Shell"),
         ),
         sub(
@@ -1480,7 +1492,7 @@ SHEET_COLUMN = MenuItem(
 def _app_picker(action: Action, title: str) -> MenuItem:
     """The list of applications a new page or Problem offers (emulator checks: graphs2 D, graphs3,
     sharing G, split H): the device's ten items and numbers; Geometry, Vernier DataQuest and
-    Widget are greyed; Notes, Program Editor and Python are not built yet."""
+    Widget are greyed; Python is not built yet."""
 
     def add(label: str, kind: str, key: str, *, stub: bool = False) -> MenuItem:
         return MenuItem(f"Add {label}", action, kind, key=key, hint=STUB_PAGE if stub else "")
@@ -1496,7 +1508,7 @@ def _app_picker(action: Action, title: str) -> MenuItem:
             add("Notes", "notes", "6"),
             todo("Add Vernier DataQuest™", "7"),
             todo("Add widget", "8"),
-            add("Program Editor", "program", "9", stub=True),
+            add("Program Editor", "program", "9"),
             add("Python", "python", "A", stub=True),
         ),
     )

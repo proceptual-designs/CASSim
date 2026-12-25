@@ -222,7 +222,10 @@ class _Parser:
             raise TISyntaxError(OUTSIDE_PROGRAM, token.pos)
 
     def _body(self) -> Expr | Program:
-        """What a definition defines: an expression, or `Func…EndFunc` or `Prgm…EndPrgm`."""
+        """What a definition defines: an expression, or `Func…EndFunc` or `Prgm…EndPrgm`,
+        which may start on the next line, as the Program Editor sets it out."""
+        while self._programs and self._at(":") and self._text[self._tok.pos] == "\n":
+            self._advance()
         word = self._word() if self._programs else ""
         if word not in ("func", "prgm"):
             return self._expr(0)

@@ -80,7 +80,7 @@ Many menu items with several arguments open a dialog on the handheld (distributi
 
 ## Known gaps
 
-- Notes and the Program Editor have no model yet (M4 and M6); the Python and Pseudocode page types are M5 (FR-RUN-010).
+- The Python and Pseudocode page types are M5 (FR-RUN-010).
 - Typed-character capture on non-US layouts is open (decision 0024).
 - Action names and worker messages are strings (PLAN.md A1).
 - `devices/nspire/ui/state.py` imports `devices.nspire.keymap` as its default profile (FR-DEV-007 review item).

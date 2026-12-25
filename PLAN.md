@@ -469,7 +469,7 @@ navigation. Apply the same editor to Graphs and verify repeat when Graphs is int
 - Exit: as MS, for each model.
 
 **M6 — Programming and extensions (L), Could.**
-- TI-Basic interpreter (built 2026-12-26: `core/programs.py`, SDD-09) + Program Editor; library mechanism; native ports of mm_/sm_/gm_ libraries (licence check first), each verified on the simulator.
+- TI-Basic interpreter and Program Editor (built 2026-12-26: `core/programs.py`, `pages/program.py`, SDD-09); library mechanism; native ports of mm_/sm_/gm_ libraries (licence check first), each verified on the simulator.
 - Reuse M5's program-tree and runtime work where useful; the Python and Pseudocode pages remain part of M5.
 
 **M7 — Polish and extras (M).**

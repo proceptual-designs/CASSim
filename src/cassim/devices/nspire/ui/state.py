@@ -58,6 +58,13 @@ from cassim.devices.nspire.pages.graphs import (
     span_wizard,
 )
 from cassim.devices.nspire.pages.notes import Notes, notes_of
+from cassim.devices.nspire.pages.program import (
+    ProgramPage,
+    new_wizard,
+    open_wizard,
+    program_menu,
+    program_of,
+)
 from cassim.devices.nspire.pages.spreadsheet import (
     NAME_ROW,
     SHEET_ACTIONS,
@@ -884,6 +891,7 @@ class AppState:
             (left is not None and graph_drag.lets_go(left, binding) is False)
             or self._shell_action(binding)
             or self._document_action(binding)
+            or self._program_action(binding)
         ):
             if left is not None and left is not self.graphs:
                 left.axis_edit = None  # an axis value left open on the page that was left
@@ -1571,6 +1579,8 @@ class AppState:
         notes = self.notes
         if notes is None:
             return None
+        if program_of(self.document.current) is not None:
+            return program_menu()
         in_box = notes.block.math
 
         def grey(label: str, key: str) -> MenuItem:
@@ -2561,7 +2571,57 @@ class AppState:
             return False
         action()
         self.retain_sheets()
+        page = program_of(document.current)
+        if page is not None and page.asks_name and self.can_present():
+            page.asks_name = False
+            self._show_wizard(new_wizard())
         return True
+
+    def _program_action(self, binding: Binding) -> bool:
+        """The Program Editor's own actions. Open… is on a Calculator page's Menu too, and always
+        opens a page of its own, so that nothing written is lost (FR-PROG-002)."""
+        document = self.document
+        page = program_of(document.current)
+        if binding.action == "recalculate" and page is not None:  # ctrl+R there runs it
+            binding = Binding("program", "run")
+        if binding.action != "program":
+            return False
+        verb, _, rest = binding.arg.partition(":")
+        session = document.problems[document.problem].session
+        if verb == "choose":
+            self._show_wizard(open_wizard(session.variables()))
+        elif verb == "open":
+            found = next((row for row in session.variables() if row.name == rest), None)
+            if found is not None and document.can_add_page():
+                document.add_page(PageKind.PROGRAM)
+                page = program_of(document.current)
+                assert page is not None
+                page.open(found)
+        elif page is not None and verb == "new":
+            page.new(*rest.split(":", 1))
+        elif page is not None and verb in ("check", "store"):
+            page.check(store=verb == "store")
+        elif page is not None and verb == "run":
+            self._run_program(page)
+        return True
+
+    def _run_program(self, page: ProgramPage) -> None:
+        """Store what is written, then type its name on the Problem's first Calculator page, or
+        on a new one, for its values to be put in."""
+        if page.text != page.stored:
+            page.check(store=True)
+        if page.mistaken:
+            return
+        document = self.document
+        pages = document.problems[document.problem].pages
+        found = next((n for n, each in enumerate(pages) if calculator_of(each) is not None), None)
+        if found is not None:
+            document.go(document.problem, found)
+        elif document.can_add_page():
+            document.add_page(PageKind.CALCULATOR)
+        else:
+            return
+        self.run(Binding("insert_linear", f"{page.name}({MARK})"))
 
     def _dialog(self, name: str) -> None:
         """A named dialog the GUI draws; Document Settings is also kept as the open `form`."""

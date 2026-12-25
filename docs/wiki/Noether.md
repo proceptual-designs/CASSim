@@ -87,6 +87,7 @@ A Problem can hold any mix of these pages, and they share the Problem's variable
 | Lists & Spreadsheet | Columns that are lists, formulas, statistics calculations and tests from the sheet, Quick graph and Summary plot. **Menu ▸ Data ▸ Import/export** reads and writes CSV and XLSX files. Ctrl+T shows a table of the Problem's functions in place of the sheet, and Ctrl+T goes back |
 | Data & Statistics | Dot plots, box plots, histograms, normal probability plots, scatter and xy-line plots with regression lines, and the dot charts, bar charts and pie charts used in General Maths. **Plot properties ▸ Add X variable** stacks a dot plot, box plot or histogram for each list on one axis, each named at the left, with a legend of the lists' colours under the axis (**Remove X variable** takes off the list added last), and **Add Y variable** draws a scatter plot for each list. Click a value at the end of an axis, or the first tick value, then click it again to type a new end or tick spacing |
 | Notes | Text, and Math Boxes that work out maths in the Problem (below) |
+| Program Editor | A function or program written over several lines (below) |
 
 A page can also show up to four of these at once, such as a graph beside a Calculator: see [[Documents and sharing]].
 
@@ -138,6 +139,16 @@ A function that needs a decision or a loop is written between `Func` and `EndFun
 | Change a mode until the end | `setMode(2,1)`, from **Functions & programs ▸ Mode** |
 
 A function without `Return` gives the last value it worked out. It can use the Problem's variables but not change them, so make its own with `Local`; a program can change them. A condition must be true or false: `tax(a)` is an error if `a` has no value. For a function of two or three pieces that you want to graph or differentiate, use the piecewise template instead. Esc stops a program that runs on, and one that takes more than 100,000 steps is stopped.
+
+#### The Program Editor
+
+For anything longer than a line or two, use a Program Editor page: **Doc ▸ Insert ▸ Program Editor ▸ New…**, or the same item in the Calculator's **Functions & programs** menu. Give it a name, choose Program or Function, and type a statement on each line. The page's menu types the longer ones, such as `For … EndFor`.
+
+- **Check syntax & store** (Ctrl+B) looks for mistakes and stores it. A mistake is named with its line, and the cursor goes there. A `*` before the name means there are changes you have not stored.
+- **Run** (Ctrl+R) stores it, then types its name on a Calculator page. Fill in the values and press Enter.
+- **Open…** shows a function or program the Problem already has, on a page of its own.
+
+A page holds one function or program.
 
 ### Symbols typed on a computer
 

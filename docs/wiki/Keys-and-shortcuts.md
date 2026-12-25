@@ -89,6 +89,13 @@ On the spreadsheet, right-click a cell or row number for its CASSim context menu
 physical keyboard's Ctrl key while right-clicking to use the browser's menu instead. This is
 different from the on-screen keypad's ctrl key; browser or system gestures may vary by platform.
 
+### Program Editor
+
+| Key | What it does |
+|---|---|
+| Ctrl+B | Check the syntax and store the function or program |
+| Ctrl+R | Store it, then type its name on a Calculator page |
+
 ### Notes
 
 | Key | What it does |

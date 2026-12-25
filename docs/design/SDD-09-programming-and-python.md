@@ -1,6 +1,6 @@
 # SDD-09: functions and programs (TI-Basic)
 
-Status: the language is built (2026-12-26, FR-PROG-001); the Program Editor page and libraries (FR-PROG-002) are not. Behaviour is from the Reference Guide and has not been checked on the emulator (evidence repository, `simulator-todo.md`, section BT).
+Status: the language (FR-PROG-001) and the Program Editor page (FR-PROG-002) are built (2026-12-26); libraries are not. Behaviour is from the Reference Guide and has not been checked on the emulator (evidence repository, `simulator-todo.md`, sections BT and BU).
 
 ## 1. Shape
 
@@ -31,4 +31,14 @@ One entry may run 100,000 statements (`MOST_STEPS`), calls included; Esc ends th
 
 - Two or more things in a `Disp` have a space between them, and are text, not drawn as maths.
 - A function with `If` cannot be graphed, differentiated or integrated by the CAS, since its condition is neither true nor false for a symbol. The piecewise template can.
-- Not built: the Program Editor page, `LibPub` and `LibPriv`, `DispAt`, `getKey`, `Wait`, `Get`, `Send`, `warnCodes`.
+- Not built: `LibPub` and `LibPriv`, `DispAt`, `getKey`, `Wait`, `Get`, `Send`, `warnCodes`.
+
+## 6. The Program Editor page
+
+`devices/nspire/pages/program.py`. The page is a Notes page with one block of text and no Math Boxes, so it has the same text box, cursor and keypad keys (`ui/notes_view.py`), with a line above for the program's name (a `*` while it has changes that are not stored) and what the last check said.
+
+- **New…** asks for a name and a type, and starts the definition. **Open…** lists the Problem's functions and programs and always opens a page of its own, so that nothing written is lost. A definition typed over several lines is shown as typed; one typed on a line is set out with a statement to a line (`listing`).
+- **Check syntax & store** (ctrl+B) reads the text in the interface, which puts the cursor where a mistake is without waiting for the engine, and then sends the text to the engine as an entry. The page holds exactly one definition with brackets after its name.
+- **Run** (ctrl+R) stores the text if it has changed, then types `name()` on the Problem's first Calculator page. Nothing runs until Enter is pressed there.
+- The document saves the text, and whether it was stored. A stored definition is stored again when the file is opened, since no Calculator entry holds it.
+- Greyed: Library access, Import, View, Find, Go to line.
