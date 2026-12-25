@@ -4,7 +4,8 @@ application's calculations as commands, with its formulas (`cassim.devices.class
 They use the Financial Format's start settings, payments at the end of each period and a
 365-day year, whatever the Financial app's Format says: with 360 days there, `dayCount` is still
 358 and `simpInt(730,5,-3000)` still 300 (ClassPad check 5 AO12) [TBC] the payment date. P/Y and
-C/Y may be left out of the compound-interest functions (both 1). Not built: the bond functions.
+C/Y may be left out of the compound-interest functions (both 1). The bond functions use a coupon
+a year; a price comes as a list of PRC, INT and Cost, and a yield as a number (check 6 AU22).
 """
 
 from __future__ import annotations
@@ -115,15 +116,44 @@ def _cash_irr(_host: Host, args: list[Value]) -> Value:
 
 def _day_count(_host: Host, args: list[Value]) -> Value:
     """`dayCount(MM1, DD1, YYYY1, MM2, DD2, YYYY2)`."""
-    numbers = _numbers(args)
+    return Expr(cas.integer(fin.day_count(*_dates(_numbers(args)))))
+
+
+def _dates(numbers: list[float]) -> tuple[datetime.date, datetime.date]:
+    """Two dates typed as MM1, DD1, YYYY1, MM2, DD2, YYYY2."""
     if any(n != int(n) for n in numbers):
         raise TIError(errors.DOMAIN)
     m1, d1, y1, m2, d2, y2 = (int(n) for n in numbers)
     try:
-        first, second = datetime.date(y1, m1, d1), datetime.date(y2, m2, d2)
+        return datetime.date(y1, m1, d1), datetime.date(y2, m2, d2)
     except ValueError:
         raise TIError(errors.DOMAIN) from None
-    return Expr(cas.integer(fin.day_count(first, second)))
+
+
+def _bond(*, dates: bool, price: bool) -> Callable[[Host, list[Value]], Value]:
+    """`bond…Term(N, RDV, CPN, YLD or PRC)` and `bond…Date(MM1, …, YYYY2, RDV, CPN, YLD or
+    PRC)`."""
+
+    def run(_host: Host, args: list[Value]) -> Value:
+        *when, redemption, coupon, given = _numbers(args)
+        try:
+            bond = (
+                fin.date_bond(*_dates(when), redemption, coupon)
+                if dates
+                else fin.term_bond(when[0], redemption, coupon)
+            )
+        except fin.FinanceError:
+            raise TIError(errors.DOMAIN) from None
+        if not price:
+            return _answer(lambda: bond.percent(given))
+        parts = (
+            lambda: bond.price(given),
+            lambda: bond.interest,
+            lambda: bond.price(given) + bond.interest,
+        )
+        return ListValue(tuple(_answer(part) for part in parts))
+
+    return run
 
 
 def entries() -> list[EagerEntry]:
@@ -146,6 +176,10 @@ def entries() -> list[EagerEntry]:
         EagerEntry("priceSell", _two(fin.price_sell), 2, 2, cas=False),
         EagerEntry("priceMargin", _two(fin.price_margin), 2, 2, cas=False),
         EagerEntry("dayCount", _day_count, 6, 6, cas=False),
+        EagerEntry("bondPriceDate", _bond(dates=True, price=True), 9, 9, cas=False),
+        EagerEntry("bondYieldDate", _bond(dates=True, price=False), 9, 9, cas=False),
+        EagerEntry("bondPriceTerm", _bond(dates=False, price=True), 4, 4, cas=False),
+        EagerEntry("bondYieldTerm", _bond(dates=False, price=False), 4, 4, cas=False),
     ]
     parts = {
         "amortBal": "bal",

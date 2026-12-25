@@ -101,12 +101,13 @@ Open it from **Menu ▸ Financial**. It starts with a list of its calculations; 
 - **Pages.** Each calculation chosen from **Calc(1)** or **Calc(2)** opens a new page after the one you are on, and any pages after that one go. The toolbar's ◀ and ▶ move between pages. A new page starts with the values of the boxes it shares with the page before (the setting for this is in ⚙ ▸ Financial Format).
 - **Boxes.** Type a number or an expression (`120/2`, a variable) in a box; **EXE** moves to the next one. A box with a button beside it can be worked out: tap its button (or **Solve** below the boxes while the cursor is in it) and it is worked out from the others. Money paid out is negative, money received positive. If a box the value needs is empty, a line under the boxes (and the Help tab) says so. A value that cannot be worked out shows `Undefined` (a selling price at a 100% margin) or `Error` (a payback period that is never reached) in its box.
 - **Calc(1):** Simple Interest (SI and SFV), Compound Interest (any one of N, I%, PV, PMT and FV), Cash Flow (NPV, IRR, payback period and NFV of a list of cash flows, such as `{-1000,500,600}` or a list's name), Amortization (balance, interest and principal of payments PM1 to PM2), Interest Conversion (effective and nominal rates), Cost/Sell/Margin, Day Count (days between two dates, or a date from a count) and Depreciation (straight-line, fixed-percentage, sum-of-the-years'-digits and declining-balance).
+- **Bond Calculation** (Calc(1)) works out a bond's price (PRC) or yield (YLD) for each $100 of face value, and fills in the interest built up (INT) and the Cost. Its Format tab chooses **Bond Interval**: **Term** uses N, the coupon payments left, and **Date** uses the purchase and redemption dates, d1 and d2. With N 3, RDV 100, CPN 3 and YLD 4, PRC is −97.22490897.
 - **Calc(2):** Break-Even Point, Margin of Safety, Operating, Financial and Combined Leverage, and Quantity Conversion.
 - **Format and Help.** Each page has a Format tab with the settings it uses (days in the year, payments at the start or end of each period, the odd period, profit as an amount or a ratio, the break-even value as a quantity or sales; empty for a calculation with none) and a Help tab saying what the box the cursor is in holds (it keeps the page before's line until you select a box). **⚙ ▸ Financial Format** sets what a new page starts with, and the date format.
 - **Edit** has Cut, Copy, Paste and Delete (on the value in the box the cursor is in), Delete Page (the next page shows, or the list of calculations after the only page), Clear Page and Clear All (it asks first, then goes back to the list of calculations). The pages are kept in the document.
-- **Main's commands.** Action and Interactive ▸ Financial type the same calculations as commands: `cmpdPmt(60,6,20000,0,12,12)`, `cashNPV(5,{-1000,500,600})`, `dayCount(1,1,2026,12,25,2026)`. They use payments at the end of each period and a 365-day year, whatever the Financial app's Format says.
+- **Main's commands.** Action and Interactive ▸ Financial type the same calculations as commands: `cmpdPmt(60,6,20000,0,12,12)`, `cashNPV(5,{-1000,500,600})`, `dayCount(1,1,2026,12,25,2026)`, `bondPriceTerm(3,100,3,4)` (a list of PRC, INT and Cost). They use payments at the end of each period and a 365-day year, whatever the Financial app's Format says.
 
-Not built yet: Bond Calculation and the bond commands, and the odd period's effect when N is worked out.
+Not built yet: the odd period's effect when N is worked out.
 
 ## Tutorials
 
@@ -142,8 +143,8 @@ How they work:
 
 ## Not built yet
 
-- The other applications (Geometry and the rest), and Financial's Bond Calculation.
-- The Catalog's Program commands (greyed there), the Action menu's bond functions, DispStat and Clear_a_z, and the Assistant mode (Alg is always on).
+- The other applications (Geometry and the rest).
+- The Catalog's Program commands (greyed there), the Action menu's DispStat and Clear_a_z, and the Assistant mode (Alg is always on).
 - The Graph Editor's other sheets, Link Trace, and the summary table.
 
 Greyed menu items are on the device but not in CASSim yet. The [[Roadmap]] says what is coming.

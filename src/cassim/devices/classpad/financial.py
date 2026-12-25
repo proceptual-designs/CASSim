@@ -6,11 +6,12 @@ its value from the others. A new page starts with the values of the fields it sh
 page before (Financial Format's "Automatically copy common fields") and that page's settings.
 The formulas are the guide's (section 11-3); money paid out is negative.
 
-Not built yet: Bond Calculation, and the odd-period settings' effect when N is worked out.
+Not built yet: the odd-period settings' effect when N is worked out.
 """
 
 from __future__ import annotations
 
+import calendar
 import datetime
 import math
 from dataclasses import dataclass, field
@@ -95,7 +96,6 @@ class Kind:
     label: str
     boxes: tuple[Box, ...]
     settings: tuple[str, ...] = ()
-    built: bool = True
 
     def box(self, name: str) -> Box:
         return next(b for b in self.boxes if b.name == name)
@@ -225,7 +225,22 @@ CALC_1 = (
             _n("RDV", "Value left to depreciate after year j, by the last method", solves=True),
         ),
     ),
-    Kind(BOND_CALC, "Bond Calculation", (), (DAYS, COMPOUNDING, BOND), built=False),
+    Kind(
+        BOND_CALC,
+        "Bond Calculation",
+        (  # the boxes in the device's order, all empty (ClassPad check 6 AX10)
+            Box("d1", holds="date", help="Purchase date, used with Bond Interval: Date"),
+            Box("d2", holds="date", help="Redemption date, used with Bond Interval: Date"),
+            _n("N", "Coupon payments until maturity, used with Bond Interval: Term"),
+            _n("RDV", "Redemption value per $100 of face value"),
+            _n("CPN", "Annual coupon rate, as a percent"),
+            _n("PRC", "Price per $100 of face value", solves=True),
+            _n("YLD", "Annual yield, as a percent", solves=True),
+            _n("INT", "Interest built up since the last coupon payment"),
+            _n("Cost", "Price with the interest"),
+        ),
+        (DAYS, COMPOUNDING, BOND),
+    ),
 )
 CALC_2 = (
     Kind(
@@ -465,6 +480,77 @@ def date_after(start: datetime.date, days: float) -> datetime.date:
     if not FIRST_YEAR <= found.year <= LAST_YEAR:
         raise FinanceError(ERROR)
     return found
+
+
+# ---- bonds --------------------------------------------------------------------------------------
+
+_YIELDS = (-0.5, -0.1, 1e-9, 0.01, 0.05, 0.1, 0.2, 0.5, 1, 3, 10)  # where a yield is looked for
+
+
+@dataclass(frozen=True)
+class Bond:
+    """A bond per $100 of face value (UG p. 185): `count` coupons left, `yearly` of them a
+    year, bought `accrued` of the way through a coupon period."""
+
+    redemption: float
+    coupon: float  # a year, as a percent
+    count: int
+    yearly: int = 1
+    accrued: float = 0.0
+
+    @property
+    def interest(self) -> float:
+        return -self.accrued * self.coupon / self.yearly
+
+    def price(self, percent: float) -> float:
+        """PRC for a yield: what is still to be paid, brought back to the day it is bought,
+        less the interest built up."""
+        rate, payment = percent / 100 / self.yearly, self.coupon / self.yearly
+        wait = 1 - self.accrued  # coupon periods to the next payment
+        if self.count == 1 and self.accrued:  # simple interest over the last part period
+            worth = (self.redemption + payment) / (1 + wait * rate)
+        else:
+            last = self.count - 1 + wait
+            coupons = sum((1 + rate) ** -(k + wait) for k in range(self.count))
+            worth = self.redemption * (1 + rate) ** -last + payment * coupons
+        return -worth - self.interest
+
+    def percent(self, price: float) -> float:
+        """YLD for a price."""
+        return 100 * _root(lambda rate: self.price(rate * 100) - price, _YIELDS)
+
+
+def term_bond(n: float, redemption: float, coupon: float, yearly: int = 1) -> Bond:
+    """Bond Interval ▸ Term: bought on a coupon day with `n` payments left."""
+    if n != int(n) or not 1 <= n <= LAST_PAYMENT:  # [TBC] a part period (row BC1)
+        raise FinanceError(DOMAIN)
+    return Bond(redemption, coupon, int(n), yearly)
+
+
+def date_bond(  # noqa: PLR0913 (the boxes of the page)
+    bought: datetime.date,
+    redeemed: datetime.date,
+    redemption: float,
+    coupon: float,
+    *,
+    yearly: int = 1,
+    days_in_year: str = "365",
+) -> Bond:
+    """Bond Interval ▸ Date: the coupons are paid on the redemption date's day, each year or
+    half-year back from it ([TBC] the last day of a month too short for that day)."""
+    if bought >= redeemed:
+        raise FinanceError(DOMAIN)
+    months, count = 12 // yearly, 1
+    while (before := _months_before(redeemed, count * months)) > bought:
+        count += 1
+    after = _months_before(redeemed, (count - 1) * months)
+    period = day_count(before, after, days_in_year)
+    return Bond(redemption, coupon, count, yearly, day_count(before, bought, days_in_year) / period)
+
+
+def _months_before(day: datetime.date, months: int) -> datetime.date:
+    year, month = divmod(day.year * 12 + day.month - 1 - months, 12)
+    return datetime.date(year, month + 1, min(day.day, calendar.monthrange(year, month + 1)[1]))
 
 
 # ---- the calculations ---------------------------------------------------------------------------
@@ -893,6 +979,41 @@ def _day_count(page: Page, name: str, read: _Read) -> Answer:
     return date_after(read.date("d2"), -read.number("Days"))
 
 
+def _bond_of(page: Page, read: _Read) -> Bond:
+    yearly = 2 if page.setting(COMPOUNDING) == "Semi-annual" else 1
+    if page.setting(BOND) == "Term":
+        n, redemption, coupon = read.numbers("N", "RDV", "CPN")
+        return term_bond(n, redemption, coupon, yearly)
+    redemption, coupon = read.numbers("RDV", "CPN")
+    return date_bond(
+        read.date("d1"),
+        read.date("d2"),
+        redemption,
+        coupon,
+        yearly=yearly,
+        days_in_year=page.setting(DAYS),
+    )
+
+
+def _bond(page: Page, name: str, read: _Read) -> Answer:
+    bond = _bond_of(page, read)
+    if name == "YLD":
+        return bond.percent(read.number("PRC"))
+    return bond.price(read.number("YLD"))
+
+
+def with_answer(
+    page: Page, name: str, answer: Answer, values: dict[str, Value]
+) -> dict[str, float]:
+    """The boxes with no button that `name`'s button fills too: a bond's INT and Cost (check 6
+    AX10)."""
+    if page.kind != BOND_CALC:
+        return {}
+    read = _Read({**values, name: answer})
+    interest = _bond_of(page, read).interest
+    return {"INT": interest, "Cost": read.number("PRC") + interest}
+
+
 def _depreciation(page: Page, name: str, read: _Read) -> Answer:
     asset = Asset(*read.numbers("N", "I%", "PV", "FV", "j", "YR1"))
     if name == "RDV":  # by the method worked out last
@@ -954,6 +1075,7 @@ _SOLVERS = {
     CONVERSION: _conversion,
     COST: _cost,
     DAY_COUNT: _day_count,
+    BOND_CALC: _bond,
     DEPRECIATION: _depreciation,
     BREAK_EVEN: _break_even,
     SAFETY: _safety,

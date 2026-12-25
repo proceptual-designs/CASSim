@@ -39,7 +39,7 @@ This page is a plain summary of what CASSim has, what comes next and what is pla
 
 ## Next
 
-- **Cauchy:** the rest of Graph & Table (the other sheets, Link Trace, the summary table), the χ² tests and ANOVAs, and Financial's bonds; clearer arrows on menus that open further menus
+- **Cauchy:** the rest of Graph & Table (the other sheets, Link Trace, the summary table); clearer arrows on menus that open further menus
 - **Pseudocode & Python:** complex numbers (a Real or Complex setting, exact answers such as `5+5ⅈ`, and ⅈ in the symbol palette)
 - **Scientific:** the constant K and ▸simp; the saved calculator model shown from the start (not the fx-82 first), the button that brings the menu bar back kept clear of the "Two-line display" label, no stray orange icon beside the short lesson tab, and no Skip step once a lesson is complete
 - **Noether:** more of Notes
