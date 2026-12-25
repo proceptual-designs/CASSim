@@ -489,7 +489,7 @@ navigation. Apply the same editor to Graphs and verify repeat when Graphs is int
 - 8g Python and Pseudocode pages if SRS Q22 says yes (the M5 runtime is reused).
 - Exit: Nspire corpus unchanged; Tier 1 ClassPad corpus passes (canonical); scripted exam-style flows for Methods and Specialist; profile switching E2E.
 
-**M9 — HP Prime profile (M–L), Would.** Not planned; kept so the option stays visible.
+**M9 — HP Prime profile (M–L), Would.** Not planned; kept so the option stays visible. Draft design: `docs/design/SDD-18-prime.md` (2026-12-25, not agreed), from the first check on the maker's emulator.
 - 9a Go/no-go review after M8: oracle availability and terms (SRS Q18), M8's actual effort, whether anyone needs it. A "no" costs nothing elsewhere in the plan.
 - 9b If go: the same recipe as M8 (corpus first, Tier 1 catalogue, then the apps the oracle shows; as I understand it, Home and CAS views plus an app set). The HP PPL programming language, if wanted, is a separate dialect on the runtime interface.
 - Exit: as M8.
