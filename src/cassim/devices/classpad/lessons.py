@@ -18,9 +18,9 @@ The lessons are data in `lessons.json` beside this module, in the tutorial file 
   table showing; `cell=0`: the table's selected value, as its foot line shows it;
 - `readout=xc=1 yc=-4`: the line under the graph while G-Solve shows an answer.
 
-In the other applications (a lesson whose `Start.pages` names `statistics`, `financial`,
-`sequence` or `spreadsheet` begins in it; `start.data` may fill Stat Editor lists, `list1`), a
-number is right when it rounds to the one written, to its decimal places:
+In the other applications (a lesson whose `Start.pages` names one, as `OTHER_APPS`
+lists them, begins in it; `start.data` may fill Stat Editor lists, `list1`), a number is right
+when it rounds to the one written, to its decimal places:
 
 - `list1={12,15,9}`: a Stat Editor list's items;
 - `stat=x̄=24`: a row of the results showing (Stat Calculation, a wizard's, the Spreadsheet's);
@@ -28,7 +28,15 @@ number is right when it rounds to the one written, to its decimal places:
   `connect` or `plot`, a Spreadsheet chart's);
 - `box=PMT=-1876.04`: a box on the Financial page showing;
 - `term=a5=1276.28`, `term=Σa5=...`: line a's term, or its sum, at n=5 in the Sequence table;
-- `sheet=B3=21675`: a Spreadsheet cell as it shows.
+- `sheet=B3=21675`: a Spreadsheet cell as it shows;
+- `slider=a=2`: Dynamic Graph's bar for a; `modify=x^2-3`: the formula as Modify has it;
+- `verify=2=right`: Verify's mark on line 2 (`right`, `wrong`, `unsure`), in a strip too;
+- `row=3=7`: the result of an eActivity page's third row.
+
+NumSolve, DiffEq-Graph and Conics take `box` (`box=x=16.8`), `plot` (DiffEq-Graph's `field 2`, a
+field and two curves; a conic's kind, `circle`; Sequence's `cobweb`) and `readout` too. Their
+boxes are filled by the letter in front of them, and a strip is opened by its button (`▶ Verify`).
+A bar is moved by a tap on its arrow (`a ▶`), or by any other way the student likes.
 
 Another application's menus are named by their labels from its menu bar (`Calc`,
 `Regression`, `Linear Reg`); its toolbar buttons and a Financial page's buttons (`PMT`,
@@ -37,6 +45,7 @@ Another application's menus are named by their labels from its menu bar (`Calc`,
 
 from __future__ import annotations
 
+import importlib
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -56,6 +65,7 @@ ACTION = "Action"  # the menu a `Menu` act's path starts at
 ANALYSIS = "Analysis"  # the Graph window's menu with G-Solve
 GRAPH_PAGE = "graph"  # a lesson whose `Start.pages` has it begins in Graph & Table
 UP, DOWN, RIGHT = "▲", "▼", "▶"
+MODIFY_PATH = (ANALYSIS, "Modify")  # the Graph window's item besides G-Solve's a lesson takes
 
 
 def menu_item(path: tuple[str, ...]) -> menus.Item:
@@ -166,14 +176,17 @@ SPREADSHEET = _BY_ID["spreadsheet-formulas-and-a-graph"]
 # line's expression by its name (`y1=x^2-4`) and a Stat Editor list's by its (`list1={1,2}`)
 CHECKS = ("ans", "history", "status", "line", "drawn", "window", "table", "cell", "readout")
 CHECKS += ("stat", "plot", "box", "term", "sheet")  # the other applications'
+CHECKS += ("slider", "modify", "verify", "row")  # Dynamic Graph, Modify, Verify and eActivity
 CHECK_JOIN = ";"
 _LINE = re.compile(r"y([1-9]|1[0-9]|20)")  # the Graph Editor's lines, y1 to y20
 LIST = re.compile(r"list[1-6]")  # the Stat Editor's lists
 TERM = re.compile(r"(Σ?)([abc])(\d+)")  # a Sequence table's term: `a5`, `Σa5`
 _NUMBERS = {"window": 4, "table": 3}  # how many numbers these checks take, comma-separated
-_NAMED = frozenset({"stat", "box", "term", "sheet"})  # these take `name=value`
+# These take `name=value`
+_NAMED = frozenset({"stat", "box", "term", "sheet", "slider", "verify", "row"})
 # The applications with menus, toolbars and boxes of their own, as `Start.pages` names them
 OTHER_APPS = ("statistics", "financial", "sequence", "spreadsheet")
+OTHER_APPS += ("numsolve", "diffeq", "verify", "conics", "eactivity")
 # What `Start.pages` may hold: the calculator page is Main; `graph` starts in Graph & Table;
 # another application's name starts in it
 PAGES = frozenset({"calculator", GRAPH_PAGE, *OTHER_APPS})
@@ -201,6 +214,10 @@ def other_menus(app: str) -> menus.MenuBar:
         from cassim.devices.classpad.ui import sequence_view  # noqa: PLC0415
 
         return sequence_view.menu_bar(sequence_editor.KINDS[0])
+    if app in {"numsolve", "diffeq", "verify", "conics", "eactivity"}:
+        view = importlib.import_module(f"cassim.devices.classpad.ui.{app}_view")
+        bar: menus.MenuBar = view.menu_bar()
+        return bar
     from cassim.devices.classpad.ui import spreadsheet_view  # noqa: PLC0415
 
     return spreadsheet_view.MENUS
@@ -234,6 +251,8 @@ def _menu_problem(path: tuple[str, ...], start: Start) -> str:
     try:
         if other is not None and path[:1] != (ACTION,):
             menus.action_at(other_menus(other), path)
+        elif path == MODIFY_PATH:
+            return ""
         elif path[:1] == (ANALYSIS,):
             graph_action(path)
         elif not menus.enabled(menu_item(path)):

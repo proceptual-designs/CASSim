@@ -85,6 +85,9 @@ class NumSolveView(BoxView):
             return [EQUATION]
         return [EQUATION, *(f"={name}" for name in self.solver.names), LOWER, UPPER]
 
+    def label(self, name: str) -> str:
+        return name[1:] if name.startswith("=") else name.capitalize()
+
     def _text(self, box: str) -> str:
         """What the window holds for a box."""
         if box.startswith("="):
@@ -270,7 +273,7 @@ class NumSolveView(BoxView):
         text = f"{root:.15g}".replace("e+", "ᴇ").replace("e", "ᴇ")
         self._put(f"={chosen}", text)
         self.result = f"{chosen}={stats.shown(root)}\nLeft-Right={stats.shown(residual(root))}"
-        self.host.shell.notice("Result", self.result)
+        self.host.show_answer("Result", self.result)
         self.host.refresh()
         return True
 

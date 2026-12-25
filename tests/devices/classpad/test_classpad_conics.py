@@ -283,7 +283,7 @@ def test_a_form_with_its_letters() -> None:
     app = opened("")
     app.conics.open_form()
     form: Any = app.screen_form
-    form.set("form", "horizontal_parabola_1")
+    form.set("form", "x=A*(y-K)^2+H")
     form.on_press("OK")
     assert app.conics.names() == ["equation", "=A", "=K", "=H"]
     assert app.conics.focus == "=A"

@@ -189,6 +189,63 @@
       }
     },
     {
+      "id": "a-worksheet-that-works-in-eactivity",
+      "title": "A worksheet that works, in eActivity",
+      "topic": "Getting started",
+      "course": ["methods", "specialist", "general"],
+      "problem": "Make a page that finds the volume of a cylinder and updates when the radius changes.",
+      "start": {"pages": ["eactivity"]},
+      "steps": [
+        {
+          "say": "Tap the 1+2 button to make this a text row, and type cylinder.",
+          "do": [{"tap": "Change to a text row"}, {"type": "cylinder"}],
+          "why": "A text row is for headings and instructions."
+        },
+        {
+          "say": "Choose Insert, then Calculation Row.",
+          "do": [{"menu": ["Insert", "Calculation Row"]}]
+        },
+        {
+          "say": "Type 3⇒r and press [EXE]. Then type 10⇒h and press [EXE].",
+          "do": [{"type": "3⇒r"}, {"key": "EXE"}, {"type": "10⇒h"}, {"key": "EXE"}],
+          "why": "⇒ stores a value, as in Main."
+        },
+        {
+          "say": "Type π*r^2*h and press [EXE].",
+          "do": [{"type": "π*r^2*h"}, {"key": "EXE"}],
+          "done": {"holds": "row=4=90*π"},
+          "expect": "90*π"
+        },
+        {
+          "say": "Press [▲] three times to go back to the radius.",
+          "do": [{"key": "▲"}, {"key": "▲"}, {"key": "▲"}]
+        },
+        {
+          "say": "Change the row to 5⇒r and press [EXE].",
+          "do": [{"type": "5⇒r"}, {"key": "EXE"}],
+          "done": {"holds": "row=4=250*π"},
+          "why": "Every calculation below the row you change is worked out again.",
+          "expect": "250*π"
+        },
+        {
+          "say": "Choose Insert, Strip(2), then Verify.",
+          "do": [{"menu": ["Insert", "Strip(2)", "Verify"]}],
+          "why": "A strip is another application with its own work, kept on the page."
+        },
+        {
+          "say": "Tap ✕ to go back to the page.",
+          "do": [{"tap": "Close the strip"}],
+          "why": "Doc, Save keeps the whole page; Doc, Export makes a file to share."
+        }
+      ],
+      "challenge": {
+        "problem": "Store 10 in r in the first row and work out π*r^2 in the second.",
+        "check": "row=2=100*π",
+        "answer": [{"type": "10⇒r"}, {"key": "EXE"}, {"type": "π*r^2"}, {"key": "EXE"}],
+        "hint": "Type 10⇒r and press [EXE], then type π*r^2 and press [EXE]."
+      }
+    },
+    {
       "id": "solve-from-the-menu",
       "title": "Find a command in the menu",
       "topic": "Getting started",
@@ -358,6 +415,45 @@
       }
     },
     {
+      "id": "check-your-algebra-with-verify",
+      "title": "Check your algebra with Verify",
+      "topic": "Algebra",
+      "course": ["methods", "specialist"],
+      "problem": "Simplify (x + 2)² − (x − 2)² by hand, and let Verify find the line with the mistake.",
+      "start": {"pages": ["verify"]},
+      "steps": [
+        {
+          "say": "Type (x+2)^2-(x-2)^2 and press [EXE].",
+          "do": [{"type": "(x+2)^2-(x-2)^2"}, {"key": "EXE"}],
+          "why": "The first line is where your working starts. Verify opens from the Verify button on Main's toolbar."
+        },
+        {
+          "say": "Type the next line of working, x^2+4x+4-x^2-4x+4, and press [EXE].",
+          "do": [{"type": "x^2+4x+4-x^2-4x+4"}, {"key": "EXE"}],
+          "done": {"holds": "verify=2=wrong"},
+          "why": "✗: this line is not equal to the one above. The minus sign was not taken through the whole second bracket."
+        },
+        {
+          "say": "Correct the line to x^2+4x+4-x^2+4x-4 and press [EXE].",
+          "do": [{"type": "x^2+4x+4-x^2+4x-4"}, {"key": "EXE"}],
+          "done": {"holds": "verify=2=right"},
+          "why": "✓: −(x² − 4x + 4) is −x² + 4x − 4."
+        },
+        {
+          "say": "Type 8x and press [EXE].",
+          "do": [{"type": "8x"}, {"key": "EXE"}],
+          "done": {"holds": "verify=3=right"},
+          "why": "Each line is compared with the one above it, so the working is right from start to end."
+        }
+      ],
+      "challenge": {
+        "problem": "Check that (x + 1)(x − 3) expands to x² − 2x − 3.",
+        "check": "verify=2=right",
+        "answer": [{"type": "(x+1)*(x-3)"}, {"key": "EXE"}, {"type": "x^2-2x-3"}, {"key": "EXE"}],
+        "hint": "The factors go on line 1 and the expansion on line 2."
+      }
+    },
+    {
       "id": "solve-simultaneous-equations",
       "title": "Solve simultaneous equations",
       "topic": "Algebra",
@@ -386,6 +482,62 @@
         "problem": "Solve x + y = 5 and x − y = 1 together.",
         "check": "ans={x=3,y=2}",
         "answer": [{"type": "solve({x+y=5,x-y=1},{x,y})"}, {"key": "EXE"}]
+      }
+    },
+    {
+      "id": "solve-numerically-with-numsolve",
+      "title": "Solve numerically with NumSolve",
+      "topic": "Algebra",
+      "course": ["methods", "specialist"],
+      "problem": "A car speeds up at 2 m/s² for 75 m and reaches 20 m/s. Use v² = u² + 2as to find its starting speed u.",
+      "start": {"pages": ["numsolve"]},
+      "steps": [
+        {
+          "say": "The cursor is in Equation. Type v^2=u^2+2a*s and press [EXE].",
+          "do": [{"type": "v^2=u^2+2a*s"}, {"key": "EXE"}],
+          "why": "Each letter gets its own box. Type the × between a and s, or as is read as one name."
+        },
+        {
+          "say": "Put 20 in v, 2 in a and 75 in s. Press [▼] or tap a box to move to it.",
+          "do": [{"fill": "v", "text": "20"}, {"fill": "a", "text": "2"}, {"fill": "s", "text": "75"}],
+          "why": "These are the values you know."
+        },
+        {
+          "say": "Tap u= to choose the letter to find.",
+          "do": [{"tap": "u="}],
+          "why": "The chosen letter has a filled dot."
+        },
+        {
+          "say": "Put 0 in Lower.",
+          "do": [{"fill": "Lower", "text": "0"}],
+          "why": "u = -10 fits the equation too. A lower bound of 0 keeps the speed that makes sense."
+        },
+        {
+          "say": "Tap Solve on the toolbar.",
+          "do": [{"tap": "Execute"}],
+          "done": {"holds": "box=u=10"},
+          "why": "NumSolve starts from the number in u's box and searches for a value that makes both sides equal."
+        },
+        {
+          "say": "Read the result and tap OK.",
+          "do": [{"tap": "OK"}],
+          "why": "Left-Right is the difference between the two sides: 0 means the equation is satisfied. The starting speed is 10 m/s."
+        }
+      ],
+      "challenge": {
+        "problem": "The next car goes from 5 m/s to 15 m/s in 50 m. Find its acceleration a.",
+        "check": "box=a=2;box=s=50",
+        "answer": [
+          {"type": "v^2=u^2+2a*s"},
+          {"key": "EXE"},
+          {"fill": "v", "text": "15"},
+          {"fill": "u", "text": "5"},
+          {"fill": "s", "text": "50"},
+          {"tap": "a="},
+          {"tap": "Execute"},
+          {"tap": "OK"}
+        ],
+        "hint": "Fill in v, u and s, tap a=, then tap Solve."
       }
     },
     {
@@ -633,6 +785,205 @@
       }
     },
     {
+      "id": "explore-a-graph-with-sliders",
+      "title": "Explore a graph with sliders",
+      "topic": "Functions and graphs",
+      "course": ["methods", "specialist"],
+      "problem": "y1 = a(x − h)² + k is in the Graph Editor. Use sliders to see what a, h and k do.",
+      "start": {"pages": ["graph"], "data": {"y1": "a*(x-h)^2+k"}},
+      "steps": [
+        {
+          "say": "Tap the Dynamic Graph button on the graph's toolbar.",
+          "do": [{"tap": "Dynamic Graph"}],
+          "done": {"holds": "slider=h=1"},
+          "why": "Each letter gets a bar from -10 to 10, starting at 1. ◆, Dynamic Graph does the same."
+        },
+        {
+          "say": "Move h to 3: tap ▶ on its bar, or drag the knob.",
+          "do": [{"tap": "h ▶"}, {"tap": "h ▶"}],
+          "done": {"holds": "slider=h=3"},
+          "why": "h moves the graph left and right. The turning point is at x = h."
+        },
+        {
+          "say": "Move k to -2.",
+          "do": [{"tap": "k ◀"}, {"tap": "k ◀"}, {"tap": "k ◀"}],
+          "done": {"holds": "slider=k=-2"},
+          "why": "k moves the graph up and down. The turning point is (h, k), now (3, -2)."
+        },
+        {
+          "say": "Move a to -1.",
+          "do": [{"tap": "a ◀"}, {"tap": "a ◀"}],
+          "done": {"holds": "slider=a=-1"},
+          "why": "At a = 0 the graph is a flat line. A negative a turns the parabola upside down."
+        }
+      ],
+      "challenge": {
+        "problem": "Set the sliders so that the turning point is (-2, 1) and the parabola opens downwards.",
+        "check": "slider=h=-2;slider=k=1;slider=a=-1",
+        "answer": [
+          {"tap": "Dynamic Graph"},
+          {"tap": "h ◀"},
+          {"tap": "h ◀"},
+          {"tap": "h ◀"},
+          {"tap": "a ◀"},
+          {"tap": "a ◀"}
+        ],
+        "hint": "The turning point is (h, k). Use a = -1."
+      }
+    },
+    {
+      "id": "change-a-number-in-a-rule",
+      "title": "Change a number in a rule and watch the graph",
+      "topic": "Functions and graphs",
+      "course": ["methods", "specialist"],
+      "problem": "y1 = x² − 4 is drawn. Use Modify to change its numbers and compare the graphs.",
+      "start": {"pages": ["graph"], "data": {"y1": "x^2-4"}},
+      "steps": [
+        {
+          "say": "Choose Analysis, then Modify.",
+          "do": [{"menu": ["Analysis", "Modify"]}],
+          "done": {"holds": "modify=x^2-4"},
+          "why": "The rule shows under the graph with its last number marked."
+        },
+        {
+          "say": "Press [▶] twice.",
+          "do": [{"key": "▶"}, {"key": "▶"}],
+          "done": {"holds": "modify=x^2-2"},
+          "why": "Each press adds 1: -4 became -2, and the graph moved up 2. The first graph stays, to compare."
+        },
+        {
+          "say": "Press [EXE] to choose the number before.",
+          "do": [{"key": "EXE"}],
+          "why": "The power is marked now. Tapping a number chooses it too."
+        },
+        {
+          "say": "Press [▶].",
+          "do": [{"key": "▶"}],
+          "done": {"holds": "modify=x^3-2"},
+          "why": "A square became a cube. Modify leaves y1 as it was; Copy keeps the new rule."
+        }
+      ],
+      "challenge": {
+        "problem": "Use Modify to turn y1 into x² + 1.",
+        "check": "modify=x^2+1",
+        "answer": [
+          {"menu": ["Analysis", "Modify"]},
+          {"key": "▶"},
+          {"key": "▶"},
+          {"key": "▶"},
+          {"key": "▶"},
+          {"key": "▶"}
+        ],
+        "hint": "The last number is -4. Press [▶] until it is 1."
+      }
+    },
+    {
+      "id": "a-circle-from-its-equation",
+      "title": "A circle from its equation",
+      "topic": "Functions and graphs",
+      "course": ["methods", "specialist"],
+      "problem": "Find the centre and radius of x² + y² − 6x + 4y − 12 = 0, and write it in centre form.",
+      "start": {"pages": ["conics"]},
+      "steps": [
+        {
+          "say": "Type x^2+y^2-6x+4y-12=0 and tap the draw button.",
+          "do": [{"type": "x^2+y^2-6x+4y-12=0"}, {"tap": "Draw"}],
+          "done": {"holds": "plot=circle"},
+          "why": "Conics takes the equation as it stands and picks a window that shows the whole curve."
+        },
+        {
+          "say": "Choose Analysis, G-Solve, then Center.",
+          "do": [{"menu": ["Analysis", "G-Solve", "Center"]}],
+          "done": {"holds": "readout=xc=3 yc=-2"},
+          "expect": "xc=3 yc=-2"
+        },
+        {
+          "say": "Choose Analysis, G-Solve, then Radius.",
+          "do": [{"menu": ["Analysis", "G-Solve", "Radius"]}],
+          "done": {"holds": "readout=r=5"},
+          "why": "G-Solve offers only what the curve has: a circle has no asymptotes.",
+          "expect": "r=5"
+        },
+        {
+          "say": "Tap Fit, choose (x-H)^2+(y-K)^2=R^2, and tap OK.",
+          "do": [
+            {"tap": "Fit into form"},
+            {"fill": "form", "text": "(x-H)^2+(y-K)^2=R^2"},
+            {"tap": "OK"}
+          ],
+          "why": "The equation becomes (x-3)^2+(y+2)^2=5^2: completing the square, done for you."
+        }
+      ],
+      "challenge": {
+        "problem": "Find the centre of x² + y² + 2x − 8y + 8 = 0.",
+        "check": "readout=xc=-1 yc=4",
+        "answer": [
+          {"type": "x^2+y^2+2x-8y+8=0"},
+          {"tap": "Draw"},
+          {"menu": ["Analysis", "G-Solve", "Center"]}
+        ],
+        "hint": "Draw it, then Analysis, G-Solve, Center."
+      }
+    },
+    {
+      "id": "a-hyperbola-and-its-asymptotes",
+      "title": "A hyperbola and its asymptotes",
+      "topic": "Functions and graphs",
+      "course": ["specialist"],
+      "problem": "Sketch (x − 1)²/9 − y²/4 = 1, showing its vertices and asymptotes.",
+      "start": {"course": "specialist", "pages": ["conics"]},
+      "steps": [
+        {
+          "say": "Tap Form, choose (x-H)^2/A^2-(y-K)^2/B^2=1, and tap OK.",
+          "do": [
+            {"tap": "Conics Form"},
+            {"fill": "form", "text": "(x-H)^2/A^2-(y-K)^2/B^2=1"},
+            {"tap": "OK"}
+          ],
+          "why": "Each letter of the form gets a box."
+        },
+        {
+          "say": "Put 1 in H, 3 in A, 0 in K and 2 in B.",
+          "do": [
+            {"fill": "H", "text": "1"},
+            {"fill": "A", "text": "3"},
+            {"fill": "K", "text": "0"},
+            {"fill": "B", "text": "2"}
+          ],
+          "why": "9 = 3² and 4 = 2², so A is 3 and B is 2."
+        },
+        {
+          "say": "Tap the draw button.",
+          "do": [{"tap": "Draw"}],
+          "done": {"holds": "plot=hyperbola"}
+        },
+        {
+          "say": "Choose Analysis, G-Solve, then Vertex.",
+          "do": [{"menu": ["Analysis", "G-Solve", "Vertex"]}],
+          "done": {"holds": "readout=xc=4 yc=0"},
+          "why": "The vertices are 3 either side of the centre, (1, 0).",
+          "expect": "xc=4 yc=0"
+        },
+        {
+          "say": "Press [▶] for the other vertex.",
+          "do": [{"key": "▶"}],
+          "done": {"holds": "readout=xc=-2 yc=0"},
+          "expect": "xc=-2 yc=0"
+        },
+        {
+          "say": "Choose Analysis, G-Solve, then Asymptotes. Press [▶] for the second.",
+          "do": [{"menu": ["Analysis", "G-Solve", "Asymptotes"]}, {"key": "▶"}],
+          "why": "The gradients are ±B/A = ±2/3, and both lines go through the centre."
+        }
+      ],
+      "challenge": {
+        "problem": "Draw x²/16 − y²/9 = 1 and find the focus on the right.",
+        "check": "plot=hyperbola;readout=xc=5 yc=0",
+        "answer": [{"type": "x^2/16-y^2/9=1"}, {"tap": "Draw"}, {"menu": ["Analysis", "G-Solve", "Focus"]}],
+        "hint": "Type the equation, draw it, then Analysis, G-Solve, Focus."
+      }
+    },
+    {
       "id": "a-table-of-values",
       "title": "A table of values",
       "topic": "Functions and graphs",
@@ -828,6 +1179,62 @@
         "check": "ans={y=2·x^3+1}",
         "answer": [{"type": "dSolve(y'=6x^2,x,y,y(0)=1)"}, {"key": "EXE"}],
         "hint": "Give the condition after the dependent variable: y(0)=1."
+      }
+    },
+    {
+      "id": "a-slope-field-and-a-solution-curve",
+      "title": "A slope field and a solution curve",
+      "topic": "Calculus",
+      "course": ["specialist"],
+      "problem": "A population y (in thousands) grows so that dy/dx = 0.25y(4 − y), with y = 1 when x = 0. Draw the slope field and this solution.",
+      "start": {"course": "specialist", "pages": ["diffeq"]},
+      "steps": [
+        {
+          "say": "The cursor is in y'. Type 0.25y*(4-y).",
+          "do": [{"type": "0.25y*(4-y)"}],
+          "why": "Type the × before the bracket: y(4-y) would be read as a function named y."
+        },
+        {
+          "say": "Tap View Window. Put -1 in xmin, 8 in xmax, -1 in ymin, 5 in ymax and 15 in Steps, and tap OK.",
+          "do": [
+            {"tap": "View Window"},
+            {"fill": "xmin", "text": "-1"},
+            {"fill": "xmax", "text": "8"},
+            {"fill": "ymin", "text": "-1"},
+            {"fill": "ymax", "text": "5"},
+            {"fill": "steps", "text": "15"},
+            {"tap": "OK"}
+          ],
+          "why": "Steps is how many slope marks go across the window."
+        },
+        {
+          "say": "Tap the draw button.",
+          "do": [{"tap": "Draw"}],
+          "done": {"holds": "plot=field 0"},
+          "why": "Each mark has the gradient dy/dx at that point. The marks are flat along y = 0 and y = 4."
+        },
+        {
+          "say": "Tap IC and put 1 in yi.",
+          "do": [{"tap": "IC"}, {"fill": "yi", "text": "1"}],
+          "why": "IC holds the initial conditions. xi is already 0."
+        },
+        {
+          "say": "Tap the draw button.",
+          "do": [{"tap": "Draw"}],
+          "done": {"holds": "plot=field 1"},
+          "why": "The solution curve follows the marks through (0, 1) and levels off towards y = 4."
+        },
+        {
+          "say": "Choose Analysis, then Trace, and press [▶] to follow the curve.",
+          "do": [{"menu": ["Analysis", "Trace"]}, {"key": "▶"}],
+          "why": "The point's coordinates are at the foot of the graph."
+        }
+      ],
+      "challenge": {
+        "problem": "Draw the slope field of dy/dx = 0.5y with the solution through (0, 2).",
+        "check": "plot=field 1;box=yi=2",
+        "answer": [{"type": "0.5y"}, {"tap": "IC"}, {"fill": "yi", "text": "2"}, {"tap": "Draw"}],
+        "hint": "The rule goes in y', and yi in IC is 2."
       }
     },
     {
@@ -1684,6 +2091,85 @@
       }
     },
     {
+      "id": "area-between-two-graphs",
+      "title": "The area between two graphs",
+      "topic": "Calculus",
+      "course": ["methods", "specialist"],
+      "problem": "y1 = x² − 2 and y2 = x are drawn. Find the area they enclose, on the graph.",
+      "start": {"pages": ["graph"], "data": {"y1": "x^2-2", "y2": "x"}},
+      "steps": [
+        {
+          "say": "Choose Analysis, G-Solve, Integral, then ∫dx Intersection.",
+          "do": [{"menu": ["Analysis", "G-Solve", "Integral", "∫dx Intersection"]}],
+          "why": "The pointer starts at the first place the graphs meet, x = -1."
+        },
+        {"say": "Press [EXE] to make it the lower bound.", "do": [{"key": "EXE"}]},
+        {
+          "say": "Press [▶] to go to the next intersection.",
+          "do": [{"key": "▶"}],
+          "why": "The graphs meet again at x = 2."
+        },
+        {
+          "say": "Press [EXE].",
+          "do": [{"key": "EXE"}],
+          "done": {"holds": "readout=Lower=-1 Upper=2 ∫dx=-4.5 Area=4.5"},
+          "why": "The integral is of y1 − y2, which is negative here because y2 is above. The area is 4.5 square units."
+        }
+      ],
+      "challenge": {
+        "problem": "Change y2 to 2 and find the area between the graphs.",
+        "check": "readout=Lower=-2 Upper=2 ∫dx=-10.666667 Area=10.6666667",
+        "answer": [
+          {"key": "▼"},
+          {"type": "2"},
+          {"key": "EXE"},
+          {"tap": "Draw"},
+          {"menu": ["Analysis", "G-Solve", "Integral", "∫dx Intersection"]},
+          {"key": "EXE"},
+          {"key": "▶"},
+          {"key": "EXE"}
+        ],
+        "hint": "Select y2's line, type 2, press [EXE] and draw. Then use ∫dx Intersection again."
+      }
+    },
+    {
+      "id": "a-volume-of-revolution",
+      "title": "A volume of revolution",
+      "topic": "Calculus",
+      "course": ["specialist"],
+      "problem": "y1 = √x is drawn. Find the volume when the region under it from x = 0 to x = 4 is turned about the x-axis.",
+      "start": {"course": "specialist", "pages": ["graph"], "data": {"y1": "√(x)"}},
+      "steps": [
+        {
+          "say": "Choose Analysis, G-Solve, then π∫f(x)²dx.",
+          "do": [{"menu": ["Analysis", "G-Solve", "π∫f(x)²dx"]}],
+          "why": "The graph is turned about the x-axis, so each slice is a disc of area π·y²."
+        },
+        {
+          "say": "Press [0]. The Enter Value box opens with 0 in Lower.",
+          "do": [{"key": "0"}],
+          "why": "◀ and ▶ then [EXE] choose a bound on the graph instead."
+        },
+        {
+          "say": "Put 4 in Upper and tap OK.",
+          "do": [{"fill": "Lower", "text": "0"}, {"fill": "Upper", "text": "4"}, {"tap": "OK"}],
+          "done": {"holds": "readout=Lower=0 Upper=4 π∫f(x)²dx=25.1327412"},
+          "why": "π∫x dx from 0 to 4 is 8π, about 25.13 cubic units."
+        }
+      ],
+      "challenge": {
+        "problem": "Find the volume from x = 1 to x = 3.",
+        "check": "readout=Lower=1 Upper=3 π∫f(x)²dx=12.5663706",
+        "answer": [
+          {"menu": ["Analysis", "G-Solve", "π∫f(x)²dx"]},
+          {"key": "1"},
+          {"fill": "Upper", "text": "3"},
+          {"tap": "OK"}
+        ],
+        "hint": "Press [1] at the pointer, then put 3 in Upper."
+      }
+    },
+    {
       "id": "matrices-and-simultaneous-equations",
       "title": "Matrices and simultaneous equations",
       "topic": "Matrices and vectors",
@@ -2102,6 +2588,57 @@
       }
     },
     {
+      "id": "a-residual-plot",
+      "title": "A residual plot",
+      "topic": "Statistics",
+      "course": ["general"],
+      "problem": "list1 and list2 hold six pairs of data. Fit a least-squares line, then use a residual plot to test whether the data are linear.",
+      "start": {
+        "course": "general",
+        "pages": ["statistics"],
+        "data": {"list1": "{1,2,3,4,5,6}", "list2": "{3,6,11,18,27,38}"}
+      },
+      "steps": [
+        {
+          "say": "Choose Calc, Regression, then Linear Reg. Set Copy Residual to list3 and tap OK.",
+          "do": [
+            {"menu": ["Calc", "Regression", "Linear Reg"]},
+            {"fill": "residual", "text": "list3"},
+            {"tap": "OK"}
+          ],
+          "done": {"holds": "stat=a=7"},
+          "why": "r² is about 0.96, so the line looks like a good fit. The residual plot tells more.",
+          "expect": "a=7"
+        },
+        {
+          "say": "Press [EXE] to close the results.",
+          "do": [{"key": "EXE"}],
+          "why": "The scatterplot is drawn with the line. list3 holds each residual: actual value − predicted value."
+        },
+        {
+          "say": "Choose SetGraph, then Setting.... Set YList to list3 and tap OK.",
+          "do": [{"menu": ["SetGraph", "Setting..."]}, {"fill": "ylist", "text": "list3"}, {"tap": "OK"}],
+          "why": "A residual plot has the same x values, with the residuals up the y-axis."
+        },
+        {
+          "say": "Tap the draw button (the toolbar's first).",
+          "do": [{"tap": "Draw stat graph"}],
+          "why": "The residuals curve: positive, then negative, then positive. A clear pattern means the data are not linear, even though r² is high."
+        }
+      ],
+      "challenge": {
+        "problem": "Find the residual for x = 1 again, keeping the residuals in list4.",
+        "check": "list4={3.3333333333,-0.6666666667,-2.6666666667,-2.6666666667,-0.6666666667,3.3333333333}",
+        "answer": [
+          {"menu": ["Calc", "Regression", "Linear Reg"]},
+          {"fill": "residual", "text": "list4"},
+          {"tap": "OK"},
+          {"key": "EXE"}
+        ],
+        "hint": "Copy Residual is in Linear Reg's dialog. Choose list4."
+      }
+    },
+    {
       "id": "fit-an-exponential-model",
       "title": "Fit an exponential model",
       "topic": "Statistics",
@@ -2350,6 +2887,65 @@
           {"tap": "Ordered pair table"}
         ],
         "hint": "aₙ is in the n,aₙ menu. Type the rule, [EXE], then a₀ and [EXE], then the table button."
+      }
+    },
+    {
+      "id": "the-long-run-with-a-cobweb-diagram",
+      "title": "The long run with a cobweb diagram",
+      "topic": "Sequences",
+      "course": ["methods", "specialist", "general"],
+      "problem": "A sequence has aₙ₊₁ = 0.5aₙ + 3 with a₀ = 1. Use a cobweb diagram to see what happens to it in the long run.",
+      "start": {"course": "general", "pages": ["sequence"]},
+      "steps": [
+        {
+          "say": "Type 0.5, choose n,aₙ, then aₙ, and type +3. The line reads 0.5aₙ+3.",
+          "do": [{"type": "0.5"}, {"menu": ["n,aₙ", "aₙ"]}, {"type": "0.5aₙ+3"}]
+        },
+        {
+          "say": "Press [EXE], type 1 in a₀ and press [EXE].",
+          "do": [{"key": "EXE"}, {"type": "1"}, {"key": "EXE"}]
+        },
+        {
+          "say": "Tap the Cobweb diagram button.",
+          "do": [{"tap": "Cobweb diagram"}],
+          "done": {"holds": "plot=cobweb"},
+          "why": "The diagram has the rule y = 0.5x + 3 and the line y = x."
+        },
+        {"say": "Tap Zoom Auto to fit the window to the diagram.", "do": [{"tap": "Zoom Auto"}]},
+        {
+          "say": "Press [EXE] twice.",
+          "do": [{"key": "EXE"}, {"key": "EXE"}],
+          "done": {"holds": "readout=xc=3.5 yc=3.5"},
+          "why": "Up to the rule gives the next term, 3.5. Across to y = x makes it the new starting value."
+        },
+        {
+          "say": "Press [EXE] six more times.",
+          "do": [
+            {"key": "EXE"},
+            {"key": "EXE"},
+            {"key": "EXE"},
+            {"key": "EXE"},
+            {"key": "EXE"},
+            {"key": "EXE"}
+          ],
+          "why": "The steps close in on the point where the lines cross, (6, 6). In the long run the terms approach 6, the solution of x = 0.5x + 3."
+        }
+      ],
+      "challenge": {
+        "problem": "Draw the cobweb diagram of aₙ₊₁ = 0.8aₙ + 2 with a₀ = 4, and step to a₁.",
+        "check": "plot=cobweb;readout=xc=5.2 yc=5.2",
+        "answer": [
+          {"type": "0.8"},
+          {"menu": ["n,aₙ", "aₙ"]},
+          {"type": "0.8aₙ+2"},
+          {"key": "EXE"},
+          {"type": "4"},
+          {"key": "EXE"},
+          {"tap": "Cobweb diagram"},
+          {"key": "EXE"},
+          {"key": "EXE"}
+        ],
+        "hint": "Store the rule and a₀, tap Cobweb diagram, then press [EXE] twice."
       }
     },
     {

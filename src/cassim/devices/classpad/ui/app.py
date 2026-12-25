@@ -81,6 +81,7 @@ from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
 from cassim.device.keys import Binding
 from cassim.device.lesson_file import is_tutorial
+from cassim.device.lessons import Tap
 from cassim.device.screen_form import CANCEL, ESCAPE, OK, ScreenForm
 from cassim.device.wizard import Field
 from cassim.devices.classpad import (
@@ -122,7 +123,7 @@ from cassim.devices.classpad.graph_table import (
     Scales,
     theta_in,
 )
-from cassim.devices.classpad.lessons import gsolve_path
+from cassim.devices.classpad.lessons import MODIFY_PATH, gsolve_path
 from cassim.devices.classpad.main import ENTRY, RESULT, Calculator, MainArea, Pair
 from cassim.devices.classpad.number_table import TableCursor, TableInput
 from cassim.devices.classpad.ui import skin, tutorials
@@ -177,6 +178,7 @@ type OtherView = (
 AUTOSAVE_KEY = "autosave"  # the open document, kept through a reload
 HANDHELD_WIDTH = 480  # px: the widest the Handheld view's device is drawn
 KEYS_WIDTH = 440  # px: the icon panel, hard keys and keypad
+DYNAMIC = "Dynamic Graph"  # the toolbar button's name, and the ◆ menu's item
 MAIN_APP, GRAPH_APP, MENU_APP, STAT_APP = "main", "graph", "menu", "statistics"
 SEQ_APP, SHEET_APP, FIN_APP = "sequence", "spreadsheet", "financial"
 NUM_APP, DIFFEQ_APP, VERIFY_APP = "numsolve", "diffeq", "verify"
@@ -278,6 +280,7 @@ class ClassPadApp:
     """The mounted ClassPad app: Main only, for now."""
 
     gate: tutorials.LessonRun | None = None  # a lesson open: it judges each key
+    answer_up = False  # `show_answer`'s dialog is open
     glow = ""  # the label of the key a lesson points at
     entry_offset = 0.0  # where the 2D entry's scrolling row is scrolled to, in pixels
 
@@ -1427,7 +1430,7 @@ class ClassPadApp:
         return [
             [
                 editor,
-                Tool("Dynamic Graph", self.open_dynamic, ft.Icons.ANIMATION),
+                Tool(DYNAMIC, lambda: self.tap_tool(DYNAMIC), ft.Icons.ANIMATION),
                 table,
                 view,
                 Tool("Box", lambda: self.zoom_action("box"), ft.Icons.HIGHLIGHT_ALT),
@@ -1465,7 +1468,7 @@ class ClassPadApp:
         elif action == "redraw":
             self.draw_graphs()
         elif action == "dynamic":
-            self.open_dynamic()
+            self.tap_tool(DYNAMIC)
         elif action == "draw_shade":
             self.open_draw_shade()
         elif action.startswith("type:"):
@@ -1548,6 +1551,7 @@ class ClassPadApp:
         text.value, bar.value = _slider_text(slider), slider.value
         _safe_update(self.slider_box)
         self._slid(name)
+        self._lesson_moved()  # free, as typing is: a step reads the value it stops at
 
     def _slid(self, *names: str) -> None:
         """Draw the graphs again with these letters' new values. Moves made meanwhile are
@@ -2488,7 +2492,7 @@ class ClassPadApp:
                     disabled=not choice.action,
                     tooltip=None if choice.action else "Not in Cauchy yet",
                     on_click=lambda _, a=choice.action: (
-                        self.start_modify() if a == "modify" else self.start_trace()
+                        self.choose_modify() if a == "modify" else self.start_trace()
                     ),
                 )
             )
@@ -2752,6 +2756,7 @@ class ClassPadApp:
                 elsewhere=lambda kept: self.enter_value(
                     labels, then, values=tuple(kept.get(label, "") for label in labels)
                 ),
+                lesson=self.gate is not None,
             )
             if typed:  # the key that opened it goes on typing after it
                 form.selected, form.cursor = False, len(typed)
@@ -3062,6 +3067,17 @@ class ClassPadApp:
 
     # ---- Analysis ▸ Modify (`modify`) -----------------------------------------------------------
 
+    def choose_modify(self) -> None:
+        """Modify chosen from the menu, if a lesson open lets it."""
+        gate = self.gate
+        if gate is not None and not gate.chose(MODIFY_PATH):
+            self.refresh()
+            return
+        self.start_modify()
+        if gate is not None:
+            gate.ran()
+            self._lesson_moved()
+
     def start_modify(self) -> None:
         """Modify: ◀ and ▶ change a number of the graph's formula, shown under the graph, and
         the graph follows; the Graph Editor's line is left alone (check 6, AV11)."""
@@ -3083,6 +3099,7 @@ class ClassPadApp:
         if edit is None or not edit.by(steps):
             return
         self._show_modify()
+        self._lesson_moved()
         self.modify_again = True
         if not self.modifying:
             self.modifying = True
@@ -3094,6 +3111,7 @@ class ClassPadApp:
         if edit is not None:
             edit.pick(at)
             self._show_modify()
+            self._lesson_moved()
 
     async def _follow_modify(self) -> None:
         try:
@@ -3610,6 +3628,14 @@ class ClassPadApp:
             "Graph": self.show_graph,
             "Graph Editor": self.activate_editor,
             "Draw": self.draw_graphs,
+            DYNAMIC: self.open_dynamic,
+            **{
+                f"{s.name} {arrow}": lambda s=s, way=way: self.move_slider(
+                    s.name, s.value + way * dynamic.STEP
+                )
+                for s in self.sliders
+                for arrow, way in (("◀", -1), ("▶", 1))
+            },
             CONVERT: self.convert_chosen,
             **{label: lambda name=app: self.show_app(name) for app, label in APP_LABELS.items()},
             **{
@@ -3836,6 +3862,24 @@ class ClassPadApp:
         form = self.screen_form
         if form is not None:
             form.press(OK)
+        elif self.answer_up:
+            self.page.pop_dialog()
+            self._answer_gone()
+
+    def show_answer(self, title: str, text: str) -> None:
+        """An application's answer in a dialog of its own (NumSolve's Result). A lesson's step
+        may be to read it and tap OK."""
+        self.answer_up = True
+        self.shell.notice(title, text, self._answer_gone)
+
+    def _answer_gone(self) -> None:
+        if not self.answer_up:
+            return
+        self.answer_up, gate = False, self.gate
+        if gate is not None and gate.session.next_act == Tap("OK"):
+            gate.tap("OK")
+            gate.ran()
+            self._lesson_moved()
 
     def dialog_button(self, name: str) -> bool:
         """Press the open dialog's button `name` (View Window's Default), if it has one."""

@@ -216,8 +216,10 @@ class FakeShell:
     def engine(self) -> None:
         return None  # the desktop: the engine runs in this process
 
-    def notice(self, title: str, message: str) -> None:
+    def notice(self, title: str, message: str, closed: Callable[[], None] | None = None) -> None:
         self.notices.append((title, message))
+        if closed is not None:  # one the app closes itself (`dialog_ok`)
+            self.page.show_dialog(ft.AlertDialog(on_dismiss=lambda _: closed()))
 
     def copy(self, text: str) -> None:
         self.clipboard = text

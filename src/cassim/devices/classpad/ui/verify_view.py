@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from cassim.core.results import Result
     from cassim.devices.classpad.ui.app import ClassPadApp, Tool
 
-CHECK_ALL = "Check from the first line"
+CHECK_ALL = "Check every line"
 CHECK_LINE = "Check this line"
 _NAME = "seq97"  # the engine's name while a line is compiled; nothing stays defined
 _PARTS = 4  # a complex comparison's: each line's real and imaginary parts

@@ -11,7 +11,7 @@ CASSim is still being built. This page says what you can use now, what is not bu
 - A new Noether document opens on the list of applications, as the handheld does
 - Document settings, Problems and Pages, undo and redo
 - Computer, Tablet and Handheld views, with touch, mouse and keyboard
-- Tutorials beside the calculator: 45 lessons in Noether and 54 in Cauchy, and your own lessons from a file (see [[Writing tutorials]])
+- Tutorials beside the calculator: 45 lessons in Noether and 66 in Cauchy, and your own lessons from a file (see [[Writing tutorials]])
 - Save and open files, share links, autosave, install and offline use
 - Back on a phone closes what is open, then goes Home (see [[Getting started]])
 - The **Pseudocode & Python** app: run pseudocode, step through a trace table (including inside function calls, with a slider for long runs), insert symbols from the √π palette, and translate between pseudocode and Python (see [[Pseudocode]])
@@ -31,7 +31,7 @@ Greyed menu items are on the handheld but not in CASSim yet. The main gaps:
 
 ## Other calculators
 
-The **Cauchy** app (Casio ClassPad-style, from version 0.3.0) has Main and Graph & Table, and from version 0.4.0 the Statistics, Sequence, Spreadsheet and Financial applications too; see [[Cauchy]] for what is built and what is not yet. Pascal (HP Prime-style) is planned for later and cannot be used yet.
+The **Cauchy** app (Casio ClassPad-style, from version 0.3.0) has Main and Graph & Table, and from version 0.4.0 the Statistics, Sequence, Spreadsheet and Financial applications too. The beta site also has NumSolve (solve numerically), DiffEq-Graph (slope fields and solution curves), Conics, eActivity (a page of text, calculations and other applications) and Verify (checks working line by line); see [[Cauchy]] for what is built and what is not yet. Pascal (HP Prime-style) is planned for later and cannot be used yet.
 
 What is coming, and in which version each part arrived, is on the [[Roadmap]].
 

@@ -120,6 +120,16 @@ class DiffEqView(BoxView):
         columns = len(editor.start_names())
         return [f"ic:{row}:{column}" for row in range(rows) for column in range(columns)]
 
+    def label(self, name: str) -> str:
+        """`y'`, `y1`, or `yi` for the first condition and `yi 2` for the second."""
+        part, *at = name.split(":")
+        if part == "eq":
+            return model.HEADS[self.editor.kind][int(at[0])]
+        if part == "fn":
+            return model.FUNCTIONS[int(at[0])]
+        start = self.editor.start_names()[int(at[1])]
+        return start if at[0] == "0" else f"{start} {int(at[0]) + 1}"
+
     def _where(self, name: str) -> tuple[list[str], int]:
         """The list of the editor a box's text is in, and its place there."""
         part, *at = name.split(":")
@@ -532,6 +542,20 @@ class DiffEqView(BoxView):
         return min(range(len(points)), key=lambda at: math.dist(points[at], start))
 
     # ---- a lesson open (`ui.tutorials`) --------------------------------------------------------
+
+    def lesson_plot(self) -> str:
+        """`field`, `lines` with no field, and how many curves: `field 2`."""
+        drawn = self.drawn
+        if drawn is None:
+            return ""
+        field_drawn = drawn.kind != model.NTH and self.editor.field != model.NO_FIELD
+        return f"{'field' if field_drawn else 'lines'} {len(drawn.curves)}"
+
+    def lesson_readout(self) -> str:
+        if self.drawn is None or self.trace is None:
+            return ""
+        x, y = self.drawn.curves[self.trace[0]][self.trace[1]]
+        return f"xc={stats.shown(x)} yc={stats.shown(y)}"
 
     def lesson_taps(self) -> dict[str, Callable[[], object]]:
         """The tabs, and IC's button."""

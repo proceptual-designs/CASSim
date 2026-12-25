@@ -7,6 +7,12 @@ CASSim aims to be close enough not to confuse a student or teacher (decision 002
 | What | The device | CASSim, and why | Evidence |
 |---|---|---|---|
 | Inequality shading | A 50% checkerboard of the line's full colour; an overlap shows the later line's dots | A pale blend of the line's colour, where overlaps mix and stand out; Graph Format's Inequality Plot ▸ Intersection shows the overlap alone, as on the device (Simon, 2026-12-13) | check 4, Q10 |
+| An eActivity strip | Opens in the lower half of the screen | Fills the page under its title, with ✕ to go back, since half a phone's screen is too small to work in | check 6, AY2 |
+| Modify's number | Another number is chosen by a drag over it and EXE | A tap on the number, or EXE for the one before: a drag that small is hard on a touch screen | check 6, AV11 |
+| The cobweb diagram's steps | EXE only | A Step button too, for a computer or a finger | check 6, AX8 |
+| Verify's marks | A right line is taken silently; a wrong one gives a message that it is not equivalent | ✓, ✗ or ? beside each line, with values where two lines differ, to help find the mistake; ? is for a step CASSim cannot settle | check 6, AY6 |
+| Conics' letters | In the equation (how they get values is to check, BH1) | A box for each letter, and a first window that shows the whole curve | simulator-todo BH1 |
+| CSV files | None on the calculator | Import and Export CSV under the Spreadsheet's File menu | decision 0033 |
 
 ## Noether (TI-Nspire)
 

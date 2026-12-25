@@ -60,6 +60,10 @@ class BoxView:
         """A box's text changed."""
         raise NotImplementedError
 
+    def label(self, name: str) -> str:
+        """What a lesson calls a box: the letter in front of it on the screen."""
+        return name.removeprefix("=")
+
     # ---- the boxes ------------------------------------------------------------------------------
 
     def box(self, name: str, text: str) -> ft.TextField:
@@ -69,7 +73,7 @@ class BoxView:
             expand=True,
             content_padding=ft.Padding.symmetric(horizontal=4, vertical=2),
             on_focus=lambda _: self._focused(name),
-            on_change=lambda event: self._typed(name, event.control.value),
+            on_change=lambda event: self._changed(name, event.control.value),
             on_submit=lambda _: self.exe(),
         )
 
@@ -91,7 +95,15 @@ class BoxView:
 
     def _put(self, name: str, text: str) -> None:
         self.boxes[name].value = text
+        self._changed(name, text)
+
+    def _changed(self, name: str, text: str | None) -> None:
+        """A box typed in: a lesson open sees whether a box it wants filled is done."""
         self._typed(name, text)
+        gate = self.host.gate
+        if gate is not None:
+            gate.filled({self.label(each): box.value or "" for each, box in self.boxes.items()})
+            self.host.lesson_moved()
 
     def _step_focus(self, step: int) -> None:
         names = self.names()
@@ -115,6 +127,8 @@ class BoxView:
             self._put(self.focus, "" if action == kb.CLEAR else text[:-1])
             self.host.refresh()
         elif not action:
+            if text == "0" and key.label.isdecimal():
+                text = ""  # a number typed over the 0 a box starts with
             typed, _ = kb.typed(text, len(text), len(text), key, ans=False)
             self._put(self.focus, typed)
             self.host.refresh()
@@ -170,9 +184,18 @@ class BoxView:
             self.host.refresh()
 
     def fill(self, name: str, text: str) -> None:
-        if name in self.boxes:
-            self.focus = name
+        found = next((each for each in self.boxes if name in (each, self.label(each))), None)
+        if found is not None:
+            self.focus = found
             self.lesson_type(text)
+
+    def lesson_plot(self) -> str:
+        """The kind of graph drawn, for a lesson's check ("" with none)."""
+        return ""
+
+    def lesson_readout(self) -> str:
+        """The line at the foot of the graph ("" with none)."""
+        return ""
 
     def lesson_taps(self) -> dict[str, Callable[[], object]]:
         """The buttons on the screen besides the toolbar's."""
@@ -184,5 +207,6 @@ async def focus_box(box: ft.TextField) -> None:
     with contextlib.suppress(RuntimeError, AssertionError):  # not on a page (a test)
         await box.focus()
         end = len(box.value or "")
-        box.selection = ft.TextSelection(base_offset=end, extent_offset=end)
+        start = 0 if box.value == "0" else end  # typing replaces the 0 a box starts with
+        box.selection = ft.TextSelection(base_offset=start, extent_offset=end)
         box.update()
