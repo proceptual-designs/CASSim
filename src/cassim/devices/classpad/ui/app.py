@@ -132,6 +132,7 @@ from cassim.devices.classpad.ui.numsolve_view import NumSolveView
 from cassim.devices.classpad.ui.sequence_view import SequenceView
 from cassim.devices.classpad.ui.spreadsheet_view import SpreadsheetView
 from cassim.devices.classpad.ui.statistics_view import StatisticsView, computer_dialog
+from cassim.devices.classpad.ui.verify_view import VerifyView
 from cassim.doc.library import CURRENT_KEY
 from cassim.doc.serialize import OPEN_EXTENSIONS, DocumentFileError
 from cassim.doc.share import LinkTooLongError, encode_text, unpack
@@ -161,14 +162,20 @@ if TYPE_CHECKING:
 
 # An application with a view of its own
 type OtherView = (
-    StatisticsView | SequenceView | SpreadsheetView | FinancialView | NumSolveView | DiffEqView
+    StatisticsView
+    | SequenceView
+    | SpreadsheetView
+    | FinancialView
+    | NumSolveView
+    | DiffEqView
+    | VerifyView
 )
 AUTOSAVE_KEY = "autosave"  # the open document, kept through a reload
 HANDHELD_WIDTH = 480  # px: the widest the Handheld view's device is drawn
 KEYS_WIDTH = 440  # px: the icon panel, hard keys and keypad
 MAIN_APP, GRAPH_APP, MENU_APP, STAT_APP = "main", "graph", "menu", "statistics"
 SEQ_APP, SHEET_APP, FIN_APP = "sequence", "spreadsheet", "financial"
-NUM_APP, DIFFEQ_APP = "numsolve", "diffeq"
+NUM_APP, DIFFEQ_APP, VERIFY_APP = "numsolve", "diffeq", "verify"
 CONVERT = "0.5⇄½"  # the toolbar's button that shows the selected result the other way (CT25)
 # The device's application menu, page one then page two, in its order (emulator screenshot
 # `classpad-shots/skin-app-menu.png`; user's guide pp. 12-13). Main, Statistics and Graph &
@@ -203,6 +210,7 @@ APP_LABELS = {
     FIN_APP: "Financial",
     NUM_APP: "NumSolve",
     DIFFEQ_APP: "DiffEq-Graph",
+    VERIFY_APP: "Verify",  # from Main's toolbar: not on the device's menu
 }
 GRAPH_HEIGHT = 240  # px: the graph window under the Graph Editor
 HANDHELD_SCREEN = 560  # px: the Handheld view's screen, above the icon panel and keys
@@ -343,6 +351,7 @@ class ClassPadApp:
         self.fin = FinancialView(self)  # the Financial application
         self.num = NumSolveView(self)  # the Numeric Solver
         self.diffeq = DiffEqView(self)  # the Differential Equation Graph application
+        self.verify = VerifyView(self)  # Verify, from Main's toolbar
 
     def _init_graph_state(self) -> None:
         """Graph & Table's state: the graphs, the window, the table, the zooms and sketches."""
@@ -1237,6 +1246,11 @@ class ClassPadApp:
                     "Simplify", lambda: self.press(kb.Key("Simp", "simplify()", 1)), text="Simp"
                 ),
                 self._tool("Graph (not built yet)", None, icon=ft.Icons.SHOW_CHART),
+                self._tool(
+                    "Verify: check working line by line",
+                    lambda: self.tap_tool("Verify"),
+                    text="Verify",
+                ),
             ]
         self.device_toolbar.content = ft.Row(tools, spacing=px(3))
         self._draw_type_palette()
@@ -1839,6 +1853,7 @@ class ClassPadApp:
         parts[STAT_APP], parts[SEQ_APP] = self.stat.part, self.seq.part
         parts[SHEET_APP], parts[FIN_APP] = self.sheet.part, self.fin.part
         parts[NUM_APP], parts[DIFFEQ_APP] = self.num.part, self.diffeq.part
+        parts[VERIFY_APP] = self.verify.part
         self.body.content = parts.get(name, self.main_part)
         self.refresh()
         if name == STAT_APP and not self.busy:  # Main may have changed a list
@@ -1858,6 +1873,7 @@ class ClassPadApp:
             FIN_APP: self.fin,
             NUM_APP: self.num,
             DIFFEQ_APP: self.diffeq,
+            VERIFY_APP: self.verify,
         }
         return views.get(self.app_name)
 
@@ -6547,6 +6563,7 @@ class ClassPadApp:
             financial=self.fin.dump(),
             numsolve=self.num.dump(),
             diffeq=self.diffeq.dump(),
+            verify=self.verify.dump(),
             compact=compact,
         )  # fmt: skip
 
@@ -6631,6 +6648,7 @@ class ClassPadApp:
             await self.sheet.load(kept.spreadsheet)
             await self.num.load(kept.numsolve)
             await self.diffeq.load(kept.diffeq)
+            await self.verify.load(kept.verify)
         finally:
             self.busy = False
             self.refresh()

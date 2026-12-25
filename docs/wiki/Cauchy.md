@@ -142,6 +142,21 @@ Open it from **Menu ▸ DiffEq-Graph** (Differential Equation Graph). It draws s
 - **View Window** sets the window, the field (arrows, lines or none), how many arrows there are, and which way the curves run.
 - A curve stops where the solution does, such as at an asymptote. The curves are worked out numerically, so a traced value is approximate.
 
+## Verify
+
+Open it from the **Verify** button on Main's toolbar. It checks algebra or arithmetic one line at a time.
+
+1. Type an expression, such as `x^2-1`, and press **EXE**. A new line opens, starting with `=`.
+2. Type the next line of working, such as `(x-1)(x+1)`, and press **EXE**.
+
+- **✓** means the line equals the one above, and a new line opens. **✗** means it does not, and a line under it gives values where the two differ: for `(x-1)^2`, at x=2 it is 1 and the line above is 3. **?** means CASSim cannot tell, and says why.
+- **Complex**, **Real** and **Positive** say what numbers the letters stand for. √(x^2) is x for Positive but not for Real. A letter's value in Main is not used.
+- **✓ All** checks from the first line and stops at the first one that is not right.
+- Lines are expressions, not equations. A rounded answer is not equal: 1/3 is not 0.333333. Type × between a letter and a bracket, `x×(x+1)`: `x(x+1)` is read as a function called x.
+- A line that has no value for some numbers can still be right: from `ln(x^2)` to `2ln(x)` is marked ✓ with a note. A single missing point, as when (x^2-1)/(x-1) is cancelled to x+1, is not noticed.
+
+Not built yet: the File menu's Open and Save (the lines are kept in the document).
+
 ## Tutorials
 
 **CASSim ▸ Tutorials** puts a lesson beside the calculator, which goes to Handheld view while it is on. On a phone or in a narrow window the calculator keeps its full size and the lesson slides in over its screen from the right, down to the soft keyboard: tap **❯** to slide it away and the tab at the right edge to bring it back. During a lesson it slides away by itself as soon as you press a key or choose from a menu or toolbar (but not **Shift**, **CAPS**, the **Keyboard** key or the soft keyboard's tabs), so you can see what happened, and it stays away until you tap the tab. The tab says when a step is done (**Step 2 done · tap for step 3**) or the whole lesson is (**Lesson done · tap to see**), and after a key the step does not want it names the key to try for a moment. **Show me** slides it away as it starts pressing keys. There are 54 lessons, by topic. Each lesson is listed with its topic, such as **Algebra: Solve an equation**, and your own lessons with theirs under My tutorials. The topic choice above the list (it starts at **All topics**) lists one topic's lessons only, and is remembered for next time.

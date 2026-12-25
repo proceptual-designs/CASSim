@@ -145,7 +145,9 @@ def typing_key(  # noqa: PLR0913 (what the screen shows, all of it)
 # The applications, by `ClassPadApp.app_name` (`ui.app.MAIN_APP`, `GRAPH_APP`), and those
 # with a view of their own (`ClassPadApp._other_view`), as `Start.pages` names them
 MAIN, GRAPH = "main", "graph"
-OTHERS = frozenset({"statistics", "financial", "sequence", "spreadsheet", "numsolve", "diffeq"})
+OTHERS = frozenset(
+    {"statistics", "financial", "sequence", "spreadsheet", "numsolve", "diffeq", "verify"}
+)
 # The icon panel's keys that leave another application: refused unless the step wants them
 _LEAVES = frozenset({kb.MENU, kb.MAIN, kb.SETTINGS})
 # A dialog's buttons that go ahead as OK does (a wizard's Next >>)

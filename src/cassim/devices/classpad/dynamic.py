@@ -13,7 +13,7 @@ import math
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from cassim.core.ast import Name, Node
+from cassim.core.ast import Call, Name, Node
 from cassim.core.builtin_names import is_builtin
 from cassim.core.errors import TIError
 from cassim.devices.classpad.dialect import CLASSPAD
@@ -56,6 +56,17 @@ def letters(expression: str, *, every: bool = False) -> list[str]:
         if isinstance(node, Name) and node.text not in skipped and not is_builtin(node.text):
             found[node.text] = None
     return list(found)
+
+
+def called_letters(expression: str) -> list[str]:
+    """The single letters an expression uses as functions: the x of `2x(x+1)`, which is read as
+    a function and not a product (decision 0007)."""
+    try:
+        tree = CLASSPAD.parse(expression)
+    except TIError, RecursionError:
+        return []
+    names = [node.func for node in _nodes(tree) if isinstance(node, Call)]
+    return [name for name in dict.fromkeys(names) if len(name) == 1 and name.isalpha()]
 
 
 def sliders(expressions: Iterable[str]) -> list[Slider]:
