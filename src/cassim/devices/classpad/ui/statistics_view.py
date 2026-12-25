@@ -28,8 +28,8 @@ import flet.canvas as cv
 
 from cassim.app.scene_canvas import layer_shapes
 from cassim.device.screen_form import OK
+from cassim.devices.classpad import anova, gsolve
 from cassim.devices.classpad import distribution as dist
-from cassim.devices.classpad import gsolve
 from cassim.devices.classpad import inference as infer
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import statgraph as graphs
@@ -62,7 +62,9 @@ class StatisticsView:
         self.report: model.Report | None = None  # Stat Calculation, open on the screen
         self.graphs = graphs.default_graphs()  # Set StatGraphs' nine
         self.plot: graphs.Plot | dist.Graph | None = None  # the graph under the editor
-        self.region: dist.Region | None = None  # the open result's graph, for its Draw button
+        self.region: dist.Region | graphs.Plot | None = (
+            None  # the open result's graph, for its Draw button
+        )
         self.regression = False  # a regression's report is open: its OK draws the graphs
         # SetGraph ▸ Previous Reg: the last regression's curve, drawn with the StatGraphs while
         # ticked; a regression ticks it (UG p. 134; check 5 AH5, AH6, AH10)
@@ -631,8 +633,7 @@ class StatisticsView:
             chosen, name = values.get(infer.TYPE, kind), values.get(infer.COMMAND, "")
             if name not in (dist.COMMANDS if chosen in _DISTRIBUTIONS else infer.COMMANDS):
                 return "Choose a command"
-            way = values.get(infer.DATA, infer.LIST) if infer.takes_list(name) else infer.VARIABLE
-            return lambda: self._wizard_boxes(chosen, name, way)
+            return lambda: self._wizard_boxes(chosen, name, infer.data_of(name, values))
 
         def other(button: str, form: ScreenForm) -> None:
             if button == NEXT:
@@ -689,7 +690,7 @@ class StatisticsView:
                 if kind in _DISTRIBUTIONS:
                     result = dist.calculate(name, typed)
                 else:
-                    result = infer.calculate(name, data, typed, self._columns())
+                    result = self._inferred(name, data, typed)
             except ValueError as error:
                 return str(error)
             return lambda: self._wizard_result(result, key, dict(typed))
@@ -778,7 +779,7 @@ class StatisticsView:
         check 5 AJ1); on the screen, the whole wizard (`open_wizard`)."""
         if self.host.device:
             return self.open_wizard(kind)
-        first = infer.first_fields(kind)
+        first = (*infer.first_fields(kind), *((anova.SIZE_BOX,) if kind == infer.TEST else ()))
         chosen = [first[0].default]
 
         def on_change(values: dict[str, str]) -> dict[str, str]:
@@ -789,14 +790,15 @@ class StatisticsView:
             return values
 
         def hidden(values: dict[str, str]) -> set[str]:
-            return set() if infer.takes_list(values.get(infer.COMMAND, "")) else {infer.DATA}
+            name = values.get(infer.COMMAND, "")
+            found = set() if infer.takes_list(name) else {infer.DATA}
+            return found if name == anova.TWO_WAY else {*found, anova.SIZE}
 
         def check(values: dict[str, str]) -> str | Callable[[], object]:
             name = values.get(infer.COMMAND, "")
             if name not in infer.COMMANDS:
                 return "Choose a command"
-            data = values.get(infer.DATA, infer.VARIABLE)
-            return lambda: self.open_inference_boxes(kind, name, data)
+            return lambda: self.open_inference_boxes(kind, name, infer.data_of(name, values))
 
         return computer_dialog(self.host, kind, first, check, on_change=on_change, hidden=hidden)
 
@@ -806,7 +808,7 @@ class StatisticsView:
 
         def check(values: dict[str, str]) -> str | Callable[[], object]:
             try:
-                result = infer.calculate(name, data, values, self._columns())
+                result = self._inferred(name, data, values)
             except ValueError as error:
                 return str(error)
             return lambda: self._distributed(result)
@@ -821,18 +823,27 @@ class StatisticsView:
             )
         return self._computer_dialog(f"{kind}: {name}", boxes, check)
 
+    def _inferred(self, name: str, data: str, values: dict[str, str]) -> dist.Result:
+        """The command worked out; χ² Test's Matrix may be the name of a stored one."""
+        typed = values.get("matrix", "").strip()
+        if typed.isidentifier():
+            stored = {row.name: row.text for row in self.host.calculator.session.variables()}
+            values = {**values, "matrix": stored.get(typed, typed)}
+        return infer.calculate(name, data, values, self._columns())
+
     def _distributed(self, result: dist.Result) -> None:
         self.editor.last = result.report  # DispStat shows it again
-        self.region = result.region  # the results' Draw button
+        self.region = result.region or result.boxes  # the results' Draw button
         self.show_report(result.report)
 
     def draw_region(self) -> None:
-        """A result's Draw: the distribution with the region shaded, under the editor."""
+        """A result's Draw: the distribution with the region shaded, or One-Way ANOVA's box
+        plots, under the editor."""
         region = self.region
         if region is None:
             return
         self.close_report()
-        self.plot = dist.Graph(region)
+        self.plot = region if isinstance(region, graphs.Plot) else dist.Graph(region)
         self.host.refresh()
 
     # ---- the stat graphs ------------------------------------------------------------------------

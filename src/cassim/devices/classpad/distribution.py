@@ -23,6 +23,7 @@ from fractions import Fraction
 from cassim.device.wizard import Field
 from cassim.devices.classpad import densities as dist
 from cassim.devices.classpad.graph_table import Scales, axes
+from cassim.devices.classpad.statgraph import Plot
 from cassim.devices.classpad.statistics import Report, number, shown
 from cassim.graph.sampling import Viewport, Window, automatic_tick_step, sample_function
 from cassim.graph.scene import Align, Box, Fill, Label, Layer, Scene, Segments, Shape, Stroke
@@ -292,12 +293,14 @@ class Region:
     caption: str = ""  # the line at the top (`p=0.6914624 Lower=-∞ Upper=0.5`)
     outside: bool = False  # shade both tails, outside `lower` to `upper` (a ≠ test)
     fixed: bool = False  # the window is not widened to show a bound past it (a test, AJ7)
+    tallest: float = 10.0  # the most the graph shows of a curve with no top
 
 
 @dataclass(frozen=True)
 class Result:
     report: Report
     region: Region | None  # None: no graph (the inverses but Normal, p. 140)
+    boxes: Plot | None = None  # One-Way ANOVA's graph, a box plot for each group
 
 
 def _bound(value: float) -> str:
@@ -501,7 +504,7 @@ class Graph:
         assert density is not None
         steps = [x_min + (x_max - x_min) * i / 200 for i in range(201)]
         found = [density(x) for x in steps]
-        return min(max(found), 10.0)
+        return min(max(found), region.tallest)
 
     def _density(self, viewport: Viewport) -> list[Shape]:
         region, window = self.region, viewport.window
