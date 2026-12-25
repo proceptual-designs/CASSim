@@ -39,6 +39,7 @@ This page is a plain summary of what CASSim has, what comes next and what is pla
 
 ## Next
 
+- **Noether:** Graph trace chosen while a graph is still being plotted starts when the graph appears
 - **Cauchy,** built and on the beta site:
   - five more applications: NumSolve, DiffEq-Graph, Conics, eActivity and Verify
   - Graph & Table: sliders (Dynamic Graph), Modify, shading between two graphs, areas between roots and intersections, volumes of revolution, and Trace and the table on polar, parametric and `x=` graphs

@@ -125,22 +125,6 @@ def test_window_zoom_and_trace_menus_work_in_the_browser(
     app.page.close()
 
 
-def _start_trace(app: AppPage) -> None:
-    """Menu, 5, 1. With f1 not plotted yet Trace does nothing, and no text on the
-    page is sure of that on a slow machine, so it is chosen again until it starts."""
-    for _ in range(2):  # a menu the last try left open closes
-        app.press("Escape")
-    app.press("F2")
-    expect(app.page.get_by_text("Analyze graph").first).to_be_visible(timeout=60000)
-    app.press("5")
-    item = app.page.get_by_role("button", name="1 Graph trace", exact=True)
-    expect(item).to_be_visible(timeout=60000)
-    app.press("1")
-    end = time.monotonic() + 10
-    while "CASSIM: TRACE 0 points=0" not in app.logs and time.monotonic() < end:
-        app.page.wait_for_timeout(100)
-
-
 def test_the_mouse_cursor_shows_what_a_drag_would_do(
     browser: Browser, site: tuple[Path, str]
 ) -> None:
@@ -160,7 +144,7 @@ def test_the_mouse_cursor_shows_what_a_drag_would_do(
     app.type_text("x^2")
     app.press("ArrowRight")
     app.press("Enter")
-    # there is nothing to trace until f1 is defined, about half a second after Enter
+    # a trace chosen before f1 is plotted waits for it (tests/unit/test_batch_c_graphs.py)
     expect(app.page.get_by_text("Untitled*").first).to_be_visible(timeout=30000)
     expect(app.page.get_by_text("Plotting…")).to_be_hidden(timeout=30000)
     # A traced point at (1, 1). On a loaded machine the spare engine (a second Pyodide worker,
@@ -173,6 +157,12 @@ def test_the_mouse_cursor_shows_what_a_drag_would_do(
     end = time.monotonic() + 60
     while app.logs.count("CASSIM: ENGINE READY") < 2 and time.monotonic() < end:
         app.page.wait_for_timeout(100)
+    app.press("F2")
+    expect(app.page.get_by_text("Analyze graph").first).to_be_visible(timeout=150000)
+    app.press("5")
+    expect(app.page.get_by_role("button", name="1 Graph trace", exact=True)).to_be_visible(
+        timeout=150000
+    )
 
     def trace_key(key: str, line: str) -> None:
         """Press `key` once (a late key is not lost) and wait for `CASSIM: TRACE <line>`."""
@@ -180,11 +170,7 @@ def test_the_mouse_cursor_shows_what_a_drag_would_do(
         app.press(key)
         app.wait(lambda: f"CASSIM: TRACE {line}" in app.logs[before:], f"TRACE {line}")
 
-    app.until(
-        lambda: _start_trace(app),
-        lambda: "CASSIM: TRACE 0 points=0" in app.logs,
-        "the trace's start",
-    )
+    trace_key("1", "0 points=0")
     for x in ("0.2", "0.4", "0.6", "0.8", "1"):
         trace_key("Right", f"{x} points=0")
     trace_key("Enter", "1 points=1")

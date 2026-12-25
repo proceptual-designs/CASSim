@@ -929,6 +929,7 @@ class Graphs:
                 if entry.kind == SEQUENCE or (page is self and entry.kind != FUNCTION):
                     page._take_curve_replies(entry, self.session)
         self.take_functions()
+        graph_tools.start_waiting(self)
 
     def take_functions(self) -> None:
         """The engine's compiled functions, alone: a sheet's function table shows those of
@@ -1475,7 +1476,7 @@ class Graphs:
         self.texts.clear()
         self.objects.clear()
         self.selected.clear()
-        self.tools.tool = None
+        self.tools.tool = self.tools.waiting = None
         self._new_empty_entry(frozenset(names))
         graph_curves.define_sequences(self)  # another page's may have used one of them
 
