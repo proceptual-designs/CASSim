@@ -692,9 +692,7 @@ def test_complete_square_menu_inserts_the_command() -> None:
     assert _calculator(state).editor.linear() == "completeSquare()"
 
 
-def test_convert_expression_has_exp_sin_and_cos() -> None:
-    """Convert to ln and logbase are greyed (a base-b log is kept as ln(x)/ln(b) and shown as
-    log(x,b), so ▶ln would show no change); exp, sin and cos type their conversion."""
+def test_convert_expression_types_the_conversions() -> None:
     state = AppState()
     state.key_event("F2")
     state.key_event("3")
@@ -702,8 +700,8 @@ def test_convert_expression_has_exp_sin_and_cos() -> None:
     view = _menu(state)
     assert view.title == "Menu > Algebra > Convert expression"
     assert [(row.label, row.enabled) for row in view.rows] == [
-        ("Convert to ln", False),
-        ("Convert to logbase", False),
+        ("Convert to ln", True),
+        ("Convert to logbase", True),
         ("Convert to exp", True),
         ("Convert to sin", True),
         ("Convert to cos", True),

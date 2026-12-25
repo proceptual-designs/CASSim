@@ -4,6 +4,7 @@
 import pytest
 
 from cassim.device.editor import Editor, Kind, Template
+from cassim.device.keys import Binding
 from cassim.device.wizard import CURSOR, Field, Wizard
 from cassim.devices.nspire.menus import MENU, WIZARDS, polynomial
 from cassim.devices.nspire.pages.calculator import Calculator, calculator_of
@@ -148,6 +149,33 @@ def test_stat_dialogs_show_the_results() -> None:
     assert "One-Variable Statistics" in _calculator(state).history[-1].result.text
     state = _finish("linregmx", x="{1,2,3}", y="{2,4,6}")
     assert "Linear Regression" in _calculator(state).history[-1].result.text
+
+
+def test_a_regression_saves_its_equation() -> None:
+    """Save RegEqn to starts at the first function not in use (FR-STAT-002); empty, none is."""
+    state = AppState()
+    session = _calculator(state).session
+    session.eval("f1(x):=x^2")
+    shown: list[Wizard] = []
+    state.show_wizard = shown.append
+    state.run(Binding("wizard", "linregmx"))
+    values = shown[-1].defaults()
+    assert values["save"] == "f2"
+    assert state.finish_wizard(shown[-1], values | {"x": "{1,2,3}", "y": "{2,4,6}"}) == []
+    calculator = _calculator(state)
+    assert calculator.history[-1].text == (
+        "LinRegMx {1,2,3},{2,4,6},1: CopyVar stat.RegEqn,f2: stat.results"
+    )
+    assert session.eval("f2(5)").text == "10"
+    state = _finish("quadreg", x="{1,2,3,4}", y="{1,4,9,16}", save="")
+    assert "CopyVar" not in _calculator(state).history[-1].text
+
+
+def test_inference_dialogs_leave_out_empty_lists() -> None:
+    state = _finish("multreg", y="{2,4,7,8}", list1="{1,2,3,4}", list2="{1,0,0,2}")
+    assert _calculator(state).history[-1].text == "MultReg {2,4,7,8},{1,2,3,4},{1,0,0,2}"
+    state = _finish("anova", list1="{1,2,3}", list2="{2,4,6}", list3="{5,6,7}")
+    assert _calculator(state).history[-1].result.text == "Done"
 
 
 def test_inference_dialogs_build_and_run_commands() -> None:
@@ -388,7 +416,7 @@ def test_calculator_statistics_menus_match_the_device_lists() -> None:
         "1-Prop z Interval…",
         "2-Prop z Interval…",
         "Linear Reg t Intervals…",
-        "Multiple reg intervals…",
+        "Multiple Reg Intervals…",
     ]
     assert lists["Stat tests"] == list(
         zip(
@@ -404,9 +432,9 @@ def test_calculator_statistics_menus_match_the_device_lists() -> None:
                 "χ² 2-way Test…",
                 "2-Sample F Test…",
                 "Linear Reg t Test…",
-                "Multiple reg tests…",
+                "Multiple Reg Tests…",
                 "ANOVA…",
-                "ANOVA 2-way…",
+                "ANOVA 2-Way…",
             ],
             strict=False,
         )

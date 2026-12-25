@@ -37,7 +37,7 @@ A menu item that asks for values (Normal Cdf…, Derivative at a point…, Windo
 
 **CASSim ▸ Tutorials** puts a lesson beside the handheld, which is the view it uses while it is on. **Guide me** takes one step at a time, with a ring round the key to press next; **Show me** plays the keys for you; **Test me** sets a problem and checks your answer. Your own document is put aside when a lesson starts and comes back when you press **End**. The keys a step names are drawn like keys, and the screen it expects is drawn as the handheld draws it. The lesson sits right beside the handheld and keeps its size as you go, with its buttons at the bottom; drag the grip in its bottom-right corner to make it wider, narrower, taller or shorter. On a phone or in a narrow window the handheld keeps its full size and the lesson slides in over its screen from the right, leaving the keys free: tap **❯** in the lesson's title to slide it away, and the tab left at the right edge shows the step and the next key; tap the tab to bring the lesson back. During a lesson it slides away by itself as soon as you press a key (but not **ctrl** or **shift** on their own), so you can see what the key did, and it stays away until you tap the tab. The tab says when a step is done (**Step 2 done · tap for step 3**) or the whole lesson is (**Lesson done · tap to see**), and after a key the step does not want it names the key to try for a moment (**Not that key: try** …). **Show me** slides it away as it starts pressing keys. With no lesson running it steps aside while a menu or dialog is open and comes back when it closes. Closing the lesson (its ✕, or **CASSim ▸ Tutorials**, which the CASSim key opens even during a lesson) brings back your own document and the view you were in.
 
-There are 45 lessons, by topic. Each lesson is listed with its topic, such as **Algebra: Solve an equation**, and your own lessons with theirs under My tutorials. The topic choice above the list (it starts at **All topics**) lists one topic's lessons only, and is remembered for next time.
+There are 46 lessons, by topic. Each lesson is listed with its topic, such as **Algebra: Solve an equation**, and your own lessons with theirs under My tutorials. The topic choice above the list (it starts at **All topics**) lists one topic's lessons only, and is remembered for next time.
 
 - **Getting started:** set up for your course, a first calculation, fix a mistake, use the last answer, store and use a value, find a command in the menu.
 - **Algebra:** solve an equation (and restrict its domain), define a function and use it, expand and factorise, solve simultaneous equations, solve an exponential equation.
@@ -47,11 +47,32 @@ There are 45 lessons, by topic. Each lesson is listed with its topic, such as **
 - **Complex numbers:** complex solutions; modulus, conjugate and reciprocal; roots of a complex number; factorise a polynomial over the complex numbers.
 - **Matrices and vectors:** length, dot product and cross product; the angle between two lines; where a line meets a plane; simultaneous equations with a matrix and `rref`.
 - **Probability:** normal and binomial probabilities, with the distribution dialogs; inverse normal, the mean and variance of a discrete distribution, a conditional normal probability, how many trials are needed.
-- **Statistics:** summary statistics of a list, a box plot and a histogram, fit a line to two lists, a scatterplot and the least squares line. These start with the data already in a Lists & Spreadsheet page.
+- **Statistics:** summary statistics of a list, count the values that meet a condition, a box plot and a histogram, fit a line to two lists, a scatterplot and the least squares line. These start with the data already in a Lists & Spreadsheet page.
 - **Sequences:** a recurrence relation.
 - **Finance:** loan repayments, an investment with regular deposits.
 
 A step that uses a dialog (Document settings, Window settings, a distribution) names the boxes to fill; in Guide me the dialog's OK says which box to change if one is not what the step asks. The keys of the first four Getting started lessons were checked against the TI-Nspire CX CAS in December 2026; the others have not been checked yet.
+
+## Commands beyond the menus' first page
+
+Most Catalog commands work as on the handheld. Some that are easy to miss:
+
+| To | Use | Example |
+|---|---|---|
+| Count or add the values that meet a condition (`?` is each value) | `countIf`, `sumIf` | `countIf({3,8,6,1},?>2)` gives 3 |
+| Count values in intervals | `frequency` | `frequency({1,2,3,4},{2.5})` gives `{2,2}` |
+| Choose between two values for each element | `ifFn` | `ifFn({1,2,3}<2.5,1,0)` gives `{1,1,0}` |
+| Take a sample from a list | `randSamp` | `randSamp(s,5)` is 5 values, `randSamp(s,5,1)` without replacement |
+| Write a series | `series`, `taylor`, `dominantTerm` | `series(sin(x),x,3)` |
+| Solve a differential equation numerically | `euler`, `rk23` | `rk23(0.001*y*(100-y),t,y,{0,100},10,1)` |
+| Factorise a matrix, or find its characteristic polynomial | `LU`, `QR`, `charPoly` | `charPoly([1,2;3,4],x)` |
+| Value cash flows | `npv`, `irr`, `mirr` | `npv(10,-500,{200,200,200})` |
+| Count the days between two dates | `dbd_MDY`, `dbd_DMY` | `dbd_MDY(1.0126,12.2526)`: month, day, then the year's last two digits |
+| Compare several groups, or fit y to several lists | `ANOVA`, `ANOVA2way`, `MultReg`, `MultRegTests` | **Menu ▸ Statistics ▸ Stat tests** |
+
+**Matrices and numbers:** `m+3` adds 3 down the diagonal of a square matrix; `m.+3` adds it to every element. In the same way `m*n` is the matrix product and `m.*n` multiplies the elements in the same places. `m[1,2]` is one element, and `m[1,2]:=7` changes it.
+
+**A regression's equation** is saved as a function: the **Save RegEqn to** box of the regression dialogs starts at the first of `f1`, `f2`, … that is not in use. Clear the box to save nothing.
 
 ## The pages
 

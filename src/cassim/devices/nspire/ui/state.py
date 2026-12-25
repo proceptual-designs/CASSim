@@ -2166,8 +2166,18 @@ class AppState:
 
     def _open_wizard(self, name: str) -> None:
         wizard = self.profile.wizards.get(name)
-        if wizard is not None:
-            self._show_wizard(wizard)
+        if wizard is None:
+            return
+        fields = tuple(
+            replace(box, default=self._free_function()) if box.name == "save" else box
+            for box in wizard.fields
+        )
+        self._show_wizard(wizard if fields == wizard.fields else replace(wizard, fields=fields))
+
+    def _free_function(self) -> str:
+        """The first of f1, f2, … that is not in use: Save RegEqn to's default."""
+        session = self.document.problems[self.document.problem].session
+        return next(f"f{n}" for n in range(1, 100) if not session.is_defined(f"f{n}"))
 
     def _show_wizard(self, wizard: Wizard) -> None:
         """Open a command's dialog, kept as the open `form` for a lesson."""
