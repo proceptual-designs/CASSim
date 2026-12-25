@@ -147,3 +147,17 @@ def test_copy_formula_brings_its_sheet_to_the_front() -> None:
     settle(app)
     assert app.graph.sheet == 0
     assert app.graph_rows["y2"][1].value == "3x+1"
+
+
+def test_a_line_typed_and_not_entered_is_kept_when_another_sheet_is_shown() -> None:
+    """PR 40's review."""
+    app = on_sheet_two()
+    app.line_input = False
+    app._graph_focus("y22")
+    app.graph_2d.load("x+7")
+    app.sheets.tap(0)
+    settle(app)
+    app.sheets.tap(1)
+    settle(app)
+    assert app.graph.named("y22").expression == "x+7"
+    assert app.graph_rows["y22"][1].value == "x+7"

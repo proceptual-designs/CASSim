@@ -13,6 +13,7 @@ from cassim.devices.classpad import eactivity as model
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad.graph_table import DEFAULT_WINDOW
 from cassim.devices.classpad.ui.app import APP_LABELS, EACT_APP, GRAPH_APP, ClassPadApp
+from cassim.devices.classpad.ui.financial_view import FinancialView
 from cassim.devices.classpad.ui.spreadsheet_view import SpreadsheetView
 from cassim.graph.sampling import Window
 
@@ -298,4 +299,104 @@ def test_a_sequence_a_sheet_and_a_loan_can_be_strips() -> None:
     app.close_topmost()
     assert app.sheet.sheet.cells == {}
     asyncio.run(app.eact.open_strip(1))
+    strip = app.eact.strip
+    assert isinstance(strip, SpreadsheetView)
     assert strip.sheet.cells[0, 1].shown == "9"
+
+
+# ---- PR 40's review -----------------------------------------------------------------------------
+
+
+def test_a_line_typed_and_not_entered_goes_with_the_work_it_is_in() -> None:
+    """Closing a strip, and opening one over the application, keep the selected line."""
+    app = with_graphs()
+    app.line_input = False
+    app.show_app(GRAPH_APP)
+    app._graph_focus("y2")
+    app.graph_2d.load("3x")
+    app.show_app(EACT_APP)
+    asyncio.run(app.eact.open_strip(1))
+    app.graph_2d.load("x^2-4")
+    app.close_topmost()
+    tasks(app)
+    assert [line["expression"] for line in app.eact.page.rows[1].data["functions"]] == ["x^(2)-4"]
+    assert lines(app) == [("y1", "x^2"), ("y2", "3*x")]
+
+
+def test_a_graph_strip_that_cannot_be_read_keeps_its_work(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app = with_graphs()
+    damaged = {"functions": [{"name": "y1", "expression": "x", "type": "new"}], "window": "no"}
+    app.eact.page.rows[0].data = dict(damaged)
+    said: list[str] = []
+    monkeypatch.setattr(app.shell, "notice", lambda _title, text: said.append(text))
+    asyncio.run(app.eact.open_strip(0))
+    assert len(said) == 1
+    assert app.app_name == EACT_APP
+    app.eact.dump()
+    assert app.eact.page.rows[0].data == damaged
+    assert lines(app) == [("y1", "x^2")]
+
+
+def test_another_application_chosen_while_a_graph_strip_opens_stays(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app = with_graphs()
+    define = app.calculator.define_graph
+
+    async def slowly(*args: Any) -> Any:
+        await asyncio.sleep(0.01)
+        return await define(*args)
+
+    async def both() -> None:
+        opening = asyncio.create_task(app.eact.open_strip(0))
+        await asyncio.sleep(0.005)
+        app.show_app("main")
+        await asyncio.gather(opening, app.graph_strip.give_back())
+
+    monkeypatch.setattr(app.calculator, "define_graph", slowly)
+    asyncio.run(both())
+    tasks(app)
+    assert app.app_name == "main"
+    assert lines(app) == [("y1", "x^2")]
+    assert app.graph_strip.own is None
+    assert not app.busy
+
+
+def test_a_graph_strip_leaves_the_number_tables_own_rows() -> None:
+    app = with_graphs()
+    app.table_rows = [9.0, 2.0, 3.0]
+    asyncio.run(app.eact.open_strip(0))
+    assert app.table_rows is None
+    app.close_topmost()
+    tasks(app)
+    assert app.table_rows == [9.0, 2.0, 3.0]
+
+
+def test_a_spreadsheet_strip_shows_nothing_of_another() -> None:
+    app = opened({"kind": "strip", "app": "spreadsheet"}, {"kind": "strip", "app": "spreadsheet"})
+    asyncio.run(app.eact.open_strip(0))
+    first = app.eact.strip
+    assert isinstance(first, SpreadsheetView)
+    first.by_row = True
+    app.close_topmost()
+    asyncio.run(app.eact.open_strip(1))
+    second = app.eact.strip
+    assert isinstance(second, SpreadsheetView)
+    assert (second.plot, second.report, second.by_row) == (None, None, False)
+
+
+def test_financial_format_is_the_strips_while_one_is_open(monkeypatch: pytest.MonkeyPatch) -> None:
+    app = opened({"kind": "strip", "app": "financial"})
+    asyncio.run(app.eact.open_strip(0))
+    asked: list[object] = []
+
+    def open_format(view: FinancialView) -> None:
+        asked.append(view)
+
+    monkeypatch.setattr(FinancialView, "open_format", open_format)
+    app.settings_action("financial_format")
+    app.show_app("main")
+    app.settings_action("financial_format")
+    assert asked == [app.eact.strip, app.fin]
