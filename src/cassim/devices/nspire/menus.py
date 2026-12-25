@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 
 from cassim.core.compat import finance as fin
-from cassim.device.editor import MARK
+from cassim.device.editor import COMMENT, MARK
 from cassim.device.keys import Action, Binding
 from cassim.device.menu import MenuItem
 from cassim.device.wizard import Field, Wizard
@@ -441,7 +441,7 @@ MENU = MenuItem(
             cmd("Delete variable", "DelVar", "3"),
             cmd("Clear a-z…", "ClearAZ", "4"),
             MenuItem("Clear history", "clear", "history", key="5"),
-            todo("Insert comment", "6"),
+            MenuItem("Insert comment", "insert", COMMENT, key="6", hint="©text"),
             todo_sub(
                 "Library",
                 "7",

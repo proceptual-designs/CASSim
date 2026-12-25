@@ -19,6 +19,8 @@ Each kind of page has its own Menu, with the handheld's sections in the handheld
 
 Some items open a small form instead of expecting you to type the command, for example the distributions, regressions, creating a matrix, systems of equations, polynomial roots and the Finance solver.
 
+**Actions ▸ Insert comment** on a Calculator page types `©`: what follows on that line is a remark, not maths. Press Enter to keep it in the history, on a line of its own or after an entry.
+
 A page type CASSim has not built yet has no Menu.
 
 ## Doc (F4)

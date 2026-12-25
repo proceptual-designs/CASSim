@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Literal
 from cassim.core.results import Result
 from cassim.device.clipboard import Clipboard
 from cassim.device.editor import (
+    COMMENT,
     Editor,
     Node,
     Template,
@@ -23,6 +24,7 @@ from cassim.device.editor import (
     modernised,
     parse_target,
     position_near,
+    split_comment,
     substitute_ans,
 )
 from cassim.device.editor import Row as EditorRow
@@ -65,6 +67,11 @@ class Entry:
     # The entry as typed, with `ans` still in it: what Enter on an empty line runs again, and what
     # a saved file keeps. `nodes` and `text` show the value `ans` had (emulator check 3, H1 g).
     source: tuple[Node, ...] = ()
+
+    @property
+    def is_comment(self) -> bool:
+        """A line that is only a remark, `©hello`: it has no result (emulator run 8, R8-D2)."""
+        return self.source[:1] == (COMMENT,)
 
 
 @dataclass(frozen=True)
@@ -352,7 +359,9 @@ class Calculator:
             (self.editor.up if up else self.editor.down)()
             return
         rows: list[tuple[int, Row]] = [
-            (i, kind) for i in range(len(self.history)) for kind in ("entry", "result")
+            (i, kind)
+            for i, entry in enumerate(self.history)
+            for kind in (("entry",) if entry.is_comment else ("entry", "result"))
         ]
         at = rows.index(self.recall) if self.recall in rows else len(rows)
         at = max(at - 1, 0) if up else at + 1
@@ -370,6 +379,8 @@ class Calculator:
         picked = (int(index), "result" if row == "result" else "entry")
         if not 0 <= picked[0] < len(self.history):
             return
+        if self.history[picked[0]].is_comment:
+            picked = (picked[0], "entry")  # it has no answer to pick
         if self.recall == picked:
             self._enter(approximate=False)
             return
@@ -404,6 +415,12 @@ class Calculator:
             else:
                 self.editor.insert_linear(last.text)
             text = self.editor.linear()
+        maths, remark = split_comment(self.editor.root)
+        if remark:
+            text = linear_text(maths).strip()
+            if not text:
+                self.finish(Result("", "", None, None), linear_text(remark), approximate=False)
+                return
         if not text:
             return
         refused = self._refused()
@@ -422,7 +439,9 @@ class Calculator:
         History, or first on a fresh page: run 5, H5 h; editor check T1 i)."""
         if _has_empty_template(self.editor.root):
             return "Syntax error: fill in the empty boxes"
-        if self._ans_entry() is None and _ANS_WORD.search(self.editor.linear()):
+        if self._ans_entry() is None and _ANS_WORD.search(
+            linear_text(split_comment(self.editor.root)[0])
+        ):
             return "No previous answer: Ans is undefined"
         return None
 
@@ -444,13 +463,14 @@ class Calculator:
         # the entry is kept as written on paper: π, √ and ⅇ^ for pi, sqrt( and exp(, Catalog
         # names in the Catalog's case, and `ans` shown as the value it had. Names are bold only
         # on the entry line: the history draws a defined name italic again (check 4, A4).
+        maths, remark = split_comment(self.editor.root)  # a remark stays as it is typed
         shown = Editor()
-        shown.root = modernised(self.editor.root)
+        shown.root = modernised(maths)
         previous = self._ans_entry()
         if previous is not None:
             shown.root = substitute_ans(shown.root, previous.result.full or previous.result.text)
-        written = linear_text(shown.root) if shown.root != self.editor.root else text
-        shown.root = _stacked(shown.root)
+        written = linear_text(shown.root) if shown.root != maths else text
+        shown.root = [*_stacked(shown.root), *remark]
         entry = Entry(
             written,
             shown.latex(cursor=False),

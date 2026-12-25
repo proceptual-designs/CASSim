@@ -127,14 +127,14 @@ class Editor:
 
     @property
     def in_string(self) -> bool:
-        """Whether the cursor is inside quoted text."""
+        """Whether the cursor is inside quoted text, or a comment."""
         row = self.root
         prefix = ""
         for index, slot in self.path:
             prefix += linear_text(row[:index])
             row = _template(row[index]).slots[slot]
         prefix += linear_text(row[: self.pos])
-        return prefix.count('"') % 2 == 1
+        return quoted_at_end(prefix)
 
     def _parent(self) -> Template:
         row = self.root
@@ -942,8 +942,10 @@ class Editor:
         return missing_closers(self.root)
 
     def complete_brackets(self) -> None:
-        """Close the brackets left open at the end of the line (what Enter does)."""
-        self.root.extend(self.missing_closers())
+        """Close the brackets left open at the end of the line (what Enter does), before any
+        comment there."""
+        maths, remark = split_comment(self.root)
+        self.root[:] = [*maths, *self.missing_closers(), *remark]
 
     def latex(
         self, *, cursor: bool = True, is_defined: Callable[[str], bool] = lambda _: False
@@ -960,21 +962,50 @@ def row_latex(row: Row, is_defined: Callable[[str], bool] = lambda _: False) -> 
 
 
 _CLOSERS = {"(": ")", "[": "]", "{": "}"}
+COMMENT = "©"  # the rest of the line is a remark, not maths (Actions ▸ Insert comment)
+
+
+def text_places(row: Sequence[Node]) -> set[int]:
+    """The places in `row` that are text, not maths: between quotes, and after a `©`."""
+    found: set[int] = set()
+    in_text = False
+    for index, node in enumerate(row):
+        if node == COMMENT and not in_text:
+            found.update(range(index + 1, len(row)))
+            break
+        if node == '"':
+            in_text = not in_text
+        elif in_text:
+            found.add(index)
+    return found
+
+
+def quoted_at_end(text: str) -> bool:
+    """Whether something typed after `text` is inside its quotes or its comment."""
+    quotes = 0
+    for char in text:
+        if char == COMMENT and quotes % 2 == 0:
+            return True
+        quotes += char == '"'
+    return quotes % 2 == 1
+
+
+def split_comment(row: Sequence[Node]) -> tuple[Row, Row]:
+    """`row` as its maths and its comment, which starts at the `©`."""
+    inside = text_places(row)
+    at = next((n for n, x in enumerate(row) if x == COMMENT and n not in inside), len(row))
+    return list(row[:at]), list(row[at:])
 
 
 def missing_closers(row: Row) -> str:
     """The closing brackets the line lacks at its end, innermost first (`sin(2*(3+4` needs `))`).
     Brackets inside a text string do not count."""
     wanted: list[str] = []
-    in_text = False
-    for node in row:
-        if not isinstance(node, str):
+    text = text_places(row)
+    for index, node in enumerate(row):
+        if not isinstance(node, str) or index in text:
             continue
-        if node == '"':
-            in_text = not in_text
-        elif in_text:
-            continue
-        elif node in _CLOSERS:
+        if node in _CLOSERS:
             wanted.append(_CLOSERS[node])
         elif wanted and node == wanted[-1]:
             wanted.pop()
@@ -1430,11 +1461,9 @@ def name_styles(row: Row, is_defined: Callable[[str], bool]) -> dict[int, Style]
     (between quotes) are text, so they are upright too."""
     styles: dict[int, Style] = {}
     run: list[int] = []
-    in_text = False
+    text = text_places(row)
     for index, node in enumerate([*row, ""]):
-        if node == '"':
-            in_text = not in_text
-        elif in_text:
+        if index in text:
             if isinstance(node, str) and node.isalpha():
                 styles[index] = Style.ROMAN
             continue
@@ -1502,13 +1531,11 @@ def _stretch_brackets(row: Row, pieces: list[str], span: tuple[int, int]) -> Non
     highlight box cannot hold one half of a `\\left \\right` pair."""
     low, high = span
     opened: list[int] = []
-    in_text = False
+    text = text_places(row)
     for index, node in enumerate(row):
-        if node == '"':
-            in_text = not in_text
-        elif in_text:
+        if index in text:
             continue
-        elif node == "(":
+        if node == "(":
             opened.append(index)
         elif node == ")" and opened:
             start = opened.pop()
