@@ -103,6 +103,27 @@ def test_moving_a_slider_snaps_to_its_step_and_redraws_the_graphs_that_use_it() 
     assert graphs.sliders[0].value == 5.0  # kept in range
 
 
+def test_a_slider_on_a_locked_variable_stays_where_it_is() -> None:
+    """FR-CAT-002, `Lock`: neither a drag nor the settings dialog changes the variable."""
+    state, graphs = _graphs_page()
+    graph_sliders.add(graphs, Slider("b", value=2.0))
+    session = state.document.problems[0].session
+    session.eval("Lock b")
+    graph_sliders.set_value(graphs, "b", 4.0)
+    slider = graph_sliders.find(graphs, "b")
+    assert slider is not None
+    assert (slider.value, session.eval("b").text) == (2, "2")
+    wizard = graph_sliders.settings_wizard(graphs, "b")
+    assert wizard.steps is not None
+    for binding in wizard.steps({**wizard.defaults(), "value": "4"}):
+        graph_sliders.perform(graphs, binding.arg)
+    state.prepare()
+    assert (slider.value, session.eval("b").text) == (2, "2")
+    session.eval("unLock b")
+    graph_sliders.set_value(graphs, "b", 4.0)
+    assert session.eval("b").text == "4"
+
+
 def test_the_engine_hears_the_value_before_it_compiles_again() -> None:
     remote = RemoteSession(0)
     engine = EngineCore()

@@ -16,6 +16,7 @@ from cassim.core.errors import (
     IMPLIED_MULTIPLY,
     INVALID_INPUT,
     INVALID_LIST_OR_MATRIX,
+    LOCKED,
     MEMORY,
     MISSING_CLOSE_BRACE,
     MISSING_CLOSE_BRACKET,
@@ -66,6 +67,7 @@ MESSAGES: dict[int, str] = {
     VARIABLE_IN_USE: (
         "Cannot accept change, variable in use: Cannot change to requested variable type."
     ),
+    LOCKED: "Variable is protected: use unLock first",  # the second half is CASSim's own
     INVALID_INPUT: "Cannot accept change: Invalid input.",
     NON_REAL: "Non-real result",
     IMPLIED_MULTIPLY: "Invalid implied multiply",

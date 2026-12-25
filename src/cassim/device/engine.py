@@ -252,6 +252,7 @@ class Row(TypedDict):
     is_function: bool
     items: list[str] | None
     source: NotRequired[str]
+    locked: NotRequired[bool]
 
 
 class NoticePayload(TypedDict):
@@ -445,6 +446,7 @@ def check_reply(raw: object) -> Reply:
             in (
                 {"name", "text", "latex", "is_function", "items"},
                 {"name", "text", "latex", "is_function", "items", "source"},
+                {"name", "text", "latex", "is_function", "items", "source", "locked"},
             )
             and all(isinstance(row[key], str) for key in ("name", "text", "latex"))
             and isinstance(row["is_function"], bool)
@@ -456,6 +458,7 @@ def check_reply(raw: object) -> Reply:
                 )
             )
             and ("source" not in row or isinstance(row["source"], str))
+            and isinstance(row.get("locked", False), bool)
         ):
             msg = f"not a variable row: {row!r}"
             raise EngineError(msg)
@@ -787,6 +790,7 @@ class EngineCore:
                     "is_function": r.is_function,
                     "items": list(r.items) if r.items is not None else None,
                     "source": r.source,
+                    "locked": r.locked,
                 }
                 for r in rows
             ],
@@ -877,6 +881,7 @@ class VariableStore:
                 row["is_function"],
                 tuple(row["items"]) if row["items"] is not None else None,
                 row.get("source", ""),
+                row.get("locked", False),
             )
             for row in reply["changed"]
         }

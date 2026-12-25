@@ -38,6 +38,7 @@ class VariableInfo:
     is_function: bool
     items: tuple[str, ...] | None = None  # formatted list items or matrix rows/cells
     source: str = ""  # a restorable TI definition, for the Computer variable-list undo
+    locked: bool = False  # by the Nspire's `Lock`: nothing changes or deletes it
 
 
 def latex_for_markdown(latex: str) -> str:

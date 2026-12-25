@@ -1,5 +1,6 @@
 """Characters and strings, and what a variable holds: `char`, `ord`, `inString`, `format`,
-`getType`, `getVarInfo`, `getLangInfo`, `getPlatform` and `CopyVar`."""
+`getType`, `getVarInfo`, `getLockInfo`, `getLangInfo`, `getPlatform`, `CopyVar`, `Lock` and
+`unLock`."""
 
 import re
 from decimal import ROUND_HALF_UP, Decimal
@@ -153,15 +154,65 @@ def get_type(host: Host, args: tuple[ast.Expr, ...]) -> Value:
 @eager("getVarInfo", 0)
 def get_variable_information(host: Host, args: list[Value]) -> Value:
     """The Problem's variables, one to a row: the name, its type, whether it is in a library
-    and whether it is locked (CASSim has neither); `"NONE"` with no variables."""
+    (none is) and whether it is locked; `"NONE"` with no variables."""
     names = sorted(name for name in host.scope.names() if "." not in name)
     if not names:
         return Str("NONE")
-    zero = Expr(cas.integer(0))
     rows: list[tuple[Cell, ...]] = [
-        (Str(name), Str(_type_of(host.scope.get(name))), Str("[]"), zero) for name in names
+        (Str(name), Str(_type_of(host.scope.get(name))), Str("[]"), _lock_state(host, name))
+        for name in names
     ]
     return MatrixValue(tuple(rows))
+
+
+def _lock_state(host: Host, name: str) -> Expr:
+    return Expr(cas.integer(int(name in host.scope.locked)))
+
+
+@lazy("getLockInfo", 1)
+def get_lock_information(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    """1 when a variable is locked; 0 when it is not, or has no value."""
+    (node,) = args
+    if not isinstance(node, ast.Name):
+        raise TIError(errors.VARIABLE_NAME_NEEDED)
+    return _lock_state(host, variable_key(host.settings, node.text))
+
+
+_SYSTEM_GROUPS = ("stat.", "tvm.")
+
+
+def _lockable(host: Host, args: tuple[ast.Expr, ...]) -> list[str]:
+    """The names `Lock` and `unLock` are given: a system variable cannot be either."""
+    if not args:
+        raise TIError(errors.TOO_FEW_ARGUMENTS)
+    names: list[str] = []
+    for node in args:
+        if not isinstance(node, ast.Name):
+            raise TIError(errors.VARIABLE_NAME_NEEDED)
+        name = variable_key(host.settings, node.text)
+        if name.casefold() == "ans" or name.casefold().startswith(_SYSTEM_GROUPS):
+            raise TIError(errors.RESERVED_NAME)
+        names.append(name)
+    return names
+
+
+@command("Lock")
+def lock(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    """`Lock a, b`: nothing changes or deletes these until `unLock`. A list that a spreadsheet
+    column holds is refused, as the column writes to it."""
+    names = _lockable(host, args)
+    if any(host.scope.get(name) is None for name in names):
+        raise TIError(errors.VARIABLE_NAME_NEEDED)
+    if any(name in host.scope.lists or name in host.scope.read_only for name in names):
+        raise TIError(errors.VARIABLE_IN_USE)
+    host.scope.lock(names)
+    return Void()
+
+
+@command("unLock")
+def unlock(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    host.scope.unlock(_lockable(host, args))
+    return Void()
 
 
 @eager("getLangInfo", 0)

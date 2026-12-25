@@ -127,6 +127,7 @@ SPELLINGS: dict[str, str] = {
     "geompdf": "geomPdf",
     "getdenom": "getDenom",
     "getlanginfo": "getLangInfo",
+    "getlockinfo": "getLockInfo",
     "getmode": "getMode",
     "getnum": "getNum",
     "getplatform": "getPlatform",
@@ -282,7 +283,6 @@ PLANNED = frozenset(
     {
         "freqtable4list",
         "getkey",
-        "getlockinfo",
         "gprn",
         "libshortcut",
         "setmode",

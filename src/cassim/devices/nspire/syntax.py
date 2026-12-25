@@ -32,6 +32,7 @@ FUNCTIONS: dict[str, str] = {
     "freqTable▶list": "freqTable▶list(List,freqIntegerList)",
     "frequency": "frequency(List,binsList)",
     "getLangInfo": "getLangInfo()",
+    "getLockInfo": "getLockInfo(Var)",
     "getPlatform": "getPlatform()",
     "getType": "getType(Var)",
     "getVarInfo": "getVarInfo()",
@@ -250,6 +251,7 @@ COMMANDS: dict[str, str] = {
     "LnReg": f"LnReg {_REG}",
     "Logistic": f"Logistic {_REG}",
     "LogisticD": f"LogisticD {_REG}",
+    "Lock": "Lock Var1, [Var2]",
     "LU": "LU Matrix, lMatrix, uMatrix, pMatrix",
     "MedMed": f"MedMed {_REG}",
     "MultReg": "MultReg YList, X1List, [X2List, …]",
@@ -265,6 +267,7 @@ COMMANDS: dict[str, str] = {
     "SortA": "SortA ListVar",
     "SortD": "SortD ListVar",
     "TwoVar": f"TwoVar {_REG}",
+    "unLock": "unLock Var1, [Var2]",
 }
 
 # Written after a value: `x^2+1▶Decimal`

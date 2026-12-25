@@ -306,3 +306,65 @@ def test_the_classpad_does_not_have_them():
 def test_the_rate_nearest_zero_is_chosen():
     assert finance.internal_rate([-100.0, 110.0]) == pytest.approx(10)
     assert finance.internal_rate([-100.0, 230.0, -132.0]) == pytest.approx(10)  # and 20
+
+
+# ---- Lock, unLock and getLockInfo (from the guide; emulator rows BN1 to BN5) ------------
+
+
+LOCKED_LINES = [
+    "k:=5",
+    "5→k",
+    "k[1]:=5",
+    "DelVar k",
+    "CopyVar b,k",
+    "k(x):=x",
+    "SortA k",
+    "Fill 0,k",
+]
+
+
+@pytest.mark.parametrize("line", LOCKED_LINES)
+def test_a_locked_variable_is_not_changed_or_deleted(line):
+    session = Session()
+    for before in ("k:={3,1,2}", "b:=4", "Lock k"):
+        assert session.eval(before).error is None
+    assert "protected" in (session.eval(line).error or "")
+    assert session.eval("k").text == "{3,1,2}"
+    session.eval("unLock k")
+    session.eval("DelVar k")
+    assert session.eval("k").text == "k"
+
+
+def test_getlockinfo_and_the_list_of_variables_say_what_is_locked():
+    session = Session()
+    for line in ("a:=1", "b:=2", "f(x):=x^2", "Lock a,f"):
+        assert session.eval(line).error is None
+    states = [session.eval(f"getLockInfo({name})").text for name in ("a", "b", "f", "nosuch")]
+    assert states == ["1", "0", "1", "0"]
+    assert (
+        session.eval("getVarInfo()").text == '["a","NUM","[]",1;"b","NUM","[]",0;"f","FUNC","[]",1]'
+    )
+    assert session.eval("a+f(3)").text == "10"  # still used as before
+
+
+def test_deletes_take_the_unlocked_variables_and_then_say_so():
+    session = Session()
+    for line in ("a:=1", "b:=2", "c:=3", "Lock b"):
+        session.eval(line)
+    assert "protected" in (session.eval("DelVar a,b,c").error or "")
+    assert [session.eval(name).text for name in "abc"] == ["a", "2", "c"]
+    session.eval("a:=1")
+    assert "protected" in (session.eval("ClearAZ").error or "")
+    assert [session.eval(name).text for name in "ab"] == ["a", "2"]
+
+
+@pytest.mark.parametrize("line", ["Lock ans", "Lock stat.n", "Lock nosuch", "Lock 3", "Lock"])
+def test_what_cannot_be_locked(line):
+    assert run(line).error is not None
+
+
+def test_a_new_problem_has_nothing_locked():
+    session = Session()
+    session.eval("a:=1: Lock a")
+    session.new_problem()
+    assert session.eval("a:=2").error is None

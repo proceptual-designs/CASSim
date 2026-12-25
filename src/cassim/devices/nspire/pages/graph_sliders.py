@@ -169,12 +169,18 @@ def add(graphs: Graphs, slider: Slider) -> None:
 def set_value(graphs: Graphs, variable: str, value: float) -> None:
     """A slider moved: its value in the Problem, and every graph that uses it drawn again."""
     slider = find(graphs, variable)
-    if slider is None:
+    if slider is None or _is_locked(graphs, variable):
         return
     slider.value = slider.snapped(value)
     slider.unset, slider.known, slider.asked = False, None, ""
     graphs.session.store_numbers({variable: slider.value})
     graphs.redraw_using(variable)
+
+
+def _is_locked(graphs: Graphs, variable: str) -> bool:
+    """`Lock a` on a Calculator page: its slider stays where it is."""
+    key = variable_key(graphs.session.settings, variable)
+    return any(row.locked for row in graphs.session.variables() if row.name == key)
 
 
 def follow(graphs: Graphs) -> None:
@@ -450,6 +456,8 @@ def _settle(graphs: Graphs, variable: str, values: dict[str, Any]) -> None:
         add(graphs, slider)
     else:
         graphs.session.store_numbers({slider.variable: slider.value})
+    if _is_locked(graphs, slider.variable):
+        take_values(graphs)  # it keeps the value it is locked at
     graphs.redraw_using(slider.variable)
     if old != slider.variable:
         graphs.redraw_using(old)

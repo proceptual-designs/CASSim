@@ -277,6 +277,8 @@ def _sort(host: Host, args: tuple[ast.Expr, ...], *, descending: bool) -> Value:
     if not args:
         raise TIError(errors.TOO_FEW_ARGUMENTS)
     lists = [_stored_list(host, arg) for arg in args]
+    if any(name in host.scope.locked for name, _ in lists):
+        raise TIError(errors.LOCKED)
     order = sorted_order(lists[0][1], descending=descending)
     if any(len(items) != len(order) for _, items in lists):
         raise TIError(errors.DIMENSION_MISMATCH)

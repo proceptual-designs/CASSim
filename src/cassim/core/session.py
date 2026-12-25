@@ -152,6 +152,7 @@ class Session:
         text, latex = self.dialect.text, self.dialect.latex
         for name in sorted(names):
             item = self.scope.get(name)
+            locked = name in self.scope.locked
             if isinstance(item, Function):
                 head = f"{name}({','.join(item.params)})"
                 rows.append(
@@ -161,6 +162,7 @@ class Session:
                         rf"\mathbf{{{name}}}({','.join(item.params)})",
                         True,
                         source=f"{name}({','.join(item.params)}):={item.body}",
+                        locked=locked,
                     )
                 )
             elif item is not None:
@@ -185,6 +187,7 @@ class Session:
                         False,
                         items,
                         f"{name}:={text(item, replace(self.settings, digits='float14'))}",
+                        locked,
                     )
                 )
         return rows
@@ -195,8 +198,10 @@ class Session:
 
     def store_numbers(self, numbers: dict[str, float]) -> None:
         """Set variables to numbers from outside the entry line, as a dialog does (`tvm.n`).
-        Whole numbers are stored as integers, the rest as decimals."""
+        Whole numbers are stored as integers, the rest as decimals; a locked one is left."""
         for name, number in numbers.items():
+            if variable_key(self.settings, name) in self.scope.locked:
+                continue
             raw = cas.integer(int(number)) if number.is_integer() else cas.from_float(number)
             self.scope.define(variable_key(self.settings, name), Expr(raw))
 

@@ -451,7 +451,13 @@ MENU = MenuItem(
                 "Define LibPriv",
                 "Define LibPub (show in catalog)",
             ),
-            todo_sub("Lock", "8", "Lock variable", "Unlock variable", "Get lock info"),
+            sub(
+                "Lock",
+                "8",
+                cmd("Lock variable", "Lock", "1"),
+                cmd("Unlock variable", "unLock", "2"),
+                fn("Get lock info", "getLockInfo", "3"),
+            ),
         ),
         sub(
             "Number",

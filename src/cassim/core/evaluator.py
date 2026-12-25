@@ -461,8 +461,11 @@ class Evaluator:
         return self._key(text)
 
     def _check_store(self, name: str, value: Value | Function | None) -> None:
-        """Refuse a store the spreadsheet does not allow: none to a formula column's variable,
-        and nothing but a list to a linked list (check run 2, G4, G9, G14). None is a delete."""
+        """Refuse a store to a locked variable, and one the spreadsheet does not allow: none to
+        a formula column's variable, and nothing but a list to a linked list (check run 2, G4,
+        G9, G14). None is a delete."""
+        if name in self._scope.locked:
+            raise TIError(errors.LOCKED)
         if name in self._scope.read_only:
             raise TIError(errors.INVALID_INPUT)
         if name in self._scope.lists and value is not None and not isinstance(value, ListValue):
@@ -522,14 +525,23 @@ class Evaluator:
 
     def _command(self, statement: ast.Command) -> Value:
         if statement.name == "DelVar":
+            locked = False
             for arg in statement.args:
                 if not isinstance(arg, ast.Name):
                     raise TIError(errors.SYNTAX)
-                self._check_store(self._key(arg.text), None)
-                self._scope.delete(self._key(arg.text))
+                name = self._key(arg.text)
+                if name in self._scope.locked:
+                    locked = True  # the others are still deleted, then the error is shown
+                    continue
+                self._check_store(name, None)
+                self._scope.delete(name)
+            if locked:
+                raise TIError(errors.LOCKED)
             return Void()
         if statement.name == "ClearAZ":
             self._scope.clear_az()
+            if any(len(name) == 1 and "a" <= name <= "z" for name in self._scope.locked):
+                raise TIError(errors.LOCKED)
             return Void()
         run = self._catalog.lookup_command(statement.name)
         if run is None:
@@ -821,6 +833,8 @@ class Evaluator:
         if not isinstance(target.base, ast.Name) or len(target.subscripts) > 2:  # noqa: PLR2004
             raise _unsupported("indexed assignment to this")
         name = self._variable_name(target.base)
+        if name in self._scope.locked:
+            raise TIError(errors.LOCKED)
         if name in self._scope.read_only:
             raise TIError(errors.INVALID_INPUT)  # check run 2, G14: `sq[1]:=3`
         if len(target.subscripts) == 2:  # noqa: PLR2004
