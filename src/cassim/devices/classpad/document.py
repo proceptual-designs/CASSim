@@ -68,6 +68,7 @@ class Saved:
     diffeq: dict[str, Any] = field(default_factory=dict)  # DiffEq-Graph's editor
     verify: dict[str, Any] = field(default_factory=dict)  # Verify's lines
     conics: dict[str, Any] = field(default_factory=dict)  # the Conics editor
+    eactivity: dict[str, Any] = field(default_factory=dict)  # eActivity's rows
 
     @property
     def labels(self) -> bool:
@@ -125,6 +126,7 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     diffeq: dict[str, Any] | None = None,
     verify: dict[str, Any] | None = None,
     conics: dict[str, Any] | None = None,
+    eactivity: dict[str, Any] | None = None,
     compact: bool = False,
 ) -> str:
     document: dict[str, Any] = {
@@ -162,6 +164,7 @@ def dumps(  # noqa: PLR0913  (each part of the document)
         "diffeq": diffeq,  # DiffEq-Graph's equations, conditions and window
         "verify": verify,  # Verify's lines
         "conics": conics,  # the Conics equation, its letters and window
+        "eactivity": eactivity,  # its rows, with each strip's work
     }
     document |= {name: kept for name, kept in applications.items() if kept}
     if compact:
@@ -225,6 +228,7 @@ def loads(text: str) -> Saved:
         _statistics(data.get("diffeq")),
         _statistics(data.get("verify")),
         _statistics(data.get("conics")),
+        _statistics(data.get("eactivity")),
     )
 
 

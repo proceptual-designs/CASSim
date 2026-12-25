@@ -128,6 +128,7 @@ from cassim.devices.classpad.number_table import TableCursor, TableInput
 from cassim.devices.classpad.ui import skin, tutorials
 from cassim.devices.classpad.ui.conics_view import ConicsView
 from cassim.devices.classpad.ui.diffeq_view import DiffEqView
+from cassim.devices.classpad.ui.eactivity_view import EActivityView
 from cassim.devices.classpad.ui.financial_view import FinancialView
 from cassim.devices.classpad.ui.numsolve_view import NumSolveView
 from cassim.devices.classpad.ui.sequence_view import SequenceView
@@ -171,6 +172,7 @@ type OtherView = (
     | DiffEqView
     | VerifyView
     | ConicsView
+    | EActivityView
 )
 AUTOSAVE_KEY = "autosave"  # the open document, kept through a reload
 HANDHELD_WIDTH = 480  # px: the widest the Handheld view's device is drawn
@@ -178,7 +180,7 @@ KEYS_WIDTH = 440  # px: the icon panel, hard keys and keypad
 MAIN_APP, GRAPH_APP, MENU_APP, STAT_APP = "main", "graph", "menu", "statistics"
 SEQ_APP, SHEET_APP, FIN_APP = "sequence", "spreadsheet", "financial"
 NUM_APP, DIFFEQ_APP, VERIFY_APP = "numsolve", "diffeq", "verify"
-CONICS_APP = "conics"
+CONICS_APP, EACT_APP = "conics", "eactivity"
 CONVERT = "0.5⇄½"  # the toolbar's button that shows the selected result the other way (CT25)
 # The device's application menu, page one then page two, in its order (emulator screenshot
 # `classpad-shots/skin-app-menu.png`; user's guide pp. 12-13). Main, Statistics and Graph &
@@ -214,6 +216,7 @@ APP_LABELS = {
     NUM_APP: "NumSolve",
     DIFFEQ_APP: "DiffEq-Graph",
     CONICS_APP: "Conics",
+    EACT_APP: "eActivity",
     VERIFY_APP: "Verify",  # from Main's toolbar: not on the device's menu
 }
 GRAPH_HEIGHT = 240  # px: the graph window under the Graph Editor
@@ -357,6 +360,7 @@ class ClassPadApp:
         self.diffeq = DiffEqView(self)  # the Differential Equation Graph application
         self.verify = VerifyView(self)  # Verify, from Main's toolbar
         self.conics = ConicsView(self)
+        self.eact = EActivityView(self)
 
     def _init_graph_state(self) -> None:
         """Graph & Table's state: the graphs, the window, the table, the zooms and sketches."""
@@ -1859,12 +1863,15 @@ class ClassPadApp:
         parts[SHEET_APP], parts[FIN_APP] = self.sheet.part, self.fin.part
         parts[NUM_APP], parts[DIFFEQ_APP] = self.num.part, self.diffeq.part
         parts[VERIFY_APP], parts[CONICS_APP] = self.verify.part, self.conics.part
+        parts[EACT_APP] = self.eact.part
         self.body.content = parts.get(name, self.main_part)
         self.refresh()
         if name == STAT_APP and not self.busy:  # Main may have changed a list
             self.page.run_task(self.stat.reload)
         if name == SHEET_APP and not self.busy:  # worked out again on the way in (UG p. 227)
             self.page.run_task(self.sheet.reload)
+        if name == EACT_APP and not self.busy:  # a document's rows, the first time
+            self.page.run_task(self.eact.reload)
 
     def _other_view(
         self,
@@ -1880,6 +1887,7 @@ class ClassPadApp:
             DIFFEQ_APP: self.diffeq,
             VERIFY_APP: self.verify,
             CONICS_APP: self.conics,
+            EACT_APP: self.eact,
         }
         return views.get(self.app_name)
 
@@ -5005,6 +5013,16 @@ class ClassPadApp:
         self.entry2d.place(path, pos, extend=extend)
         self._draw_main_entry()
 
+    def drawn_result(self, pair: Pair) -> ft.Control:
+        """A result as Main's history draws it, for another application's rows (eActivity)."""
+        return self._result(pair)
+
+    def last_answer(self) -> str | None:
+        """What `ans` stands for in Main: its last result, None with none."""
+        pairs = reversed(self.area.pairs)
+        last = next((p.full for p in pairs if p.error is None and p.full), None)
+        return f"({last})" if last else None
+
     def _result(self, pair: Pair) -> ft.Control:
         theme = self.theme
         size = self.plan.px(14) if self.device else self.cs(15)
@@ -6571,6 +6589,7 @@ class ClassPadApp:
             diffeq=self.diffeq.dump(),
             verify=self.verify.dump(),
             conics=self.conics.dump(),
+            eactivity=self.eact.dump(),
             compact=compact,
         )  # fmt: skip
 
@@ -6658,6 +6677,7 @@ class ClassPadApp:
                 (self.diffeq, kept.diffeq),
                 (self.verify, kept.verify),
                 (self.conics, kept.conics),
+                (self.eact, kept.eactivity),
             ):
                 await view.load(raw)
         finally:
