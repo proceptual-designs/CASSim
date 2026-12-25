@@ -2106,14 +2106,16 @@ class _WizardClosing:
     def cancel(self) -> None:
         self.close()
         self.state.close_form()
+        self.on_change()  # a program that asked goes on, and that is only started by a redraw
 
     def dismissed(self) -> None:
-        if not self.closed:
-            self.state.close_form()
-        if not self.closed and self.wizard.back:
-            self.closed = True
+        if self.closed:
+            return
+        self.closed = True
+        self.state.close_form()
+        if self.wizard.back:
             self.state.escape_wizard(self.wizard)
-            self.on_change()
+        self.on_change()
 
 
 def _lesson_hooks(

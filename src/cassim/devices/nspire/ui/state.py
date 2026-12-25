@@ -2558,7 +2558,7 @@ class AppState:
     def _run_program(self, page: ProgramPage) -> None:
         """Store what is written, then type its name on the Problem's first Calculator page, or
         on a new one, for its values to be put in."""
-        if page.text != page.stored:
+        if page.mistaken or page.text != page.stored:
             page.check(store=True)
         if page.mistaken:
             return

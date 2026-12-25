@@ -17,8 +17,7 @@ Behaviour follows emulator check 6 (`docs/testing/emulator-sheet3-results.md`, p
 
 import re
 from collections import deque
-from collections.abc import Iterator
-from dataclasses import dataclass, field, fields, is_dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from cassim.core import ast, errors
 from cassim.core.catalog.statistics import RESULT_COMMANDS
@@ -26,6 +25,7 @@ from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
 from cassim.core.evaluator import Evaluator
 from cassim.core.parser import parse
+from cassim.core.programs import Signal
 from cassim.core.scope import Function
 from cassim.core.session import Session
 from cassim.core.settings import variable_key
@@ -530,7 +530,7 @@ class Sheet:
             return []
         linked = {info.name: info.shown_name for info in self._columns if info.name is not None}
         seen: list[str] = []
-        for name in _names(node):
+        for name in ast.names_used(node):
             key = self._key(name)
             if (
                 len(name) != 1
@@ -571,7 +571,7 @@ class Sheet:
                 columns.add(reference.column)
         names = {
             self._key(name)
-            for name in _names(self._parsed(text, found))
+            for name in ast.names_used(self._parsed(text, found))
             if not name.startswith(_PLACEHOLDER)
         }
         del save  # the function a regression is saved to is written, not read
@@ -610,7 +610,7 @@ class Sheet:
         with evaluator.bound(bindings):
             if isinstance(node, ast.Command):
                 return self._statistics(evaluator, node, save)
-            return evaluator.evaluated(node)
+            return _worked(evaluator, node)
 
     def _statistics(self, evaluator: Evaluator, node: ast.Command, save: str | None) -> Value:
         """A Stat Calculations column: run the command and take the values of `stat.results`
@@ -835,7 +835,7 @@ class Sheet:
             node = _one_expression(content.text)
             if isinstance(node, ast.Command):
                 return Failed()  # a statistics command is a column formula, not an entry
-            return evaluator.evaluated(node)
+            return _worked(evaluator, node)
         except TIError:
             return Failed()
 
@@ -948,16 +948,9 @@ def _split_save(text: str) -> tuple[str, str | None]:
     return text[: found.start()], found.group(1)
 
 
-def _names(node: object) -> Iterator[str]:
-    """Every name a formula uses, as a variable or as a function it calls."""
-    if isinstance(node, ast.Name):
-        yield node.text
-        return
-    if isinstance(node, ast.Call):
-        yield node.func
-    if is_dataclass(node) and not isinstance(node, type):
-        for item in fields(node):
-            yield from _names(getattr(node, item.name))
-    elif isinstance(node, tuple):
-        for item in node:
-            yield from _names(item)
+def _worked(evaluator: Evaluator, node: ast.Expr) -> Value:
+    """A formula's value. A `Stop` in a function it calls leaves it none."""
+    try:
+        return evaluator.evaluated(node)
+    except Signal as signal:
+        raise TIError(errors.NO_VALUE_RETURNED) from signal

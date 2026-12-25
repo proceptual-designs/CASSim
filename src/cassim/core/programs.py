@@ -238,6 +238,10 @@ class Stopped(Signal):
     """`Stop`: the entry's programs all end here."""
 
 
+class Held(Signal):
+    """A program was called while a file was being opened, which runs none."""
+
+
 class NeedAnswer(Signal):
     """The program asks something that has no answer yet. The session puts back what the entry
     had changed, and the page runs it again with the answer (SDD-09)."""
@@ -259,16 +263,32 @@ class Dialogue:
     """What an entry's programs and the person say to each other: `printed` is what they have
     shown, a line each, and `answers` what was typed in their dialogs, in the order they ask.
     None for `answers` is an entry that cannot ask; None for one is a dialog cancelled.
-    `choices` are the ways that undecided tests are taken to go (`Session.each_way`)."""
+    `choices` are the ways that undecided tests are taken to go (`Session.each_way`).
+    `runs` says whether a program may be run: only from an entry. A graph, a cell or a Math Box
+    is worked out again unasked, so it may call a function but not a program. `ran` is set when
+    one has been."""
 
     def __init__(
         self,
         answers: Sequence[str | None] | None = None,
         choices: Mapping[Raw, bool] | None = None,
+        *,
+        runs: bool = False,
+        opening: bool = False,
     ) -> None:
+        self._runs, self._opening = runs, opening
+        self.ran = False
         self.choices = choices
         self._answers = None if answers is None else list(answers)
         self.printed: list[str] = []
+
+    def run_program(self, name: str) -> None:
+        """A program is about to run: refuse it where it may not."""
+        if self._opening:
+            raise Held(name)
+        if not self._runs:
+            raise TIError(errors.INVALID_IN_FUNCTION, hint=f"run {name} on a Calculator page")
+        self.ran = True
 
     def ask(self, question: Question) -> str | None:
         if self._answers is None:

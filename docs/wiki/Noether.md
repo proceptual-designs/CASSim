@@ -152,6 +152,8 @@ For anything longer than a line or two, use a Program Editor page: **Doc ▸ Ins
 
 A page holds one function or program.
 
+Programs run only from a Calculator page: a graph, a spreadsheet cell or a Math Box can use a function, but not run a program. Opening a document does not run its programs either. You see what they showed last time, with the variables as they left them; press Enter on the entry again to run it. An entry that says `Not run` came from a file with nothing saved for it.
+
 ### Symbols typed on a computer
 
 These can be typed as plain characters, and become the symbol when you press Enter. Text between quote marks is left as it is.
