@@ -128,6 +128,20 @@ Open it from **Menu ▸ NumSolve** (the Numeric Solver). It works out any letter
 
 Not built yet: Clear a-z.
 
+## DiffEq-Graph
+
+Open it from **Menu ▸ DiffEq-Graph** (Differential Equation Graph). It draws slope fields and solution curves.
+
+1. On the **DiffEq** tab, type the right side of the equation, such as `0.5y` for y' = 0.5y.
+2. On the **IC** tab, type a start point (xi, yi). **Add condition** gives another, and a tick chooses which curves are drawn.
+3. Tap **Draw**.
+
+- **Type** chooses the kind of equation: **1st** has a slope field; **2nd** takes x' and y' and has a phase plane; **Nth** takes y1', y2' and so on, and draws curves only. A second-order equation goes in as a system: for y'' = -y, type y1' = `y2` and y2' = `-y1`.
+- **Graphs** draws functions over the field, such as your own solution, to compare with the curve.
+- On the graph, drag to move the window. **Analysis ▸ Modify**, then a tap, adds a start point; **Select** drags one, and its curve follows; **Trace** reads points with the arrow keys.
+- **View Window** sets the window, the field (arrows, lines or none), how many arrows there are, and which way the curves run.
+- A curve stops where the solution does, such as at an asymptote. The curves are worked out numerically, so a traced value is approximate.
+
 ## Tutorials
 
 **CASSim ▸ Tutorials** puts a lesson beside the calculator, which goes to Handheld view while it is on. On a phone or in a narrow window the calculator keeps its full size and the lesson slides in over its screen from the right, down to the soft keyboard: tap **❯** to slide it away and the tab at the right edge to bring it back. During a lesson it slides away by itself as soon as you press a key or choose from a menu or toolbar (but not **Shift**, **CAPS**, the **Keyboard** key or the soft keyboard's tabs), so you can see what happened, and it stays away until you tap the tab. The tab says when a step is done (**Step 2 done · tap for step 3**) or the whole lesson is (**Lesson done · tap to see**), and after a key the step does not want it names the key to try for a moment. **Show me** slides it away as it starts pressing keys. There are 54 lessons, by topic. Each lesson is listed with its topic, such as **Algebra: Solve an equation**, and your own lessons with theirs under My tutorials. The topic choice above the list (it starts at **All topics**) lists one topic's lessons only, and is remembered for next time.
