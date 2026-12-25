@@ -310,6 +310,8 @@ cassim/device/lessons.py        Lesson, Step, Act, Done, Start, Challenge; Sessi
 cassim/device/lesson_file.py    the tutorial file: lessons read and written as JSON (section 15)
 cassim/device/tutorial_check.py the checker: a lesson's names against a device, its route played
 cassim/app/tutorials_panel.py   the panel and the phone strip: one for every app (SDD-15)
+cassim/app/lesson_panel.py      what every app's ui/tutorials.py does the same: the lesson chosen, progress,
+                                Check; on the calculators My tutorials and Show me's playback too
 cassim/app/my_tutorials.py      imported tutorials: Import, keep, list, Remove (section 15)
 devices/nspire/lessons.json     the Nspire's lessons, as a tutorial file
 devices/nspire/lessons.py       the run of an Nspire lesson, its named checks and vocabulary
