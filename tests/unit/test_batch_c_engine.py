@@ -109,4 +109,4 @@ def test_a_vector_with_no_angle_is_never_undef(vector: str) -> None:
     session = _session({"vector": vector})
     for typed in ("crossP([1,0,0],[0,1,0])", "[0,0]", "[0,0,0]", "[0,0,-2]", "[0,0,1]▶Sphere"):
         assert "undef" not in session.eval(typed).text, typed
-    assert session.eval("[0,0]").text == "[0 ∠0]"
+    assert session.eval("[0,0]").text == "[0 ∠R▶Pθ(0,0)]"  # run 13, AS23

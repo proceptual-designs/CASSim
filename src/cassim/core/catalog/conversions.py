@@ -8,7 +8,7 @@ from cassim.core.catalog.registry import Host, conversion, eager
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
 from cassim.core.parser import parse
-from cassim.core.settings import Angle, Domain, VectorFormat
+from cassim.core.settings import Angle, VectorFormat
 from cassim.core.valueops import (
     list_of,
     map_value,
@@ -255,14 +255,19 @@ def in_vector_format(host: Host, value: Value) -> Value:
     parts = [raw_of(cell) for cell in cells]
     angle = host.settings.angle
     if len(parts) == _SPACE_VECTOR_PARTS and vector is VectorFormat.SPHERICAL:
+        if all(part.is_zero for part in parts):
+            return value  # it has no direction (the device: "Non-real result", run 13, AS23)
         radius, *turns = cas.spherical(*parts)
         rest: list[Raw] = []
     else:
         radius, turn = cas.cylindrical(parts[0], parts[1])
         turns, rest = [turn], parts[2:]
+    written = ["∠" + _show(host, angles.from_radians(turn, angle)) for turn in turns]
+    if parts[0].is_zero and parts[1].is_zero:
+        written[0] = "∠R▶Pθ(0,0)"  # no direction in the plane, so no angle (run 13, AS23)
     shown = [
         _show(host, radius),
-        *("∠" + _show(host, angles.from_radians(turn, angle)) for turn in turns),
+        *written,
         *(_show(host, part) for part in rest),
     ]
     return Shown(value, f"[{';'.join(shown)}]" if column else _vector_row(shown))
@@ -315,8 +320,7 @@ def matrix_to_list(host: Host, args: list[Value]) -> Value:
 
 def _rewrite_as(target: str) -> Callable[[Host, Value, list[Value]], Value]:
     def run(host: Host, value: Value, args: list[Value]) -> Value:
-        real = host.settings.domain == Domain.REAL  # `sin(x)▶exp` stays (run 12, AN6)
-        return map_value(lambda v: Expr(cas.rewritten(raw_of(v), target, real=real)), value)
+        return map_value(lambda v: Expr(cas.rewritten(raw_of(v), target)), value)
 
     return run
 

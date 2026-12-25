@@ -55,7 +55,7 @@ def test_plain_float_and_the_longest_fix() -> None:
     [
         ("12345.678", "scientific", "1.23ᴇ4"),
         ("0.0009996", "scientific", "1.00ᴇ-3"),
-        ("12345.678", "engineering", "12.35ᴇ3"),
+        ("12345.678", "engineering", "12.3ᴇ3"),
         ("999999", "engineering", "1.00ᴇ6"),
         ("5", "scientific", "5.00ᴇ0"),
     ],
@@ -63,6 +63,7 @@ def test_plain_float_and_the_longest_fix() -> None:
 def test_fix_keeps_its_decimal_places_in_scientific_form(
     value: str, exp_format: str, shown: str
 ) -> None:
+    """Engineering has the same figures as Scientific (emulator run 13, AS2)."""
     assert decimal_text(Decimal(value), "fix2", exp_format) == shown
 
 

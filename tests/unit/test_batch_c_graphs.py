@@ -100,7 +100,7 @@ def test_a_sequence_with_no_first_term_replaces_what_the_calculator_had() -> Non
     _, graphs = _page(("sequence", "n^2", ""))
     assert graphs.session.eval("u1(5)").text == "25"
     graphs.submit(graphs.functions.index(_named(graphs, "u1")), "1/(n-1)", "")
-    assert graphs.session.eval("u1(5)").text == "0.25"
+    assert graphs.session.eval("u1(5)").text == "1/4"  # exact (emulator run 13, AS24)
     assert graphs.session.eval("u1(1)").text == "undef"
 
 

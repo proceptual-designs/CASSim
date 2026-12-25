@@ -240,6 +240,7 @@ class ResultPayload(TypedDict):
     full: str
     warnings: list[str]
     hint: str
+    unread: bool
 
 
 class Row(TypedDict):
@@ -741,6 +742,7 @@ class EngineCore:
                         "full": done.full,
                         "warnings": list(done.warnings),
                         "hint": done.hint,
+                        "unread": done.unread,
                     }
                 case "graph_compile":
                     graph_compiles.append(

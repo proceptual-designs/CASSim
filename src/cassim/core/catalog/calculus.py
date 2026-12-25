@@ -408,9 +408,10 @@ def euler(host: Host, args: tuple[ast.Expr, ...]) -> Value:
 @lazy("arcLen", 4)
 def arc_length(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     """`arcLen(Expr,Var,Start,End)`: the integral of √(1+(dy/dx)²) from Start to End; a list
-    of expressions gives a list of lengths. Where the slope is unbounded at an end the length
-    is a decimal, even in Auto mode: `arcLen(√(1-x^2),x,0,1)` is 1.5707963, not π/2 (emulator
-    run 12, AN5; that the unbounded slope is the reason is CASSim's reading of three cases)."""
+    of expressions gives a list of lengths. A length with π or an inverse trig function in it
+    is a decimal, even in Auto mode: `arcLen(√(1-x^2),x,0,1/2)` is 0.52359878, not π/6, while
+    √x and x² from 0 to 1 are exact (emulator runs 12 and 13, AN5 and AP5; that π is the
+    reason is CASSim's reading of four curves)."""
     expression, variable, low, high = args
     if isinstance(expression, ast.ListLit):
         return ListValue(
@@ -420,10 +421,6 @@ def arc_length(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     square = ast.Binary("^", slope, ast.Number("2"))
     length = ast.Call("√", (ast.Binary("+", ast.Number("1"), square),))
     integral = ast.Call("∫", (length, variable, low, high))
-    name = _name_of(host, variable)
-    steep = cas.unbounded_at(
-        _expression(host, slope, [name]),
-        cas.symbol(name),
-        (raw_of(host.expr(low)), raw_of(host.expr(high))),
-    )
-    return host.expr(ast.Call("approx", (integral,)) if steep else integral)
+    exact = host.expr(integral)
+    circular = isinstance(exact, Expr) and cas.has_circular_measure(exact.raw)
+    return host.expr(ast.Call("approx", (integral,))) if circular else exact

@@ -54,18 +54,15 @@ def _fix_text(value: Decimal, places: int) -> str:
 
 def _scaled_text(value: Decimal, places: int, *, engineering: bool, is_fix: bool) -> str:
     """Scientific form (one digit before the point) or engineering (exponent a multiple of 3),
-    with `places` significant digits, or as many decimal places in Fix."""
-    if is_fix:
-        digits = 1 + places + (value.adjusted() % _ENGINEERING_STEP if engineering else 0)
-        rounded = _round_significant(value, digits)
-    else:
-        rounded = _round_significant(value, places)
+    with `places` significant digits; Fix has one more, zeros and all, in both: `1.235ᴇ4` and
+    `12.35ᴇ3` in Fix 3 (emulator run 13, AS2)."""
+    rounded = _round_significant(value, places + 1 if is_fix else places)
     exponent = rounded.adjusted()
     if engineering:
         exponent -= exponent % _ENGINEERING_STEP
     mantissa = rounded.scaleb(-exponent)
     if is_fix:
-        fixed = mantissa.quantize(Decimal(1).scaleb(-places), ROUND_HALF_UP)
+        fixed = mantissa.quantize(Decimal(1).scaleb(min(0, mantissa.adjusted() - places)))
         return f"{_with_point(format(fixed, 'f'))}ᴇ{exponent}"
     return f"{_trimmed(mantissa)}ᴇ{exponent}"
 
@@ -76,7 +73,8 @@ def decimal_text(value: Decimal, digits: str, exp_format: str = "normal") -> str
     is_fix = digits.startswith("fix")
     places = int(digits.removeprefix("fix" if is_fix else "float") or _ALL_DIGITS)
     if value == 0:
-        return _with_point(format(Decimal(0).scaleb(-places), "f")) if is_fix else "0."
+        zero = _with_point(format(Decimal(0).scaleb(-places), "f")) if is_fix else "0."
+        return zero if exp_format == "normal" else f"{zero}ᴇ0"  # `0.ᴇ0` (run 13, AS3)
     if exp_format != "normal":
         engineering = exp_format == "engineering"
         return _scaled_text(value, places, engineering=engineering, is_fix=is_fix)

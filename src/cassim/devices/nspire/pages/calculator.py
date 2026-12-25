@@ -429,6 +429,9 @@ class Calculator:
     def finish(self, result: Result, text: str, approximate: bool) -> None:
         """Record an evaluated entry: history on success, an error dialog otherwise."""
         self.pending = None
+        if result.unread:  # a dialog alone, and the entry stays to be mended (run 13, AP6)
+            self.error = result.explained
+            return
         if result.error is not None:
             # a dialog, and the entry stays in the history with the message as a quoted string
             # after `Error: ` (emulator run 12, AN4: `"Error: Argument Error"`)

@@ -25,6 +25,9 @@ CASSim aims to be close enough not to confuse a student or teacher (decision 002
 | Long press on a touch screen | No menu (mouse; touch not seen) | A long press opens the context menu, since a touch screen has no right-click | run 11 L9 |
 | A dragged curve's numbers | The plot label rounds shorter than the entry line (`15.5` beside `15.49`); a dragged line's constant moves only in steps of 0.01 | One rounding for both, finer steps in a narrow window, so small moves still show | run 11 P2 |
 | The typed-bound box at the bottom edge | Clipped or hidden | Kept on the plot, so it is never cut off | run 11 P7 |
+| Equal answers written another way | `angle(3-4ⅈ)` is `(2·tan⁻¹(3/4)-π)/2`; `(3+4ⅈ)·t` is `3·t+4·t·ⅈ`; `x+y+h` keeps its order; ▶sin and ▶cos rewrite a whole sum over one denominator | `-tan⁻¹(4/3)`; `t·(3+4·ⅈ)`; `x+h+y`; each term rewritten alone. The values are equal, and correctness is judged by value | run 13 AS22, AC2, AC3, AP1 |
+| `+` and `·` on strings | `"x"+"y"` is `"y"+"x"`, left unevaluated | An error: `&` joins strings, and a sum of two is a mistake worth showing | run 13 AS20 |
+| The zero vector in Spherical | An error, "Non-real result" | The vector as it is, since it is a real vector with no direction | run 13 AS23 |
 | nfMax or nfMin with no true extremum | `nfMax(-ⅇ^(-x),x)` is `2301.`, where its numbers underflow, with an underflow warning | `1.ᴇ13`, where the search ends, with a warning that the value only approaches a limit | run 11 Q6 |
 | Data & Statistics prompt | Small grey text | The size of the axis names, greyed until a list is chosen, so the two axis boxes match (Simon, H2/H10) | SDD-07 |
 | A parametric or polar graph's t or θ range | Typed in boxes on the entry line (guidebook; to check, AB1) | A line under the entry that opens a dialog, as Window settings does, so the range is easy to change by touch | simulator-todo AB1 |

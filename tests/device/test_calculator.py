@@ -94,14 +94,28 @@ def test_ctrl_enter_and_keypad_ctrl_enter_give_the_decimal_result():
         assert page.history[0].approximate
 
 
+def test_an_entry_that_cannot_be_read_stays_on_its_line():
+    """Emulator run 13, AP6: `2+` gives the dialog alone, and the entry is there to be mended
+    (FR-CALC-007)."""
+    for keys in (("2", "+"), ("1", "/", "+")):
+        page = computer(*keys, "Enter")
+        assert page.error is not None
+        before = page.editor.linear()
+        page.perform(Binding("enter"))  # dismisses the dialog and does nothing else
+        assert page.error is None
+        assert page.editor.linear() == before
+        assert not page.editor.is_empty
+        assert not page.history
+
+
 def test_an_error_dialog_takes_the_next_key_and_the_entry_stays_in_the_history():
     """H1 j: after the dialog the history keeps the entry, its result the message in quotes."""
-    page = computer("2", "+", "/", "3", "Enter")
+    page = computer(*"getMode(9)", "Enter")
     assert page.error is not None
     page.perform(Binding("enter"))  # dismisses the dialog and does nothing else
     assert page.error is None
     assert page.editor.is_empty
-    assert page.history[-1].text == "2+/3"
+    assert page.history[-1].text == "getMode(9)"
     assert page.history[-1].result.text.startswith('"')
     assert page.history[-1].result.error is not None
 

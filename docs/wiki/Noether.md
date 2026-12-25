@@ -19,6 +19,8 @@ A new document opens on the **Add a page** list, as the handheld does: choose an
 
 Fractions, roots, powers and other templates appear as you would write them on paper. Use the arrow keys to move between the parts. The Templates menu has the full set.
 
+An entry that cannot be read, such as `2+`, shows a message and stays on the entry line, so you can mend it and press Enter again. An entry that can be read but has no answer, such as `getMode(9)`, goes into the history with its error beside it.
+
 ## Where things are
 
 - **Menu** (F2 on a computer, or the **menu** key): the current page's own menu. A Calculator page has Actions, Number, Algebra, Calculus and so on; a Graphs page has Window / zoom, Trace, Analyze graph and Table.

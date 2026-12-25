@@ -37,14 +37,19 @@ def expand(host: Host, args: list[Value]) -> Value:
     return map_value(each, args[0])
 
 
-def _product_text(powers: cas.PrimePowers) -> tuple[str, str]:
-    """Prime powers as a product, in linear text and in LaTeX: `2^3*3^2*5`."""
-    text = "*".join(f"{p}^{e}" if e > 1 else str(p) for p, e in powers)
-    latex = r" \cdot ".join(f"{p}^{{{e}}}" if e > 1 else str(p) for p, e in powers)
+def _product_text(powers: cas.PrimePowers, point: str = "") -> tuple[str, str]:
+    """Prime powers as a product, in linear text and in LaTeX: `2^3*3^2*5`, or with a `point`
+    `(2.)^3*(3.)^2*5.`."""
+
+    def base(p: int, e: int) -> str:
+        return f"({p}{point})" if point and e > 1 else f"{p}{point}"
+
+    text = "*".join(f"{base(p, e)}^{e}" if e > 1 else base(p, e) for p, e in powers)
+    latex = r" \cdot ".join(f"{base(p, e)}^{{{e}}}" if e > 1 else base(p, e) for p, e in powers)
     return text, latex
 
 
-def _factored_number(raw: Raw) -> Value | None:
+def _factored_number(raw: Raw) -> Shown | None:
     """A rational number factored into primes, kept unevaluated for display only (Reference
     Guide, factor(rationalNumber)): `2^3·3^2·5`, `-2^2·3`, `2^2·3/(5·7)`. None if there is
     nothing to factor."""
@@ -52,27 +57,30 @@ def _factored_number(raw: Raw) -> Value | None:
     if found is None:
         return None
     sign, top, bottom = found
-    text, latex = _product_text(top) if top else ("1", "1")
-    if bottom:
-        under, under_latex = _product_text(bottom)
-        text = f"{text}/({under})" if len(bottom) > 1 else f"{text}/{under}"
-        latex = rf"\frac{{{latex}}}{{{under_latex}}}"
-    if sign < 0:
-        text, latex = f"-{text}", f"-{latex}"
-    return Shown(Expr(raw), text, latex)
+
+    def written(point: str) -> tuple[str, str]:
+        text, latex = _product_text(top, point) if top else (f"1{point}", f"1{point}")
+        if bottom:
+            under, under_latex = _product_text(bottom, point)
+            text = f"{text}/({under})" if len(bottom) > 1 else f"{text}/{under}"
+            latex = rf"\frac{{{latex}}}{{{under_latex}}}"
+        return (f"-{text}", f"-{latex}") if sign < 0 else (text, latex)
+
+    # a fraction's approximate form was not seen on the device: it stays a decimal
+    return Shown(Expr(raw), *written(""), decimal=None if bottom else written("."))
 
 
 @eager("factor", 1, 2)
 def factor(host: Host, args: list[Value]) -> Value:
-    """`factor(expr[, var])`. An exact rational number is factored into primes, except in
-    Approximate mode, where it is a decimal [TBC: the handheld's Approximate form]."""
+    """`factor(expr[, var])`. An exact rational number is factored into primes, written as
+    decimals in Approximate mode: `(2.)^3·(3.)^2·5.` (emulator run 13, AP45)."""
 
     def each(value: Value) -> Value:
         raw = raw_of(value)
-        if host.settings.calc is not Calc.APPROXIMATE:
-            shown = _factored_number(raw)
-            if shown is not None:
-                return shown
+        approximate = host.settings.calc is Calc.APPROXIMATE
+        shown = _factored_number(cas.as_whole(raw) if approximate else raw)
+        if shown is not None:
+            return Shown(value, *shown.decimal) if approximate and shown.decimal else shown
         return Expr(cas.factor(raw))
 
     return map_value(each, args[0])

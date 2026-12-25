@@ -18,6 +18,7 @@ class Result:
     full: str = ""  # the text at 14 digits: what `Ans` stands for in a history line
     warnings: tuple[str, ...] = ()  # shown by the entry's warning triangle (FR-CALC-007)
     hint: str = ""  # with an error: what in particular is wrong, in CASSim's words
+    unread: bool = False  # an error found in reading the entry, before any of it was worked out
 
     @property
     def explained(self) -> str | None:

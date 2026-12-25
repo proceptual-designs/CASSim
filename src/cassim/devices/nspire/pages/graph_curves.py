@@ -12,6 +12,7 @@ import json
 import math
 import re
 from collections.abc import Mapping
+from fractions import Fraction
 from typing import TYPE_CHECKING, Any
 
 from cassim.device.engine import RemoteSession, graph_calc_op
@@ -33,6 +34,7 @@ DIFFEQ_SPAN = (-10.0, 10.0, 0.1)  # Plot Start, Plot End and Plot Step (R12-AF6)
 SEQUENCE_SPAN = (1.0, 99.0, 1.0)  # 1≤n≤99 nstep=1 (R12-AF1)
 _LABEL_NEAR = 0.08  # of the window: how near a label the graph is looked for
 _LABEL_X, _LABEL_Y = 0.75, 0.9  # the part of the window a label is best started in
+_MOST_DENOMINATOR = 10_000  # of a sequence's term written as a fraction
 _NOWHERE = 1e-6  # pixels
 _NEEDS_IT = "uses it."  # how the message for a missing sequence ends
 # y alone, a number before it or not: 0.5y
@@ -166,13 +168,14 @@ def define_sequences(graphs: Graphs) -> None:
         low, high, _ = entry.span
         every = dict(_each_term(graphs, entry))
         texts = []
+        # a decimal in the rule or the first terms makes the rest decimals
+        exact = "." not in entry.expression and all(v == int(v) for v in entry.initial)
         for n in range(int(low), min(int(high), int(low) + sequences.MAX_TERMS - 1) + 1):
             value = every.get(n)
             if value is None:
                 texts.append("undef")
                 continue
-            whole = value == int(value) and abs(value) < 1e15  # noqa: PLR2004 (exact)
-            texts.append(str(int(value)) if whole else repr(value).replace("e", "ᴇ"))
+            texts.append(_term_text(value, exact=exact))
         place = "n" if low == 1 else f"n-({int(low) - 1})"
         line = f"{entry.name}(n):={{{','.join(texts)}}}[{place}]"
         if line == entry.stored:
@@ -182,6 +185,17 @@ def define_sequences(graphs: Graphs) -> None:
             graphs.session.outbox.append(graph_calc_op(-1, line))
         else:
             graphs.session.eval(line)
+
+
+def _term_text(value: float, *, exact: bool) -> str:
+    """A term as the Calculator is given it: a whole number, a simple fraction where the rule
+    has no decimal in it (`u1(5)` is 1/4 for 1/(n-1): emulator run 13, AS24), or a decimal."""
+    if value == int(value) and abs(value) < 1e15:  # noqa: PLR2004 (exact)
+        return str(int(value))
+    near = Fraction(value).limit_denominator(_MOST_DENOMINATOR)
+    if exact and math.isclose(float(near), value, rel_tol=1e-14):
+        return f"{near.numerator}/{near.denominator}"
+    return repr(value).replace("e", "ᴇ")
 
 
 def _each_term(graphs: Graphs, entry: FunctionEntry) -> list[tuple[int, float]]:

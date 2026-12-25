@@ -98,15 +98,15 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-LANG-002 | Must | `tests/unit/test_lexer.py` |
 | FR-LANG-003 | Must | `tests/unit/test_printer.py` |
 | FR-LANG-004 | Must | `tests/unit/test_lexer.py` |
-| FR-EVAL-001 | Must | `tests/unit/test_batch_c_engine.py`, `tests/unit/test_empty_elements.py`, `tests/unit/test_engine_known_gaps.py` and 1 more |
-| FR-EVAL-002 | Must | `tests/unit/test_batch_c_engine.py`, `tests/unit/test_document_formats.py`, `tests/unit/test_engine_known_gaps.py` and 1 more |
+| FR-EVAL-001 | Must | `tests/unit/test_batch_c_engine.py`, `tests/unit/test_cas_run13.py`, `tests/unit/test_empty_elements.py` and 2 more |
+| FR-EVAL-002 | Must | `tests/unit/test_batch_c_engine.py`, `tests/unit/test_cas_run13.py`, `tests/unit/test_document_formats.py` and 2 more |
 | FR-EVAL-003 | Must | `tests/unit/test_session.py` |
 | FR-EVAL-004 | Must | `tests/unit/test_session.py` |
 | FR-EVAL-005 | Must | `tests/devices/nspire/test_error_overlay.py`, `tests/unit/test_internal_errors.py`, `tests/unit/test_lexer.py` |
 | FR-EVAL-006 | Must | `tests/app/test_spare_engine.py`, `tests/device/test_engine.py` |
 | FR-SCOPE-001 | Must | `tests/unit/test_scope.py` |
 | FR-SCOPE-002 | Must | `tests/device/test_document.py` |
-| FR-CAT-001 | Must | `tests/devices/classpad/test_classpad_main.py`, `tests/devices/classpad/test_classpad_matrices.py`, `tests/devices/nspire/test_calculator_factor.py` and 12 more |
+| FR-CAT-001 | Must | `tests/devices/classpad/test_classpad_main.py`, `tests/devices/classpad/test_classpad_matrices.py`, `tests/devices/nspire/test_calculator_factor.py` and 13 more |
 | FR-CAT-002 | Should | `tests/unit/test_conversions.py` |
 | FR-CAT-004 | Should | `tests/devices/nspire/test_calculator_menus.py`, `tests/devices/nspire/test_menus.py` |
 | FR-CAT-005 | Must | `tests/unit/test_ref_matrix.py` |
@@ -117,7 +117,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-CALC-004 | Must | `tests/app/test_math_canvas.py`, `tests/device/test_calculator.py`, `tests/device/test_click_place.py` and 27 more |
 | FR-CALC-005 | Must | `tests/device/test_history_run5.py`, `tests/device/test_math_layout.py`, `tests/device/test_templates.py` and 6 more |
 | FR-CALC-006 | Should | `tests/device/test_calculator.py`, `tests/device/test_history_run5.py` |
-| FR-CALC-007 | Should | `corpus/seed/034_real_complex_setting.yaml`, `tests/device/test_warning_triangle.py`, `tests/unit/test_batch_c_engine.py` and 10 more |
+| FR-CALC-007 | Should | `corpus/seed/034_real_complex_setting.yaml`, `tests/device/test_calculator.py`, `tests/device/test_warning_triangle.py` and 12 more |
 | FR-DOC-001 | Must | `tests/device/test_document.py`, `tests/device/test_spreadsheet_page.py`, `tests/devices/classpad/test_classpad_graph_memory.py` and 11 more |
 | FR-DOC-002 | Must | `tests/device/test_document.py`, `tests/devices/nspire/test_documents.py`, `tests/devices/nspire/test_entry_run8.py` and 1 more |
 | FR-DOC-003 | Must | `tests/device/test_serialize.py`, `tests/device/test_spreadsheet_page.py`, `tests/devices/classpad/test_classpad_dynamic.py` and 6 more |
