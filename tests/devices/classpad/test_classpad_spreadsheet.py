@@ -564,7 +564,7 @@ def test_the_graph_menu_greys_the_stacked_forms() -> None:
 def test_the_list_commands_the_dialect_lacks_are_greyed() -> None:
     """SDD-15 (Simon, 2026-12-15: commands not built are greyed, not hidden). Calc ▸
     List-Statistics and List-Calculation type a command only when the ClassPad dialect has it,
-    as Main's Action menu does: Q1 typed `Q1(`, which came back unevaluated. The sheet's own
+    as Main's Action menu does. Quartile 1 is `Q₁(`, as on the device (check 6 AU6). The sheet's own
     Cell-Calculation functions all type."""
     from cassim.devices.classpad.menus import READY  # noqa: PLC0415
     from cassim.devices.classpad.ui.spreadsheet_view import MENUS  # noqa: PLC0415
@@ -576,9 +576,10 @@ def test_the_list_commands_the_dialect_lacks_are_greyed() -> None:
     ]  # fmt: skip
     for name in ("List-Statistics", "List-Calculation"):
         for item in calc[name]:
-            assert item.action == (f"insert:{item.label}(" if item.label in READY else "")
+            built = item.label in READY or item.label == "⊿list"
+            assert item.action == (f"insert:{item.label}(" if built else "")
     actions = {c.label: c.action for c in calc["List-Statistics"]}
-    assert (actions["mean"], actions["Q1"]) == ("insert:mean(", "")
+    assert (actions["mean"], actions["Q₁"]) == ("insert:mean(", "insert:Q₁(")
 
 
 def test_a_key_typed_on_a_selected_cell_replaces_its_entry() -> None:

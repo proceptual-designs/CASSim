@@ -99,6 +99,7 @@ class Found:
     value: float | None = None  # ∫dx
     lower: float | None = None  # ∫dx, fMax, fMin: the bounds given
     upper: float | None = None
+    text: str = ""  # its readout when it is not `xc=… yc=…` (a polar or parametric line)
 
 
 def solve(
@@ -151,7 +152,7 @@ def readout(action: str, found: Found) -> str:
     if action == "integral" and found.value is not None:
         bounds = f"Lower={number(found.lower or 0.0)}   Upper={number(found.upper or 0.0)}"
         return f"{bounds}\n∫dx={number(found.value)}"
-    return f"xc={number(found.x)}   yc={number(found.y)}"
+    return found.text or f"xc={number(found.x)}   yc={number(found.y)}"
 
 
 def point_label(found: Found) -> str:

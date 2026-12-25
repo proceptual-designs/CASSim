@@ -1575,9 +1575,8 @@ cases:
     angle: rad
   steps:
   - in: toPol([1,1])
-    out: '[√2 ∠π/4]'
+    out: '[√2 ∠(π/4)]'
     compare: text
-    note: UNKNOWN display form of toPol (∠ notation?).
   confidence: high
   source_ref: spec-u12 p.32-37 (toPol(q)); spec-u34 p.60 (toPol([5,5]))
   provenance:

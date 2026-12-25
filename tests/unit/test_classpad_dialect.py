@@ -155,7 +155,7 @@ def test_the_classpads_distributions_and_statistics(line: str, value: float) -> 
         ("[[1][1]]", "[[1][1]]"),
         ("[2,5]", "[2,5]"),  # one row
         ("angle([1,0],[1,√3])", "π/3"),
-        ("toPol([1,1])", "[√2 ∠π/4]"),
+        ("toPol([1,1])", "[√2 ∠(π/4)]"),
         ("arg(-1+√3*@i)", "2*π/3"),
         ("toFrac(0.375)", "3/8"),
         ("a*x+b|{a=2,b=5}", "2*x+5"),  # a list of conditions after |

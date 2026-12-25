@@ -699,7 +699,7 @@ def test_action_inserts_a_command_at_the_caret() -> None:
     page: Any = app.page
     page.run_tasks()
     assert (app.entry.value, app.selection) == ("factor(x^2-1", (7, 7))
-    assert menu_item(app.action_menu, "Advanced", "laplace").disabled  # not built yet
+    assert menu_item(app.action_menu, "Command", "DispStat").disabled  # not built yet
 
 
 def test_placed_replaces_the_selection_or_goes_in_at_the_caret() -> None:

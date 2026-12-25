@@ -46,7 +46,8 @@ SYNTAX = Syntax(
     commands=MappingProxyType({name.casefold(): name for name in _COMMANDS.split()}),
     number=r"0[bB][01]+|0[hH][0-9a-fA-F]+|(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:(?:ᴇ|@E)[+-]?[0-9]+)?",
     dms=r"""[0-9]+(?:\.[0-9]*)?(?:°|@d)[0-9]+(?:\.[0-9]*)?'(?:[0-9]+(?:\.[0-9]*)?")?""",
-    inverse_name=r"(?:sin|cos|tan|sec|csc|cot)h?⁻¹",
+    # and the two commands whose names have a sign no other name may (check 6 AU6, AU8)
+    inverse_name=r"(?:sin|cos|tan|sec|csc|cot)h?⁻¹|Q[₁₃](?=\()|⊿list(?=\()",
     caret_inverse=r"(sin|cos|tan|sec|csc|cot)(h?)\^(?:-1|\(-1\))(?=\()",
     arrow_name=r"(?!)",  # the ClassPad has no names with an arrow inside
     prefix_roots=True,  # `√3`, `√2/2` (digest 5)

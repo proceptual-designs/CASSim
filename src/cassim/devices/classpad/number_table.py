@@ -79,21 +79,28 @@ class Column:
 
     name: str
     values: tuple[float | None, ...]
+    graph: str = ""  # the Graph Editor's line it belongs to; "" for the variable's column
 
 
 def columns(
     table_input: TableInput,
     graphs: Sequence[tuple[str, Function]],
     typed: Mapping[int, float] | None = None,
+    *,
+    variable: str = "x",
+    lines: Sequence[str] = (),
 ) -> list[Column]:
-    """The x column, then one for each graph given (name and function), in order. `typed`
-    holds the x values typed over rows (row: x)."""
+    """The column of `variable` (x, θ, t or y), then one for each graph given (name and
+    function), in order, with the editor's line it is from in `lines`. `typed` holds the
+    values typed over rows (row: x)."""
     xs = table_input.xs()
     for row, x in (typed or {}).items():
         if 0 <= row < len(xs):
             xs[row] = x
-    found = [Column("x", tuple(xs))]
-    found.extend(Column(name, tuple(_value(function, x) for x in xs)) for name, function in graphs)
+    found = [Column(variable, tuple(xs))]
+    for at, (name, function) in enumerate(graphs):
+        line = lines[at] if at < len(lines) else name
+        found.append(Column(name, tuple(_value(function, x) for x in xs), line))
     return found
 
 
