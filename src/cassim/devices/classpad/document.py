@@ -25,6 +25,8 @@ from cassim.devices.classpad.graph_table import (
     COLOURS,
     NORMAL,
     OLD_STYLES,
+    SHEET_NAME_LENGTH,
+    SHEET_NAMES,
     START_FORMAT,
     STYLES,
     TYPES,
@@ -70,6 +72,8 @@ class Saved:
     verify: dict[str, Any] = field(default_factory=dict)  # Verify's lines
     conics: dict[str, Any] = field(default_factory=dict)  # the Conics editor
     eactivity: dict[str, Any] = field(default_factory=dict)  # eActivity's rows
+    sheet: int = 0  # the Graph Editor's sheet in front, from 0
+    sheet_names: tuple[tuple[int, str], ...] = ()  # those not named as they started
 
     @property
     def labels(self) -> bool:
@@ -119,6 +123,8 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     graph_format: GraphFormat = START_FORMAT,
     theta: tuple[float, float, float] | None = None,
     sliders: Iterable[tuple[str, float]] = (),
+    sheet: int = 0,
+    sheet_names: Iterable[tuple[int, str]] = (),
     variables: dict[str, str] | None = None,
     statistics: dict[str, Any] | None = None,
     sequence: dict[str, Any] | None = None,
@@ -149,6 +155,10 @@ def dumps(  # noqa: PLR0913  (each part of the document)
         graph_table["theta"] = list(theta)
     if bars := [list(bar) for bar in sliders]:  # Dynamic Graph's
         graph_table["sliders"] = bars
+    if sheet:
+        graph_table["sheet"] = sheet
+    if names := [list(each) for each in sheet_names]:
+        graph_table["sheet_names"] = names
     kept = {
         key: value
         for key, value in dataclasses.asdict(graph_format).items()
@@ -233,6 +243,7 @@ def loads(text: str) -> Saved:
         _statistics(data.get("verify")),
         _statistics(data.get("conics")),
         _statistics(data.get("eactivity")),
+        *_sheets(part),
     )
 
 
@@ -339,7 +350,25 @@ def _entries(main: dict[str, Any]) -> tuple[str, ...]:
     return tuple(entries[-LIMIT:])
 
 
-_GRAPH_NAME = re.compile(r"y([1-9]|1\d|20)")
+_GRAPH_NAME = re.compile(r"y([1-9]|[1-9]\d|100)")  # five sheets of 20
+
+
+def _sheets(part: dict[str, Any]) -> tuple[int, tuple[tuple[int, str], ...]]:
+    """The Graph Editor's sheet in front and the sheets' names."""
+    front, names = part.get("sheet", 0), part.get("sheet_names", [])
+    places = range(len(SHEET_NAMES))
+    if type(front) is not int or front not in places or not isinstance(names, list):
+        msg = "the Graph Editor's sheets are damaged"
+        raise DocumentFileError(msg)
+    found: list[tuple[int, str]] = []
+    for each in names:
+        match each:
+            case [int(at), str(name)] if at in places and name.strip():
+                found.append((int(at), name.strip()[:SHEET_NAME_LENGTH]))
+            case _:
+                msg = "the Graph Editor's sheets are damaged"
+                raise DocumentFileError(msg)
+    return front, tuple(found)
 
 
 def _graph_table(

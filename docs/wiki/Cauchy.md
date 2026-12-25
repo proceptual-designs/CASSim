@@ -30,6 +30,7 @@ Some commands are spelt as the ClassPad spells them, not as the TI-Nspire does: 
 Choose Graph & Table from the icon panel's **Menu**.
 
 - **The Graph Editor** has lines `y1` to `y20`. Type a function in x and press EXE: the line is stored and ticked and the next line is selected, but nothing is drawn yet. Tap the draw button (the toolbar's first button), or tap the graph, to draw every ticked line; untick a line to hide it at the next draw. Each line can be used in Main too: `y1(2.5)`. Over the graph, Edit ▸ Clear All asks *Are you sure?* and clears the graph until it is drawn again; the Graph Editor keeps its lines.
+- **Sheets.** The Graph Editor has five sheets of 20 lines, on the tabs over it: Sheet2 starts at `y21`, Sheet3 at `y41`, and so on. Tap a tab to bring its sheet to the front; only that sheet's lines are drawn, but Main can use the lines of any sheet. Tap the tab in front to give the sheet a name; ◆ ▸ Sheet ▸ Default Name puts `Sheet1` back, and Clear Sheet empties that sheet alone (Edit ▸ Clear All empties all five).
 - **Line types.** The ▼ beside the toolbar's `y=` button opens the device's palette of the 13 line types. Choose one for the selected line: `r=` (polar, in θ), `xt=` (parametric, in t: after EXE a `yt` row appears below for y), `x=` (x in terms of y) and the inequalities `y>`, `y<`, `y≥`, `y≤`, `x>`, `x<`, `x≥` and `x≤` (the region is shaded; a strict one has a dotted edge). The line's name changes (`r6`, `xt7`, `x8`) and the next empty line takes the same type. `y◆` shades between two functions: type `{x^2-4,x}|-1<x<2`, the lower function, the upper, then the x values. ◆ ▸ Draw Shade asks for the four parts and writes the line for you.
 - **Sliders.** Put letters in a graph, such as `a·x^2+b`, then choose ◆ ▸ Dynamic Graph. Each letter gets a bar from -10 to 10, starting at 1. Drag the knob, tap the track or press ◀ and ▶, and the graph follows. ✕ takes the bars away; the letters keep their values.
 - **Modify** (Analysis ▸ Modify) changes one number of a `y=` graph's formula. The formula shows under the graph with the last number marked: press ◀ or ▶ to change it by 1 and watch the graph. Tap another number to change that one, or press EXE to go to the one before; ▲ and ▼ change graph. The graph as it was stays beside the new one. Modify does not change the Graph Editor: press Copy to keep the new formula, and Esc to stop.
@@ -224,6 +225,6 @@ How they work:
 
 - The other applications (Geometry, 3D Graph, Probability, Picture Plot and Program).
 - The Catalog's Program commands (greyed there), the Action menu's DispStat and Clear_a_z, and the Assistant mode (Alg is always on).
-- The Graph Editor's other sheets, and Trace moving along a linked table.
+- Trace moving along a linked table.
 
 Greyed menu items are on the device but not in CASSim yet. The [[Roadmap]] says what is coming.
