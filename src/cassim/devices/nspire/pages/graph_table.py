@@ -162,7 +162,7 @@ def problem_functions(problem: Problem) -> list[FunctionEntry]:
 
     found = {
         entry.name: entry
-        for page in problem.pages
+        for page in problem.apps
         if (graphs := graphs_of(page)) is not None
         for entry in graphs.functions
         if _has_values(entry)

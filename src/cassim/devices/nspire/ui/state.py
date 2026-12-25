@@ -59,7 +59,8 @@ from cassim.devices.nspire.pages.statistics import REGRESSIONS, Statistics, stat
 from cassim.devices.nspire.pages.statistics_axis import key as statistics_axis_key
 from cassim.devices.nspire.pages.statistics_axis import perform as statistics_axis_tap
 from cassim.devices.nspire.screen import Screen, render
-from cassim.doc.document import Document, Page
+from cassim.devices.nspire.ui.page_layout import FILL, PageLayout
+from cassim.doc.document import EMPTY, Document, Page
 from cassim.graph.sampling import Window
 from cassim.stats.plots import PlotType
 
@@ -482,6 +483,7 @@ class AppState:
         self.show_dialog: Callable[[str], None] | None = None  # set by the GUI: named dialogs
         self.show_wizard: Callable[[Wizard], None] | None = None  # set by the GUI: field dialogs
         self.menu: MenuState | None = None
+        self.layout = PageLayout()  # Doc > Page layout
         self._graphs_context = "plot"  # what a Graphs context menu was last opened on
         self._prepared: object = None  # the page the last drawing was prepared for
         self._catalog_at: list[int] = []  # the Catalog's tab and row, where it opens next time
@@ -545,7 +547,7 @@ class AppState:
     def replace_document(self, document: Document) -> None:
         """Open another document (a new one, a file or the autosave) and close any menu."""
         self.document = document
-        self.menu = None
+        self.menu = self.layout.mode = None
         self.form = self.screen_form = self._reopen = None  # its dialogs go with it
         self.sorting = False
         self.keypad_keys.pending = ""
@@ -577,18 +579,21 @@ class AppState:
     def prepare(self) -> None:
         """Before drawing: the current sheet takes the engine's replies and asks for the cells
         it shows; a dialog it wants opened is opened."""
-        for page in self.document.problems[self.document.problem].pages:
+        for page in self.document.problems[self.document.problem].apps:
             if (graphs_page := graphs_of(page)) is not None:
                 graphs_page.follow_angle()
         graphs_page = self.graphs
         if graphs_page is not None and graphs_page.tools.request is not None:
             self._graphs_request(graphs_page)
+        for place in self.layout.others(self.document):
+            with self.layout.looking_at(self.document, place) as pane:
+                self.layout.update(pane)
         sheet = self.sheet
         if sheet is not None:
             sheet.update()
             self._place_shade_pages(sheet)
             self._open_sheet_wizard(sheet)
-            for page in self.document.problems[self.document.problem].pages:
+            for page in self.document.problems[self.document.problem].apps:
                 functions = graphs_of(page)  # its function table (ctrl+T) shows them
                 if functions is not None:
                     functions.take_functions()
@@ -632,7 +637,10 @@ class AppState:
                 )
                 if found is None:
                     continue
-                home = next((q for q, page in enumerate(pages) if page.model is sheet), None)
+                home = next(
+                    (q for q, page in enumerate(pages) if any(a.model is sheet for a in page.apps)),
+                    None,
+                )
                 document.go(p, found)
                 document.forget_page(document.current)  # no document undo brings it back
                 document.delete_page(remember=False)
@@ -660,7 +668,7 @@ class AppState:
         """After pages are added, deleted, moved or brought back: each Problem's engine keeps
         exactly the sheets of its pages (a deleted sheet frees the lists it linked)."""
         for problem in self.document.problems:
-            sheets = [page.model for page in problem.pages if isinstance(page.model, Spreadsheet)]
+            sheets = [page.model for page in problem.apps if isinstance(page.model, Spreadsheet)]
             link_for(problem.session).retain(sheets)
 
     def _open_sheet_wizard(self, sheet: Spreadsheet) -> None:
@@ -713,6 +721,10 @@ class AppState:
         document.problem = document.page = 0
         if self.on_new_document is not None:
             self.on_new_document()  # still a new document: nothing to save yet
+
+    def _fill_pane(self, kind: PageKind) -> None:
+        if self.document.current.type is EMPTY:
+            self.document.fill_pane(kind)
 
     def screen(self) -> Screen:
         view = self.menu.view() if self.menu is not None and self.menu.open else None
@@ -1280,6 +1292,8 @@ class AppState:
 
     def _shell_action(self, binding: Binding) -> bool:
         """Caps lock, menus and dialogs, which belong to the shell and not to a page."""
+        if self.layout.key(self.document, binding):
+            return True
         if binding.action == "caps":
             self.caps = not self.caps
         elif self.menu is not None and self.menu.open:
@@ -1349,6 +1363,7 @@ class AppState:
                         in {
                             "variables",
                             "cassim",
+                            "doc",
                             "graphs_history",
                             "menu_sheet",
                             "menu_graphs",
@@ -1412,25 +1427,34 @@ class AppState:
         else:
             document.go(problem, page)
 
+    def _page_menu(self) -> str | None:
+        """The menu of the application in use."""
+        if self.document.current.type is EMPTY:
+            return FILL  # an empty pane: its application is chosen
+        if self.sheet is not None:
+            return "menu_sheet" if self.sheet_table() is None else graph_table.MENU
+        if self.statistics is not None:
+            return "menu_statistics"
+        if self.graphs is not None:
+            # with the table focused, the table's own menu (graphs3 D28)
+            table = self.graphs.table
+            return graph_table.MENU if table is not None and table.focused else "menu_graphs"
+        if self.notes is not None:
+            return "menu_notes"
+        return None if calculator_of(self.document.current) is None else "menu"
+
     def _menu_root(self, name: str) -> MenuItem | None:
         if name == "menu":
-            if self.sheet is not None:
-                name = "menu_sheet" if self.sheet_table() is None else graph_table.MENU
-            elif self.statistics is not None:
-                name = "menu_statistics"
-            elif self.graphs is not None:
-                # with the table focused, the table's own menu (graphs3 D28)
-                table = self.graphs.table
-                name = graph_table.MENU if table is not None and table.focused else "menu_graphs"
-            elif self.notes is not None:
-                name = "menu_notes"
-            elif calculator_of(self.document.current) is None:
+            found = self._page_menu()
+            if found is None:
                 return None  # a page CASSim has not built yet has no Menu
+            name = found
         if name == "cassim" and self.cassim_menu is not None:
             return self.cassim_menu()
         if name == "menu_statistics" or name.startswith("statistics_"):
             return self._statistics_menu(name)
         built = {
+            "doc": lambda: self.layout.menu(self.document),
             "graphs_history": self._graphs_history_menu,
             "menu_graphs": self._graphs_menu,
             "menu_notes": self._notes_menu,
@@ -2453,12 +2477,16 @@ class AppState:
             self.run(chosen)
 
     def _document_action(self, binding: Binding) -> bool:
-        if binding.action in ("undo", "redo"):
-            return self._move_first(binding.action)
         document = self.document
+        if binding.action in ("undo", "redo"):
+            if document.current.type is EMPTY:  # an empty pane has no steps of its own
+                (document.undo if binding.action == "undo" else document.redo)()
+                self.retain_sheets()
+                return True
+            return self._move_first(binding.action)
         kind = (
             PageKind(binding.arg or PageKind.CALCULATOR)
-            if binding.action.startswith(("add", "first_page"))
+            if binding.action.startswith(("add", "first_page", FILL))
             else None
         )
         steps = int(binding.arg or 1) if binding.action.startswith("move") else 0
@@ -2468,6 +2496,8 @@ class AppState:
             ),
             "add_problem": lambda: document.add_problem(kind or PageKind.CALCULATOR),
             "first_page": lambda: self._first_page(kind or PageKind.CALCULATOR),
+            "fill_pane": lambda: self._fill_pane(kind or PageKind.CALCULATOR),
+            "page_layout": lambda: self.layout.perform(document, binding.arg),
             "delete_page": document.delete_page,
             "next_page": lambda: self._turn_page(1),
             "prev_page": lambda: self._turn_page(-1),

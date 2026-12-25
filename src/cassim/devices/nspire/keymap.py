@@ -104,10 +104,15 @@ HANDHELD: Keymap = {
     "ctrl+2": Binding("end"),
     "ctrl+7": Binding("first_line"),  # the first history row (S5 b)
     "ctrl+1": Binding("last_line"),  # back to the entry line (S5 b2)
+    "ctrl+tab": Binding("page_layout", "next"),  # the next pane of a split page
     "ctrl+menu": Binding("context_menu"),  # a sheet's context menu
 }
 
 COMPUTER: Keymap = {
+    "ctrl+k": Binding("page_layout", "next"),  # Select app: the next pane of a split page
+    "ctrl+Tab": Binding("page_layout", "next"),  # in a browser's tab, the browser's own
+    "ctrl+4": Binding("page_layout", "group"),
+    "ctrl+6": Binding("page_layout", "ungroup"),
     # Lists & Spreadsheet (check 6, E10, E23); other pages ignore them
     "ctrl+g": Binding("goto"),
     "ctrl+r": Binding("recalculate"),

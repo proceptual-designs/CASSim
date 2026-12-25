@@ -940,6 +940,7 @@ DOC = MenuItem(
         sub(
             "Page layout",
             "5",
+            # made for the page as it is when the menu opens (`ui/page_layout.py`)
             todo("Custom split", "1"),
             todo_sub("Select layout", "2", "Layout 1", "Layout 2", "Layout 3"),
             todo("Select app", "3"),
@@ -1425,6 +1426,7 @@ ADD_PAGE = _app_picker("add_page", "Add a page")
 # A new document's first page: the same list, which makes page 1.1 that application (Simon,
 # 2026-11-30: the device opens a new document on this list, not on a Calculator)
 FIRST_PAGE = _app_picker("first_page", "Add a page")
+FILL_PANE = _app_picker("fill_pane", "Add an application")  # an empty pane of a split page
 ADD_PROBLEM = _app_picker("add_problem", "Add a Problem")
 
 MENUS = {
@@ -1434,6 +1436,7 @@ MENUS = {
     "add_page": ADD_PAGE,
     "add_problem": ADD_PROBLEM,
     "first_page": FIRST_PAGE,
+    "fill_pane": FILL_PANE,
     "sheet_cell": SHEET_CELL,
     "sheet_block": SHEET_BLOCK,
     "sheet_row": SHEET_ROW,

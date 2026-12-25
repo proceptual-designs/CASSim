@@ -1506,7 +1506,7 @@ class App:
         calculator = next(
             (
                 model
-                for page in problem.pages
+                for page in problem.apps
                 if (model := calculator_of(page)) is not None
                 and model.pending is None
                 and model.error is None

@@ -387,6 +387,7 @@ class Graphs:
         self.session = session
         self._angle = session.settings.angle  # the unit its graphs were compiled in
         self.number = next(_NUMBERS)  # in the names its replies come back by (`_reply_name`)
+        self.calculating: set[int] = set()  # text objects whose answers the engine is to send
         # The Problem's Graphs pages, this one too: a sequence may use one on another page
         self.pages: Callable[[], list[Graphs]] = lambda: [self]
         self.clipboard = clipboard if clipboard is not None else Clipboard()
@@ -916,11 +917,14 @@ class Graphs:
         graph_sliders.follow(self)
         if not isinstance(self.session, RemoteSession):
             return
-        # a Notes page's Math Box answers are left for it (`notes.REPLY_BASE`)
+        # a Notes page's Math Box answers are left for it (`notes.REPLY_BASE`), and a text
+        # object's for the Graphs page that asked, as two can be on a split page
         inbox = self.session.graph_calc_inbox
-        calculated = [reply for reply in inbox if reply["index"] < notes.REPLY_BASE]
-        inbox[:] = [reply for reply in inbox if reply["index"] >= notes.REPLY_BASE]
-        lists = [reply for reply in calculated if reply["index"] >= SCATTER_REPLIES]
+        lists = [reply for reply in inbox if SCATTER_REPLIES <= reply["index"] < notes.REPLY_BASE]
+        calculated = [reply for reply in inbox if reply["index"] in self.calculating]
+        taken = {-1, *(reply["index"] for reply in (*lists, *calculated))}
+        inbox[:] = [reply for reply in inbox if reply["index"] not in taken]
+        self.calculating -= taken
         self._take_lists(lists)
         for reply in calculated:
             graph_actions.place_calculation(self, reply["index"], reply["text"])
@@ -1708,7 +1712,7 @@ def _grid_shapes(
 def new_graphs(problem: Problem) -> Graphs:
     reserved = tuple(
         entry.name
-        for page in problem.pages
+        for page in problem.apps
         if (graphs := graphs_of(page)) is not None
         for entry in graphs.functions
         if entry.expression
@@ -1718,7 +1722,7 @@ def new_graphs(problem: Problem) -> Graphs:
 
     def pages() -> list[Graphs]:
         found = [made]
-        for page in problem.pages:
+        for page in problem.apps:
             each = graphs_of(page)
             if each is not None and each is not made:
                 found.append(each)
