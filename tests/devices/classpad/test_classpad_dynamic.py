@@ -136,3 +136,16 @@ def test_a_damaged_bar_is_left_out() -> None:
     saved = [["a", 2], ["a", 3], ["x", 1], ["sin", 1], ["b", "2"], ["c"], ["d", 99], ["2", 1], 5]
     assert [(s.name, s.value) for s in dynamic.load(saved)] == [("a", 2), ("d", 10)]
     assert dynamic.load(None) == []
+
+
+def test_the_arrows_are_named_buttons() -> None:
+    """A screen reader finds each arrow, and it moves its own bar."""
+    app = opened(LINE)
+    box: Any = app.slider_box.content
+    rows = box.controls[0].controls
+    buttons = {c.label: c.content for row in rows for c in row.controls if hasattr(c, "button")}
+    assert list(buttons) == ["a down by 1", "a up by 1", "b down by 1", "b up by 1"]
+    buttons["a up by 1"].on_click(None)
+    buttons["b down by 1"].on_click(None)
+    settle(app)
+    assert [s.value for s in app.sliders] == [2, 0]

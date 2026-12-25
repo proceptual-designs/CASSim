@@ -1527,7 +1527,7 @@ class ClassPadApp:
         colour = theme.screen_text
 
         def small(text: str, tip: str, press: Callable[[], None]) -> ft.Control:
-            return ft.Container(
+            key = ft.Container(
                 ft.Text(text, size=size, color=colour),
                 width=px(24),
                 height=tall,
@@ -1536,6 +1536,7 @@ class ClassPadApp:
                 on_click=lambda _: press(),
                 ink=True,
             )
+            return ft.Semantics(content=key, button=True, label=tip)  # a screen reader's button
 
         def row(slider: dynamic.Slider) -> ft.Control:
             name = slider.name
