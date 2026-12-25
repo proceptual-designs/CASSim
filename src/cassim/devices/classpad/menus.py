@@ -500,7 +500,7 @@ GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
         (
             MORE,
             (
-                Choice("Dynamic Graph"),
+                Choice("Dynamic Graph", "dynamic"),
                 Choice("Draw Shade", "draw_shade"),
                 Choice("Built-In"),
                 Choice(
@@ -529,7 +529,7 @@ GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
                 Choice("Save Picture"),
                 Choice("Clear Picture"),
                 Choice("Fade I/O"),
-                Choice("Dynamic Graph"),
+                Choice("Dynamic Graph", "dynamic"),
                 Choice("Draw Shade", "draw_shade"),
                 Choice("ReDraw", "redraw"),
             ),
