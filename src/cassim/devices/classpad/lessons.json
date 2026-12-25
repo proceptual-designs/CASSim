@@ -1045,6 +1045,110 @@
       }
     },
     {
+      "id": "a-graph-inside-a-worksheet",
+      "title": "A graph inside a worksheet",
+      "topic": "Functions and graphs",
+      "course": [
+        "methods",
+        "specialist",
+        "general"
+      ],
+      "problem": "Make a page that solves x² − 4 = 0 and has the graph of y = x² − 4 beside the answer.",
+      "start": {
+        "pages": [
+          "eactivity"
+        ]
+      },
+      "steps": [
+        {
+          "say": "Type solve(x^2-4=0,x) and press [EXE].",
+          "do": [
+            {
+              "type": "solve(x^2-4=0,x)"
+            },
+            {
+              "key": "EXE"
+            }
+          ],
+          "done": {
+            "holds": "row=1={x=-2,x=2}"
+          },
+          "expect": "{x=-2,x=2}"
+        },
+        {
+          "say": "Choose Insert, Strip(1), then Graph Editor.",
+          "do": [
+            {
+              "menu": [
+                "Insert",
+                "Strip(1)",
+                "Graph Editor"
+              ]
+            }
+          ],
+          "why": "The strip opens Graph & Table with its own lines. What you had there before is kept, and comes back when the strip closes."
+        },
+        {
+          "say": "Type x^2-4 and press [EXE].",
+          "do": [
+            {
+              "type": "x^2-4"
+            },
+            {
+              "key": "EXE"
+            }
+          ],
+          "done": {
+            "holds": "y1=x^2-4"
+          }
+        },
+        {
+          "say": "Tap Draw.",
+          "do": [
+            {
+              "tap": "Draw"
+            }
+          ],
+          "done": {
+            "holds": "drawn=y1"
+          },
+          "why": "The graph crosses the x-axis at −2 and 2, the two solutions."
+        },
+        {
+          "say": "Tap ✕ to go back to the page.",
+          "do": [
+            {
+              "tap": "Close the strip"
+            }
+          ],
+          "why": "The strip keeps its graph. Tap its button to see it again."
+        }
+      ],
+      "challenge": {
+        "problem": "On an empty page, put a Graph Editor strip and draw y = x² − 9 in it.",
+        "check": "drawn=y1; y1=x^2-9",
+        "answer": [
+          {
+            "menu": [
+              "Insert",
+              "Strip(1)",
+              "Graph Editor"
+            ]
+          },
+          {
+            "type": "x^2-9"
+          },
+          {
+            "key": "EXE"
+          },
+          {
+            "tap": "Draw"
+          }
+        ],
+        "hint": "Insert, Strip(1), Graph Editor. Type x^2-9, press [EXE] and tap Draw."
+      }
+    },
+    {
       "id": "where-a-graph-rises-and-bends",
       "title": "Where a graph rises and bends",
       "topic": "Functions and graphs",

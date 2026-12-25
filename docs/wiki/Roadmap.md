@@ -46,7 +46,9 @@ This page is a plain summary of what CASSim has, what comes next and what is pla
   - Statistics and Spreadsheet: ANOVA and the χ² tests, residuals, Trace on stat graphs, inserting, deleting and sorting rows and columns, number formats, stacked graphs and CSV files
   - Sequence's cobweb diagram and Financial's bond calculation
   - twelve more lessons
-- **Cauchy,** still to come: the rest of Graph & Table (the other sheets, Link Trace, the summary table), and more eActivity strips
+  - Graph & Table's five sheets, Graph Memory, the Summary Table and Link
+  - eActivity strips for Graph & Table, Spreadsheet, Financial and Sequence
+- **Cauchy,** still to come: Trace along a linked table, and the other eActivity strips
 - **Pseudocode & Python:** complex numbers (a Real or Complex setting, exact answers such as `5+5ⅈ`, and ⅈ in the symbol palette)
 - **Scientific:** the constant K and ▸simp; the saved calculator model shown from the start (not the fx-82 first), the button that brings the menu bar back kept clear of the "Two-line display" label, no stray orange icon beside the short lesson tab, and no Skip step once a lesson is complete
 - **Noether:** more of Notes

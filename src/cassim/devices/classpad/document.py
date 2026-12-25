@@ -203,6 +203,18 @@ def device_of(text: str) -> str | None:
     return device if isinstance(device, str) else None
 
 
+def graph_part(fields: dict[str, Any]) -> dict[str, Any]:
+    """Graph & Table's part of a document alone, from `dumps`' arguments for it: what a Graph
+    strip of an eActivity keeps."""
+    return json.loads(dumps("", basic_format.default_settings(), [], **fields))["graph_table"]
+
+
+def saved_graphs(part: dict[str, Any], settings: Settings) -> Saved:
+    """A `graph_part` read back, as a document with nothing else in it."""
+    whole = json.loads(dumps("", settings, []))
+    return loads(json.dumps(whole | {"graph_table": part or whole["graph_table"]}))
+
+
 def loads(text: str) -> Saved:
     """The file's contents. Raises DocumentFileError, naming the app that opens it when it
     belongs to another device (FR-PROF-009)."""

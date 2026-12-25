@@ -22,10 +22,15 @@ MOST_ROWS = 200
 NOTES = "notes"
 # The strips built, by the name the document keeps: each one's title on the Insert menu
 STRIPS = {
+    "graph": "Graph",
+    "graph_editor": "Graph Editor",
+    "spreadsheet": "Spreadsheet",
     NOTES: "Notes",
     "conics": "Conics Editor",
     "diffeq": "DiffEqGraph Editor",
+    "financial": "Financial",
     "numsolve": "NumSolve",
+    "sequence": "Sequence Editor",
     "verify": "Verify",
 }
 
