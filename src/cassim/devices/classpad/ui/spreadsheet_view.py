@@ -21,6 +21,7 @@ import flet.canvas as cv
 from cassim.app.scene_canvas import layer_shapes
 from cassim.core.errors import SYNTAX as SYNTAX_CODE
 from cassim.device.wizard import Field
+from cassim.devices.classpad import distribution as dist
 from cassim.devices.classpad import gsolve, sheet_edit
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import sheet_graph as charts
@@ -28,7 +29,14 @@ from cassim.devices.classpad import spreadsheet as model
 from cassim.devices.classpad import statistics as stats
 from cassim.devices.classpad.dialect.errors import MESSAGES
 from cassim.devices.classpad.menus import READY, Choice, MenuBar
-from cassim.devices.classpad.ui.statistics_view import computer_dialog, report_card, report_dialog
+from cassim.devices.classpad.statgraph import Plot
+from cassim.devices.classpad.ui.statistics_view import (
+    BACK,
+    Borrowed,
+    computer_dialog,
+    report_card,
+    report_dialog,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -144,11 +152,11 @@ MENUS = (
                 "Regression",
                 items=tuple(Choice(name, "calc:" + name) for name in stats.REGRESSIONS),
             ),
-            Choice("Test"),
-            Choice("Interval"),
-            Choice("Distribution"),
-            Choice("Inv. Distribution"),
-            Choice("DispStat"),
+            Choice("Test", "infer:Test"),
+            Choice("Interval", "infer:Interval"),
+            Choice("Distribution", "dist:Distribution"),
+            Choice("Inv. Distribution", "dist:Inv. Distribution"),
+            Choice("DispStat", "disp_stat"),
             Choice(
                 "Cell-Calculation",
                 rule=True,
@@ -180,7 +188,9 @@ class SpreadsheetView:
         # the box holds the selected cell's entry, untouched: a key typed replaces it (ClassPad
         # check 5 AL10: 3, then 1, gives 1)
         self.fresh = True
-        self.plot: charts.Plot | charts.Chart | None = None  # the Graph window, under the sheet
+        self.plot: Plot | dist.Graph | charts.Chart | None = (
+            None  # the Graph window, under the sheet
+        )
         self.by_row = False  # Graph ▸ Row Series (Column Series is the default, p. 229)
         self.report: stats.Report | None = None  # Calc's results, open on the screen
         self.report_data: list[list[Fraction]] = []  # the columns they came from
@@ -310,7 +320,7 @@ class SpreadsheetView:
         self.report_box.visible = self.report is not None and host.device
         if self.report is not None and host.device:
             self.report_box.content = report_card(
-                host, self.report, [("OK", self.close_report)], self.change_form
+                host, self.report, self._report_buttons(), self.change_form
             )
 
     def _draw_graph(self, width: float, height: float) -> None:
@@ -321,7 +331,10 @@ class SpreadsheetView:
             self.graph_stack.controls = []
             return
         size = host.plan.px(12) if host.device else 13
-        scene = charts.numbered(plot, width, height, label_size=size)
+        if isinstance(plot, dist.Graph):
+            scene = plot.scene(width, height, label_size=size, look=host.graph_format)
+        else:
+            scene = charts.numbered(plot, width, height, label_size=size)
         colours = host.graph_colours()
         self.graph_stack.controls = [
             cv.Canvas(shapes=layer_shapes(layer, colours), width=width, height=height)
@@ -633,6 +646,9 @@ class SpreadsheetView:
             if self.plot is not None and self.kind:
                 self.draw_graph(self.kind)
             return
+        if verb in ("infer", "dist"):
+            self.open_wizard(verb, rest)
+            return
         if verb == "calc":
             self.calculate(rest)
             return
@@ -646,6 +662,7 @@ class SpreadsheetView:
             "fill_sequence": self.open_fill_sequence,
             "goto": self.open_goto,
             "select": self.open_select_range,
+            "disp_stat": self.show_last,
             "autofit": self.autofit,
             "column_width": self.open_column_width,
             "number_format": self.open_number_format,
@@ -692,16 +709,124 @@ class SpreadsheetView:
         except ValueError as error:
             self.host.shell.notice(gsolve.ERROR_TITLE, str(error))
             return
-        self.report, self.report_data = report, data
+        self.report_data, self.region, self.from_wizard = data, None, False
+        self._show_report(report)
+
+    region: dist.Region | Plot | None = None  # the open results' graph, for Draw
+    from_wizard = False  # the open results are a wizard's: << Back goes to its boxes
+    last_report: stats.Report | None = None  # DispStat's
+
+    def _show_report(self, report: stats.Report) -> None:
+        self.report = self.last_report = report
         if not self.host.device:
             report_dialog(
                 self.host,
                 report,
-                [("OK", self.close_report)],
+                self._report_buttons(),
                 self._forget_report,
                 self.change_form,
             )
         self.host.refresh()
+
+    def show_last(self) -> None:
+        """DispStat: the last results again."""
+        if self.last_report is not None:
+            self._show_report(self.last_report)
+
+    def _report_buttons(self) -> list[tuple[str, Callable[[], object]]]:
+        found: list[tuple[str, Callable[[], object]]] = [
+            ("Output >>", self.open_output),
+            ("OK", self.close_report),
+        ]
+        if self.region is not None:
+            found.insert(0, ("Draw", self.draw_region))
+        if self.from_wizard and self.host.stat.wizard_back is not None:
+            found.insert(0, (BACK, self._back_from_results))
+        return found
+
+    def _back_from_results(self) -> None:
+        back = self.host.stat.wizard_back
+        self.close_report()
+        if back is not None:
+            back()
+
+    def open_wizard(self, verb: str, kind: str) -> None:
+        """Calc ▸ Test, Interval, Distribution or Inv. Distribution: Statistics' own wizard,
+        whose lists are the selected range's columns, or with one cell selected every column
+        used (check 6 AX6)."""
+        start, end = self.cursor.selection()
+        if start == end:
+            start, end = (0, 0), self.sheet.last()
+        columns: dict[str, list[Fraction]] = {}
+        for column in range(start[0], end[0] + 1):
+            values = charts.numbers_in(self.sheet, column, start[1], end[1])
+            if values:
+                columns[model.column_name(column)] = values
+        matrix = ""
+        with contextlib.suppress(ValueError):
+            matrix = sheet_edit.exported(self.sheet, start, end, sheet_edit.MATRIX)
+        stat = self.host.stat
+        stat.wizard_typed = None
+        stat.borrowed = Borrowed(columns, matrix if self.sheet.cells else "", self._worked_out)
+        if verb == "infer":
+            stat.open_inference(kind)
+        else:
+            stat.open_distribution(kind)
+
+    def _worked_out(self, result: dist.Result) -> None:
+        self.region, self.from_wizard = result.region or result.boxes, True
+        self.host.stat.wizard_back = None  # the wizard on the screen sets its own next
+        self._show_report(result.report)
+
+    def draw_region(self) -> None:
+        """The results' Draw: the distribution shaded, or a box plot for each group."""
+        region = self.region
+        if region is None:
+            return
+        self.close_report()
+        self.plot = region if isinstance(region, Plot) else dist.Graph(region)
+        self.kind = ""
+        self.host.refresh()
+
+    def open_output(self) -> object:
+        """The results' Output >>: the labels down one column and the values down another, each
+        if ticked (check 6 AX6)."""
+        report = self.report
+        if report is None:
+            return None
+        start, end = self.cursor.selection()
+        beside = min(end[0] + 1, model.COLUMNS - 2)
+        fields = (
+            Field("labels", "Labels", "1", toggle=True),
+            Field("labels_at", "Labels from", model.cell_name((beside, start[1]))),
+            Field("results", "Results", "1", toggle=True),
+            Field("results_at", "Results from", model.cell_name((beside + 1, start[1]))),
+        )
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            places: list[tuple[model.Key, int]] = []
+            for part, name in enumerate(("labels", "results")):
+                if values[name] == "1":
+                    key = model.parse_cell(values[f"{name}_at"])
+                    if key is None:
+                        return "Invalid data"
+                    places.append((key, part))
+
+            def paste() -> None:
+                for (column, row), part in places:
+                    for down, line in enumerate(report.rows):
+                        if row + down < model.ROWS:
+                            self.sheet.put((column, row + down), line[part], calc=False)
+                self._load_line()
+                self.recalculate()
+
+            return paste
+
+        if not self.host.device:
+            self.close_report()
+        else:
+            self._forget_report()
+        return self._dialog("Output", fields, check, self.open_output)
 
     def change_form(self, form: str) -> stats.Report | None:
         """Linear Reg's form chosen on its results: worked out again in it, and remembered for

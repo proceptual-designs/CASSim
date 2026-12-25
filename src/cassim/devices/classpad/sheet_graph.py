@@ -296,6 +296,19 @@ def plot(kind: str, data: Sequence[Series], form: str = CLUSTERED) -> Plot | Cha
     return graphs.Plot(drawn)
 
 
+def numbers_in(sheet: Spreadsheet, column: int, top: int, bottom: int) -> list[Fraction] | None:
+    """A column's numbers for a test's list, its empty cells left out; None for one with text."""
+    found: list[Fraction] = []
+    for row in range(top, bottom + 1):
+        if not sheet.cell((column, row)).entry.strip():
+            continue
+        value = _number(sheet, (column, row))
+        if value is None:
+            return None
+        found.append(Fraction(value))
+    return found
+
+
 # ---- Calc ------------------------------------------------------------------------------------
 
 
