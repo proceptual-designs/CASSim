@@ -734,6 +734,7 @@ class SequenceView:
         self.editor = editor = model.SequenceEditor.from_dict(raw)
         self.table_on = self.graph_on = self.table_active = False
         self.cobweb = None
+        self.focus, self.fresh = (0, FORMULA), False  # Back in a lesson starts it here again
         self._remake_menus()
         for tab in model.TABS:
             for at, line in enumerate(editor.lines(tab)):

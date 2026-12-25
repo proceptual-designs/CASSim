@@ -110,6 +110,7 @@ class ToolState:
     pointer: tuple[float, float] | None = None  # the zoom pointer, in screen pixels
     corner: tuple[float, float] | None = None  # Zoom - Box's first corner, in graph units
     trace_index: int = 0  # which function the trace is on
+    waiting: Tool | None = None  # a trace chosen before its graph was plotted (`start_waiting`)
     trace_at: tuple[float, float] | None = None  # where the last traced point was
     trace_x: float | None = None  # the traced x; a new trace starts where the last one left
     trace_step: float | None = None  # None is Automatic
@@ -251,8 +252,23 @@ def zoom(graphs: Graphs, kind: str) -> None:
         start(graphs, Tool(kind))
 
 
+def _plotting(graphs: Graphs) -> bool:
+    from cassim.devices.nspire.pages.graphs import PLOTTING  # noqa: PLC0415
+
+    return any(entry.visible and entry.error == PLOTTING for entry in graphs.functions)
+
+
+def start_waiting(graphs: Graphs) -> None:
+    """The engine has answered: a trace chosen while the first graph was being plotted starts
+    now (Simon, 2026-12-25; it used to do nothing), or is dropped if there is nothing to trace."""
+    tool = graphs.tools.waiting
+    if tool is not None and (traceable(graphs) or not _plotting(graphs)):
+        start(graphs, tool)
+
+
 def start(graphs: Graphs, tool: Tool) -> None:
     state = graphs.tools
+    state.waiting = None
     state.typed = ""
     state.corner = None
     state.message = ""
@@ -262,6 +278,7 @@ def start(graphs: Graphs, tool: Tool) -> None:
         indices = traceable(graphs)
         if not indices:
             state.tool = None
+            state.waiting = tool if _plotting(graphs) else None
             return
         if state.tool not in TRACE_TOOLS:
             state.trace_index = (
@@ -284,7 +301,7 @@ def start(graphs: Graphs, tool: Tool) -> None:
 
 def leave(graphs: Graphs) -> None:
     state = graphs.tools
-    state.tool = None
+    state.tool = state.waiting = None
     state.corner = None
     state.typed = ""
     state.analysis = ""
@@ -363,6 +380,11 @@ def key(graphs: Graphs, binding: Binding, held: float = 0.0) -> bool:
     """A key while a tool is on; `held` is how long an arrow has been down, in seconds. False
     leaves it to the page (the entry line, menus)."""
     state = graphs.tools
+    if state.waiting is not None:
+        if binding.action in ("left", "right", "up", "down"):
+            return True  # meant for the trace that is about to start
+        state.waiting = None  # Esc, or something else is being done
+        return binding.action == "escape"
     if state.tool is None or state.tool is Tool.ANALYZE:
         return False
     if state.tool in TRACE_TOOLS:

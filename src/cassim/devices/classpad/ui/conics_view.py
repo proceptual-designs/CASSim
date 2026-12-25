@@ -139,6 +139,9 @@ class ConicsView(BoxView):
     def names(self) -> list[str]:
         return [EQUATION, *(f"={name}" for name in self.letters())]
 
+    def label(self, name: str) -> str:
+        return name[1:] if name.startswith("=") else name.capitalize()
+
     def _make_boxes(self) -> None:
         """A box for each letter; a new one starts at Main's value, else 1."""
         rows = self.host.calculator.session.variables()
@@ -349,6 +352,17 @@ class ConicsView(BoxView):
         compiled = compile_many_source(source, 2 + len(names))
         return lambda x, y: compiled(x, y, *given)
 
+    def lesson_plot(self) -> str:
+        return "" if self.drawn is None else self.drawn.shape.kind
+
+    def lesson_readout(self) -> str:
+        drawn = self.drawn
+        if drawn is None:
+            return ""
+        if drawn.trace is not None:
+            return self.answer_text(model.Answer(point=self._traced(drawn)))
+        return self.answer_text(drawn.answers[drawn.at]) if drawn.answers else ""
+
     def close_graph(self) -> None:
         self.drawn = None
         self.host.refresh()
@@ -494,26 +508,25 @@ class ConicsView(BoxView):
         """Form ▸ Insert Conics Form: the form chosen is the equation, with a box a letter."""
 
         def use(form: str) -> None:
-            self.editor.equation = dict(model.FORMS)[form]
+            self.editor.equation = form
             self.editor.values, self.editor.window, self.drawn = {}, None, None
             self._make_boxes()
             self.focus = self.names()[1]
             self._focus()
             self.host.refresh()
 
-        fields = (Field("form", "Form", model.FORMS[0][0], choices=model.FORMS),)
         return self._open(
-            FORM_TITLE, fields, lambda values: lambda: use(values["form"]), self.open_form
+            FORM_TITLE, (_form_field(),), lambda values: lambda: use(values["form"]), self.open_form
         )
 
     def open_fit(self) -> object:
         """Fit ▸ Fit into Conics Form: the equation written in the form chosen."""
-        fields = (Field("form", "Form", model.FORMS[0][0], choices=model.FORMS),)
+        keys = {equation: key for key, equation in model.FORMS}
 
         def check(values: dict[str, str]) -> Callable[[], object]:
-            return lambda: self.host.page.run_task(self.fit, values["form"])
+            return lambda: self.host.page.run_task(self.fit, keys[values["form"]])
 
-        return self._open(FIT_TITLE, fields, check, self.open_fit)
+        return self._open(FIT_TITLE, (_form_field(),), check, self.open_fit)
 
     async def fit(self, form: str) -> bool:
         if not await self.make_graph() or self.drawn is None:
@@ -581,6 +594,12 @@ class ConicsView(BoxView):
         self.focus = EQUATION
         self._make_boxes()
         self.host.refresh()
+
+
+def _form_field() -> Field:
+    """The forms, each chosen (and named in a lesson) by its equation."""
+    equations = tuple((equation, equation) for _, equation in model.FORMS)
+    return Field("form", "Form", equations[0][0], choices=equations)
 
 
 def _ticks(window: Window, width: float, height: float) -> Scales:

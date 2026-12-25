@@ -106,8 +106,8 @@ CLASSPAD_BAD = [
     (with_step(C.FIRST_CALCULATION, 2, done=Holds("anz=1/2")),
      "step 2: there is no check 'anz'"),
     (replace(C.FIRST_CALCULATION, start=Start(pages=("geometry",))),
-     "start: Cauchy has no page 'geometry' (one of calculator, financial, graph, sequence, "
-     "spreadsheet, statistics)"),
+     "start: Cauchy has no page 'geometry' (one of calculator, conics, diffeq, eactivity, "
+     "financial, graph, numsolve, sequence, spreadsheet, statistics, verify)"),
     # batch review: values and start data that would fail only when played
     (replace(C.FIRST_CALCULATION, start=Start(pages=("graph",), data=(("f1", "x^2"),))),
      "start: 'f1' is not a Graph Editor line (y1 to y20) or a list (list1 to list6) of Cauchy's"),

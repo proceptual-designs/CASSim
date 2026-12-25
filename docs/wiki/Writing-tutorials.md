@@ -126,7 +126,7 @@ Save this as `quadratics.c.cassim`:
 | Field | What it holds |
 |---|---|
 | `course` | The settings: `"methods"` (the default), `"specialist"`, `"general"` or `"none"`. |
-| `pages` | Noether: the pages of Problem 1 in order, from `"calculator"`, `"graphs"`, `"spreadsheet"` (Lists & Spreadsheet) and `"statistics"` (Data & Statistics); the lesson opens on the first. Cauchy: `["calculator"]` (Main), `["graph"]` (Graph & Table), or `["statistics"]`, `["financial"]`, `["sequence"]` or `["spreadsheet"]` to start in that application. |
+| `pages` | Noether: the pages of Problem 1 in order, from `"calculator"`, `"graphs"`, `"spreadsheet"` (Lists & Spreadsheet) and `"statistics"` (Data & Statistics); the lesson opens on the first. Cauchy: `["calculator"]` (Main), `["graph"]` (Graph & Table), or `["statistics"]`, `["financial"]`, `["sequence"]`, `["spreadsheet"]`, `["numsolve"]`, `["diffeq"]`, `["verify"]`, `["conics"]` or `["eactivity"]` to start in that application. |
 | `data` | Functions already drawn, by name: `{"f1": "x^2-4*x-5"}` (Noether) or `{"y1": "x^2-2x-3"}` (Cauchy). On Noether, lists instead: `{"hours": "{1,2,4}", "score": "{42,47,58}"}` fills columns A, B, ... of the first Lists & Spreadsheet page, named. Cauchy's Stat Editor lists too: `{"list1": "{2,3,5}"}`. |
 | `window` | Noether's graph window: `[x min, x max, y min, y max]`. |
 
@@ -148,7 +148,7 @@ Save this as `quadratics.c.cassim`:
 | `soft` | Cauchy only: press a key on a soft keyboard, showing its tab first | `{"soft": "√", "tab": "Math1"}` |
 | `menu` | Choose from a menu by its labels; the app finds the numbers | `{"menu": ["Algebra", "Solve"]}` |
 | `type` | Make the entry line read this, by any keys | `{"type": "solve(x+5=2,x)"}` |
-| `tap` | Tap a named place: a dialog's OK, a status word, a toolbar button; on Noether also `Slider ▶` and `Slider ◀`, a step of the Graphs page's slider (dragging it does the same) | `{"tap": "OK"}` |
+| `tap` | Tap a named place: a dialog's OK, a status word, a toolbar button; on Noether also `Slider ▶` and `Slider ◀`, a step of the Graphs page's slider (dragging it does the same); on Cauchy `a ▶` and `a ◀`, a step of Dynamic Graph's bar for a, and `▶ Verify`, the button of an eActivity strip | `{"tap": "OK"}` |
 | `fill` | Put text in a dialog's box, by its label | `{"fill": "XMin", "text": "-4"}` |
 | `point` | Tap the graph at a point (not available yet) | `{"point": [1, 2]}` |
 
@@ -202,6 +202,10 @@ A check is a name, `=` and a value. Several can be joined: with ` & ` on Noether
 | `box=PMT=-2101.06` | the Financial page's box holds this |
 | `term=a5=1276.28` | the Sequence table shows this term of line a at n = 5 (`Σa5` for its sum) |
 | `sheet=B6=11092.6` | the Spreadsheet's cell shows this |
+| `slider=a=2` | Dynamic Graph's bar for a is at 2 |
+| `modify=x^2-3` | Modify has made the rule this |
+| `verify=2=right` | Verify marks line 2 `right`, `wrong` or `unsure` |
+| `row=3=7` | the result of an eActivity page's third row is 7 |
 
 In the Statistics, Financial, Sequence and Spreadsheet checks a number passes when it rounds to the one written, to the decimal places written: `box=PMT=-2101.06` passes for -2101.062708. In those applications a `menu` act names the application's own menus (`["Calc", "Regression", "Linear Reg"]`), a `tap` its toolbar buttons by their names (`"Draw stat graph"`, `"Ordered pair table"`), a Financial page's buttons (`"PMT"`, `"Solve"`) or a wizard's `"Next >>"`, and a `fill` a Financial page's box (`{"fill": "I%", "text": "6.2"}`) or a dialog's.
 

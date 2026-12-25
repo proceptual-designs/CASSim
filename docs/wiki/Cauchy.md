@@ -2,11 +2,11 @@
 
 > Cauchy is CASSim's ClassPad-style calculator, styled on the Casio ClassPad II. It is not made or endorsed by Casio, and it is not an approved exam calculator. ClassPad is a trademark of Casio Computer Co., Ltd.
 
-Cauchy currently has the calculator's **Main**, **Graph & Table**, **Statistics**, **Sequence**, **Spreadsheet** and **Financial** applications, with its menus, keyboards and settings arranged as on the device.
+Cauchy currently has the calculator's **Main**, **Graph & Table**, **Statistics**, **Sequence**, **Spreadsheet**, **Financial**, **NumSolve**, **DiffEq-Graph**, **Conics**, **eActivity** and **Verify** applications, with its menus, keyboards and settings arranged as on the device.
 
 Open it from the Home screen of <https://cassim.app/>, or use its own site, <https://cauchy.cassim.app/>, which opens straight into it.
 
-Cauchy is new: version 0.3.0 brought Main and Graph & Table, and version 0.4.0 the Statistics, Sequence, Spreadsheet and Financial applications. CASSim's apps are checked against the calculators they follow, so that using them feels familiar and what students practise carries over to the real thing. Where a screen, keyboard or touch can do something better, CASSim takes the advantage. Some answer forms are still being checked; see [[What works and what does not yet]].
+Cauchy is new: version 0.3.0 brought Main and Graph & Table, and version 0.4.0 the Statistics, Sequence, Spreadsheet and Financial applications. NumSolve, DiffEq-Graph, Conics, eActivity and Verify are on the beta site first, and come with the next version. CASSim's apps are checked against the calculators they follow, so that using them feels familiar and what students practise carries over to the real thing. Where a screen, keyboard or touch can do something better, CASSim takes the advantage. Some answer forms are still being checked; see [[What works and what does not yet]].
 
 ## Main
 
@@ -187,23 +187,23 @@ Not built yet: the other strips, Geometry Link, strip help, and the File menu's 
 
 ## Tutorials
 
-**CASSim ▸ Tutorials** puts a lesson beside the calculator, which goes to Handheld view while it is on. On a phone or in a narrow window the calculator keeps its full size and the lesson slides in over its screen from the right, down to the soft keyboard: tap **❯** to slide it away and the tab at the right edge to bring it back. During a lesson it slides away by itself as soon as you press a key or choose from a menu or toolbar (but not **Shift**, **CAPS**, the **Keyboard** key or the soft keyboard's tabs), so you can see what happened, and it stays away until you tap the tab. The tab says when a step is done (**Step 2 done · tap for step 3**) or the whole lesson is (**Lesson done · tap to see**), and after a key the step does not want it names the key to try for a moment. **Show me** slides it away as it starts pressing keys. There are 54 lessons, by topic. Each lesson is listed with its topic, such as **Algebra: Solve an equation**, and your own lessons with theirs under My tutorials. The topic choice above the list (it starts at **All topics**) lists one topic's lessons only, and is remembered for next time.
+**CASSim ▸ Tutorials** puts a lesson beside the calculator, which goes to Handheld view while it is on. On a phone or in a narrow window the calculator keeps its full size and the lesson slides in over its screen from the right, down to the soft keyboard: tap **❯** to slide it away and the tab at the right edge to bring it back. During a lesson it slides away by itself as soon as you press a key or choose from a menu or toolbar (but not **Shift**, **CAPS**, the **Keyboard** key or the soft keyboard's tabs), so you can see what happened, and it stays away until you tap the tab. The tab says when a step is done (**Step 2 done · tap for step 3**) or the whole lesson is (**Lesson done · tap to see**), and after a key the step does not want it names the key to try for a moment. **Show me** slides it away as it starts pressing keys. There are 66 lessons, by topic. Each lesson is listed with its topic, such as **Algebra: Solve an equation**, and your own lessons with theirs under My tutorials. The topic choice above the list (it starts at **All topics**) lists one topic's lessons only, and is remembered for next time.
 
-- **Getting started:** setting up for your course from the status bar, a first calculation, the last answer, fixing a mistake, storing a value, and finding solve in the Action menu.
-- **Algebra:** solving an equation, defining a function, expanding and factorising, simultaneous equations, exponential and logarithm equations.
-- **Functions and graphs:** graphing a function and setting the window, a turning point and the intercepts with G-Solve, where two graphs meet, a table of values.
+- **Getting started:** setting up for your course from the status bar, a first calculation, the last answer, fixing a mistake, storing a value, finding solve in the Action menu, and a worksheet that works itself out in eActivity.
+- **Algebra:** solving an equation, defining a function, expanding and factorising, simultaneous equations, exponential and logarithm equations, solving numerically with NumSolve, and checking your algebra line by line with Verify.
+- **Functions and graphs:** graphing a function and setting the window, a turning point and the intercepts with G-Solve, where two graphs meet, a table of values, exploring a graph with sliders, changing a number in a rule with Modify; in Conics, a circle from its equation, and a hyperbola and its asymptotes.
 - **Trigonometry:** trigonometric equations on an interval, right-angled triangles.
-- **Calculus:** differentiating and finding a gradient, stationary points, tangents and normals, an antiderivative, a definite integral, the area between two curves, a differential equation.
+- **Calculus:** differentiating and finding a gradient, stationary points, tangents and normals, an antiderivative, a definite integral, the area between two curves (in Main, and on the graph), a volume of revolution, a differential equation, and a slope field with a solution curve in DiffEq-Graph.
 - **Complex numbers:** complex solutions; modulus, argument and polar form; roots of a complex number; factorising over the complex numbers; a locus in the complex plane.
 - **Matrices and vectors:** matrices and simultaneous equations; the dot product and angle between vectors, where two lines meet in space, the angle between two lines in space, the distance from a point to a plane.
 - **Probability:** normal and binomial probabilities by Main's commands and by the Statistics application's Distribution wizard, inverse normal, binomial at least one, a conditional normal probability, an unknown mean, expected value and variance, a discrete distribution with an unknown.
-- **Statistics:** summary statistics of a list; in the Statistics application, entering data and its summary statistics, a least-squares line and a prediction, an exponential model, a histogram and a box plot, and a confidence interval for a proportion.
-- **Sequences:** in the Sequence application, a recurrence relation and its graph, and sums with Σdisplay; in the Spreadsheet, formulas, Fill Range and a graph.
+- **Statistics:** summary statistics of a list; in the Statistics application, entering data and its summary statistics, a least-squares line and a prediction, an exponential model, a histogram and a box plot, a residual plot, and a confidence interval for a proportion.
+- **Sequences:** in the Sequence application, a recurrence relation and its graph, sums with Σdisplay, and the long run with a cobweb diagram; in the Spreadsheet, formulas, Fill Range and a graph.
 - **Finance:** in the Financial application, loan repayments, the interest, principal and balance of a loan, and simple interest with the days between two dates.
 
 How they work:
 
-- **Guide me** takes one step at a time: the key, keyboard, status bar word or toolbar button to use next has a ring round it, and anything that is not the step's does nothing but show a hint. Typing is free, by the calculator's keys or the computer's, and so is typing in View Window's and Table Input's boxes, which open on the calculator's screen beside the lesson; the box to fill, then OK, has the ring. OK waits until the boxes hold what the step asks for, and the dialog says which box to change. In the Statistics, Financial, Sequence and Spreadsheet applications the keys type and move freely, while their menus and toolbar buttons, a Financial page's buttons and a wizard's Next >> are judged as in Main.
+- **Guide me** takes one step at a time: the key, keyboard, status bar word or toolbar button to use next has a ring round it, and anything that is not the step's does nothing but show a hint. Typing is free, by the calculator's keys or the computer's, and so is typing in View Window's and Table Input's boxes, which open on the calculator's screen beside the lesson; the box to fill, then OK, has the ring. OK waits until the boxes hold what the step asks for, and the dialog says which box to change. In the applications other than Main and Graph & Table the keys type and move freely, while their menus and toolbar buttons, a Financial page's buttons and a wizard's Next >> are judged as in Main. A slider may be dragged or tapped: the step is done when it reaches the value.
 - **Show me** plays the lesson for you, and **Test me** sets a problem and checks your answer.
 - The keys a step names are drawn like keys, and the screen it expects is drawn as the calculator draws it. The lesson keeps its size as you go, with its buttons at the bottom; drag the grip in its bottom-right corner to make it wider, narrower, taller or shorter.
 - A lesson works in a document of its own. Your work is put aside when a lesson starts and comes back when you press **End**.
@@ -219,7 +219,7 @@ How they work:
 
 ## Not built yet
 
-- The other applications (Geometry and the rest).
+- The other applications (Geometry, 3D Graph, Probability, Picture Plot and Program).
 - The Catalog's Program commands (greyed there), the Action menu's DispStat and Clear_a_z, and the Assistant mode (Alg is always on).
 - The Graph Editor's other sheets, Link Trace, and the summary table.
 

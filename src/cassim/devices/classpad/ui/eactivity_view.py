@@ -191,6 +191,15 @@ class EActivityView(BoxView):
             box.hint_text = "Title"
         return box
 
+    def label(self, name: str) -> str:
+        return f"Row {int(name) + 1}"
+
+    def strip_button(self, at: int) -> str:
+        """A strip's button: `▶ Verify`, and `▶ Verify 2` for the page's second."""
+        app = self.page.rows[at].app
+        nth = sum(row.kind == model.STRIP and row.app == app for row in self.page.rows[: at + 1])
+        return f"▶ {model.STRIPS[app]}" + (f" {nth}" if nth > 1 else "")
+
     @property
     def at(self) -> int:
         """The row the cursor is in."""
@@ -262,7 +271,9 @@ class EActivityView(BoxView):
                     ft.TextButton(
                         f"▶ {model.STRIPS[row.app]}",
                         tooltip="Open this strip",
-                        on_click=lambda _, name=name: self.host.tap_tool(f"Strip {name}"),
+                        on_click=lambda _, name=name: self.host.tap_tool(
+                            self.strip_button(int(name))
+                        ),
                         style=ft.ButtonStyle(
                             color=self.host.theme.screen_text,
                             side=ft.BorderSide(1, self.host.theme.chip_edge),
@@ -454,7 +465,7 @@ class EActivityView(BoxView):
         if self.strip is not None:
             return self.strip.lesson_taps()
         return {
-            f"Strip {at}": lambda at=at: self.host.page.run_task(self.open_strip, at)
+            self.strip_button(at): lambda at=at: self.host.page.run_task(self.open_strip, at)
             for at, row in enumerate(self.page.rows)
             if row.kind == model.STRIP
         }

@@ -39,7 +39,14 @@ This page is a plain summary of what CASSim has, what comes next and what is pla
 
 ## Next
 
-- **Cauchy:** the rest of Graph & Table (the other sheets, Link Trace, the summary table); clearer arrows on menus that open further menus
+- **Noether:** Graph trace chosen while a graph is still being plotted starts when the graph appears
+- **Cauchy,** built and on the beta site:
+  - five more applications: NumSolve, DiffEq-Graph, Conics, eActivity and Verify
+  - Graph & Table: sliders (Dynamic Graph), Modify, shading between two graphs, areas between roots and intersections, volumes of revolution, and Trace and the table on polar, parametric and `x=` graphs
+  - Statistics and Spreadsheet: ANOVA and the χ² tests, residuals, Trace on stat graphs, inserting, deleting and sorting rows and columns, number formats, stacked graphs and CSV files
+  - Sequence's cobweb diagram and Financial's bond calculation
+  - twelve more lessons
+- **Cauchy,** still to come: the rest of Graph & Table (the other sheets, Link Trace, the summary table), and more eActivity strips
 - **Pseudocode & Python:** complex numbers (a Real or Complex setting, exact answers such as `5+5ⅈ`, and ⅈ in the symbol palette)
 - **Scientific:** the constant K and ▸simp; the saved calculator model shown from the start (not the fx-82 first), the button that brings the menu bar back kept clear of the "Two-line display" label, no stray orange icon beside the short lesson tab, and no Skip step once a lesson is complete
 - **Noether:** more of Notes
