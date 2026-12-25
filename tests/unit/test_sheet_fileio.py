@@ -39,6 +39,9 @@ def test_csv_rejects_files_that_do_not_fit_the_sheet() -> None:
 
     with pytest.raises(ValueError, match="more than 2500 rows"):
         read_csv(b"x\n" * 2501)
+    assert len(read_csv(b",".join([b"x"] * 64), max_columns=64)[0]) == 64
+    with pytest.raises(ValueError, match="more than 999 rows"):
+        read_csv(b"x\n" * 1000, max_rows=999)
 
 
 def test_xlsx_reports_invalid_workbooks() -> None:

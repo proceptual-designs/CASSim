@@ -86,12 +86,13 @@ Open it from **Menu ▸ Spreadsheet**. The sheet has columns A to BL and rows 1 
 - **Edit ▸ Format** has **Column Width** (80 to start with), **AutoFit Selection** (as wide as the selected cells need) and **Number Format** (System, Normal 1 and 2, Fix 0 to 9, Sci 0 to 9). A wider column shows more figures, up to ten. The toolbar's **½** button shows the selected cells' fractions as fractions, and **0.5** as decimals again.
 - **Edit ▸ Insert** and **Delete ▸ Rows** and **Columns** put in or take out as many as you have selected, and formulas follow the cells they use; one that used a deleted cell has `??` there and shows `#REF`. **Sort/Search ▸ Sort** puts a range's rows in order of its **Key Column**: each row moves whole, and blanks go last. **Search** finds text in the cells, and **Search Again** goes to the next one.
 - **Calc ▸ Test**, **Interval**, **Distribution** and **Inv. Distribution** are Statistics' own, and their lists are the columns you have selected (`A`, `B` and so on), or every column in use if only one cell is selected. χ² Test starts with the selected range as its matrix. **Output >>** on any results writes their labels and values into the sheet, and **DispStat** shows the last results again.
+- **File ▸ Import CSV…** puts a CSV file's cells in from the selected cell, and **File ▸ Export CSV…** saves the whole sheet's values, for Excel or another spreadsheet.
 - **File ▸ Import** puts a variable from Main in the sheet: a list goes down from the cell, and a matrix fills a block. **Export** stores a range as a list (read column by column), a matrix, or an expression (its first cell).
 - **File ▸ Recalculate** works the sheet out again, as opening the app does. The cells are kept in the document.
 - **Graph** draws the selected cells in a graph window under the sheet: Line, Scatter, Column, Bar, Pie, Histogram and Box Whisker. Line, Column and Bar can be **Clustered** (side by side), **Stacked** or **100% Stacked** (each place's total is 100). Each column is a series (Column Series), or each row (Row Series). Scatter takes the first series as x and plots each other one against it; Pie and Histogram use the first series; Box Whisker draws a box for each. On a computer, **Close graph** closes it.
 - **Calc ▸ One-Variable, Two-Variable and Regression** work on the selected columns, as Statistics' do: one column (and a second for frequencies) for One-Variable, two (and a third for frequencies) for the others. Only the results are shown, with no graph; a range with text gives **Incorrect Argument**.
 
-Not built yet: dragging a graph's points, the graph window's own menus, CSV, cell colours and alignment, and the Cell Viewer (the line under the grid shows a value in full).
+Not built yet: dragging a graph's points, the graph window's own menus, cell colours and alignment, and the Cell Viewer (the line under the grid shows a value in full).
 
 ## Financial
 

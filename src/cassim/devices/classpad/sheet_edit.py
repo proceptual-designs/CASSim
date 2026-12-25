@@ -1,5 +1,6 @@
-"""The Spreadsheet application's Insert and Delete of rows and columns, Sort, Search, and Import
-and Export of variables (no Flet or SymPy; UG ch. 13; ClassPad check 6, AX1, AX2 and AX4).
+"""The Spreadsheet application's Insert and Delete of rows and columns, Sort, Search, Import and
+Export of variables, and CSV files (no Flet or SymPy; UG ch. 13; ClassPad check 6, AX1, AX2
+and AX4).
 
 A formula follows the cells it uses when rows or columns move: with a row put in above row 2,
 `=A1+A2` is `=A1+A3`. A reference to a cell taken out is `??`, and the formula shows `#REF`. A
@@ -8,6 +9,7 @@ range keeps the cells it has left, and grows with one put in its middle (a guess
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -22,11 +24,13 @@ from cassim.devices.classpad.spreadsheet import (
     Cell,
     Key,
     Spreadsheet,
+    cell_name,
     cells_in,
     column_index,
     column_name,
     moved,
 )
+from cassim.sheet.fileio import read_csv
 
 GONE = "??"  # a reference to a cell taken out (AX1)
 VALUES, FORMULAS = "Values", "Formulas"
@@ -195,6 +199,46 @@ def imported(text: str) -> list[list[str]] | None:
         found = [row for row in rows if row is not None]
         return found if len(found) == len(rows) else None
     return [[text]]
+
+
+_FILE_NUMBER = re.compile(r"([+-]?(?:\d+\.?\d*|\.\d+))[eE]([+-]?\d+)")
+
+
+def place_csv(sheet: Spreadsheet, start: Key, data: bytes) -> None:
+    """A CSV file's cells put in from `start`, its formulas (`=A1+1`) as formulas and
+    everything else as typed (FR-SHEET-003). An empty cell of the file empties the sheet's.
+    Raises ValueError, with the sheet as it was, for a file that does not fit."""
+    rows = read_csv(data, max_rows=ROWS, max_columns=COLUMNS)
+    if start[1] + len(rows) > ROWS or start[0] + max(map(len, rows), default=0) > COLUMNS:
+        raise ValueError(f"The file does not fit below and to the right of {cell_name(start)}")
+    for down, row in enumerate(rows):
+        for across, item in enumerate(row):
+            text = f"={item.text}" if item.formula else item.text.strip()
+            text = _FILE_NUMBER.sub(r"\1ᴇ\2", text) if _FILE_NUMBER.fullmatch(text) else text
+            sheet.put((start[0] + across, start[1] + down), text, calc=False)
+
+
+def csv_rows(sheet: Spreadsheet) -> list[list[str]]:
+    """The sheet from A1 to its last cell, for a CSV file: values, not formulas, as other
+    programs read them (`1e5`, and `1/3` as 0.333333333333333), and text as it shows."""
+    if not sheet.cells:
+        return []
+    last = sheet.last()
+    return [
+        [_for_file(sheet.cell((column, row))) for column in range(last[0] + 1)]
+        for row in range(last[1] + 1)
+    ]
+
+
+def _for_file(cell: Cell) -> str:
+    if cell.value is None:
+        return cell.text
+    if not cell.worked_out:  # a number as it was typed, with every digit
+        return cell.entry.strip().replace("−", "-").replace("ᴇ", "e")
+    value = stats.number(cell.value)
+    if value is None or not math.isfinite(value):
+        return cell.text
+    return str(int(value)) if value == int(value) else f"{float(value):.15g}"
 
 
 def exported(sheet: Spreadsheet, start: Key, end: Key, kind: str) -> str:

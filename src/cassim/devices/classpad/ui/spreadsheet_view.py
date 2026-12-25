@@ -37,6 +37,7 @@ from cassim.devices.classpad.ui.statistics_view import (
     report_card,
     report_dialog,
 )
+from cassim.sheet.fileio import write_csv
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -73,6 +74,8 @@ MENUS = (
             Choice("Import", "import"),
             Choice("Export", "export"),
             Choice("Recalculate", "recalculate"),
+            Choice("Import CSV…", "import_csv"),  # CASSim's own, as in Noether's sheet
+            Choice("Export CSV…", "export_csv"),
         ),
     ),
     (
@@ -671,6 +674,8 @@ class SpreadsheetView:
             "search_again": self.search_again,
             "import": self.open_import,
             "export": self.open_export,
+            "import_csv": lambda: self.host.page.run_task(self.import_csv),
+            "export_csv": lambda: self.host.page.run_task(self.export_csv),
         }
         act = actions.get(action)
         if act is not None:
@@ -1108,6 +1113,30 @@ class SpreadsheetView:
                     self.sheet.put(key, item, calc=cell.value is None)  # `1/3` is worked out
         self._load_line()
         await self.recalculate_now()
+
+    async def import_csv(self) -> None:
+        """Import CSV…: a file's cells from the selected cell (FR-SHEET-003)."""
+        start = self.cursor.key
+        try:
+            data = await self.host.shell.pick_file_bytes(("csv",), "Import CSV data")
+            if data is None:
+                return
+            sheet_edit.place_csv(self.sheet, start, data)
+        except (OSError, ValueError) as error:
+            self.host.shell.notice("Cannot import CSV data", str(error))
+            return
+        self._load_line()
+        await self.recalculate_now()
+
+    async def export_csv(self) -> None:
+        """Export CSV…: the whole sheet's values (FR-SHEET-003)."""
+        await self.recalculate_now()
+        try:
+            await self.host.shell.save_bytes_file(
+                "spreadsheet.csv", write_csv(sheet_edit.csv_rows(self.sheet)), "Export CSV data"
+            )
+        except OSError as error:
+            self.host.shell.notice("Cannot export CSV data", str(error))
 
     def open_export(self) -> object:
         """Export: a range stored as a list, a matrix or an expression (check 6 AX4)."""
