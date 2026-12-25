@@ -29,7 +29,7 @@ from cassim.core.valueops import (
     vector_parts,
 )
 from cassim.core.values import Bool, Expr, ListValue, Raw, Shown, Str, Unevaluated, Value
-from cassim.devices.classpad.dialect import finance
+from cassim.devices.classpad.dialect import action, finance
 
 CATALOG = Catalog(base=SHARED)
 NO_SOLUTION = "No Solution"
@@ -452,17 +452,6 @@ def _angle(host: Host, args: list[Value]) -> Value:
     return _in_angle_unit(host, cas.vector_angle(left, right))
 
 
-@eager("toPol", 1, into=CATALOG)
-def _to_polar(host: Host, args: list[Value]) -> Value:
-    """`toPol([x,y])`: a 2D vector as its length and direction, `[√2 ∠π/4]` [TBC: the form]."""
-    parts = vector_parts(args[0])
-    if len(parts) != 2:  # noqa: PLR2004
-        raise TIError(DIMENSION_MISMATCH)
-    length, direction = cas.cylindrical(parts[0], parts[1])
-    shown = f"[{host.text(Expr(length))} ∠{host.text(_in_angle_unit(host, direction))}]"
-    return Shown(args[0], shown)
-
-
 # ---- complex numbers --------------------------------------------------------------------------
 
 
@@ -703,3 +692,5 @@ def _fourier(host: Host, args: list[Value]) -> Value:
 
 for _entry in finance.entries():
     CATALOG.add_function(_entry)
+
+action.register(CATALOG)

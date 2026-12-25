@@ -133,8 +133,8 @@ How they work:
 
 ## Not built yet
 
-- The other applications (Geometry and the rest), and Financial's Bond Calculation. In the Spreadsheet, the stacked graphs, Calc's tests, and the list commands Main does not have yet (mode, Q1, Q3, percentile, prod, cuml, ⊿list, percent and sequence, greyed in Calc's List-Statistics and List-Calculation). In Statistics, the χ² tests and the ANOVAs (greyed in Calc ▸ Test's list).
-- The Catalog's Program commands (greyed there), and working out the Advance keyboard's other transforms (the inverse Fourier transform, Laplace and its inverse, delta and Heaviside).
+- The other applications (Geometry and the rest), and Financial's Bond Calculation. In the Spreadsheet, the stacked graphs and Calc's tests. In Statistics, the χ² tests and the ANOVAs (greyed in Calc ▸ Test's list).
+- The Catalog's Program commands (greyed there), the Action menu's bond functions, DispStat and Clear_a_z, and the Assistant mode (Alg is always on).
 - Graph & Table's `y◆` line type (greyed in the line-type palette), the Graph Editor's other sheets, Link Trace, the summary table, and G-Solve's Distance, π∫f(x)²dx, ∫dx Root and ∫dx Intersection.
 
 Greyed menu items are on the device but not in CASSim yet. The [[Roadmap]] says what is coming.

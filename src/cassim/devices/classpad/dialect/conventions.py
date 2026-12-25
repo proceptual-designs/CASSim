@@ -24,6 +24,7 @@ CONVENTIONS = Conventions(
             "im": "im",
             "arg": "arg",
             "conjugate": "conjg",
+            "Heaviside": "heaviside",
             "DiracDelta": "delta",  # a Fourier transform's: Copy gives `delta(` (check 5 P25)
         }
     ),

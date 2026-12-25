@@ -109,17 +109,9 @@ MAIN = [
         "∠(4,105)",
         marks=gap("polar entry ∠(r,θ)"),
     ),
-    pytest.param("0210", ("delta(-2)",), STANDARD, "0", marks=gap("delta stays unevaluated")),
-    pytest.param(
-        "0212", ("heaviside(0)",), STANDARD, "1/2", marks=gap("heaviside stays unevaluated")
-    ),
-    pytest.param(
-        "0212b",
-        ("diff(heaviside(x),x)",),
-        STANDARD,
-        "δ(x)",
-        marks=gap("shows SymPy's Derivative(heaviside(x), x)"),
-    ),
+    ("0210", ("delta(-2)",), STANDARD, "0"),
+    ("0212", ("heaviside(0)",), STANDARD, "1/2"),
+    ("0212b", ("diff(heaviside(x),x)",), STANDARD, "delta(x)"),  # drawn δ(x)
     ("0213", ("gamma(3)",), STANDARD, "2"),
     ("0213b", ("gamma(1.5)",), STANDARD, "√π/2"),  # the booklet draws √(π)/2
     pytest.param(

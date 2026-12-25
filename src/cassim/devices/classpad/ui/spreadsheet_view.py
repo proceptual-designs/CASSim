@@ -41,19 +41,19 @@ FILL_RANGE, FILL_SEQUENCE = "Fill Range", "Fill Sequence"
 GOTO, SELECT_RANGE = "Goto Cell", "Select Range"
 ROW_SERIES, COLUMN_SERIES = "Row Series", "Column Series"
 _CELL_CALCULATION = ("row", "col", "count", "cellif")  # the sheet's own (`spreadsheet`)
-_LIST_STATISTICS = ("min", "max", "mean", "median", "mode", "Q1", "Q3", "percentile",
+_LIST_STATISTICS = ("min", "max", "mean", "median", "mode", "Q₁", "Q₃", "percentile",
                     "stdDev", "variance")  # fmt: skip
 _LIST_CALCULATION = ("sum", "prod", "cuml", "⊿list", "percent", "polyEval", "sequence",
                      "sumSeq")  # fmt: skip
 
 
+_BUILT = READY | set(_CELL_CALCULATION) | {"⊿list"}  # Main's menu calls it ΔList
+
+
 def _inserts(names: tuple[str, ...]) -> tuple[Choice, ...]:
     """Items that type `name(`; one the ClassPad dialect does not have yet is greyed (SDD-15),
     as in Main's Action menu."""
-    return tuple(
-        Choice(name, f"insert:{name}(" if name in _CELL_CALCULATION or name in READY else "")
-        for name in names
-    )
+    return tuple(Choice(name, f"insert:{name}(" if name in _BUILT else "") for name in names)
 
 
 # The menus after ⚙, in the device's order (UG pp. 219-220); greyed: not built yet
