@@ -1157,6 +1157,24 @@ def _catalog_list() -> MenuItem:
     return MenuItem("Catalog", key="1", jump=True, items=tuple(item for _, item in entries))
 
 
+_PASTES = frozenset({"insert", "insert_linear", "template"})
+
+
+def _typed_only(item: MenuItem) -> MenuItem | None:
+    """A menu with only what it types: no commands, no wizards, nothing greyed."""
+    if not item.items:
+        return replace(item, key="") if item.enabled and item.action in _PASTES else None
+    kept = tuple(kept for each in item.items if (kept := _typed_only(each)) is not None)
+    return replace(item, key="", items=kept) if kept else None
+
+
+def _math_functions() -> tuple[MenuItem, ...]:
+    """Tab 2: the functions by topic, as the Calculator's menu groups them, for the pages whose
+    own menu does not have them. The device's groups were not captured (`simulator-todo.md`)."""
+    topics = [item for item in MENU.items if item.label not in ("Actions", "Functions & programs")]
+    return tuple(kept for item in topics if (kept := _typed_only(item)) is not None)
+
+
 def _unit_items() -> tuple[MenuItem, ...]:
     """Tab 3: the conversion sign, the constants, and the units of each kind of quantity."""
     constants = (
@@ -1185,7 +1203,7 @@ CATALOG = MenuItem(
     start=(0,),
     items=(
         _catalog_list(),
-        _tab(todo_sub("Math functions", "2", "Number", "Angle", "List", "Matrix", "Vector")),
+        _tab(MenuItem("Math functions", key="2", items=_math_functions())),
         _tab(MenuItem("Units", key="3", items=_unit_items())),
         CATALOG_SYMBOLS,
         MenuItem("Math expression templates", key="5", columns=11, items=TEMPLATES.items),

@@ -108,7 +108,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-CAT-001 | Must | `tests/devices/classpad/test_classpad_main.py`, `tests/devices/classpad/test_classpad_matrices.py`, `tests/devices/nspire/test_calculator_factor.py` and 13 more |
 | FR-CAT-002 | Should | `tests/unit/test_conversions.py`, `tests/unit/test_graph_sliders.py`, `tests/unit/test_linear_models.py` and 4 more |
 | FR-CAT-003 | Could | `tests/unit/test_units.py` |
-| FR-CAT-004 | Should | `tests/devices/nspire/test_calculator_menus.py`, `tests/devices/nspire/test_menus.py` |
+| FR-CAT-004 | Should | `tests/devices/nspire/test_calculator_menus.py`, `tests/devices/nspire/test_menus.py`, `tests/unit/test_catalog_tabs.py` |
 | FR-CAT-005 | Must | `tests/unit/test_ref_matrix.py` |
 | FR-CAT-006 | Must | `tests/unit/test_conversions.py`, `tests/unit/test_scope.py` |
 | FR-CALC-001 | Must | `tests/device/test_calculator.py`, `tests/device/test_history_run5.py`, `tests/devices/nspire/test_calculator_comments.py` and 1 more |
