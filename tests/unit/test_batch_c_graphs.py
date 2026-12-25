@@ -220,6 +220,23 @@ def test_a_trace_does_not_wait_for_a_graph_that_fails_or_for_none() -> None:
     assert empty.tools.waiting is None
 
 
+def test_analyze_graph_waits_for_its_graph() -> None:
+    """FR-GRAPH-003 (once PLAN.md section 12, A26): zero chosen before f1 is plotted starts when it
+    is; for a graph that fails, it is dropped."""
+    graphs, answer = _plotting("function", "x^2-1")
+    graph_analyze.start(graphs, "zero")
+    assert graphs.tools.tool is None
+    assert graph_tools.key(graphs, Binding("right"))  # meant for what is about to start
+    answer()
+    assert graphs.tools.tool is graph_tools.Tool.ANALYZE
+    assert graphs.tools.analysis == "zero"
+    assert graphs.tools.waiting is None
+    graphs, answer = _plotting("function", "[1,2]")
+    graph_analyze.start(graphs, "zero")
+    answer()
+    assert (graphs.tools.tool, graphs.tools.waiting) == (None, None)
+
+
 def test_a_page_not_shown_takes_its_functions() -> None:
     remote, engine = RemoteSession(0), EngineCore()
     graphs = Graphs(remote)

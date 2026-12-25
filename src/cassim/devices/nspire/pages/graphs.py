@@ -931,6 +931,7 @@ class Graphs:
                     page._take_curve_replies(entry, self.session)
         self.take_functions()
         graph_tools.start_waiting(self)
+        graph_analyze.start_waiting(self)
 
     def take_functions(self) -> None:
         """The engine's compiled functions, alone: a sheet's function table shows those of
