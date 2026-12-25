@@ -172,7 +172,7 @@ class Result:
 
 NEEDS_TWO = "Needs two graphs on the page"
 FUNCTIONS_ONLY = "Works on functions only"
-NEEDS_CONIC = "Needs a circle, ellipse, parabola or hyperbola"
+NEEDS_CONIC = "Needs a conic, such as x²+y²=4"
 
 
 def as_conic(graphs: Graphs, entry: FunctionEntry) -> conics.Conic | None:
