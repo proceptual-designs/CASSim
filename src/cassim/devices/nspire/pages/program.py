@@ -10,13 +10,15 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeGuard
 
 from cassim.core import ast
 from cassim.core.builtin_names import is_function_name
 from cassim.core.dialect import default_dialect
 from cassim.core.errors import TISyntaxError
+from cassim.core.settings import variable_key
 from cassim.device.editor import MARK
+from cassim.device.engine import RemoteSession, graph_calc_op
 from cassim.device.keys import Binding
 from cassim.device.wizard import Field, Wizard
 from cassim.devices.nspire.menus import MENU, MenuItem, sub, todo
@@ -43,6 +45,7 @@ class ProgramPage(Notes):
     mistaken: bool = False  # the last check found a mistake
     sought: str = ""  # what Find looked for last
     asks_name: bool = False  # a new page: its New dialog is still to be opened
+    keeps: bool = False  # opened from a file, where its definition was the one in use
 
     @property
     def text(self) -> str:
@@ -107,6 +110,45 @@ class ProgramPage(Notes):
             self.mistaken = True
         self.message = result
 
+    @property
+    def definition(self) -> tuple[str, str]:
+        """The name of what was stored, and its row's `source` in the variable list. Empty when
+        nothing was."""
+        session = self.session
+        if session is None or not self.stored:
+            return "", ""
+        try:
+            statements = default_dialect().parse(self.stored).statements
+        except TISyntaxError:
+            return "", ""
+        if _defined(statements) is None:
+            return "", ""
+        (statement,) = statements
+        assert isinstance(statement, ast.Define | ast.Assign)
+        target = statement.target
+        assert isinstance(target, ast.Call)
+        body = statement.body if isinstance(statement, ast.Define) else statement.value
+        name = variable_key(session.settings, target.func)
+        given = [variable_key(session.settings, a.text) for a in target.args if _is_name(a)]
+        return name, f"{name}({','.join(given)}):={body}"
+
+    @property
+    def is_current(self) -> bool:
+        """Whether the Problem's definition is the one stored from here."""
+        name, source = self.definition
+        if self.session is None or not name:
+            return False
+        return any(row.name == name and row.source == source for row in self.session.variables())
+
+    def put_back(self) -> None:
+        """Store again what was stored, when the document is opened."""
+        if self.session is None or not self.definition[0]:
+            return
+        if isinstance(self.session, RemoteSession):
+            self.session.outbox.append(graph_calc_op(-1, self.stored))  # no answer wanted
+        else:
+            self.session.preview(self.stored)
+
     def find(self, wanted: str) -> None:
         """Select the next `wanted` after the cursor, going round to the top. Capitals are not
         told apart, as names in TI-Basic are not."""
@@ -152,6 +194,10 @@ class ProgramPage(Notes):
             self.start = self.end = self.start - len(after)
             return True
         return super().perform(binding)
+
+
+def _is_name(node: ast.Expr) -> TypeGuard[ast.Name]:
+    return isinstance(node, ast.Name)
 
 
 def _defined(statements: Sequence[ast.Stmt]) -> str | None:
@@ -340,18 +386,33 @@ def new_program(problem: Problem) -> ProgramPage:
 
 
 def dump_program(page: ProgramPage) -> dict[str, Any]:
-    return {"name": page.name, "text": page.text, "stored": page.text == page.stored}
+    return {
+        "name": page.name,
+        "text": page.text,
+        "stored": page.stored,
+        "current": page.is_current,
+    }
 
 
 def load_program(
     _page_type: PageType, problem: Problem, data: dict[str, Any]
 ) -> Generator[ProgramPage, None, ProgramPage]:
-    """The page as it was. A definition that had been stored is stored again: no entry of a
-    Calculator page holds it."""
+    """The page as it was. The definition it had stored is stored again, though what is written
+    may have changed since: no entry of a Calculator page holds it."""
     yield from ()
     text = data.get("text")
     text = text[:MAX_LENGTH] if isinstance(text, str) else ""
     page = ProgramPage(problem.session, [Block(text)], name=str(data.get("name", "")))
-    if data.get("stored") is True and text:
-        page.check(store=True)
+    stored = data.get("stored")
+    if isinstance(stored, str):
+        page.stored = stored[:MAX_LENGTH]
+        page.put_back()
+        page.keeps = data.get("current") is not False
     return page
+
+
+def after_program(page: ProgramPage) -> None:
+    """Once more after the Calculator pages' entries, which may define the same name as it was
+    before this page changed it; not if one of them had the last word."""
+    if page.keeps:
+        page.put_back()

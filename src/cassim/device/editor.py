@@ -992,9 +992,12 @@ def quoted_at_end(text: str) -> bool:
 
 
 def split_comment(row: Sequence[Node]) -> tuple[Row, Row]:
-    """`row` as its maths and its comment, which starts at the `©`."""
+    """`row` as its maths and its comment, which starts at the `©`. A remark with a line under it
+    belongs to the program it is in, and stays there: the parser leaves it out."""
     inside = text_places(row)
     at = next((n for n, x in enumerate(row) if x == COMMENT and n not in inside), len(row))
+    if "\n" in row[at:]:
+        return list(row), []
     return list(row[:at]), list(row[at:])
 
 

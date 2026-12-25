@@ -12,6 +12,8 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
+from cassim.core.results import Kept
+from cassim.device.engine import kept_from, kept_payload
 from cassim.device.keys import Binding
 from cassim.devices.nspire.editor_storage import dump_nodes, load_nodes
 from cassim.devices.nspire.pages import graphs, notes, program, spreadsheet
@@ -53,11 +55,16 @@ def _new_calculator(problem: Problem) -> Calculator:
 
 def _dump_entry(entry: Entry) -> str | list[Any] | dict[str, Any]:
     """An entry as typed: its row alone, or `{"nodes": row, "approximate": true}` for one
-    entered with ctrl+enter, and with the `answers` given to what its programs asked."""
+    entered with ctrl+enter. One that ran a program has what it left (`Kept`), as opening the
+    file does not run it again."""
     row = dump_nodes(entry.source or entry.nodes)
     more: dict[str, Any] = {"approximate": True} if entry.approximate else {}
-    if entry.answers:
-        more["answers"] = list(entry.answers)
+    result = entry.result
+    if result.ran is not None:
+        text = "" if result.error is not None else result.text
+        more["ran"] = kept_payload(
+            Kept(text, result.full, result.error, result.printed, result.ran)
+        )
     return {"nodes": row, **more} if more else row
 
 
@@ -72,22 +79,19 @@ def _load_calculator(
     page_type: PageType, problem: Problem, data: dict[str, Any]
 ) -> Generator[Calculator, None, Calculator]:
     calculator = _new_calculator(problem)
+    calculator.opening = True
     for saved in data.get("entries", []):
         # schema 2: an exact entry is only its row
         entry = saved if isinstance(saved, dict) else {"nodes": saved}
         calculator.editor.clear()
         calculator.editor.root = load_nodes(entry["nodes"])
         calculator.editor.pos = len(calculator.editor.root)
-        calculator.answers = tuple(entry.get("answers", ()))
+        calculator.kept = kept_from(entry.get("ran"))
         calculator.perform(Binding("approximate" if entry.get("approximate") else "enter"))
         if calculator.pending is not None:
             yield calculator
-        while calculator.question is not None:  # more than was saved: as if cancelled
-            calculator.answer(None)
-            if calculator.pending is not None:
-                yield calculator
-        calculator.answers = ()
         calculator.error = None  # an entry that fails now was kept as typed; drop its dialog
+    calculator.opening, calculator.kept = False, None
     calculator.editor.clear()
     calculator.editor.root = load_nodes(data.get("entry", []))
     calculator.editor.pos = len(calculator.editor.root)
@@ -160,6 +164,8 @@ PAGES = PageTypes(
             program.new_program,
             program.dump_program,
             program.load_program,
+            program.after_program,
+            names=True,
         ),
         PageType(PageKind.PYTHON, "Python"),
         PageType(PageKind.PSEUDOCODE, "Pseudocode"),

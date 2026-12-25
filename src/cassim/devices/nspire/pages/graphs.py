@@ -894,7 +894,7 @@ class Graphs:
         parameter = "cassim_graph_parameter"
         while session.is_defined(parameter):
             parameter += "_"
-        expanded = session.preview(f"{entry.name}({parameter})")
+        expanded = session.each_way(f"{entry.name}({parameter})")
         variable = session.preview(parameter)
         if expanded.error is not None or not isinstance(expanded.value, Expr):
             entry.error = expanded.error or "Graph function must be real-valued."

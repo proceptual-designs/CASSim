@@ -11,8 +11,8 @@ from cassim.core.compat.sympy_adapter import Raw
 from cassim.core.dialect import Dialect, default_dialect
 from cassim.core.errors import TIError
 from cassim.core.evaluator import Evaluator
-from cassim.core.programs import MOST_WAYS, Dialogue, NeedAnswer, Signal, Undecided
-from cassim.core.results import Result, VariableInfo
+from cassim.core.programs import MOST_WAYS, Dialogue, Held, NeedAnswer, Signal, Undecided
+from cassim.core.results import Kept, Result, VariableInfo
 from cassim.core.scope import Function, Scope
 from cassim.core.settings import Ascii, Calc, Case, Logic, Settings, updated, variable_key
 from cassim.core.valueops import map_value, parts_of, raw_of
@@ -29,6 +29,10 @@ from cassim.core.values import (
 )
 
 __all__ = ["Result", "Session", "VariableInfo"]  # the two rows are defined in `results`
+
+
+# The answer of a file's entry that calls a program and has nothing kept of what it did
+NOT_RUN = "Not run"
 
 
 class Session:
@@ -69,17 +73,68 @@ class Session:
         they run out the entry has done nothing, and `Result.asks` is the next question: call
         again with its answer added. Without `answers` at all, a program cannot ask.
         """
-        if answers is None:
-            return self._evaluate(line, approximate=approximate, remember=True)
+        dialogue, start = Dialogue(answers, runs=True), self.scope.revision
         before, random = self.scope.snapshot(), random_state()
         try:
-            return self._evaluate(
-                line, approximate=approximate, remember=True, dialogue=Dialogue(answers)
-            )
+            done = self._evaluate(line, approximate=approximate, remember=True, dialogue=dialogue)
         except NeedAnswer as asked:
             self.scope.restore(before)
             restore_random(random)
             return Result("", "", None, None, asks=asked.question)
+        return replace(done, ran=self._changes(start)) if dialogue.ran else done
+
+    def _changes(self, start: int) -> tuple[tuple[str, str], ...]:
+        """What has changed since the scope's revision `start`, for `Result.ran`."""
+        names = self.scope.changed_since(start)
+        whole = replace(self.settings, digits="float14")
+        found = dict.fromkeys(names, "")
+        for row in self.rows(names):
+            item = self.scope.get(row.name)
+            if isinstance(item, Function):
+                found[row.name] = row.source
+            elif item is not None:
+                found[row.name] = self.dialect.text(item, whole)
+        return tuple(sorted(found.items()))
+
+    def reopen(self, line: str, *, approximate: bool = False, kept: Kept | None = None) -> Result:
+        """An entry of a file that is being opened. It is worked out again, unless it runs a
+        program: that is never done unasked (NFR-SEC-002). What the program had left is `kept`
+        with the entry; without that, the answer says that it has not been run."""
+        if kept is not None:
+            for name, source in kept.changes:
+                self._put_back(name, source)
+            if kept.error is None and kept.text != "Done":
+                ans = self._evaluate(kept.full, approximate=False, remember=False)
+                if ans.value is not None and not isinstance(ans.value, Void):
+                    self._ans = parts_of(ans.value)
+            text, full, error = kept.text, kept.full, kept.error
+            return Result(text, "", None, error, full, printed=kept.printed, ran=kept.changes)
+        before, random = self.scope.snapshot(), random_state()
+        try:
+            opening = Dialogue(opening=True)
+            return self._evaluate(line, approximate=approximate, remember=True, dialogue=opening)
+        except Held:
+            self.scope.restore(before)
+            restore_random(random)
+            return Result(NOT_RUN, "", None, None, NOT_RUN, ran=())
+
+    def _put_back(self, name: str, source: str) -> None:
+        """Give a variable the definition a program had left it with."""
+        scope = self.scope
+        if name in scope.locked or name in scope.lists or name in scope.read_only:
+            return
+        if not source:
+            scope.delete(name)
+            return
+        if source.startswith(f"{name}(") and ":=" in source:
+            self._evaluate(source, approximate=False, remember=False)
+            return
+        # Auto: Exact would make a fraction of a decimal
+        settings, self.settings = self.settings, replace(self.settings, calc=Calc.AUTO)
+        value = self._evaluate(source, approximate=False, remember=False).value
+        self.settings = settings
+        if value is not None and not isinstance(value, Void):
+            scope.define(name, parts_of(value))
 
     def preview(self, line: str, *, approximate: bool = False, based: bool = False) -> Result:
         """Evaluate a line without changing Ans: graph compilation, Calculate on a graph's text,
@@ -198,7 +253,7 @@ class Session:
         if line is None:
             self._ans = None
         elif line.strip():
-            self.eval(line)
+            self._evaluate(line, approximate=False, remember=True)  # and runs no program
 
     def is_function(self, name: str) -> bool:
         """Whether `name` is a built-in command or a user function defined in this Problem."""

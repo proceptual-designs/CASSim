@@ -445,7 +445,9 @@ def series(host: Host, args: tuple[ast.Expr, ...]) -> Value:
         expression = raw_of(item)
         found = cas.generalized_series(expression, cas.symbol(name), order, point)
         if found is None:
-            return Expr(cas.undefined_function("series", (expression, cas.symbol(name), order)))
+            about = (point,) if len(args) == _WITH_POINT else ()
+            typed = (expression, cas.symbol(name), order, *about)
+            return Expr(cas.undefined_function("series", typed))
         return Expr(found)
 
     return map_value(expand, _value(host, args[0], [name]))
@@ -466,7 +468,9 @@ def dominant_term(host: Host, args: tuple[ast.Expr, ...]) -> Value:
         expression = raw_of(item)
         found = cas.dominant_term(expression, cas.symbol(name), point)
         if found is None:
-            return _result(None, "dominantTerm", expression, name)
+            about = (point,) if len(args) == _WITH_TERM_POINT else ()
+            typed = (expression, cas.symbol(name), *about)
+            return Expr(cas.undefined_function("dominantTerm", typed))
         if cas.is_infinite(point):
             host.warn(errors.DOMAIN_WIDER)
         return Expr(found)

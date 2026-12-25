@@ -173,7 +173,14 @@ def amortization(loan: Loan, payments: int) -> list[tuple[int, float, float, flo
 def net_present_value(percent: float, flows: list[float]) -> float:
     """The first flow now and each later one a period on, at a rate per period."""
     growth = 1 + percent / 100
-    return sum(flow / growth**period for period, flow in enumerate(flows))
+
+    def now(flow: float, period: int) -> float:
+        try:
+            return flow / growth**period
+        except OverflowError:  # so far off, at so high a rate, that it is worth nothing now
+            return 0.0
+
+    return sum(now(flow, period) for period, flow in enumerate(flows))
 
 
 # Rates tried in turn, close enough together to tell two answers apart: -99% to 200%, a half of a
@@ -186,7 +193,10 @@ def internal_rate(flows: list[float]) -> float:
     there are several."""
 
     def value(rate: float) -> float:
-        return net_present_value(100 * rate, flows)
+        try:
+            return net_present_value(100 * rate, flows)
+        except ZeroDivisionError:  # near -100% a far flow is worth more than a float can hold
+            return math.nan  # which has no sign, so no crossing is looked for there
 
     def crossing(low: float, high: float) -> float:
         for _ in range(_BISECTIONS):

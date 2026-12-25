@@ -32,6 +32,9 @@ class Result:
     # A program stopped to ask this: nothing it did is kept, and the entry is to be run again
     # from its start with one more answer (`Session.eval`)
     asks: Question | None = None
+    # The entry ran a program: what it changed in the Problem, a name and its new definition
+    # each ("" for one deleted). None: it ran none.
+    ran: tuple[tuple[str, str], ...] | None = None
 
     @property
     def explained(self) -> str | None:
@@ -39,6 +42,18 @@ class Result:
         if self.error is None or not self.hint:
             return self.error
         return f"{self.error}: {self.hint}"
+
+
+@dataclass(frozen=True, slots=True)
+class Kept:
+    """What an entry that ran a program left, as saved with it: opening the file shows this and
+    puts back `changes` (`Result.ran`), and does not run the program again."""
+
+    text: str
+    full: str
+    error: str | None
+    printed: tuple[str, ...]
+    changes: tuple[tuple[str, str], ...]
 
 
 @dataclass(frozen=True, slots=True)

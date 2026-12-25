@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 from cassim.core.results import Question, Result
 from cassim.core.settings import Settings
-from cassim.device.engine import Engine, EngineError, Op, RemoteSession, Reply, eval_op
+from cassim.device.engine import Engine, EngineError, Op, RemoteSession, Reply, eval_op, reopen_op
 from cassim.doc.serialize import parse, replay_steps
 
 if TYPE_CHECKING:
@@ -72,7 +72,11 @@ class Runner:
         session = calculator.session
         if pending is None or not isinstance(session, RemoteSession):
             return True
-        entry = eval_op(pending.text, approximate=pending.approximate, answers=pending.answers)
+        line, approximate = pending.text, pending.approximate
+        if pending.opening:
+            entry = reopen_op(line, approximate=approximate, kept=pending.kept)
+        else:
+            entry = eval_op(line, approximate=approximate, answers=pending.answers)
         self.status = Status.BUSY
         self._task = asyncio.ensure_future(self._send(session, entry))
         try:
@@ -91,7 +95,7 @@ class Runner:
         if found is None:  # an eval op always has a result; a crashed engine has none
             msg = "the engine sent no result"
             raise EngineError(msg)
-        asks = found["asks"]
+        asks, ran = found["asks"], found["ran"]
         calculator.take(
             Result(
                 found["text"],
@@ -104,6 +108,7 @@ class Runner:
                 found["unread"],
                 tuple(found["printed"]),
                 None if asks is None else Question(asks["prompt"], asks["wants_answer"]),
+                None if ran is None else tuple((name, source) for name, source in ran),
             ),
             pending,
         )

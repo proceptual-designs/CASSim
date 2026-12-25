@@ -6,7 +6,8 @@ gives back an equal tree. Names keep the spelling they were typed with: case fol
 resolving constants such as `pi` and `ⅈ` are the evaluator's job.
 """
 
-from dataclasses import dataclass, field
+from collections.abc import Iterator
+from dataclasses import dataclass, field, fields, is_dataclass
 from enum import IntEnum
 
 
@@ -446,3 +447,18 @@ def _wrap(node: Expr, minimum: int) -> str:
 
 def _join(items: tuple[Expr, ...]) -> str:
     return ",".join(str(item) for item in items)
+
+
+def names_used(node: object) -> Iterator[str]:
+    """Every name in a tree, as a variable or as a function that is called."""
+    if isinstance(node, Name):
+        yield node.text
+        return
+    if isinstance(node, Call):
+        yield node.func
+    if is_dataclass(node) and not isinstance(node, type):
+        for item in fields(node):
+            yield from names_used(getattr(node, item.name))
+    elif isinstance(node, tuple):
+        for item in node:
+            yield from names_used(item)

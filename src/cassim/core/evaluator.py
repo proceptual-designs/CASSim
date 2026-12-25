@@ -307,6 +307,11 @@ def _takes(name: str, low: int, high: int | None) -> str:
     return f"{name} takes {low} to {count(high)}"
 
 
+# Commands that act on the Problem's own variables, which a function may not (DelVar can delete
+# its own: `_delete`)
+_CHANGE_THE_PROBLEM = frozenset({"ClearAZ", "Lock", "unLock"})
+
+
 class Evaluator:
     """Evaluate one entry line under fixed settings."""
 
@@ -611,6 +616,8 @@ class Evaluator:
             return self._talk(statement)
         if statement.name in ("Local", "ClrErr", "PassErr"):
             raise TIError(errors.OUTSIDE_PROGRAM)
+        if statement.name in _CHANGE_THE_PROBLEM and self._in_function:
+            raise TIError(errors.INVALID_IN_FUNCTION, hint=statement.name)
         if statement.name == "DelVar":
             return self._delete(statement.args)
         if statement.name == "ClearAZ":
@@ -623,10 +630,14 @@ class Evaluator:
             raise _unsupported(statement.name)
         return run(self, statement.args)
 
+    @property
+    def _in_function(self) -> bool:
+        return self._activation is not None and self._activation.is_function
+
     def _talk(self, statement: ast.Command) -> Value:
         """`Disp`, `Wait` and the commands that open a dialog: programs only, bar a `Disp` alone."""
         name, args = statement.name, statement.args
-        if self._activation is not None and self._activation.is_function:
+        if self._in_function:
             raise TIError(errors.INVALID_IN_FUNCTION, hint=name)
         if name == "Disp":
             self.dialogue.printed.append(programs.shown(self, args))
@@ -674,7 +685,7 @@ class Evaluator:
             # `(x²-1)/(x-1)` is `x+1`, with the domain warning (emulator run 5, H9h)
             self.warn(errors.DOMAIN_WIDER)
             value = Expr(cancelled)
-        if not cas.units_agree(value.raw):
+        if self._syntax.units and not cas.units_agree(value.raw):
             raise TIError(errors.INCONSISTENT_UNITS)
         if self._settings.cas_mode != CasMode.ON and cas.is_symbolic(cas.without_units(value.raw)):
             raise TIError(errors.CAS_RESTRICTED)
@@ -888,10 +899,10 @@ class Evaluator:
         body = function.body
         whole = node is self._whole
         if isinstance(body, ast.Program) and not body.is_function:
-            inside = self._activation is not None and self._activation.is_function
-            if inside or not whole:
+            if self._in_function or not whole:
                 hint = f"{node.func} is a program, not a function"
                 raise TIError(errors.INVALID_IN_FUNCTION, hint=hint)
+            self.dialogue.run_program(node.func)
         # The body sees its parameters and the Problem's variables, not the caller's bindings.
         names = dict(zip(function.params, args, strict=True))
         caller, self._frames = self._frames, [names]
