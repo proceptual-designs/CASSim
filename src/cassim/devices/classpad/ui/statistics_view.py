@@ -28,7 +28,7 @@ import flet.canvas as cv
 
 from cassim.app.scene_canvas import layer_shapes
 from cassim.device.screen_form import OK
-from cassim.devices.classpad import anova, gsolve
+from cassim.devices.classpad import anova, gsolve, stat_trace
 from cassim.devices.classpad import distribution as dist
 from cassim.devices.classpad import inference as infer
 from cassim.devices.classpad import keyboards as kb
@@ -70,6 +70,7 @@ class StatisticsView:
         # ticked; a regression ticks it (UG p. 134; check 5 AH5, AH6, AH10)
         self.previous_reg = False
         self.previous_curve: Callable[[float], float] | None = None
+        self.previous_equation = ""  # `y=0.6·x+2.2`, for Trace
         self.last_view: tuple[Window, Scales] | None = None  # the last StatGraphs' window
         self.linear_form = model.LINEAR_FORMS[0]  # Linear Reg's form, remembered
         self.calc_values: dict[str, str] = {}  # Set Calculation's, for a new form
@@ -78,7 +79,12 @@ class StatisticsView:
         self.wizard_typed: tuple[tuple[str, str, str], dict[str, str]] | None = None
         self.wizard_back: Callable[[], object] | None = None
         self.graph_stack = ft.Stack()
-        self.graph_box = ft.Container(self.graph_stack, visible=False)
+        self.graph_box = ft.Container(
+            self.graph_stack, visible=False, on_click=lambda _: self._activate(graph=True)
+        )
+        self.graph_active = False  # the graph is the active window: the menu bar is its own
+        self.trace: stat_trace.Trace | None = None  # Analysis ▸ Trace
+        self.previous_view: tuple[Window, Scales] | None = None  # Zoom ▸ Previous
         self._ticks: tuple[bool, ...] = ()  # SetGraph's ticks as last drawn
         self.grid = ft.Column(spacing=0, scroll=ft.ScrollMode.AUTO, expand=True)
         self.cal_row = ft.Row(spacing=0)
@@ -89,7 +95,7 @@ class StatisticsView:
             content_padding=ft.Padding.symmetric(horizontal=6, vertical=4),
             on_submit=lambda _: self.exe(),
             on_change=lambda _: self._changed(),
-            on_click=lambda _: self._edit_value(),
+            on_click=lambda _: (self._activate(graph=False), self._edit_value()),
         )
         # The selected cell's entry, shown faintly in the empty edit line: typing replaces it
         # (check 5 AG11), EXE keeps it, and Backspace or a tap on the line edits it
@@ -115,16 +121,32 @@ class StatisticsView:
             spacing=4,
             expand=True,
         )
-        self.menus: list[ft.SubmenuButton] = []
-        for label, choices in model.MENUS:
+        self.editor_menus: list[ft.SubmenuButton] = []
+        self.graph_menus: list[ft.SubmenuButton] = []
+        for label, choices in (*model.MENUS, *stat_trace.MENUS):
             menu = ft.SubmenuButton(content=label, controls=host.menu_choices(choices, self.menu))
             if label == "SetGraph":
                 self.setgraph_menu = menu
             menu.on_open = lambda _: host.menu_shown(1)
             menu.on_close = lambda _: host.menu_shown(-1)
             host.device_menus[menu] = label  # styled for the screen with the others
-            self.menus.append(menu)
+            own = label in dict(stat_trace.MENUS)
+            (self.graph_menus if own else self.editor_menus).append(menu)
         self._load_line()
+
+    @property
+    def menus(self) -> list[ft.SubmenuButton]:
+        """The menu bar's: the Stat Editor's, or on the device's screen the stat graph's while it
+        is the active window (check 6 AW5); a lesson's steps use the editor's. Computer view has
+        room for both."""
+        edit, calc, setgraph, more = self.editor_menus
+        if not isinstance(self.plot, graphs.Plot):
+            return self.editor_menus
+        if not self.host.device:
+            return [edit, calc, setgraph, *self.graph_menus, more]
+        if self.graph_active and self.host.gate is None:
+            return [*self.graph_menus, calc, more]
+        return self.editor_menus
 
     # ---- drawing ------------------------------------------------------------------------------
 
@@ -240,6 +262,8 @@ class StatisticsView:
         width, height = host.graph_size()
         size = host.plan.px(12) if host.device else 13
         scene = plot.scene(width, height, label_size=size, look=host.graph_format)
+        if self.trace is not None:
+            scene = self.trace.drawn(scene, size)
         colours = host.graph_colours()
         self.graph_stack.controls = [
             cv.Canvas(shapes=layer_shapes(layer, colours), width=width, height=height)
@@ -269,6 +293,7 @@ class StatisticsView:
     # ---- the cursor and the edit line ------------------------------------------------------------
 
     def tap(self, column: int, row: int) -> None:
+        self.graph_active, self.trace = False, None
         if row >= 0 and not self.editor.names[column]:
             row = NAME  # a closed column has no cells: its name box (check 6 AP12)
         self.editor.select(column, row)
@@ -313,9 +338,11 @@ class StatisticsView:
             if key.action in (kb.EXE, kb.ESC, kb.CLEAR):
                 self.close_report()
             return True
-        if key.action == kb.ESC and self.plot is not None:
+        if key.action == kb.ESC and self.plot is not None and self.trace is None:
             if not self.host.device:  # on the screen Esc leaves the graph: its ✕ closes it
                 self.close_graph()  # (check 5 AH9)
+            return True
+        if self._trace_key(key.action):
             return True
         steps = {kb.UP: (-1, 0), kb.DOWN: (1, 0), kb.LEFT: (0, -1), kb.RIGHT: (0, 1)}
         action = key.action
@@ -351,6 +378,8 @@ class StatisticsView:
                 self.close_report()
                 return True
             return False
+        if name in _KEYS and self._trace_key(_KEYS[name]):
+            return True
         if name == "Escape" and self.plot is not None:
             if not self.host.device:  # on the screen Esc leaves the graph (check 5 AH9)
                 self.close_graph()
@@ -360,6 +389,65 @@ class StatisticsView:
             self.move(down=steps[name][0])
             return True
         return False
+
+    # ---- the graph's Zoom and Analysis (`stat_trace`) --------------------------------------------
+
+    def _activate(self, *, graph: bool) -> None:
+        """A tap on the graph or the editor makes it the active window."""
+        if self.graph_active != graph:
+            self.graph_active = graph
+            self.trace = None
+            self.host.refresh()
+
+    def start_trace(self) -> None:
+        plot = self.plot
+        if isinstance(plot, graphs.Plot) and plot.window is not None:
+            self.trace = stat_trace.Trace(plot)
+            self.graph_active = True
+            self.host.refresh()
+
+    def _trace_key(self, action: str) -> bool:
+        """An arrow or Esc while tracing; any other key ends Trace and does its own work."""
+        if self.trace is None or not action:
+            self.trace = None
+            return False
+        if action in (kb.LEFT, kb.RIGHT):
+            self.trace.along(1 if action == kb.RIGHT else -1)
+        elif action in (kb.UP, kb.DOWN):
+            self.trace.across(1 if action == kb.DOWN else -1)
+        else:
+            self.trace = None
+            self.host.refresh()
+            return action == kb.ESC
+        self._draw_graph()
+        _update(self.graph_box)
+        return True
+
+    def zoom(self, action: str) -> None:
+        """A Zoom item on the stat graph. Original is the window that fits the data (a guess:
+        View Window's is Graph & Table's own)."""
+        plot = self.plot
+        if action == "factor":
+            self.host.open_zoom_factor()
+            return
+        if not isinstance(plot, graphs.Plot) or plot.window is None or plot.scales is None:
+            return
+        before = (plot.window, plot.scales)
+        if action == "original":
+            plot.fit()
+        elif action == "previous":
+            plot.window, plot.scales = self.previous_view or before
+        else:
+            angle = str(self.host.calculator.settings.angle)
+            try:
+                new = stat_trace.zoomed(action, plot.window, self.host.zoom_factors, angle)
+            except ValueError:  # too far in or out to be a window
+                return
+            if new is None:
+                return
+            plot.window, plot.scales = new[0], new[1] or plot.scales
+        self.previous_view = before
+        self.host.refresh()
 
     # ---- EXE: a cell, a list's name, or the Cal row --------------------------------------------
 
@@ -444,7 +532,13 @@ class StatisticsView:
     # ---- the menus ------------------------------------------------------------------------------
 
     def menu(self, action: str) -> None:
-        """An Edit, Calc or SetGraph item."""
+        """An Edit, Calc or SetGraph item, or one of the graph's Zoom and Analysis."""
+        if action.startswith("zoom:"):
+            self.zoom(action.removeprefix("zoom:"))
+            return
+        if action == "trace":
+            self.start_trace()
+            return
         if action.startswith("calc:"):
             self.open_calc(action.removeprefix("calc:"))
         elif action.startswith("dist:"):
@@ -558,6 +652,7 @@ class StatisticsView:
         if report.curve is not None:
             self.regression = True
             self.previous_reg, self.previous_curve = True, report.curve
+            self.previous_equation = model.fitted(report)
         self.calc_values = values
         left = model.residuals(self.editor, report, values)
         if left is not None:
@@ -585,6 +680,7 @@ class StatisticsView:
         self.calc_values = values
         if report.curve is not None and self.previous_curve is not None:
             self.previous_curve = report.curve
+            self.previous_equation = model.fitted(report)
         self.report = report
         if self.host.device:
             self.host.refresh()
@@ -853,6 +949,7 @@ class StatisticsView:
             return
         self.close_report()
         self.plot = region if isinstance(region, graphs.Plot) else dist.Graph(region)
+        self.trace, self.graph_active = None, True
         self.host.refresh()
 
     # ---- the stat graphs ------------------------------------------------------------------------
@@ -875,13 +972,13 @@ class StatisticsView:
             drawn = graphs.gather(self.graphs, self._columns())
         except ValueError as error:
             if curve is not None and str(error) == graphs.NO_GRAPHS:
-                self._show_plot(graphs.Plot([], curve=curve))
+                self._show_plot(graphs.Plot([], curve=curve, equation=self.previous_equation))
                 return None
             self.host.shell.notice(gsolve.ERROR_TITLE, str(error))
             return None
         binned = [item for item in drawn if item.graph.kind in graphs.BINNED]
         if not binned:
-            self._show_plot(graphs.Plot(drawn, curve=curve))
+            self._show_plot(graphs.Plot(drawn, curve=curve, equation=self.previous_equation))
             return None
         interval = graphs.default_interval(binned[0].xs)
         fields = graphs.interval_fields(interval)
@@ -892,7 +989,8 @@ class StatisticsView:
                 return "Invalid data"
             chosen = graphs.Interval(float(start), float(step))
             intervals = {item.number: chosen for item in binned}
-            return lambda: self._show_plot(graphs.Plot(drawn, intervals, curve=curve))
+            plot = graphs.Plot(drawn, intervals, curve=curve, equation=self.previous_equation)
+            return lambda: self._show_plot(plot)
 
         if self.host.device:
             return self.host.open_screen(
@@ -906,7 +1004,8 @@ class StatisticsView:
         self._keep_view()
         if not plot.drawn and self.last_view is not None:
             plot.window, plot.scales = self.last_view
-        self.plot = plot
+        self.plot, self.trace, self.graph_active = plot, None, True
+        self.previous_view = None
         self.host.refresh()
 
     def _keep_view(self) -> None:
@@ -916,7 +1015,8 @@ class StatisticsView:
 
     def close_graph(self) -> None:
         self._keep_view()
-        self.plot = None
+        self.plot = self.trace = None
+        self.graph_active = False
         self.host.refresh()
 
     def open_setting(self, number: int = 1) -> object:
@@ -967,7 +1067,7 @@ class StatisticsView:
     # ---- a lesson open (`ui.tutorials`) --------------------------------------------------------
 
     def menu_model(self) -> MenuBar:
-        return model.MENUS
+        return (*model.MENUS, *stat_trace.MENUS)
 
     def lesson_entry(self) -> str:
         """What the edit line holds, as a typing step reads it ("" while it shows a hint)."""
@@ -1127,6 +1227,13 @@ def _update(control: ft.Control) -> None:
         control.update()
 
 
+_KEYS = {
+    "Arrow Left": kb.LEFT,
+    "Arrow Right": kb.RIGHT,
+    "Arrow Up": kb.UP,
+    "Arrow Down": kb.DOWN,
+    "Escape": kb.ESC,
+}
 PREVIOUS = "previous_reg"  # SetGraph ▸ Previous Reg
 
 

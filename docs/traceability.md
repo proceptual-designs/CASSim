@@ -141,7 +141,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-STAT-007 | Should | `tests/device/test_statistics_lists_and_axes.py`, `tests/unit/test_stats_axes_and_lists.py` |
 | FR-STAT-002 | Must | `tests/devices/classpad/test_classpad_copy_formula.py`, `tests/devices/classpad/test_classpad_statistics.py`, `tests/unit/test_sheet_stats.py` and 1 more |
 | FR-STAT-003 | Must | `tests/device/test_spreadsheet_page.py`, `tests/device/test_statistics_lists_and_axes.py`, `tests/device/test_statistics_page.py` and 3 more |
-| FR-STAT-004 | Must | `tests/device/test_spreadsheet_page.py`, `tests/device/test_wizard.py`, `tests/devices/classpad/test_classpad_anova.py` and 9 more |
+| FR-STAT-004 | Must | `tests/device/test_spreadsheet_page.py`, `tests/device/test_wizard.py`, `tests/devices/classpad/test_classpad_anova.py` and 10 more |
 | FR-FIN-001 | Must | `tests/devices/classpad/test_classpad_financial.py`, `tests/unit/test_distributions_finance.py` |
 | FR-GRAPH-001 | Must | `tests/devices/classpad/test_classpad_graph_angle.py`, `tests/devices/classpad/test_classpad_sequence.py`, `tests/devices/classpad/test_classpad_shade.py` and 12 more |
 | FR-GRAPH-002 | Must | `tests/devices/classpad/test_classpad_examples.py`, `tests/devices/classpad/test_classpad_graph_check2.py`, `tests/devices/classpad/test_classpad_graph_check4.py` and 20 more |

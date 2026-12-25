@@ -299,6 +299,16 @@ class Report:
     curve: Callable[[float], float] | None = field(default=None, compare=False)  # drawn
 
 
+_COEFFICIENT = re.compile(r"(?<![^\W_])[a-h](?![^\W_])")  # a letter on its own: not ln's or sin's
+
+
+def fitted(report: Report) -> str:
+    """A regression's model with its values, as Trace shows it: `y=0.6·x+2.2` (check 6 AW5)."""
+    values = dict(report.rows)
+    written = _COEFFICIENT.sub(lambda m: values.get(m[0], m[0]), report.formula)
+    return written.replace("+-", "-")
+
+
 ONE_VARIABLE, TWO_VARIABLE = "One-Variable", "Two-Variable"
 RESIDUAL = "residual"  # the list Copy Residual's On keeps
 # Calc ▸ Regression, in the device's order (How Do I p. 144; UG p. 133): the command, the
