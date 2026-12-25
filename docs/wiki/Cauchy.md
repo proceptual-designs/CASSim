@@ -142,6 +142,21 @@ Open it from **Menu ▸ DiffEq-Graph** (Differential Equation Graph). It draws s
 - **View Window** sets the window, the field (arrows, lines or none), how many arrows there are, and which way the curves run.
 - A curve stops where the solution does, such as at an asymptote. The curves are worked out numerically, so a traced value is approximate.
 
+## Conics
+
+Open it from **Menu ▸ Conics**. It draws parabolas, circles, ellipses and hyperbolas from their equations and finds their features.
+
+1. Type an equation in x and y, such as `(x-1)^2/4+y^2=1`, or tap **Form** and choose one of the ten forms. Each letter besides x and y gets its own box.
+2. Tap **Draw**. The first window shows the whole curve, with equal scales, so a circle looks round.
+3. Choose what to find from **Analysis ▸ G-Solve**. What this curve does not have is greyed. If there is more than one answer, **◀** and **▶** go through them.
+
+- **G-Solve** has Focus, Vertex, Directrix, Symmetry (a parabola's axis), Latus Rectum Length, Center, Radius, Asymptotes, Eccentricity and the intercepts. **x-Cal/y-Cal** finds x for a given y, or y for a given x. They work for a tilted curve such as `x*y=1` too.
+- **Fit** writes the equation in the form you choose, if it can be: `x^2+y^2+4x-6y+9=0` in the circle's first form is `(x+2)^2+(y-3)^2=2^2`.
+- Drag the graph to move it. **Zoom ▸ Original** goes back to the first window, and **Square** makes the scales equal.
+- Answers are decimals.
+
+Not built yet: Sketch, and the other Zoom items.
+
 ## Verify
 
 Open it from the **Verify** button on Main's toolbar. It checks algebra or arithmetic one line at a time.

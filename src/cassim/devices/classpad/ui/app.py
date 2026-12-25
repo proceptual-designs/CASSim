@@ -126,6 +126,7 @@ from cassim.devices.classpad.lessons import gsolve_path
 from cassim.devices.classpad.main import ENTRY, RESULT, Calculator, MainArea, Pair
 from cassim.devices.classpad.number_table import TableCursor, TableInput
 from cassim.devices.classpad.ui import skin, tutorials
+from cassim.devices.classpad.ui.conics_view import ConicsView
 from cassim.devices.classpad.ui.diffeq_view import DiffEqView
 from cassim.devices.classpad.ui.financial_view import FinancialView
 from cassim.devices.classpad.ui.numsolve_view import NumSolveView
@@ -169,6 +170,7 @@ type OtherView = (
     | NumSolveView
     | DiffEqView
     | VerifyView
+    | ConicsView
 )
 AUTOSAVE_KEY = "autosave"  # the open document, kept through a reload
 HANDHELD_WIDTH = 480  # px: the widest the Handheld view's device is drawn
@@ -176,6 +178,7 @@ KEYS_WIDTH = 440  # px: the icon panel, hard keys and keypad
 MAIN_APP, GRAPH_APP, MENU_APP, STAT_APP = "main", "graph", "menu", "statistics"
 SEQ_APP, SHEET_APP, FIN_APP = "sequence", "spreadsheet", "financial"
 NUM_APP, DIFFEQ_APP, VERIFY_APP = "numsolve", "diffeq", "verify"
+CONICS_APP = "conics"
 CONVERT = "0.5⇄½"  # the toolbar's button that shows the selected result the other way (CT25)
 # The device's application menu, page one then page two, in its order (emulator screenshot
 # `classpad-shots/skin-app-menu.png`; user's guide pp. 12-13). Main, Statistics and Graph &
@@ -210,6 +213,7 @@ APP_LABELS = {
     FIN_APP: "Financial",
     NUM_APP: "NumSolve",
     DIFFEQ_APP: "DiffEq-Graph",
+    CONICS_APP: "Conics",
     VERIFY_APP: "Verify",  # from Main's toolbar: not on the device's menu
 }
 GRAPH_HEIGHT = 240  # px: the graph window under the Graph Editor
@@ -352,6 +356,7 @@ class ClassPadApp:
         self.num = NumSolveView(self)  # the Numeric Solver
         self.diffeq = DiffEqView(self)  # the Differential Equation Graph application
         self.verify = VerifyView(self)  # Verify, from Main's toolbar
+        self.conics = ConicsView(self)
 
     def _init_graph_state(self) -> None:
         """Graph & Table's state: the graphs, the window, the table, the zooms and sketches."""
@@ -1853,7 +1858,7 @@ class ClassPadApp:
         parts[STAT_APP], parts[SEQ_APP] = self.stat.part, self.seq.part
         parts[SHEET_APP], parts[FIN_APP] = self.sheet.part, self.fin.part
         parts[NUM_APP], parts[DIFFEQ_APP] = self.num.part, self.diffeq.part
-        parts[VERIFY_APP] = self.verify.part
+        parts[VERIFY_APP], parts[CONICS_APP] = self.verify.part, self.conics.part
         self.body.content = parts.get(name, self.main_part)
         self.refresh()
         if name == STAT_APP and not self.busy:  # Main may have changed a list
@@ -1874,6 +1879,7 @@ class ClassPadApp:
             NUM_APP: self.num,
             DIFFEQ_APP: self.diffeq,
             VERIFY_APP: self.verify,
+            CONICS_APP: self.conics,
         }
         return views.get(self.app_name)
 
@@ -6564,6 +6570,7 @@ class ClassPadApp:
             numsolve=self.num.dump(),
             diffeq=self.diffeq.dump(),
             verify=self.verify.dump(),
+            conics=self.conics.dump(),
             compact=compact,
         )  # fmt: skip
 
@@ -6644,11 +6651,15 @@ class ClassPadApp:
             await self.stat.store_lists(kept.statistics)
             await self.stat.reload()
             # after the entries, so a formula or a cell can use a variable they define
-            await self.seq.load(kept.sequence)
-            await self.sheet.load(kept.spreadsheet)
-            await self.num.load(kept.numsolve)
-            await self.diffeq.load(kept.diffeq)
-            await self.verify.load(kept.verify)
+            for view, raw in (
+                (self.seq, kept.sequence),
+                (self.sheet, kept.spreadsheet),
+                (self.num, kept.numsolve),
+                (self.diffeq, kept.diffeq),
+                (self.verify, kept.verify),
+                (self.conics, kept.conics),
+            ):
+                await view.load(raw)
         finally:
             self.busy = False
             self.refresh()

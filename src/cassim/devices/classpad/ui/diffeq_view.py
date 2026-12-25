@@ -8,7 +8,6 @@ its curve following. The maths is in `cassim.devices.classpad.diffeq_graph`.
 
 from __future__ import annotations
 
-import contextlib
 import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -25,7 +24,8 @@ from cassim.devices.classpad import gsolve
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import statistics as stats
 from cassim.devices.classpad.graph_table import Scales, axes
-from cassim.devices.classpad.menus import Choice, MenuBar
+from cassim.devices.classpad.menus import Choice
+from cassim.devices.classpad.ui.box_view import INVALID, BoxView
 from cassim.devices.classpad.ui.statistics_view import computer_dialog
 from cassim.graph.sampling import Viewport, automatic_tick_step, sample_function
 from cassim.graph.scene import Align, Dots, Label, Layer, Scene, Segments, Shape, Stroke
@@ -35,7 +35,6 @@ if TYPE_CHECKING:
 
 VIEW_WINDOW = "View Window"
 PAN, SELECT, MODIFY, TRACE = "pan", "select", "modify", "trace"
-_INVALID = "Invalid Data Type"
 _NOTHING = "Type an equation on the DiffEq tab first, such as y'=0.5y."
 _REACH = 28.0  # px: how near a start point a finger must be to pick it up
 _ARM = 9.0  # px: the trace pointer's cross
@@ -82,23 +81,19 @@ class Drawn:
     curves: list[list[model.Point]] = field(default_factory=list)
 
 
-class DiffEqView:
+class DiffEqView(BoxView):
     """DiffEq-Graph in a `ClassPadApp`: its part of the screen, its menus and toolbar, and what
     its keys do."""
 
     def __init__(self, host: ClassPadApp) -> None:
-        self.host = host
+        super().__init__(host, menu_bar())
         self.editor = model.Editor()
         self.focus = "eq:0"
-        self.clip = ""
         self.mode = PAN
         self.drawn: Drawn | None = None  # the graph under the editor
         self.trace: tuple[int, int] | None = None  # the curve, and the point along it
         self.dragging: int | None = None  # the start point under the finger
         self.finger: tuple[float, float] | None = None
-        self.boxes: dict[str, ft.TextField] = {}
-        self.toolbar = ft.Row(spacing=6, wrap=True)  # Computer view's buttons
-        self.body = ft.Column(spacing=2, scroll=ft.ScrollMode.AUTO, expand=True)
         self.stack = ft.Stack()
         self.graph_box = ft.Container(
             ft.GestureDetector(
@@ -110,13 +105,6 @@ class DiffEqView:
             )
         )
         self.part = ft.Column([self.toolbar, self.body, self.graph_box], spacing=4, expand=True)
-        self.menus: list[ft.SubmenuButton] = []
-        for label, choices in menu_bar():
-            menu = ft.SubmenuButton(content=label, controls=host.menu_choices(choices, self.menu))
-            menu.on_open = lambda _: host.menu_shown(1)
-            menu.on_close = lambda _: host.menu_shown(-1)
-            host.device_menus[menu] = label  # styled for the screen with the others
-            self.menus.append(menu)
         self._make_boxes()
 
     # ---- the boxes ----------------------------------------------------------------------------
@@ -146,29 +134,14 @@ class DiffEqView:
         self.boxes = {}
         for name in self.names():
             texts, at = self._where(name)
-            self.boxes[name] = ft.TextField(
-                value=texts[at],
-                dense=True,
-                expand=True,
-                content_padding=ft.Padding.symmetric(horizontal=4, vertical=2),
-                on_focus=lambda _, name=name: self._focused(name),
-                on_change=lambda event, name=name: self._typed(name, event.control.value),
-                on_submit=lambda _: self.exe(),
-            )
+            self.boxes[name] = self.box(name, texts[at])
         if self.focus not in self.boxes:
             self.focus = next(iter(self.boxes), "")
-
-    def _focused(self, name: str) -> None:
-        self.focus = name
 
     def _typed(self, name: str, text: str | None) -> None:
         texts, at = self._where(name)
         texts[at] = text or ""
         self.host.lesson_moved()
-
-    def _put(self, name: str, text: str) -> None:
-        self.boxes[name].value = text
-        self._typed(name, text)
 
     # ---- drawing ------------------------------------------------------------------------------
 
@@ -397,18 +370,15 @@ class DiffEqView:
     async def _compiled(self, text: str, variable: str, others: str) -> Compiled:
         source, error = await self.host.calculator.define_graph("seq98", text, variable, others)
         if source is None:
-            raise ValueError(error or _INVALID)
+            raise ValueError(error or INVALID)
         return compile_many_source(source, 1 + len(others.split(",")))
 
     async def _number(self, text: str) -> float:
         """A box's number: typed (`2.5`, `1/3`) or an expression the engine works out."""
-        value = stats.number(text.strip()) if text.strip() else None
-        if value is None and text.strip():
-            result = await self.host.calculator.evaluate(f"approx({text})", keep_ans=True)
-            value = None if result.error else stats.number(result.full or result.text)
-        if value is None or not math.isfinite(value):
-            raise ValueError(_INVALID)
-        return float(value)
+        value = await self.number(text)
+        if value is None:
+            raise ValueError(INVALID)
+        return value
 
     def close_graph(self) -> None:
         self.drawn = self.trace = None
@@ -525,32 +495,7 @@ class DiffEqView:
             return True
         if self.focus not in self.boxes:
             return action not in {kb.ESC, kb.MENU, kb.MAIN, kb.SETTINGS}
-        text = self.boxes[self.focus].value or ""
-        if action in (kb.UP, kb.DOWN):
-            self._step_focus(-1 if action == kb.UP else 1)
-        elif action == kb.EXE:
-            self.exe()
-        elif action in (kb.BACKSPACE, kb.CLEAR):
-            self._put(self.focus, "" if action == kb.CLEAR else text[:-1])
-            self.host.refresh()
-        elif not action:
-            typed, _ = kb.typed(text, len(text), len(text), key, ans=False)
-            self._put(self.focus, typed)
-            self.host.refresh()
-            self._focus()
-        else:
-            return False
-        return True
-
-    def _step_focus(self, step: int) -> None:
-        names = self.names()
-        at = names.index(self.focus) if self.focus in names else 0
-        self.focus = names[(at + step) % len(names)]
-        self._focus()
-        self.host.refresh()
-
-    def _focus(self) -> None:
-        self.host.page.run_task(_focus, self.boxes[self.focus])
+        return super().press(key)
 
     def computer_key(self, name: str) -> bool:
         """Esc and, in Trace, the arrows; a computer's typing goes into the boxes."""
@@ -587,23 +532,6 @@ class DiffEqView:
         return min(range(len(points)), key=lambda at: math.dist(points[at], start))
 
     # ---- a lesson open (`ui.tutorials`) --------------------------------------------------------
-
-    def menu_model(self) -> MenuBar:
-        return menu_bar()
-
-    def lesson_entry(self) -> str:
-        return self.boxes[self.focus].value or "" if self.focus in self.boxes else ""
-
-    def lesson_type(self, text: str) -> None:
-        if self.focus in self.boxes:
-            self._put(self.focus, text)
-            self.host.refresh()
-
-    def fill(self, name: str, text: str) -> None:
-        if name in self.boxes:
-            self.focus = name
-            self._put(name, text)
-            self.host.refresh()
 
     def lesson_taps(self) -> dict[str, Callable[[], object]]:
         """The tabs, and IC's button."""
@@ -652,13 +580,8 @@ class DiffEqView:
             self._start_trace()
         elif action in {PAN, SELECT, MODIFY}:
             self.mode, self.trace = action, None
-        elif self.focus in self.boxes:
-            text = self.boxes[self.focus].value or ""
-            if action in {"cut", "copy"}:
-                self.clip = text
-                self.host.shell.copy(text)
-            if action in {"cut", "paste"}:
-                self._put(self.focus, "" if action == "cut" else text + self.clip)
+        else:
+            self.edit(action)
         self.host.refresh()
 
     def _delete(self) -> None:
@@ -708,7 +631,7 @@ class DiffEqView:
                 if name not in {"field", "direction"}
             }
             if any(value is None for value in numbers.values()):
-                return _INVALID
+                return INVALID
             found = {name: float(value or 0) for name, value in numbers.items()}
             window = (found["xmin"], found["xmax"], found["ymin"], found["ymax"])
             if problem := model.window_error(*window):
@@ -761,12 +684,3 @@ def _plotted(start: tuple[float, ...]) -> model.Point:
 def _rounded(value: float) -> str:
     """A tapped or dragged place, to a readable number."""
     return stats.box_text(float(f"{value:.4g}"))
-
-
-async def _focus(box: ft.TextField) -> None:
-    """The cursor into `box`, at the end of its text."""
-    with contextlib.suppress(RuntimeError, AssertionError):  # not on a page (a test)
-        await box.focus()
-        end = len(box.value or "")
-        box.selection = ft.TextSelection(base_offset=end, extent_offset=end)
-        box.update()

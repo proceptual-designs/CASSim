@@ -67,6 +67,7 @@ class Saved:
     numsolve: dict[str, Any] = field(default_factory=dict)  # the Numeric Solver's window
     diffeq: dict[str, Any] = field(default_factory=dict)  # DiffEq-Graph's editor
     verify: dict[str, Any] = field(default_factory=dict)  # Verify's lines
+    conics: dict[str, Any] = field(default_factory=dict)  # the Conics editor
 
     @property
     def labels(self) -> bool:
@@ -123,6 +124,7 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     numsolve: dict[str, Any] | None = None,
     diffeq: dict[str, Any] | None = None,
     verify: dict[str, Any] | None = None,
+    conics: dict[str, Any] | None = None,
     compact: bool = False,
 ) -> str:
     document: dict[str, Any] = {
@@ -159,6 +161,7 @@ def dumps(  # noqa: PLR0913  (each part of the document)
         "numsolve": numsolve,  # the Numeric Solver's equation and values
         "diffeq": diffeq,  # DiffEq-Graph's equations, conditions and window
         "verify": verify,  # Verify's lines
+        "conics": conics,  # the Conics equation, its letters and window
     }
     document |= {name: kept for name, kept in applications.items() if kept}
     if compact:
@@ -221,6 +224,7 @@ def loads(text: str) -> Saved:
         _statistics(data.get("numsolve")),
         _statistics(data.get("diffeq")),
         _statistics(data.get("verify")),
+        _statistics(data.get("conics")),
     )
 
 
