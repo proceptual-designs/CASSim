@@ -336,7 +336,7 @@ class ClassPadApp:
         self.original_window = DEFAULT_WINDOW  # the one last set in View Window (Original)
         self.original_scales = DEFAULT_SCALES
         # ∫dx's shaded areas: (graph, lower, upper), kept till the graph is drawn again (row I5)
-        self.shaded: list[tuple[str, float, float]] = []
+        self.shaded: list[Shaded] = []
         self.intersection_items: list[ft.MenuItemButton] = []  # greyed with one graph drawn
         self.table_drag_at: tuple[float, float] | None = None  # where a drag on the table is
         self.box_zoom = False  # Zoom Box: a drag draws the box rather than moving the graph
@@ -2168,13 +2168,14 @@ class ClassPadApp:
                 tooltip=None if first else "Not in Cauchy yet",
                 on_click=lambda _, a=first: self.choose_gsolve(a),
             )
-            if first == "intersection":
+            if first in gsolve.MEETS:
                 self.intersection_items.append(item)
             controls.append(item)
         return controls
 
     def _grey_intersection(self) -> None:
-        """Intersection is greyed while fewer than two graphs are drawn (check 2, row I1)."""
+        """Intersection and ∫dx Intersection are greyed while fewer than two
+        graphs are drawn (check 2, row I1)."""
         two = len(self._drawn_names()) >= 2  # noqa: PLR2004 (two graphs meet)
         for item in self.intersection_items:
             item.disabled = not two
@@ -2284,6 +2285,8 @@ class ClassPadApp:
             self._sketch_text(x, y, self.sketch_words)
             return
         else:
+            if tool == "distance":
+                x, y = self._on_a_dot(x, y)
             if self.sketch_taps and self._same_spot(self.sketch_taps[0], (x, y)):
                 return  # the same spot again: still waiting for the other end
             self.sketch_taps.append((x, y))
@@ -2293,11 +2296,25 @@ class ClassPadApp:
             (x1, y1), (x2, y2) = self.sketch_taps
             if tool == "circle":
                 self.sketches.append(sketch.Mark("circle", x=x1, y=y1, x2=x2, y2=y2))
+            elif tool == "distance":
+                self.sketches += [
+                    sketch.Mark("cross", x=x1, y=y1),
+                    sketch.Mark("cross", x=x2, y=y2),
+                ]
+                self.sketch_message = f"D={math.hypot(x2 - x1, y2 - y1):.15g}"
             else:
                 self.sketches.append(sketch.Mark("segment", x=x1, y=y1, x2=x2, y2=y2))
                 self.sketch_message = sketch.through(x1, y1, x2, y2)
             self.sketch_tool, self.sketch_taps = None, []
         self._draw_sketch()
+
+    def _on_a_dot(self, x: float, y: float) -> tuple[float, float]:
+        """The nearest of the screen's dots, where Distance's taps go (check 6, AV7)."""
+        w = self.graph.window
+        across, up = zooms.dots(w)
+        at_x = w.x_min + round((x - w.x_min) / across) * across
+        at_y = w.y_min + round((y - w.y_min) / up) * up
+        return round(at_x, 10), round(at_y, 10)
 
     def _place_text(self, text: str) -> None:
         """Input Text's OK: `Text` shows at the right of the graph till a tap places it."""
@@ -2470,13 +2487,13 @@ class ClassPadApp:
             label = gsolve.X_VALUE if curve is None else curve.value_label
             self.enter_value((label,), self._pointer_to, typed=typed)
             return True
-        if analysis.action != "integral" or analysis.found:
-            return False
+        if analysis.action not in {"integral", "volume"} or analysis.found:
+            return False  # ∫dx Root's bounds are its roots: nothing to type
         lower = analysis.lower
         bounds = (typed, "") if lower is None else (window_text(lower), typed)
         self.enter_value(
             (gsolve.LOWER, gsolve.UPPER),
-            lambda given: self.solve_graph("integral", analysis.name, given=given),
+            lambda given: self.solve_graph(analysis.action, analysis.name, given=given),
             values=bounds,
         )
         return True
@@ -2574,16 +2591,22 @@ class ClassPadApp:
         """A G-Solve item. With more graphs drawn than it needs, it first asks which: ▲ and ▼
         offer each (recoloured and named at the top left) and EXE picks it (check 2, rows I7
         and I11); Intersection with two graphs asks nothing."""
+        self.end_sketch_tool()
+        if action == "distance":  # two taps, and no graph to choose (check 6, AV7)
+            self.analysis, self.sketch_message, self.sketch_tool = None, "", action
+            self.refresh()
+            return
         name = self._analysed(gsolve.LABELS[action], action)
         if name is None:
             return
         names = self._drawn_names(action)
-        if action == "intersection":
+        if action in gsolve.MEETS:
             if len(names) < 2:  # noqa: PLR2004 (two graphs meet)
-                self.shell.notice("Intersection", "Intersection needs two graphs drawn.")
+                title = gsolve.LABELS[action]
+                self.shell.notice(title, f"{title} needs two graphs drawn.")
                 return
             if len(names) == 2:  # noqa: PLR2004
-                self.solve_graph(action, names[0], other=names[1])
+                self._gsolve_on(action, names[0], names[1])
                 return
         elif len(names) < 2:  # noqa: PLR2004
             self._gsolve_on(action, name)
@@ -2592,10 +2615,24 @@ class ClassPadApp:
         self.refresh()
 
     def _gsolve_on(self, action: str, name: str, other: str | None = None) -> None:
-        """Run a G-Solve item on its graphs: ∫dx starts with a pointer, y-Cal and x-Cal ask
-        for their value, the rest answer at once."""
+        """Run a G-Solve item on its graphs: ∫dx and the volume start with a pointer (∫dx Root
+        and ∫dx Intersection on the first root or intersection), y-Cal and x-Cal ask for their
+        value, the rest answer at once."""
         needs = gsolve.NEEDS[action]
-        if action == "integral":  # pointer first: `Lower`, then `Upper` (row I5)
+        if action in gsolve.BETWEEN:
+            function, second = self._compiled(name), self._compiled(other) if other else None
+            if function is None:
+                return
+            places = gsolve.solve(gsolve.BETWEEN[action], function, self.graph.window, other=second)
+            if len(places) < 2:  # noqa: PLR2004 (nothing lies between fewer than two)
+                self.end_analysis()
+                self.refresh()
+                self.not_found()
+                return
+            stops = tuple(place.x for place in places)
+            self.analysis = Analysis(action, name, other=other, given=stops[:1], stops=stops)
+            self.refresh()
+        elif action in gsolve.INTEGRALS:  # pointer first: `Lower`, then `Upper` (row I5)
             w = self.graph.window
             self.analysis = Analysis(action, name, given=((w.x_min + w.x_max) / 2,))
             self.refresh()
@@ -2609,7 +2646,7 @@ class ClassPadApp:
         analysis = self.analysis
         assert analysis is not None
         chosen = (*analysis.chosen, analysis.name)
-        wanted = 2 if analysis.then == "intersection" else 1
+        wanted = 2 if analysis.then in gsolve.MEETS else 1
         if len(chosen) < wanted:
             names = [n for n in self._drawn_names(analysis.then) if n not in chosen]
             analysis.chosen, analysis.name = chosen, names[0]
@@ -2637,8 +2674,9 @@ class ClassPadApp:
             self.not_found()
             return
         self.analysis = Analysis(action, name, found=found, other=other, given=given)
-        if action == "integral":  # the shading stays till the graph is drawn again (row I5)
-            self.shaded.append((name, *gsolve._ordered(given)))
+        if action in gsolve.INTEGRALS:  # the shading stays till it is drawn again (row I5)
+            mirrored = action == "volume"
+            self.shaded.append(Shaded(name, *gsolve._ordered(given), other, mirrored=mirrored))
         self.refresh()
         if self.debug:
             print(f"CASSIM: GRAPH {gsolve.readout(action, found[0])}", flush=True)
@@ -2701,13 +2739,14 @@ class ClassPadApp:
             self._fix_traced(analysis)
         elif analysis.action in sketch.POINTER:
             self._fix_line()
-        elif analysis.action == "integral" and not analysis.found:
+        elif analysis.action in gsolve.INTEGRALS and not analysis.found:
             x = analysis.given[0]
             if analysis.lower is None:
                 analysis.lower = x
                 self._draw_analysis()
-            else:
-                self.solve_graph("integral", analysis.name, given=(analysis.lower, x))
+            elif not analysis.stops or x != analysis.lower:  # one root bounds nothing
+                bounds = (analysis.lower, x)
+                self.solve_graph(analysis.action, analysis.name, other=analysis.other, given=bounds)
 
     def _fix_traced(self, analysis: Analysis) -> None:
         """EXE during Trace leaves the point and its `(x,y)` on the graph, and Trace goes on
@@ -2722,8 +2761,12 @@ class ClassPadApp:
     def _analysis_step(self, step: int) -> None:
         analysis = self.analysis
         assert analysis is not None
-        if analysis.action in _POINTER_ACTIONS or (
-            analysis.action == "integral" and not analysis.found
+        if analysis.stops and not analysis.found:  # from root to root
+            stops = analysis.stops
+            at = max(0, min(len(stops) - 1, stops.index(analysis.given[0]) + step))
+            analysis.given = (stops[at],)
+        elif analysis.action in _POINTER_ACTIONS or (
+            analysis.action in gsolve.INTEGRALS and not analysis.found
         ):
             curve = self._curve(analysis.name)
             if curve is None:
@@ -2738,6 +2781,8 @@ class ClassPadApp:
         """▲ ▼: the graph above or below among those drawn (and not picked already)."""
         analysis = self.analysis
         assert analysis is not None
+        if analysis.action in gsolve.BETWEEN:
+            return  # its bounds are this graph's own roots
         action = analysis.then if analysis.action == "pick" else analysis.action
         names = [n for n in self._drawn_names(action) if n not in analysis.chosen]
         if analysis.name not in names or len(names) < 2:  # noqa: PLR2004 (one graph: stay)
@@ -2794,8 +2839,10 @@ class ClassPadApp:
         band = height - size * (1.3 * lines + 0.4)  # the readout has its own strip
         if point is not None:
             x, y = window.to_screen(point.x, point.y, width, height)
-            if analysis.action == "integral" and not analysis.found:  # the pointer's line
-                shapes.append(Segments(((x, 0), (x, band)), Stroke("sketch", 1.0)))
+            if analysis.action in gsolve.INTEGRALS and not analysis.found:  # the pointer's line
+                low = analysis.lower
+                fixed = None if low is None else window.to_screen(low, 0, width, height)[0]
+                shapes.extend(_bound_lines(x, fixed, band))
             if analysis.action in sketch.POINTER:
                 shapes.extend(self._live_line(function, analysis, width, height))
             if analysis.typed or analysis.action == "y_cal":  # dashed lines to the axes
@@ -2824,7 +2871,7 @@ class ClassPadApp:
             at = analysis.given[0]
             point = curve.point(at)
             text = gsolve.readout("trace", point) if point else curve.undefined(at)
-            if analysis.action == "integral":
+            if analysis.action in gsolve.INTEGRALS:
                 label = gsolve.LOWER if analysis.lower is None else gsolve.UPPER
             elif analysis.action == "trace":
                 label = ""
@@ -2834,7 +2881,7 @@ class ClassPadApp:
         point = analysis.found[analysis.index]
         label = (
             ""
-            if analysis.action == "integral"
+            if analysis.action in gsolve.INTEGRALS
             else gsolve.SHOWN.get(analysis.action, gsolve.LABELS[analysis.action])
         )
         return point, gsolve.readout(analysis.action, point), label
@@ -2849,13 +2896,18 @@ class ClassPadApp:
         return list(sketch.layer([found[0]], self.graph.window, w, h).shapes)
 
     def _shading(self, width: float, height: float) -> list[Shape]:
-        """∫dx's areas, each in its curve's colour."""
+        """∫dx's areas and the volume's, each in its curve's colour."""
         shapes: list[Shape] = []
         colours = {f.name: self.graph.colour(f.name) for _, f in self.graph.drawn()}
-        for name, lower, upper in self.shaded:
-            function = self._compiled(name)
-            if function is not None and name in colours:
-                shapes.append(self._area(function, (lower, upper), colours[name], width, height))
+        for part in self.shaded:
+            function = self._compiled(part.name)
+            second = self._compiled(part.other) if part.other else None
+            if function is None or part.name not in colours or (part.other and second is None):
+                continue
+            if part.mirrored:  # the curve and its reflection in the x-axis (AV7)
+                second = _reflected(function)
+            bounds = (part.lower, part.upper)
+            shapes.append(self._area(function, bounds, colours[part.name], (width, height), second))
         return shapes
 
     def _area(
@@ -2863,23 +2915,32 @@ class ClassPadApp:
         function: Callable[[float], float],
         bounds: tuple[float, float],
         colour: str,
-        w: float,
-        h: float,
+        size: tuple[float, float],
+        other: Callable[[float], float] | None = None,
     ) -> Fill:
-        """∫dx's area: under the curve from the lower bound to the upper, shaded."""
+        """∫dx's area: from the curve to the x-axis, or to the `other` curve, between the
+        bounds, shaded."""
         window = self.graph.window
         lower, upper = bounds
+        w, h = size
         steps = 120
-        top: list[tuple[float, float]] = []
-        for i in range(steps + 1):
-            x = lower + (upper - lower) * i / steps
-            try:
-                y = float(function(x))
-            except ArithmeticError, ValueError, TypeError:
-                continue
-            if not math.isfinite(y):
-                continue
-            top.append(window.to_screen(x, max(window.y_min, min(window.y_max, y)), w, h))
+
+        def edge_of(curve: Callable[[float], float]) -> list[tuple[float, float]]:
+            points: list[tuple[float, float]] = []
+            for i in range(steps + 1):
+                x = lower + (upper - lower) * i / steps
+                try:
+                    y = float(curve(x))
+                except ArithmeticError, ValueError, TypeError:
+                    continue
+                if math.isfinite(y):
+                    y = max(window.y_min, min(window.y_max, y))
+                    points.append(window.to_screen(x, y, w, h))
+            return points
+
+        top = edge_of(function)
+        if other is not None:
+            return Fill((*top, *reversed(edge_of(other))), colour, opacity=0.3)
         base = max(window.y_min, min(window.y_max, 0.0))
         edge = [window.to_screen(upper, base, w, h), window.to_screen(lower, base, w, h)]
         return Fill(tuple(top + edge), colour, opacity=0.3)
@@ -6241,6 +6302,34 @@ class ClassPadApp:
 _CURVES = ("graph_blue", "graph_red", "graph_green", "graph_magenta", "screen_text")
 
 
+@dataclasses.dataclass(frozen=True)
+class Shaded:
+    """An area ∫dx or the volume shades: the graph, the bounds, the graph it goes to (none: the
+    x-axis), or the graph's reflection."""
+
+    name: str
+    lower: float
+    upper: float
+    other: str | None = None
+    mirrored: bool = False
+
+
+def _bound_lines(x: float, fixed: float | None, bottom: float) -> list[Shape]:
+    """The upright line at ∫dx's pointer, dotted, and the lower bound's once it is fixed,
+    solid (check 6, AV6)."""
+    lines: list[Shape] = [
+        Segments(((x, 0), (x, bottom)), Stroke("sketch", 1.0, dotted=True)),
+    ]
+    if fixed is not None:
+        lines.append(Segments(((fixed, 0), (fixed, bottom)), Stroke("sketch", 1.0)))
+    return lines
+
+
+def _reflected(function: Callable[[float], float]) -> Callable[[float], float]:
+    """The graph reflected in the x-axis."""
+    return lambda x: -function(x)
+
+
 def _point_words(
     text: str, at: tuple[float, float], size: float, width: float, bottom: float
 ) -> Label:
@@ -6457,6 +6546,7 @@ class Analysis:
     then: str = ""  # "pick": the G-Solve item waiting for its graphs
     chosen: tuple[str, ...] = ()  # "pick": the graphs picked so far
     lower: float | None = None  # ∫dx: the lower bound fixed with EXE
+    stops: tuple[float, ...] = ()  # ∫dx Root, ∫dx Intersection: where the pointer can go
     typed: bool = False  # the pointer went to a typed x: dashed lines to the axes
 
 

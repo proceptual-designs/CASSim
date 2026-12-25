@@ -1492,8 +1492,8 @@ def test_the_analysis_menu_has_trace_and_g_solves_items() -> None:
     assert [item.content for item in cal.controls] == ["x-Cal", "y-Cal"]
     integral: Any = solve.controls[labels.index("Integral")]
     assert [item.content for item in integral.controls] == ["∫dx", "∫dx Root", "∫dx Intersection"]
-    assert [bool(item.disabled) for item in integral.controls] == [False, True, True]
-    assert solve.controls[labels.index("Distance")].disabled  # not built yet
+    assert [bool(item.disabled) for item in integral.controls] == [False, False, True]
+    assert not solve.controls[labels.index("Distance")].disabled
 
 
 def test_g_solve_root_shows_each_root_in_turn_and_esc_stops() -> None:
