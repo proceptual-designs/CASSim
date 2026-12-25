@@ -2,7 +2,9 @@
 
 A graph is drawn from the selected range: each column a series (Column Series, the default) or
 each row (Row Series). Line plots each series against 1, 2, 3…; Column and Bar draw them as
-clustered columns or bars; Pie uses the first series; Scatter takes the first series as x and
+clustered or stacked columns or bars (stacked, the first series is lowest, and 100% makes
+each place's total 100: check 6 AX5); Pie uses the first series;
+Scatter takes the first series as x and
 each other as y (one series alone against 1, 2, 3…); Histogram uses the first series and Box
 Whisker draws a box for each (pp. 232-234). Scatter, Line, Histogram and Box Whisker are
 Statistics' own graphs (`statgraph`); Column, Bar and Pie are drawn here.
@@ -14,7 +16,7 @@ p. 237; the results are Statistics' (`statistics`).
 Every graph but Pie writes one number on each axis (ClassPad check 5 AM1: `4` on x and `5`
 on y for 1…4 and 2…8). Guesses [TBC]: the colours; which number that is (a 1, 2 or 5 step
 near half the axis's positive part, and its last multiple); a cell that is not a number left
-out of a series; the stacked forms not built.
+out of a series; negative values stacked down from the axis.
 """
 
 from __future__ import annotations
@@ -42,7 +44,7 @@ LINE, COLUMN, BAR, PIE, SCATTER, HISTOGRAM, BOX = (
     "Box Whisker",
 )
 KINDS = (LINE, COLUMN, BAR, PIE, SCATTER, HISTOGRAM, BOX)
-CLUSTERED = "Clustered"
+CLUSTERED, STACKED, PERCENT = "Clustered", "Stacked", "100% Stacked"
 INCORRECT_ARGUMENT = "Incorrect Argument"  # Calc on a range with text (check 5 AM6)
 _COLOURS = 5
 
@@ -101,14 +103,16 @@ class Chart:
 
     kind: str
     data: list[Series]
+    form: str = CLUSTERED
     window: Window | None = None
     scales: Scales = field(default_factory=Scales)
 
     def scene(self, width: float, height: float, *, label_size: float = 12.0) -> Scene:
         if self.kind == PIE:
             return Scene(width, height, (Layer("curves", tuple(self._pie(width, height))),))
-        count = max((len(s.values) for s in self.data), default=0)
-        values = [v for s in self.data for v in s.values]
+        count = max((len(s.places()) for s in self.data), default=0)
+        blocks = self._blocks()
+        values = [v for _, _, _, bottom, top in blocks for v in (bottom, top)]
         low, high = min([0.0, *values]), max([0.0, *values])
         pad = (high - low) * 0.1 or 1.0
         span = (0.4, count + 0.6)
@@ -121,28 +125,40 @@ class Chart:
         self.window = window
         viewport = Viewport(window, width, height)
         shapes: list[Shape] = []
-        groups = max(1, len(self.data))
-        for index, item in enumerate(self.data):
-            for at, value in enumerate(item.values):
-                left = at + 1 - 0.4 + 0.8 * index / groups
-                right = left + 0.8 / groups
-                corners = (
-                    ((left, 0.0), (right, value))
-                    if self.kind == COLUMN
-                    else ((0.0, left), (value, right))
-                )
-                (x0, y0), (x1, y1) = (window.to_screen(x, y, width, height) for x, y in corners)
-                box = ((x0, y0), (x1, y0), (x1, y1), (x0, y1))
-                shapes.append(Fill(box, colour(index), 0.7))
-                left_x, top_y = min(x0, x1), min(y0, y1)
-                outline = Box(left_x, top_y, abs(x1 - x0), abs(y1 - y0), Stroke(colour(index), 1))
-                shapes.append(outline)
+        for index, left, right, bottom, top in blocks:
+            corners = (
+                ((left, bottom), (right, top))
+                if self.kind == COLUMN
+                else ((bottom, left), (top, right))
+            )
+            (x0, y0), (x1, y1) = (window.to_screen(x, y, width, height) for x, y in corners)
+            box = ((x0, y0), (x1, y0), (x1, y1), (x0, y1))
+            shapes.append(Fill(box, colour(index), 0.7))
+            left_x, top_y = min(x0, x1), min(y0, y1)
+            outline = Box(left_x, top_y, abs(x1 - x0), abs(y1 - y0), Stroke(colour(index), 1))
+            shapes.append(outline)
         layers = (
             axes(viewport, self.scales, label_size=label_size),
             Layer("curves", tuple(shapes)),
             axis_numbers(viewport, label_size),
         )
         return Scene(width, height, layers)
+
+    def _blocks(self) -> list[tuple[int, float, float, float, float]]:
+        """Each column or bar: its series, its sides, and the values it goes from and to."""
+        groups = max(1, len(self.data))
+        if self.form == CLUSTERED:
+            return [
+                (n, at + 0.6 + 0.8 * n / groups, at + 0.6 + 0.8 * (n + 1) / groups, 0.0, value)
+                for n, item in enumerate(self.data)
+                for at, value in enumerate(item.values)
+            ]
+        return [
+            (n, at + 0.6, at + 1.4, bottom, top)
+            for n, line in enumerate(stacked(self.data, percent=self.form == PERCENT))
+            for at, (bottom, top) in enumerate(line)
+            if top != bottom
+        ]
 
     def _pie(self, width: float, height: float) -> list[Shape]:
         """The first series's share of its total, a slice each from the top, clockwise."""
@@ -164,6 +180,27 @@ class Chart:
             shapes.append(Fill(tuple(points), colour(index), 0.8))
             angle += sweep
         return shapes
+
+
+def stacked(data: Sequence[Series], *, percent: bool) -> list[list[tuple[float, float]]]:
+    """For each series, where its part of the pile at each place begins and ends: those above
+    the axis go up from it and those below go down. A place with no number adds nothing.
+    With `percent` the sizes at a place add up to 100."""
+    count = max((len(item.places()) for item in data), default=0)
+    rows = [[*(v or 0.0 for v in s.places()), *[0.0] * (count - len(s.places()))] for s in data]
+    if percent:
+        sizes = [sum(abs(row[at]) for row in rows) or 1.0 for at in range(count)]
+        rows = [[100 * v / sizes[at] for at, v in enumerate(row)] for row in rows]
+    up, down = [0.0] * count, [0.0] * count
+    found: list[list[tuple[float, float]]] = []
+    for row in rows:
+        line: list[tuple[float, float]] = []
+        for at, value in enumerate(row):
+            pile = down if value < 0 else up
+            line.append((pile[at], pile[at] + value))
+            pile[at] += value
+        found.append(line)
+    return found
 
 
 def axis_numbers(viewport: Viewport, size: float, *, up: bool = True) -> Layer:
@@ -218,14 +255,20 @@ def numbered(
     return scene
 
 
-def plot(kind: str, data: Sequence[Series]) -> Plot | Chart:
+def plot(kind: str, data: Sequence[Series], form: str = CLUSTERED) -> Plot | Chart:
     """What Graph ▸ `kind` draws for `data`. Raises ValueError (`Too few data`) when there is
     nothing to draw."""
     data = [s for s in data if s.values]
     if not data:
         raise ValueError("Too few data")
     if kind in (COLUMN, BAR, PIE):
-        return Chart(kind, data)
+        return Chart(kind, data, form)
+    if kind == LINE and form != CLUSTERED:  # each line is the total so far
+        piles = stacked(data, percent=form == PERCENT)
+        data = [
+            Series(item.name, tuple(top for _, top in pile))
+            for item, pile in zip(data, piles, strict=True)
+        ]
     if kind == HISTOGRAM:
         first = data[0].values
         histogram = graphs.StatGraph(draw=True, kind=graphs.HISTOGRAM)
@@ -251,6 +294,19 @@ def plot(kind: str, data: Sequence[Series]) -> Plot | Chart:
         for n, s in enumerate(data)
     ]
     return graphs.Plot(drawn)
+
+
+def numbers_in(sheet: Spreadsheet, column: int, top: int, bottom: int) -> list[Fraction] | None:
+    """A column's numbers for a test's list, its empty cells left out; None for one with text."""
+    found: list[Fraction] = []
+    for row in range(top, bottom + 1):
+        if not sheet.cell((column, row)).entry.strip():
+            continue
+        value = _number(sheet, (column, row))
+        if value is None:
+            return None
+        found.append(Fraction(value))
+    return found
 
 
 # ---- Calc ------------------------------------------------------------------------------------

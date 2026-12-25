@@ -20,7 +20,7 @@ own dialogs.
 from __future__ import annotations
 
 import contextlib
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 import flet as ft
@@ -52,6 +52,16 @@ _DISTRIBUTIONS = (dist.DISTRIBUTION, dist.INVERSE)
 NUMBER_WIDTH = 26  # px: the row numbers' column
 
 
+@dataclass(frozen=True)
+class Borrowed:
+    """Another application's data for the Test, Interval and Distribution wizards (the
+    Spreadsheet's selected columns: check 6 AX6), and what takes the results."""
+
+    columns: graphs.Columns
+    matrix: str  # χ² Test's box to start with
+    take: Callable[[dist.Result], object]
+
+
 class StatisticsView:
     """The Statistics application in a `ClassPadApp`: its part of the screen, its menus and
     toolbar, and what its keys do."""
@@ -78,6 +88,7 @@ class StatisticsView:
         # keep (check 5 AI2); its results' << Back
         self.wizard_typed: tuple[tuple[str, str, str], dict[str, str]] | None = None
         self.wizard_back: Callable[[], object] | None = None
+        self.borrowed: Borrowed | None = None
         self.graph_stack = ft.Stack()
         self.graph_box = ft.Container(
             self.graph_stack, visible=False, on_click=lambda _: self._activate(graph=True)
@@ -533,6 +544,8 @@ class StatisticsView:
 
     def menu(self, action: str) -> None:
         """An Edit, Calc or SetGraph item, or one of the graph's Zoom and Analysis."""
+        if self.borrowed is not None:  # what the Spreadsheet's wizard left
+            self.borrowed = self.wizard_typed = None
         if action.startswith("zoom:"):
             self.zoom(action.removeprefix("zoom:"))
             return
@@ -732,7 +745,7 @@ class StatisticsView:
         """The wizard's first page on the screen: Type, whose choice swaps the command list in
         place, the command, and List or Variable for a command that takes a list; Next >>
         (pp. 139-140; check 5 AI1, AJ1)."""
-        fields = infer.wizard_fields(kind, command, data)
+        fields = self._first_page(infer.wizard_fields(kind, command, data))
 
         def check(values: dict[str, str]) -> str | Callable[[], object]:
             chosen, name = values.get(infer.TYPE, kind), values.get(infer.COMMAND, "")
@@ -760,7 +773,7 @@ class StatisticsView:
             now = infer.wizard_changed(before[0], values)
             old = (before[0].get(infer.TYPE), before[0].get(infer.COMMAND))
             if (now[infer.TYPE], now[infer.COMMAND]) != old:
-                shown = infer.wizard_fields(now[infer.TYPE], now[infer.COMMAND])
+                shown = self._first_page(infer.wizard_fields(now[infer.TYPE], now[infer.COMMAND]))
                 form.fields, form.title = shown, now[infer.TYPE]
                 form.values.clear()
                 form.values.update({box.name: box.default for box in shown})
@@ -770,6 +783,20 @@ class StatisticsView:
 
         form.on_change = on_change
         return form
+
+    def _first_page(self, fields: tuple[Field, ...]) -> tuple[Field, ...]:
+        """The first page's boxes; with borrowed columns no List or Variable (check 6 AX6)."""
+        if self.borrowed is None:
+            return fields
+        return tuple(box for box in fields if box.name != infer.DATA)
+
+    def _inference_boxes(self, name: str, data: str) -> tuple[Field, ...]:
+        """A Test or Interval command's boxes, for the lists shown or the borrowed columns."""
+        if self.borrowed is None:
+            return infer.fields(name, data, [n for n, _ in model.list_choices(self.editor)])
+        boxes = infer.fields(name, data, list(self.borrowed.columns))
+        matrix = self.borrowed.matrix
+        return tuple(replace(b, default=matrix) if b.name == "matrix" else b for b in boxes)
 
     def _wizard_boxes(
         self, kind: str, name: str, data: str, values: dict[str, str] | None = None
@@ -782,11 +809,10 @@ class StatisticsView:
         if kind in _DISTRIBUTIONS:
             boxes = dist.fields(name, values)
         else:
-            lists = [n for n, _ in model.list_choices(self.editor)]
             kept = values or {}
             boxes = tuple(
                 replace(box, default=kept.get(box.name, box.default))
-                for box in infer.fields(name, data, lists)
+                for box in self._inference_boxes(name, data)
             )
 
         def check(typed: dict[str, str]) -> str | Callable[[], object]:
@@ -896,7 +922,8 @@ class StatisticsView:
 
         def hidden(values: dict[str, str]) -> set[str]:
             name = values.get(infer.COMMAND, "")
-            found = set() if infer.takes_list(name) else {infer.DATA}
+            shown = infer.takes_list(name) and self.borrowed is None
+            found = set() if shown else {infer.DATA}
             return found if name == anova.TWO_WAY else {*found, anova.SIZE}
 
         def check(values: dict[str, str]) -> str | Callable[[], object]:
@@ -909,7 +936,7 @@ class StatisticsView:
 
     def open_inference_boxes(self, kind: str, name: str, data: str) -> object:
         """The command's boxes; OK works it out and shows the results (pp. 140-144)."""
-        boxes = infer.fields(name, data, [n for n, _ in model.list_choices(self.editor)])
+        boxes = self._inference_boxes(name, data)
 
         def check(values: dict[str, str]) -> str | Callable[[], object]:
             try:
@@ -937,6 +964,9 @@ class StatisticsView:
         return infer.calculate(name, data, values, self._columns())
 
     def _distributed(self, result: dist.Result) -> None:
+        if self.borrowed is not None:
+            self.borrowed.take(result)
+            return
         self.editor.last = result.report  # DispStat shows it again
         self.region = result.region or result.boxes  # the results' Draw button
         self.show_report(result.report)
@@ -955,7 +985,9 @@ class StatisticsView:
     # ---- the stat graphs ------------------------------------------------------------------------
 
     def _columns(self) -> graphs.Columns:
-        """Every list the editor holds whose items are all numbers."""
+        """Every list the editor holds whose items are all numbers, or the borrowed columns."""
+        if self.borrowed is not None:
+            return self.borrowed.columns
         found: graphs.Columns = {}
         for name, items in self.editor.items.items():
             values = model.numbers(items)
@@ -1317,11 +1349,17 @@ def report_card(
                         ft.OutlinedButton(
                             label,
                             on_click=lambda _, act=act: act(),
-                            style=ft.ButtonStyle(color=theme.screen_text),
+                            style=ft.ButtonStyle(
+                                color=theme.screen_text,
+                                padding=ft.Padding.symmetric(horizontal=px(9)),
+                            ),
                         )
                         for label, act in buttons
                     ],
                     alignment=ft.MainAxisAlignment.CENTER,
+                    spacing=6,
+                    run_spacing=4,
+                    wrap=True,  # the Spreadsheet's results have four: none may be cut off
                 ),
             ],
             spacing=4,

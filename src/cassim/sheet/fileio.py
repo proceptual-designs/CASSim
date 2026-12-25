@@ -1,4 +1,5 @@
-"""Value-only CSV and basic XLSX interchange for the Lists & Spreadsheet page (FR-SHEET-003)."""
+"""Value-only CSV and basic XLSX interchange for the devices' sheets (FR-SHEET-003). The size
+limits are the Lists & Spreadsheet page's unless a device gives its own."""
 
 from __future__ import annotations
 
@@ -22,7 +23,9 @@ class FileCell:
     formula: bool = False
 
 
-def read_csv(data: bytes) -> list[list[FileCell]]:
+def read_csv(
+    data: bytes, *, max_rows: int = ROWS, max_columns: int = COLUMNS
+) -> list[list[FileCell]]:
     try:
         text = data.decode("utf-8-sig")
         rows = [
@@ -34,7 +37,7 @@ def read_csv(data: bytes) -> list[list[FileCell]]:
         ]
     except (UnicodeDecodeError, csv.Error) as error:
         raise ValueError(f"Cannot read CSV file: {error}") from error
-    _check_size(rows)
+    _check_size(rows, max_rows, max_columns)
     return rows
 
 
@@ -102,8 +105,10 @@ def _xlsx_value(cell: FileCell) -> str | int | float:
     return cell.text
 
 
-def _check_size(rows: list[list[FileCell]]) -> None:
-    if len(rows) > ROWS:
-        raise ValueError(f"File has more than {ROWS} rows")
-    if any(len(row) > COLUMNS for row in rows):
-        raise ValueError(f"File has more than {COLUMNS} columns")
+def _check_size(
+    rows: list[list[FileCell]], max_rows: int = ROWS, max_columns: int = COLUMNS
+) -> None:
+    if len(rows) > max_rows:
+        raise ValueError(f"File has more than {max_rows} rows")
+    if any(len(row) > max_columns for row in rows):
+        raise ValueError(f"File has more than {max_columns} columns")

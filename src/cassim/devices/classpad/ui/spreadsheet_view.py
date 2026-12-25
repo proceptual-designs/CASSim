@@ -11,8 +11,9 @@ works the sheet out again, as switching to the app does (p. 227).
 
 from __future__ import annotations
 
+import codecs
 import contextlib
-import math
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import flet as ft
@@ -21,14 +22,23 @@ import flet.canvas as cv
 from cassim.app.scene_canvas import layer_shapes
 from cassim.core.errors import SYNTAX as SYNTAX_CODE
 from cassim.device.wizard import Field
-from cassim.devices.classpad import gsolve
+from cassim.devices.classpad import distribution as dist
+from cassim.devices.classpad import gsolve, sheet_edit
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import sheet_graph as charts
 from cassim.devices.classpad import spreadsheet as model
 from cassim.devices.classpad import statistics as stats
 from cassim.devices.classpad.dialect.errors import MESSAGES
 from cassim.devices.classpad.menus import READY, Choice, MenuBar
-from cassim.devices.classpad.ui.statistics_view import computer_dialog, report_card, report_dialog
+from cassim.devices.classpad.statgraph import Plot
+from cassim.devices.classpad.ui.statistics_view import (
+    BACK,
+    Borrowed,
+    computer_dialog,
+    report_card,
+    report_dialog,
+)
+from cassim.sheet.fileio import write_csv
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -37,6 +47,7 @@ if TYPE_CHECKING:
     from cassim.devices.classpad.ui.app import ClassPadApp, Tool
 
 SYNTAX = MESSAGES[SYNTAX_CODE]  # Invalid Syntax
+_FULL = 16  # the characters the line under the grid has for a value
 FILL_RANGE, FILL_SEQUENCE = "Fill Range", "Fill Sequence"
 GOTO, SELECT_RANGE = "Goto Cell", "Select Range"
 ROW_SERIES, COLUMN_SERIES = "Row Series", "Column Series"
@@ -58,7 +69,16 @@ def _inserts(names: tuple[str, ...]) -> tuple[Choice, ...]:
 
 # The menus after ⚙, in the device's order (UG pp. 219-220); greyed: not built yet
 MENUS = (
-    ("File", (Choice("Import"), Choice("Export"), Choice("Recalculate", "recalculate"))),
+    (
+        "File",
+        (
+            Choice("Import", "import"),
+            Choice("Export", "export"),
+            Choice("Recalculate", "recalculate"),
+            Choice("Import CSV…", "import_csv"),  # CASSim's own, as in Noether's sheet
+            Choice("Export CSV…", "export_csv"),
+        ),
+    ),
     (
         "Edit",
         (
@@ -71,17 +91,24 @@ MENUS = (
                 items=(
                     Choice("Color Link"),
                     Choice("Options"),
-                    Choice("AutoFit Selection"),
-                    Choice("Column Width"),
-                    Choice("Number Format"),
+                    Choice("AutoFit Selection", "autofit"),
+                    Choice("Column Width", "column_width"),
+                    Choice("Number Format", "number_format"),
                     Choice("Cell Viewer"),
                 ),
             ),
             Choice("Select", items=(Choice(GOTO, "goto"), Choice(SELECT_RANGE, "select"))),
-            Choice("Insert", items=(Choice("Rows"), Choice("Columns"))),
+            Choice(
+                "Insert",
+                items=(Choice("Rows", "put_in:rows"), Choice("Columns", "put_in:columns")),
+            ),
             Choice(
                 "Delete",
-                items=(Choice("Rows"), Choice("Columns"), Choice("Cells", "delete_cells")),
+                items=(
+                    Choice("Rows", "take_out:rows"),
+                    Choice("Columns", "take_out:columns"),
+                    Choice("Cells", "delete_cells"),
+                ),
             ),
             Choice(
                 "Fill",
@@ -89,22 +116,25 @@ MENUS = (
             ),
             Choice(
                 "Sort/Search",
-                items=(Choice("Sort"), Choice("Search"), Choice("Search Again")),
+                items=(
+                    Choice("Sort", "sort"),
+                    Choice("Search", "search"),
+                    Choice("Search Again", "search_again"),
+                ),
             ),
         ),
     ),
     (
         "Graph",
         (
-            # in the order of pp. 232-234; Line, Column and Bar have Clustered, Stacked and
-            # 100% Stacked: Clustered is built, the stacked forms greyed (SDD-15)
+            # in the order of pp. 232-234
             *(
                 Choice(
                     kind,
                     items=(
                         Choice(charts.CLUSTERED, "graph:" + kind),
-                        Choice("Stacked"),
-                        Choice("100% Stacked"),
+                        Choice(charts.STACKED, f"graph:{kind}:{charts.STACKED}"),
+                        Choice(charts.PERCENT, f"graph:{kind}:{charts.PERCENT}"),
                     ),
                 )
                 for kind in (charts.LINE, charts.COLUMN, charts.BAR)
@@ -126,11 +156,11 @@ MENUS = (
                 "Regression",
                 items=tuple(Choice(name, "calc:" + name) for name in stats.REGRESSIONS),
             ),
-            Choice("Test"),
-            Choice("Interval"),
-            Choice("Distribution"),
-            Choice("Inv. Distribution"),
-            Choice("DispStat"),
+            Choice("Test", "infer:Test"),
+            Choice("Interval", "infer:Interval"),
+            Choice("Distribution", "dist:Distribution"),
+            Choice("Inv. Distribution", "dist:Inv. Distribution"),
+            Choice("DispStat", "disp_stat"),
             Choice(
                 "Cell-Calculation",
                 rule=True,
@@ -162,7 +192,9 @@ class SpreadsheetView:
         # the box holds the selected cell's entry, untouched: a key typed replaces it (ClassPad
         # check 5 AL10: 3, then 1, gives 1)
         self.fresh = True
-        self.plot: charts.Plot | charts.Chart | None = None  # the Graph window, under the sheet
+        self.plot: Plot | dist.Graph | charts.Chart | None = (
+            None  # the Graph window, under the sheet
+        )
         self.by_row = False  # Graph ▸ Row Series (Column Series is the default, p. 229)
         self.report: stats.Report | None = None  # Calc's results, open on the screen
         self.report_data: list[list[Fraction]] = []  # the columns they came from
@@ -239,6 +271,13 @@ class SpreadsheetView:
                 self.toggle_type,
                 text="=" if calc else "A",
             ),
+            Tool(
+                "Show as decimals"
+                if self.sheet.cell(self.cursor.key).fraction
+                else "Show as fractions",
+                self.toggle_fraction,
+                text="0.5" if self.sheet.cell(self.cursor.key).fraction else "½",
+            ),
             Tool(FILL_RANGE, self.open_fill_range, ft.Icons.FORMAT_COLOR_FILL),
             Tool(FILL_SEQUENCE, self.open_fill_sequence, ft.Icons.FORMAT_LIST_NUMBERED),
             Tool("Recalculate", self.recalculate, ft.Icons.REFRESH),
@@ -271,7 +310,8 @@ class SpreadsheetView:
         self.line.text_size, self.line.color = px(13), theme.screen_text
         cell = self.sheet.cell(self.cursor.key)
         start, end = self.cursor.selection()
-        shown = f"  {cell.shown}" if start == end and cell.shown else ""
+        full = cell.text if cell.value is None else model.styled(cell.text, _FULL)
+        shown = f"  {full}" if start == end and full else ""
         self.status.value = self.cursor.selection_name() + shown
         self.status.size, self.status.color = px(12), theme.screen_text
         self.toolbar.visible = not host.device
@@ -284,7 +324,7 @@ class SpreadsheetView:
         self.report_box.visible = self.report is not None and host.device
         if self.report is not None and host.device:
             self.report_box.content = report_card(
-                host, self.report, [("OK", self.close_report)], self.change_form
+                host, self.report, self._report_buttons(), self.change_form
             )
 
     def _draw_graph(self, width: float, height: float) -> None:
@@ -295,7 +335,10 @@ class SpreadsheetView:
             self.graph_stack.controls = []
             return
         size = host.plan.px(12) if host.device else 13
-        scene = charts.numbered(plot, width, height, label_size=size)
+        if isinstance(plot, dist.Graph):
+            scene = plot.scene(width, height, label_size=size, look=host.graph_format)
+        else:
+            scene = charts.numbered(plot, width, height, label_size=size)
         colours = host.graph_colours()
         self.graph_stack.controls = [
             cv.Canvas(shapes=layer_shapes(layer, colours), width=width, height=height)
@@ -429,7 +472,7 @@ class SpreadsheetView:
 
     def _key_at(self, x: float, y: float) -> model.Key | None:
         _, _, scale = self._size()
-        return model.cell_at(self.cursor, x, y, scale)
+        return model.cell_at(self.sheet, self.cursor, x, y, scale)
 
     def _referring(self) -> bool:
         """The box holds a formula being typed: a tap types a cell's name (p. 223)."""
@@ -573,15 +616,16 @@ class SpreadsheetView:
             cell = sheet.cells[key]
             text, failed = (None, model.REF) if key in looped else sheet.formula(key)
             if text is None or not text.strip():
-                cell.shown, cell.value = (failed, None) if text is None else ("", None)
+                cell.give(failed if text is None else "", None)
                 continue
             result = await self.host.calculator.evaluate(text, keep_ans=True)
             if result.error:
-                cell.shown, cell.value = model.ERROR, None
+                cell.give(model.ERROR, None)
             elif len(result.text) > 1 and result.text[0] == result.text[-1] == '"':
-                cell.shown, cell.value = result.text[1:-1], None  # a string shows as text
+                cell.give(result.text[1:-1], None)  # a string shows as text
             else:
-                cell.shown, cell.value = _shown(result.text), result.full or result.text
+                cell.give(result.text, result.full or result.text)
+        sheet.present()
         self.host.refresh()
 
     # ---- the menus -----------------------------------------------------------------------------
@@ -598,10 +642,16 @@ class SpreadsheetView:
         if verb == "graph":
             self.draw_graph(rest)
             return
+        if verb in ("put_in", "take_out"):
+            self.shift(rest, put_in=verb == "put_in")
+            return
         if verb == "series":
             self.by_row = rest == "row"
             if self.plot is not None and self.kind:
                 self.draw_graph(self.kind)
+            return
+        if verb in ("infer", "dist"):
+            self.open_wizard(verb, rest)
             return
         if verb == "calc":
             self.calculate(rest)
@@ -616,6 +666,17 @@ class SpreadsheetView:
             "fill_sequence": self.open_fill_sequence,
             "goto": self.open_goto,
             "select": self.open_select_range,
+            "disp_stat": self.show_last,
+            "autofit": self.autofit,
+            "column_width": self.open_column_width,
+            "number_format": self.open_number_format,
+            "sort": self.open_sort,
+            "search": self.open_search,
+            "search_again": self.search_again,
+            "import": self.open_import,
+            "export": self.open_export,
+            "import_csv": lambda: self.host.page.run_task(self.import_csv),
+            "export_csv": lambda: self.host.page.run_task(self.export_csv),
         }
         act = actions.get(action)
         if act is not None:
@@ -626,11 +687,13 @@ class SpreadsheetView:
     kind = ""  # the graph drawn last
 
     def draw_graph(self, kind: str) -> None:
-        """Graph ▸ `kind`: the selected range drawn in the Graph window (pp. 232-234)."""
+        """Graph ▸ `kind` (`Column`, or `Column:Stacked`): the selected range drawn in the
+        Graph window (pp. 232-234)."""
         start, end = self.cursor.selection()
         data = charts.series(self.sheet, start, end, by_row=self.by_row)
         try:
-            self.plot = charts.plot(kind, data)
+            name, _, form = kind.partition(":")
+            self.plot = charts.plot(name, data, form or charts.CLUSTERED)
         except ValueError as error:
             self.host.shell.notice(gsolve.ERROR_TITLE, str(error))
             return
@@ -652,16 +715,124 @@ class SpreadsheetView:
         except ValueError as error:
             self.host.shell.notice(gsolve.ERROR_TITLE, str(error))
             return
-        self.report, self.report_data = report, data
+        self.report_data, self.region, self.from_wizard = data, None, False
+        self._show_report(report)
+
+    region: dist.Region | Plot | None = None  # the open results' graph, for Draw
+    from_wizard = False  # the open results are a wizard's: << Back goes to its boxes
+    last_report: stats.Report | None = None  # DispStat's
+
+    def _show_report(self, report: stats.Report) -> None:
+        self.report = self.last_report = report
         if not self.host.device:
             report_dialog(
                 self.host,
                 report,
-                [("OK", self.close_report)],
+                self._report_buttons(),
                 self._forget_report,
                 self.change_form,
             )
         self.host.refresh()
+
+    def show_last(self) -> None:
+        """DispStat: the last results again."""
+        if self.last_report is not None:
+            self._show_report(self.last_report)
+
+    def _report_buttons(self) -> list[tuple[str, Callable[[], object]]]:
+        found: list[tuple[str, Callable[[], object]]] = [
+            ("Output >>", self.open_output),
+            ("OK", self.close_report),
+        ]
+        if self.region is not None:
+            found.insert(0, ("Draw", self.draw_region))
+        if self.from_wizard and self.host.stat.wizard_back is not None:
+            found.insert(0, (BACK, self._back_from_results))
+        return found
+
+    def _back_from_results(self) -> None:
+        back = self.host.stat.wizard_back
+        self.close_report()
+        if back is not None:
+            back()
+
+    def open_wizard(self, verb: str, kind: str) -> None:
+        """Calc ▸ Test, Interval, Distribution or Inv. Distribution: Statistics' own wizard,
+        whose lists are the selected range's columns, or with one cell selected every column
+        used (check 6 AX6)."""
+        start, end = self.cursor.selection()
+        if start == end:
+            start, end = (0, 0), self.sheet.last()
+        columns: dict[str, list[Fraction]] = {}
+        for column in range(start[0], end[0] + 1):
+            values = charts.numbers_in(self.sheet, column, start[1], end[1])
+            if values:
+                columns[model.column_name(column)] = values
+        matrix = ""
+        with contextlib.suppress(ValueError):
+            matrix = sheet_edit.exported(self.sheet, start, end, sheet_edit.MATRIX)
+        stat = self.host.stat
+        stat.wizard_typed = None
+        stat.borrowed = Borrowed(columns, matrix if self.sheet.cells else "", self._worked_out)
+        if verb == "infer":
+            stat.open_inference(kind)
+        else:
+            stat.open_distribution(kind)
+
+    def _worked_out(self, result: dist.Result) -> None:
+        self.region, self.from_wizard = result.region or result.boxes, True
+        self.host.stat.wizard_back = None  # the wizard on the screen sets its own next
+        self._show_report(result.report)
+
+    def draw_region(self) -> None:
+        """The results' Draw: the distribution shaded, or a box plot for each group."""
+        region = self.region
+        if region is None:
+            return
+        self.close_report()
+        self.plot = region if isinstance(region, Plot) else dist.Graph(region)
+        self.kind = ""
+        self.host.refresh()
+
+    def open_output(self) -> object:
+        """The results' Output >>: the labels down one column and the values down another, each
+        if ticked (check 6 AX6)."""
+        report = self.report
+        if report is None:
+            return None
+        start, end = self.cursor.selection()
+        beside = min(end[0] + 1, model.COLUMNS - 2)
+        fields = (
+            Field("labels", "Labels", "1", toggle=True),
+            Field("labels_at", "Labels from", model.cell_name((beside, start[1]))),
+            Field("results", "Results", "1", toggle=True),
+            Field("results_at", "Results from", model.cell_name((beside + 1, start[1]))),
+        )
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            places: list[tuple[model.Key, int]] = []
+            for part, name in enumerate(("labels", "results")):
+                if values[name] == "1":
+                    key = model.parse_cell(values[f"{name}_at"])
+                    if key is None:
+                        return "Invalid data"
+                    places.append((key, part))
+
+            def paste() -> None:
+                for (column, row), part in places:
+                    for down, line in enumerate(report.rows):
+                        if row + down < model.ROWS:
+                            self.sheet.put((column, row + down), line[part], calc=False)
+                self._load_line()
+                self.recalculate()
+
+            return paste
+
+        if not self.host.device:
+            self.close_report()
+        else:
+            self._forget_report()
+        return self._dialog("Output", fields, check, self.open_output)
 
     def change_form(self, form: str) -> stats.Report | None:
         """Linear Reg's form chosen on its results: worked out again in it, and remembered for
@@ -718,7 +889,7 @@ class SpreadsheetView:
         for key in model.cells_in(start, end):
             cell = self.sheet.cells.get(key)
             if cell is not None:
-                kept[key[0] - start[0], key[1] - start[1]] = model.Cell(cell.entry, cell.calc)
+                kept[key[0] - start[0], key[1] - start[1]] = replace(cell)
                 if cut:
                     del self.sheet.cells[key]
         self.clipboard = (start, kept)
@@ -744,7 +915,7 @@ class SpreadsheetView:
             if list(kept) == [(0, 0)]:
                 source = origin
             entry = model.moved(cell.entry, key[0] - source[0], key[1] - source[1])
-            self.sheet.put(key, entry, calc=cell.calc)
+            self.sheet.cells[key] = replace(cell, entry=entry)
         self._load_line()
         self.recalculate()
 
@@ -754,6 +925,245 @@ class SpreadsheetView:
             self.sheet.cells.pop(key, None)
         self._load_line()
         self.recalculate()
+
+    # ---- Edit ▸ Format --------------------------------------------------------------------------
+
+    def _present(self) -> None:
+        self.sheet.present()
+        self.host.refresh()
+
+    def toggle_fraction(self) -> None:
+        """The toolbar's switch: the selected cells' fractions as `1/3` or 0.33333 (check 6
+        AX3)."""
+        fraction = not self.sheet.cell(self.cursor.key).fraction
+        for key in model.cells_in(*self.cursor.selection()):
+            if key in self.sheet.cells:
+                self.sheet.cells[key].fraction = fraction
+        self._present()
+
+    def autofit(self) -> None:
+        """AutoFit Selection: each selected column as wide as its selected cells need (check 6
+        AX3)."""
+        start, end = self.cursor.selection()
+        for column in range(start[0], end[0] + 1):
+            cells = [self.sheet.cell((column, row)) for row in range(start[1], end[1] + 1)]
+            needs = [model.needed(cell) for cell in cells if cell.text]
+            if needs:
+                self.sheet.widths[column] = min(max(needs), model.MOST_W)
+        self._present()
+
+    def open_column_width(self) -> object:
+        """Column Width: a whole column's, for each in the range (check 6 AX3)."""
+        fields = (
+            Field("width", "Width", f"{self.sheet.width(self.cursor.selection()[0][0]):g}"),
+            Field("range", "Range", self.cursor.selection_name()),
+        )
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            found, width = model.parse_range(values["range"]), stats.number(values["width"])
+            if found is None or width is None:
+                return "Invalid data"
+            if not model.wide_enough(float(width)):
+                return f"Width: from {model.LEAST_W:g} to {model.MOST_W:g}"
+
+            def act() -> None:
+                for column in range(found[0][0], found[1][0] + 1):
+                    self.sheet.widths[column] = float(width)
+                self._present()
+
+            return act
+
+        return self._dialog("Column Width", fields, check, self.open_column_width)
+
+    def open_number_format(self) -> object:
+        """Number Format, for the selected cells (check 6 AX3)."""
+        now = self.sheet.cell(self.cursor.key).style or model.SYSTEM
+        choices = tuple((name, name) for name in model.NUMBER_FORMATS)
+        fields = (Field("format", "Number Format", now, choices=choices),)
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            def act() -> None:
+                style = "" if values["format"] == model.SYSTEM else values["format"]
+                for key in model.cells_in(*self.cursor.selection()):
+                    if style or key in self.sheet.cells:
+                        self.sheet.cells.setdefault(key, model.Cell()).style = style
+                self._present()
+
+            return act
+
+        return self._dialog("Number Format", fields, check, self.open_number_format)
+
+    # ---- Insert, Delete, Sort and Search, Import and Export (`sheet_edit`) ----------------------
+
+    last_search: sheet_edit.Search | None = None
+
+    def shift(self, what: str, *, put_in: bool) -> None:
+        """Insert or Delete ▸ Rows or Columns: as many as the selection has, before its first
+        or from it."""
+        start, end = self.cursor.selection()
+        axis = 0 if what == "columns" else 1
+        act = sheet_edit.insert if put_in else sheet_edit.delete
+        act(self.sheet, start[axis], end[axis] - start[axis] + 1, columns=axis == 0)
+        self.cursor.go(start)
+        self._load_line()
+        self.recalculate()
+
+    def _range_text(self) -> str:
+        """The range a dialog starts with: the selection, or with one cell every cell used."""
+        start, end = self.cursor.selection()
+        if start == end:
+            return f"A1:{model.cell_name(self.sheet.last())}"
+        return self.cursor.selection_name()
+
+    def open_sort(self) -> object:
+        """Sort: the range's rows in the order of the Key Column (check 6 AX2)."""
+        up, down = "Ascending", "Descending"
+        fields = (
+            Field("range", "Range", self._range_text()),
+            Field("key", "Key Column", model.column_name(self.cursor.selection()[0][0])),
+            Field("order", "Order", up, choices=((up, up), (down, down))),
+        )
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            found = model.parse_range(values["range"])
+            key = model.column_index(values["key"].strip().upper())
+            if found is None or key is None or not found[0][0] <= key <= found[1][0]:
+                return "Invalid data"
+
+            def act() -> None:
+                sheet_edit.sort(self.sheet, *found, key, descending=values["order"] == down)
+                self._load_line()
+                self.recalculate()
+
+            return act
+
+        return self._dialog("Sort", fields, check, self.open_sort)
+
+    def open_search(self) -> object:
+        """Search: the first cell with the text is selected (check 6 AX2)."""
+        by = tuple((name, name) for name in (sheet_edit.BY_ROWS, sheet_edit.BY_COLUMNS))
+        look_in = tuple((name, name) for name in (sheet_edit.VALUES, sheet_edit.FORMULAS))
+        fields = (
+            Field("text", "Search", self.last_search.text if self.last_search else ""),
+            Field("range", "Range", self._range_text()),
+            Field("by", "Search by", sheet_edit.BY_COLUMNS, choices=by),
+            Field("look_in", "Look in", sheet_edit.VALUES, choices=look_in),
+            Field("case", "Match Case", "0", toggle=True),
+            Field("entire", "Match Entire Cell", "0", toggle=True),
+        )
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            found = model.parse_range(values["range"])
+            if found is None or not values["text"]:
+                return "Invalid data"
+            self.last_search = sheet_edit.Search(
+                values["text"],
+                *found,
+                values["by"],
+                values["look_in"],
+                case=values["case"] == "1",
+                entire=values["entire"] == "1",
+            )
+            return lambda: self._found(None)
+
+        return self._dialog("Search", fields, check, self.open_search)
+
+    def search_again(self) -> None:
+        """Search Again: the next cell with the same text, with no dialog (check 6 AX2)."""
+        if self.last_search is None:
+            self.open_search()
+        else:
+            self._found(self.cursor.key)
+
+    def _found(self, after: model.Key | None) -> None:
+        search = self.last_search
+        key = search.find(self.sheet, after) if search is not None else None
+        if key is None:
+            self.host.shell.notice("Search", "No cell has that text.")
+            return
+        self._select(key, key)
+
+    def open_import(self) -> object:
+        """Import: a list down from the cell, or a matrix as a block (check 6 AX4)."""
+        fields = (
+            Field("variable", "Variable", ""),
+            Field("cell", "Cell", model.cell_name(self.cursor.key)),
+        )
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            key, name = model.parse_cell(values["cell"]), values["variable"].strip()
+            if key is None or not name:
+                return "Invalid data"
+            return lambda: self.host.page.run_task(self._import, name, key)
+
+        return self._dialog("Import", fields, check, self.open_import)
+
+    async def _import(self, name: str, start: model.Key) -> None:
+        result = await self.host.calculator.evaluate(name, keep_ans=True)
+        rows = None if result.error else sheet_edit.imported(result.full or result.text)
+        missing = name.isidentifier() and not self.host.calculator.session.is_defined(name)
+        if rows is None or missing:
+            self.host.shell.notice(gsolve.ERROR_TITLE, result.error or "Undefined Variable")
+            return
+        for down, row in enumerate(rows):
+            for across, item in enumerate(row):
+                key = start[0] + across, start[1] + down
+                if key[0] < model.COLUMNS and key[1] < model.ROWS:
+                    cell = model.Cell(item)
+                    cell.settle()
+                    self.sheet.put(key, item, calc=cell.value is None)  # `1/3` is worked out
+        self._load_line()
+        await self.recalculate_now()
+
+    async def import_csv(self) -> None:
+        """Import CSV…: a file's cells from the selected cell (FR-SHEET-003)."""
+        start = self.cursor.key
+        try:
+            data = await self.host.shell.pick_file_bytes(("csv",), "Import CSV data")
+            if data is None:
+                return
+            sheet_edit.place_csv(self.sheet, start, data)
+        except (OSError, ValueError) as error:
+            self.host.shell.notice("Cannot import CSV data", str(error))
+            return
+        self._load_line()
+        await self.recalculate_now()
+
+    async def export_csv(self) -> None:
+        """Export CSV…: the whole sheet's values (FR-SHEET-003)."""
+        await self.recalculate_now()
+        # the mark at the start tells Excel the file is UTF-8, for Output's `x̄` and `μ≠`
+        data = codecs.BOM_UTF8 + write_csv(sheet_edit.csv_rows(self.sheet))
+        try:
+            await self.host.shell.save_bytes_file("spreadsheet.csv", data, "Export CSV data")
+        except OSError as error:
+            self.host.shell.notice("Cannot export CSV data", str(error))
+
+    def open_export(self) -> object:
+        """Export: a range stored as a list, a matrix or an expression (check 6 AX4)."""
+        kinds = (sheet_edit.LIST, sheet_edit.MATRIX, sheet_edit.EXPR)
+        fields = (
+            Field("variable", "Variable", ""),
+            Field("type", "Type", kinds[0], choices=tuple((kind, kind) for kind in kinds)),
+            Field("range", "Range", self.cursor.selection_name()),
+        )
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            found, name = model.parse_range(values["range"]), values["variable"].strip()
+            if found is None or not name.isidentifier():
+                return "Invalid data"
+            try:
+                text = sheet_edit.exported(self.sheet, *found, values["type"])
+            except ValueError as error:
+                return str(error)
+            return lambda: self.host.page.run_task(self._export, f"{text}⇒{name}")
+
+        return self._dialog("Export", fields, check, self.open_export)
+
+    async def _export(self, line: str) -> None:
+        result = await self.host.calculator.evaluate(line, keep_ans=True)
+        if result.error:
+            self.host.shell.notice(gsolve.ERROR_TITLE, result.error)
 
     # ---- dialogs -------------------------------------------------------------------------------
 
@@ -870,19 +1280,6 @@ class SpreadsheetView:
         self.cursor = model.SheetCursor()
         self._load_line()
         await self.recalculate_now()
-
-
-def _shown(text: str) -> str:
-    """A result as its cell shows it: a number that is not whole as a decimal (`7/3` as
-    2.33333; the toolbar's fraction button is not built), a whole one too long for the column
-    with `ᴇ` (2.3ᴇ+10, check 5 AL6), anything else as it is. The cell keeps the exact value
-    for the formulas that use it."""
-    value = stats.number(text)
-    if value is None or not math.isfinite(value):
-        return text
-    if value == int(value) and len(text) <= model.NUMBER_ROOM:
-        return text
-    return model.decimal(float(value))
 
 
 def _items(text: str) -> list[str] | None:
