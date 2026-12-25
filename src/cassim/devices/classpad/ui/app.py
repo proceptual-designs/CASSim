@@ -116,6 +116,7 @@ from cassim.devices.classpad.graph_table import (
     INEQUALITIES,
     PARAMETRIC,
     SHADE,
+    SHEET_NAMES,
     STYLES,
     Y_TYPE,
     GraphFormat,
@@ -132,6 +133,8 @@ from cassim.devices.classpad.ui.conics_view import ConicsView
 from cassim.devices.classpad.ui.diffeq_view import DiffEqView
 from cassim.devices.classpad.ui.eactivity_view import EActivityView
 from cassim.devices.classpad.ui.financial_view import FinancialView
+from cassim.devices.classpad.ui.graph_memory import GraphMemory
+from cassim.devices.classpad.ui.graph_sheets import GraphSheets
 from cassim.devices.classpad.ui.numsolve_view import NumSolveView
 from cassim.devices.classpad.ui.sequence_view import SequenceView
 from cassim.devices.classpad.ui.spreadsheet_view import SpreadsheetView
@@ -157,7 +160,7 @@ from cassim.graph.scene import (
 from cassim.graph.zoom import pan_zoom, parse_window_value, window_text
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Iterable, Sequence
 
     from cassim.app.shell import Shell
     from cassim.app.theme import Theme
@@ -383,6 +386,8 @@ class ClassPadApp:
             self.link_graph, visible=False, expand=True, alignment=ft.Alignment.BOTTOM_LEFT
         )
         self.graph_place = "lower"  # where the graph is on the page: "lower", "link" or ""
+        self.memory = GraphMemory(self)  # File ▸ Save and Open Graph Memory
+        self.sheets = GraphSheets(self)  # the Graph Editor's tabs
         self.summary = SummaryView(self)  # the Summary Table, in the lower half
         self.table_cursor = TableCursor()
         self.lower = "graph"  # what Graph & Table's lower half shows: "graph" or "table"
@@ -1299,7 +1304,7 @@ class ClassPadApp:
         self.type_palette_open = False
         self.graph_kind = name
         typed = self._graph_text().strip()
-        for function in self.graph.functions:
+        for function in self.graph.front:
             if function.expression or function.expression2:
                 continue
             if function.name == self.graph_line and typed:
@@ -1483,6 +1488,14 @@ class ClassPadApp:
             "clear_editor": lambda: self.confirm(
                 menus.CLEAR_ALL, "Clear every line of the Graph Editor?", self.clear_graph_editor
             ),
+            "clear_sheet": lambda: self.confirm(
+                menus.CLEAR_SHEET,
+                "Are you sure?",
+                lambda: self.clear_graph_editor(self.graph.front),
+            ),
+            "save_memory": self.memory.open_save,
+            "open_memory": self.memory.open_open,
+            "default_name": lambda: self.sheets.name(self.graph.sheet, ""),
             "clear_graph": lambda: self.confirm(menus.CLEAR_ALL, "Are you sure?", self.clear_graph),
             "redraw": self.draw_graphs,
             "dynamic": lambda: self.tap_tool(DYNAMIC),
@@ -1643,7 +1656,7 @@ class ClassPadApp:
     def open_dynamic(self) -> None:
         """Dynamic Graph: a bar for each letter in the lines ticked, all at 1, and the graphs
         drawn with them; with no letter, it says what is needed (check 6, AV10)."""
-        lines = [f for f in self.graph.functions if f.checked and f.expression]
+        lines = [f for f in self.graph.front if f.checked and f.expression]
         found = dynamic.sliders(
             text for f in lines for text in (f.expression, f.expression2) if text
         )
@@ -1791,11 +1804,12 @@ class ClassPadApp:
         self.slider_box.border = ft.Border.all(1, theme.menu_disabled)
         self.slider_box.border_radius = 4
 
-    def clear_graph_editor(self) -> None:
-        """Edit ▸ Clear All (and ◆ ▸ Sheet ▸ Clear Sheet): every line emptied and undefined,
-        and its type back to `y=` (check 4, P13)."""
+    def clear_graph_editor(self, lines: Sequence[GraphFunction] | None = None) -> None:
+        """Edit ▸ Clear All, on every sheet, or ◆ ▸ Sheet ▸ Clear Sheet, with the front one's
+        lines: each emptied and undefined, and its type back to `y=` (check 4, P13)."""
         self.sliders = []
-        for function in self.graph.functions:
+        shown = {function.name for function in self.graph.front}
+        for function in self.graph.functions if lines is None else lines:
             if function.expression:
                 self.define_graph(function.name, "")
                 if function.kind != "y=":  # its own name goes too: the line's is y again
@@ -1804,8 +1818,9 @@ class ClassPadApp:
                 self.page.run_task(self.calculator.define_graph, function.label2, "")
             function.kind, function.expression2 = "y=", ""
             function.source2 = function.compiled2 = None
-            self.graph_rows[function.name][1].value = ""
-            self.graph_rows2[function.name].value = ""
+            if function.name in shown:
+                self.graph_rows[function.name][1].value = ""
+                self.graph_rows2[function.name].value = ""
         self.graph_kind, self.graph_part2 = "y=", False
         self._load_graph_2d("")
         self.refresh()
@@ -1881,82 +1896,13 @@ class ClassPadApp:
     # ---- Graph & Table (SDD-16 section 5): the Graph Editor above the graph, as on the device ---
 
     def _build_graph_part(self) -> None:
-        self.graph_labels: dict[str, ft.Text] = {}
-        self.graph_rows: dict[str, tuple[ft.Checkbox, ft.TextField, ft.Text]] = {}
-        # A parametric line's second row, `ytN:` under `xtN:` (check 4, P12)
-        self.graph_rows2: dict[str, ft.TextField] = {}
-        self.graph_labels2: dict[str, ft.Text] = {}
-        self.graph_holders2: dict[str, ft.Container] = {}
-        self.graph_seconds: dict[str, ft.Row] = {}
-        # Each line's place for its maths (template input) or its text field (line input), and
-        # its style area, which a tap opens Style Settings from (user's guide p. 98)
-        self.graph_holders: dict[str, ft.Container] = {}
-        self.graph_styles: dict[str, ft.Container] = {}
         # The selected line with template input: the same 2D editor as Main's entry line, with
         # no `ans` (the Graph Editor's keys type none); its line form is kept in the line's field
         self.graph_2d = Entry2D(ans=False)
         self.graph_loaded = ("", "")  # the text last put in it, and how the editor writes it
         self.graph_format = GraphFormat()  # Graph Format's Axes, Grid and Labels
-        rows: list[ft.Control] = []
-        for function in self.graph.functions:
-            name = function.name
-            tick = ft.Checkbox(
-                value=function.checked,
-                tooltip=f"Draw {name}",
-                on_change=lambda event, name=name: self.tick_graph(name, bool(event.control.value)),
-            )
-            field = ft.TextField(
-                dense=True,
-                expand=True,
-                keyboard_type=self.keyboard_type(),
-                on_submit=lambda event, name=name: self._graph_submit(
-                    name, event.control.value or ""
-                ),
-                on_change=lambda _: self._lesson_moved(),
-                on_blur=lambda event, name=name: self._graph_left(name, event.control.value),
-                # The focus alone does not take the keys from Trace or G-Solve: a menu closing
-                # gives it back to the line that had it. A tap does (`on_click`).
-                on_focus=lambda _, name=name: self._graph_focused(name),
-                on_click=lambda _, name=name: self._graph_focus(name, second=False),
-                always_call_on_tap=True,
-                on_selection_change=self._selected,
-            )
-            problem = ft.Text("", size=12, visible=False)
-            self.graph_rows[name] = (tick, field, problem)
-            label = ft.Text(f"{name}:", width=34, weight=ft.FontWeight.W_600)
-            self.graph_labels[name] = label
-            holder = self.graph_holders[name] = ft.Container(expand=True)
-            style = self.graph_styles[name] = ft.Container(
-                tooltip=f"{name}'s line style and colour",
-                on_click=lambda _, name=name: self.open_style(name),
-                ink=False,
-            )
-            field2 = ft.TextField(
-                dense=True,
-                expand=True,
-                keyboard_type=self.keyboard_type(),
-                on_submit=lambda event, name=name: self._graph_submit2(
-                    name, event.control.value or ""
-                ),
-                on_change=lambda _: self._lesson_moved(),
-                on_blur=lambda event, name=name: self._graph_left2(name, event.control.value),
-                on_focus=lambda _, name=name: self._graph_focused(name, second=True),
-                on_click=lambda _, name=name: self._graph_focus(name, second=True),
-                always_call_on_tap=True,
-                on_selection_change=self._selected,
-            )
-            self.graph_rows2[name] = field2
-            label2 = self.graph_labels2[name] = ft.Text("", width=34, weight=ft.FontWeight.W_600)
-            holder2 = self.graph_holders2[name] = ft.Container(expand=True)
-            second = self.graph_seconds[name] = ft.Row(
-                [ft.Container(width=34), label2, holder2], spacing=4, visible=False
-            )
-            rows.append(
-                ft.Column(
-                    [ft.Row([tick, label, holder, style], spacing=4), second, problem], spacing=0
-                )
-            )
-        self.graph_editor = ft.ListView(rows, spacing=2, padding=4, expand=True)
+        self.graph_editor = ft.ListView(spacing=2, padding=4, expand=True)
+        self._build_graph_lines()
         self.graph_canvas = ft.Container(
             height=GRAPH_HEIGHT, border_radius=6, clip_behavior=ft.ClipBehavior.HARD_EDGE
         )
@@ -2004,7 +1950,14 @@ class ClassPadApp:
         self.modify_bar = ft.Container(visible=False)  # Modify's formula (check 6, AV11)
         self.modifying = self.modify_again = False  # its graph being worked out, and again
         self.graph_part = ft.Column(
-            [toolbar, self.editor_box, self.link_box, self.graph_canvas, self.modify_bar],
+            [
+                toolbar,
+                self.sheets.control,
+                self.editor_box,
+                self.link_box,
+                self.graph_canvas,
+                self.modify_bar,
+            ],
             spacing=_GRAPH_SPACING,
             expand=True,
         )
@@ -2166,11 +2119,100 @@ class ClassPadApp:
 
         self.app_tabs.controls = [tab(name) for name in APP_LABELS]
 
+    def _build_graph_lines(self) -> None:
+        """The front sheet's lines: one sheet's at a time, made as it comes to the front."""
+        self.graph_labels: dict[str, ft.Text] = {}
+        self.graph_rows: dict[str, tuple[ft.Checkbox, ft.TextField, ft.Text]] = {}
+        # A parametric line's second row, `ytN:` under `xtN:` (check 4, P12)
+        self.graph_rows2: dict[str, ft.TextField] = {}
+        self.graph_labels2: dict[str, ft.Text] = {}
+        self.graph_holders2: dict[str, ft.Container] = {}
+        self.graph_seconds: dict[str, ft.Row] = {}
+        # Each line's place for its maths (template input) or its text field (line input), and
+        # its style area, which a tap opens Style Settings from (user's guide p. 98)
+        self.graph_holders: dict[str, ft.Container] = {}
+        self.graph_styles: dict[str, ft.Container] = {}
+        rows: list[ft.Control] = []
+        for function in self.graph.front:
+            name = function.name
+            tick = ft.Checkbox(
+                value=function.checked,
+                tooltip=f"Draw {name}",
+                on_change=lambda event, name=name: self.tick_graph(name, bool(event.control.value)),
+            )
+            field = ft.TextField(
+                dense=True,
+                expand=True,
+                keyboard_type=self.keyboard_type(),
+                on_submit=lambda event, name=name: self._graph_submit(
+                    name, event.control.value or ""
+                ),
+                on_change=lambda _: self._lesson_moved(),
+                on_blur=lambda event, name=name: self._graph_left(name, event.control.value),
+                # The focus alone does not take the keys from Trace or G-Solve: a menu closing
+                # gives it back to the line that had it. A tap does (`on_click`).
+                on_focus=lambda _, name=name: self._graph_focused(name),
+                on_click=lambda _, name=name: self._graph_focus(name, second=False),
+                always_call_on_tap=True,
+                on_selection_change=self._selected,
+            )
+            problem = ft.Text("", size=12, visible=False)
+            self.graph_rows[name] = (tick, field, problem)
+            label = ft.Text(f"{name}:", width=34, weight=ft.FontWeight.W_600)
+            self.graph_labels[name] = label
+            holder = self.graph_holders[name] = ft.Container(expand=True)
+            style = self.graph_styles[name] = ft.Container(
+                tooltip=f"{name}'s line style and colour",
+                on_click=lambda _, name=name: self.open_style(name),
+                ink=False,
+            )
+            field2 = ft.TextField(
+                dense=True,
+                expand=True,
+                keyboard_type=self.keyboard_type(),
+                on_submit=lambda event, name=name: self._graph_submit2(
+                    name, event.control.value or ""
+                ),
+                on_change=lambda _: self._lesson_moved(),
+                on_blur=lambda event, name=name: self._graph_left2(name, event.control.value),
+                on_focus=lambda _, name=name: self._graph_focused(name, second=True),
+                on_click=lambda _, name=name: self._graph_focus(name, second=True),
+                always_call_on_tap=True,
+                on_selection_change=self._selected,
+            )
+            self.graph_rows2[name] = field2
+            label2 = self.graph_labels2[name] = ft.Text("", width=34, weight=ft.FontWeight.W_600)
+            holder2 = self.graph_holders2[name] = ft.Container(expand=True)
+            second = self.graph_seconds[name] = ft.Row(
+                [ft.Container(width=34), label2, holder2], spacing=4, visible=False
+            )
+            rows.append(
+                ft.Column(
+                    [ft.Row([tick, label, holder, style], spacing=4), second, problem], spacing=0
+                )
+            )
+        self.graph_editor.controls = rows
+
+    def show_sheet(self, sheet: int) -> None:
+        """The Graph Editor's sheet `sheet` to the front, and its ticked lines drawn [TBC: the
+        device may wait for the draw button]."""
+        self.sliders = []  # the letters of the sheet before
+        self.lower, self.table_active, self.editor_focused = "graph", False, True
+        self.graph.sheet = sheet
+        self.graph_line, self.graph_part2 = self.graph.front[0].name, False
+        self._build_graph_lines()
+        self._fill_graph_fields()
+        self.graph.draw()
+        self.analysis, self.shaded = None, []
+        self.clear_sketches()
+        self.table_kept = None
+        self.refresh()
+
     def _draw_graph_part(self) -> None:
         theme, px = self.theme, self.plan.px
         colours = _graph_colours(theme)
         size = px(13) if self.device else None
-        for index, function in enumerate(self.graph.functions):
+        for function in self.graph.front:
             tick, field, problem = self.graph_rows[function.name]
             tick.value = function.checked and bool(function.expression)  # empty: unticked
             tick.visual_density = ft.VisualDensity.COMPACT if self.device else None
@@ -2193,7 +2235,8 @@ class ClassPadApp:
             field.content_padding = ft.Padding.all(0) if self.device else None
             field.color = field.cursor_color = theme.screen_text if self.device else None
             self._draw_graph_line(function.name)
-            self._draw_style(index, colours)
+            self._draw_style(function, colours)
+        self.sheets.draw()
         self._draw_sliders()
         self._draw_modify()
         self._grey_intersection()
@@ -2262,7 +2305,7 @@ class ClassPadApp:
     def _fill_graph_fields(self) -> None:
         """Put the entries' expressions in the Graph Editor (after a document is opened); a
         redraw leaves the fields alone, so typing that is not entered yet stays."""
-        for function in self.graph.functions:
+        for function in self.graph.front:
             self.graph_rows[function.name][1].value = function.expression
             self.graph_rows2[function.name].value = function.expression2
         self._load_graph_2d(self.graph.named(self.graph_line).expression)
@@ -2594,7 +2637,7 @@ class ClassPadApp:
         typed = self.graph_line if self._graph_text().strip() else ""  # not yet stored
         empty = (
             f
-            for f in self.graph.functions
+            for f in self.graph.front
             if not f.expression and not f.expression2 and f.name != typed
         )
         function = next(empty, None)
@@ -4800,6 +4843,8 @@ class ClassPadApp:
     def copy_formula(self, name: str, expression: str) -> None:
         """Calc's Copy Formula: a regression's equation into Graph & Table's line `name`,
         ticked (user's guide p. 138)."""
+        if self.graph.sheet_of(name) != self.graph.sheet:
+            self.show_sheet(self.graph.sheet_of(name))
         function = self.graph.named(name)
         function.kind, function.checked = Y_TYPE, True
         self.graph_rows[name][1].value = expression
@@ -5709,10 +5754,10 @@ class ClassPadApp:
             self._graph_focus(self.graph_line, second=step > 0)  # between xt and yt
             self.page.run_task(self._focus)
             return
-        names = [function.name for function in self.graph.functions]
+        names = [function.name for function in self.graph.front]
         at = names.index(self.graph_line) + step
         if 0 <= at < len(names):
-            above = step < 0 and has_yt(self.graph.functions[at])
+            above = step < 0 and has_yt(self.graph.front[at])
             self._graph_focus(names[at], second=above)  # up into a line: its yt row
             self.page.run_task(self._focus)
 
@@ -5730,10 +5775,10 @@ class ClassPadApp:
                 self._graph_focus(name, second=True)
                 self.page.run_task(self._focus)
                 return
-        names = [function.name for function in self.graph.functions]
+        names = [function.name for function in self.graph.front]
         at = names.index(name) + 1
-        if at < len(names) and not self.graph.functions[at].expression:
-            self.graph.functions[at].kind = self.graph.named(name).kind  # check 4, P12
+        if at < len(names) and not self.graph.front[at].expression:
+            self.graph.front[at].kind = self.graph.named(name).kind  # check 4, P12
         self._graph_line(1)
 
     def _draw_graph_line(self, name: str) -> None:
@@ -5801,10 +5846,9 @@ class ClassPadApp:
         self.graph_2d.place(path, pos, extend=extend)
         self._graph_changed()
 
-    def _draw_style(self, index: int, colours: dict[str, str]) -> None:
+    def _draw_style(self, function: GraphFunction, colours: dict[str, str]) -> None:
         """A line's style area: a short stroke in its style and colour, for a line that holds
         an expression (the device shows none for an empty line)."""
-        function = self.graph.functions[index]
         box = self.graph_styles[function.name]
         if not function.expression:
             box.content, box.width = None, 0
@@ -6819,9 +6863,7 @@ class ClassPadApp:
             name,
             self.calculator.settings,
             self.area.entries(),
-            [document.Graph(f.name, f.expression, f.checked, f.style, f.colour, f.kind,
-                            f.expression2)
-             for f in self.graph.functions if f.expression],
+            self.graph_lines(),
             (w.x_min, w.x_max, w.y_min, w.y_max),
             table=None if self.table_input == TableInput() else (
                 self.table_input.start, self.table_input.end, self.table_input.step
@@ -6829,6 +6871,13 @@ class ClassPadApp:
             scales=None if self.graph.scales == DEFAULT_SCALES else (
                 self.graph.scales.x, self.graph.scales.y
             ),
+            sheet=self.graph.sheet,
+            memory=self.memory.kept,
+            sheet_names=[
+                (at, name)
+                for at, name in enumerate(self.graph.sheet_names)
+                if name != SHEET_NAMES[at]
+            ],
             graph_format=self.graph_format,
             theta=None if self.graph.theta == DEFAULT_THETA else self.graph.theta,
             sliders=[(slider.name, slider.value) for slider in self.sliders],
@@ -6876,6 +6925,44 @@ class ClassPadApp:
                 self.use_settings(chosen)
         self.restored = True
 
+    def graph_lines(self) -> list[document.Graph]:
+        """The Graph Editor's lines that hold something, as a document keeps them."""
+        return [
+            document.Graph(
+                f.name, f.expression, f.checked, f.style, f.colour, f.kind, f.expression2
+            )
+            for f in self.graph.functions
+            if f.expression
+        ]
+
+    async def replace_graph_lines(self, lines: Iterable[document.Graph]) -> None:
+        """Open Graph Memory: the lines on every sheet replaced; the draw button draws them."""
+        gone = [f.label for f in self.graph.functions if f.expression]
+        gone += [f.label2 for f in self.graph.functions if f.expression2]
+        for label in gone:
+            await self.calculator.define_graph(label, "")
+        fresh = GraphTable(picture={})
+        self.graph.functions, self.graph.picture, self.graph.points = fresh.functions, {}, None
+        self.sliders, self.graph_part2, self.graph_kind = [], False, Y_TYPE
+        self.analysis, self.shaded = None, []
+        self.clear_sketches()
+        self._open_graph_lines(lines)
+        await self._define_graphs()
+        self.table_kept = None
+        self.refresh()
+
+    def _open_graph_lines(self, lines: Iterable[document.Graph]) -> None:
+        """A document's lines in the Graph Editor, its front sheet's shown."""
+        for saved in lines:
+            function = self.graph.named(saved.name)
+            function.expression, function.checked = saved.expression, saved.checked
+            function.style, function.colour = saved.style, saved.colour
+            function.kind, function.expression2 = saved.kind, saved.expression2
+        if self.graph.named(self.graph_line) not in self.graph.front:
+            self.graph_line = self.graph.front[0].name
+        self._build_graph_lines()
+        self._fill_graph_fields()
+
     async def _open(self, kept: document.Saved) -> None:
         """Replace the history and the variables with a document's, calculating each entry."""
         self.busy = True
@@ -6886,7 +6973,9 @@ class ClassPadApp:
         try:
             await self.calculator.restart(kept.settings)
             # The graphs first: Main's entries may use y1 (as `y1(2.5)`)
-            self.graph = GraphTable(picture={})
+            self.graph = GraphTable(picture={}, sheet=kept.sheet)
+            renamed = dict(kept.sheet_names)
+            self.graph.sheet_names = [renamed.get(at, own) for at, own in enumerate(SHEET_NAMES)]
             self.analysis = None  # the old document's answers
             self.shaded = []
             self.clear_sketches()
@@ -6900,13 +6989,9 @@ class ClassPadApp:
             self.box_zoom = False
             self.table_input = TableInput(*kept.table) if kept.table else TableInput()
             self.table_cursor = TableCursor()
-            for saved in kept.graphs:
-                function = self.graph.named(saved.name)
-                function.expression, function.checked = saved.expression, saved.checked
-                function.style, function.colour = saved.style, saved.colour
-                function.kind, function.expression2 = saved.kind, saved.expression2
             self.graph_format = kept.graph_format
-            self._fill_graph_fields()
+            self.memory.kept = dict(kept.memory)
+            self._open_graph_lines(kept.graphs)
             self.sliders = [dynamic.Slider(*bar) for bar in kept.sliders]
             self.stored = {*kept.variables, *(slider.name for slider in self.sliders)}
             await self._store_values(kept.variables)  # the graphs and the entries may use them

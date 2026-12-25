@@ -488,10 +488,17 @@ BUILT_IN = (
     "a/(b·x+c)+d",
 )
 _BUILT_IN = tuple(Choice(f"y={form}", f"built_in:{form}") for form in BUILT_IN)
+CLEAR_SHEET = "Clear Sheet"  # an item, and the title of its question
 DELETE_TABLE = "Delete Table"  # an item, and the title of its question
 GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
     EDITOR_WINDOW: (
-        ("File", (Choice("Open Graph Memory"), Choice("Save Graph Memory"))),
+        (
+            "File",
+            (
+                Choice("Open Graph Memory", "open_memory"),
+                Choice("Save Graph Memory", "save_memory"),
+            ),
+        ),
         (
             "Edit",
             (
@@ -520,7 +527,11 @@ GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
                 Choice("Draw Shade", "draw_shade"),
                 Choice("Built-In", items=_BUILT_IN),
                 Choice(
-                    "Sheet", items=(Choice("Clear Sheet", "clear_editor"), Choice("Default Name"))
+                    "Sheet",
+                    items=(
+                        Choice(CLEAR_SHEET, "clear_sheet"),
+                        Choice("Default Name", "default_name"),
+                    ),
                 ),
             ),
         ),

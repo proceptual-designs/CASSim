@@ -52,6 +52,8 @@ from cassim.graph.scene import (
 )
 
 SHEET_SIZE = 20
+SHEET_NAMES = tuple(f"Sheet{n}" for n in range(1, 6))  # the Graph Editor's (check 6 AV13)
+SHEET_NAME_LENGTH = 20  # [TBC: the device's longest]
 DEFAULT_WINDOW = Window(-7.7, 7.7, -4.6, 4.6)  # the half-screen window (check 2, row I0)
 DEFAULT_THETA = (0.0, 2 * math.pi, math.pi / 60)  # tθ min, max and step (check 2, row I0)
 
@@ -255,11 +257,15 @@ class GraphFunction:
 
 @dataclass
 class GraphTable:
-    """The Graph Editor's entries and the View Window."""
+    """The Graph Editor's entries, on five sheets, and the View Window."""
 
     functions: list[GraphFunction] = field(
-        default_factory=lambda: [GraphFunction(f"y{n}") for n in range(1, SHEET_SIZE + 1)]
+        default_factory=lambda: [
+            GraphFunction(f"y{n}") for n in range(1, SHEET_SIZE * len(SHEET_NAMES) + 1)
+        ]
     )
+    sheet: int = 0  # the sheet in front: the one shown, and the only one drawn
+    sheet_names: list[str] = field(default_factory=lambda: list(SHEET_NAMES))
     window: Window = DEFAULT_WINDOW
     scales: Scales = DEFAULT_SCALES
     theta: tuple[float, float, float] = DEFAULT_THETA
@@ -276,6 +282,15 @@ class GraphTable:
         default=None, repr=False, compare=False
     )
 
+    @property
+    def front(self) -> list[GraphFunction]:
+        """The entries of the sheet in front."""
+        return self.functions[self.sheet * SHEET_SIZE : (self.sheet + 1) * SHEET_SIZE]
+
+    def sheet_of(self, name: str) -> int:
+        """The sheet entry `name` is on."""
+        return self.functions.index(self.named(name)) // SHEET_SIZE
+
     def named(self, name: str) -> GraphFunction:
         found = next((f for f in self.functions if f.name == name), None)
         if found is None:
@@ -289,8 +304,8 @@ class GraphTable:
         return [(index, f) for index, f in self.plotted() if f.of_x]
 
     def plotted(self) -> list[tuple[int, GraphFunction]]:
-        """Every entry drawn, of any type."""
-        return [(index, f) for index, f in enumerate(self.functions) if f.checked and f.ready]
+        """Every entry drawn, of any type: the front sheet's."""
+        return [(index, f) for index, f in enumerate(self.front) if f.checked and f.ready]
 
     def draw(self) -> None:
         """Draw the graphs as the Graph Editor has them now (the draw button)."""
