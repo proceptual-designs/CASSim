@@ -22,7 +22,8 @@ from fractions import Fraction
 
 from cassim.device.wizard import Field
 from cassim.devices.classpad import densities as dist
-from cassim.devices.classpad.graph_table import Scales, axes
+from cassim.devices.classpad.graph_table import PLAIN_FORMAT, GraphFormat, Scales, axes
+from cassim.devices.classpad.statgraph import Plot
 from cassim.devices.classpad.statistics import Report, number, shown
 from cassim.graph.sampling import Viewport, Window, automatic_tick_step, sample_function
 from cassim.graph.scene import Align, Box, Fill, Label, Layer, Scene, Segments, Shape, Stroke
@@ -292,12 +293,14 @@ class Region:
     caption: str = ""  # the line at the top (`p=0.6914624 Lower=-∞ Upper=0.5`)
     outside: bool = False  # shade both tails, outside `lower` to `upper` (a ≠ test)
     fixed: bool = False  # the window is not widened to show a bound past it (a test, AJ7)
+    tallest: float = 10.0  # the most the graph shows of a curve with no top
 
 
 @dataclass(frozen=True)
 class Result:
     report: Report
     region: Region | None  # None: no graph (the inverses but Normal, p. 140)
+    boxes: Plot | None = None  # One-Way ANOVA's graph, a box plot for each group
 
 
 def _bound(value: float) -> str:
@@ -470,7 +473,14 @@ class Graph:
 
     region: Region
 
-    def scene(self, width: float, height: float, *, label_size: float = 12.0) -> Scene:
+    def scene(
+        self,
+        width: float,
+        height: float,
+        *,
+        label_size: float = 12.0,
+        look: GraphFormat = PLAIN_FORMAT,
+    ) -> Scene:
         region = self.region
         x_min, x_max = region.window
         if region.discrete is not None:  # the bar for k stands on [k, k + 1] (check 5 AI7)
@@ -480,16 +490,20 @@ class Graph:
                 x_min, x_max = min(x_min, bound - 0.5), max(x_max, bound + 0.5)
         tallest = self._tallest(x_min, x_max)
         y_max = tallest * 1.25 or 1.0
-        foot = 0.2 if region.discrete is not None and region.point is not None else 0.08
+        foot = 0.2 if region.discrete is not None and region.point is not None else 0.18
         window = Window(x_min, x_max, -y_max * foot, y_max)  # a trace's readout under the axis
         viewport = Viewport(window, width, height)
-        scales = Scales(automatic_tick_step(x_min, x_max), automatic_tick_step(0, y_max))
+        # no mark up the y axis, so Graph Format's grid is upright lines only (check 6 AW1)
+        scales = Scales(automatic_tick_step(x_min, x_max), 2 * y_max)
         shapes = (
             self._discrete(viewport, label_size) if region.discrete else self._density(viewport)
         )
         if region.caption:
             shapes.append(Label(width - 4, 2, region.caption, label_size, "ink", Align.RIGHT))
-        layers = (axes(viewport, scales, label_size=label_size), Layer("curves", tuple(shapes)))
+        layers = (
+            axes(viewport, scales, look=look, label_size=label_size),
+            Layer("curves", tuple(shapes)),
+        )
         return Scene(width, height, layers)
 
     def _tallest(self, x_min: float, x_max: float) -> float:
@@ -501,7 +515,7 @@ class Graph:
         assert density is not None
         steps = [x_min + (x_max - x_min) * i / 200 for i in range(201)]
         found = [density(x) for x in steps]
-        return min(max(found), 10.0)
+        return min(max(found), region.tallest)
 
     def _density(self, viewport: Viewport) -> list[Shape]:
         region, window = self.region, viewport.window

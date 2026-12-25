@@ -20,7 +20,7 @@ from dataclasses import dataclass, field, replace
 from fractions import Fraction
 
 from cassim.device.wizard import Field
-from cassim.devices.classpad.graph_table import Scales, axes
+from cassim.devices.classpad.graph_table import PLAIN_FORMAT, GraphFormat, Scales, axes
 from cassim.devices.classpad.statistics import box_text
 from cassim.graph.sampling import Viewport, Window, automatic_tick_step, sample_function
 from cassim.graph.scene import (
@@ -255,7 +255,7 @@ def _repeat(values: Sequence[Fraction], weights: Sequence[Fraction] | None) -> l
 # ---- the window -------------------------------------------------------------------------------
 
 
-def _bins(values: Sequence[float], interval: Interval) -> list[tuple[float, float, int]]:
+def bar_bins(values: Sequence[float], interval: Interval) -> list[tuple[float, float, int]]:
     """The bars as (left, right, count), from HStart to the last bar with a value."""
     counts: dict[int, int] = {}
     for value in values:
@@ -307,7 +307,7 @@ def auto_window(drawn: Sequence[Drawn], intervals: dict[int, Interval]) -> tuple
         kind = item.graph.kind
         if kind in BINNED:
             interval = intervals[item.number]
-            bins = _bins(item.xs, interval)
+            bins = bar_bins(item.xs, interval)
             xs.extend(edge for left, right, _ in bins for edge in (left, right))
             if bins:  # the window holds one more bar's width (C5-AH4, C5-AH5 shots)
                 xs.append(bins[-1][1] + interval.step)
@@ -336,7 +336,7 @@ def auto_window(drawn: Sequence[Drawn], intervals: dict[int, Interval]) -> tuple
         if low >= 0 and all(i.graph.kind in BINNED | {N_DIST} for i in drawn):
             y_min = -(high - low) * _Y_MARGIN or -1.0  # the bars stand on the x axis
     else:
-        y_min, y_max = 0.0, 1.0
+        y_min, y_max = -0.22, 1.0  # the boxes stand above the x axis and its numbers (AW3)
     window = Window(x_min, x_max, y_min, y_max)
     return window, Scales(_scale(x_min, x_max), _scale(y_min, y_max))
 
@@ -365,13 +365,23 @@ class Plot:
     drawn: list[Drawn]
     intervals: dict[int, Interval] = field(default_factory=dict)
     curve: Callable[[float], float] | None = None
+    equation: str = ""  # the curve's, as Trace shows it
     window: Window | None = None
     scales: Scales | None = None
 
     def fit(self) -> None:
         self.window, self.scales = auto_window(self.drawn, self.intervals)
 
-    def scene(self, width: float, height: float, *, label_size: float = 12.0) -> Scene:
+    def scene(
+        self,
+        width: float,
+        height: float,
+        *,
+        label_size: float = 12.0,
+        look: GraphFormat = PLAIN_FORMAT,
+    ) -> Scene:
+        """`look` is Graph Format's axes, grid and labels, which the stat graphs follow too
+        (check 6, AW1 to AW6)."""
         window, scales = self.window, self.scales
         if window is None or scales is None:
             window, scales = self.window, self.scales = auto_window(self.drawn, self.intervals)
@@ -381,7 +391,7 @@ class Plot:
         for item in self.drawn:
             if item.graph.kind == MED_BOX:
                 only = len(boxes) == len(self.drawn)
-                band = _band(boxes.index(item), len(boxes), window, only=only)
+                band = box_band(boxes.index(item), len(boxes), window, only=only)
                 shapes.extend(_med_box(item, viewport, band))
             else:
                 shapes.extend(_graph(item, viewport, self.intervals.get(item.number)))
@@ -389,7 +399,7 @@ class Plot:
             # the regression's curve is blue, as StatGraph1 (check 5 AH7)
             shapes.extend(sample_function(self.curve, viewport, stroke=Stroke("curve1", 2)))
         layers = (
-            axes(viewport, scales, label_size=label_size),
+            axes(viewport, scales, look=look, label_size=label_size),
             Layer("curves", tuple(shapes)),
         )
         return Scene(width, height, layers)
@@ -406,20 +416,32 @@ def _graph(item: Drawn, viewport: Viewport, interval: Interval | None) -> list[S
 
     kind = graph.kind
     if kind in (SCATTER, XY_LINE):
-        points = tuple(screen(x, y) for x, y in zip(item.xs, item.ys, strict=True))
-        marks = Dots(points, paint, _MARK_SIZE[graph.mark], _MARKERS[graph.mark])
+        places = tuple(screen(x, y) for x, y in points(item))
+        marks = Dots(places, paint, _MARK_SIZE[graph.mark], _MARKERS[graph.mark])
         if kind == SCATTER:
             return [marks]
-        return [Polyline(points, Stroke(paint, 1.5)), marks]
+        return [Polyline(places, Stroke(paint, 1.5)), marks]
     if kind == NP_PLOT:
-        ordered = sorted(item.xs)
-        points = tuple(screen(x, z) for x, z in zip(ordered, _z_scores(len(ordered)), strict=True))
-        return [Dots(points, paint, _MARK_SIZE[graph.mark], _MARKERS[graph.mark])]
-    found = _normal(item.xs) if kind == N_DIST else None
-    if found is None:
+        places = tuple(screen(x, z) for x, z in points(item))
+        return [Dots(places, paint, _MARK_SIZE[graph.mark], _MARKERS[graph.mark])]
+    curve = normal_curve(item.xs) if kind == N_DIST else None
+    if curve is None:
         return []
-    normal = statistics.NormalDist(*found)
-    return list(sample_function(normal.pdf, viewport, stroke=Stroke(paint, 1.5)))
+    return list(sample_function(curve, viewport, stroke=Stroke(paint, 1.5)))
+
+
+def points(item: Drawn) -> list[tuple[float, float]]:
+    """A Scatter's or xyLine's points in the lists' order, or an NPPlot's from the least."""
+    if item.graph.kind == NP_PLOT:
+        ordered = sorted(item.xs)
+        return list(zip(ordered, _z_scores(len(ordered)), strict=True))
+    return list(zip(item.xs, item.ys, strict=True))
+
+
+def normal_curve(values: Sequence[float]) -> Callable[[float], float] | None:
+    """NDist's curve; None for values with no spread."""
+    found = _normal(values)
+    return None if found is None else statistics.NormalDist(*found).pdf
 
 
 def _binned(item: Drawn, viewport: Viewport, interval: Interval) -> list[Shape]:
@@ -430,7 +452,7 @@ def _binned(item: Drawn, viewport: Viewport, interval: Interval) -> list[Shape]:
     def screen(x: float, y: float) -> tuple[float, float]:
         return window.to_screen(x, y, width, height)
 
-    bins = _bins(item.xs, interval)
+    bins = bar_bins(item.xs, interval)
     if not bins:  # HStart past every value
         return []
     if item.graph.kind == BROKEN:
@@ -451,11 +473,11 @@ def _binned(item: Drawn, viewport: Viewport, interval: Interval) -> list[Shape]:
     return shapes
 
 
-def _band(index: int, count: int, window: Window, *, only: bool) -> tuple[float, float]:
+def box_band(index: int, count: int, window: Window, *, only: bool) -> tuple[float, float]:
     """The y range a MedBox draws in: the window split among the boxes, top to bottom; with
     other graphs, the top tenth, in the window's margin above their data (check 5 AH8: the
     box sits near the top, above a scatter's points; its height is a guess)."""
-    top, bottom = window.y_max, window.y_min
+    top, bottom = window.y_max, 0.0 if only else window.y_min
     if not only:
         bottom = top - (top - bottom) * _SHARED_BAND
     size = (top - bottom) / count

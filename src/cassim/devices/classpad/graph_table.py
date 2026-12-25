@@ -129,7 +129,7 @@ class GraphFormat:
 
 
 START_FORMAT = GraphFormat()  # as the device starts
-_PLAIN = GraphFormat(labels=False, axes=AXES_ON, grid=GRID_OFF)  # axes and their marks only
+PLAIN_FORMAT = GraphFormat(labels=False, axes=AXES_ON, grid=GRID_OFF)  # axes and their marks only
 
 
 @dataclass(frozen=True)
@@ -600,7 +600,7 @@ def axes(
     viewport: Viewport,
     scales: Scales = DEFAULT_SCALES,
     *,
-    look: GraphFormat = _PLAIN,
+    look: GraphFormat = PLAIN_FORMAT,
     label_size: float = 12.0,
 ) -> Layer:
     """The x and y axes where they are in the window, each with a mark at every scale step;

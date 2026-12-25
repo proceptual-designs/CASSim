@@ -138,7 +138,7 @@ def test_a_histogram_counts_each_interval_from_hstart() -> None:
     graph = graphs.StatGraph(draw=True, kind=graphs.HISTOGRAM)
     drawn = graphs.gather([graph], data)
     interval = graphs.Interval(0, 2)
-    assert graphs._bins(drawn[0].xs, interval) == [(0, 2, 1), (2, 4, 3), (4, 6, 0), (6, 8, 1)]
+    assert graphs.bar_bins(drawn[0].xs, interval) == [(0, 2, 1), (2, 4, 3), (4, 6, 0), (6, 8, 1)]
     plot = graphs.Plot(drawn, {1: interval})
     found = shapes(plot.scene(300, 200))
     bars = [s for s in found if isinstance(s, Fill)]
@@ -165,7 +165,7 @@ def test_the_default_interval_is_a_round_step(
     values = [float(v) for v in range(low, high + 1)]
     interval = graphs.default_interval(values)
     assert interval == graphs.Interval(start, step)
-    found = graphs._bins(values, interval)
+    found = graphs.bar_bins(values, interval)
     assert len(found) == bars
     assert sum(count for *_, count in found) == len(values)
 

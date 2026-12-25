@@ -3,9 +3,7 @@
 Calc ▸ Test and Calc ▸ Interval open the same wizard as Distribution: the command and whether
 the data are a list or typed values (List or Variable), then the command's boxes, then the
 results (user's guide pp. 139-144 and 148-149; Examples booklet 0702-0708). A test's graph shades
-its p-value under the statistic's distribution. Built: the Z, t and proportion tests and
-intervals, Linear Reg t-Test and Two-Sample F-Test; χ² Test, χ² GOF Test and the ANOVAs are in
-Test's list in their places, greyed (not built yet; SDD-15).
+its p-value under the statistic's distribution. The χ² tests and the ANOVAs are `anova`'s.
 
 The boxes after the guide's examples (1-Sample Z Test and Z Int) and the rows' order for the
 others are a guess (simulator-todo AJ). The normal, t and F distributions are `densities`
@@ -21,7 +19,7 @@ from dataclasses import dataclass, replace
 from fractions import Fraction
 
 from cassim.device.wizard import Field
-from cassim.devices.classpad import densities
+from cassim.devices.classpad import anova, densities
 from cassim.devices.classpad.distribution import (
     DISTRIBUTION,
     INVERSE,
@@ -29,6 +27,7 @@ from cassim.devices.classpad.distribution import (
     Result,
     command_field,
 )
+from cassim.devices.classpad.statgraph import Plot
 from cassim.devices.classpad.statistics import Report, number, shown
 
 TEST, INTERVAL = "Test", "Interval"
@@ -47,16 +46,11 @@ Columns = dict[str, list[Fraction]]
 @dataclass(frozen=True)
 class Command:
     """A Test or Interval command: its name, whether it takes List or Variable data, and the
-    status bar's name. One that is not `built` is listed greyed, and the rest is unused."""
+    status bar's name."""
 
     name: str
     sampled: bool  # List or Variable (a proportion's command has only values)
     short: str
-    built: bool = True
-
-
-def _greyed(name: str) -> Command:
-    return Command(name, False, "", built=False)
 
 
 # Calc ▸ Test's list in the guide's order (pp. 141-143)
@@ -68,11 +62,11 @@ TESTS: tuple[Command, ...] = (
     Command("One-Sample t-Test", True, "OneSampleTTest"),
     Command("Two-Sample t-Test", True, "TwoSampleTTest"),
     Command("Linear Reg t-Test", False, "LinRegTTest"),
-    _greyed("χ² Test"),
-    _greyed("χ² GOF Test"),
+    Command(anova.CHI, False, "ChiTest"),
+    Command(anova.GOF, False, "ChiGOFTest"),
     Command("Two-Sample F-Test", True, "TwoSampleFTest"),
-    _greyed("One-Way ANOVA"),
-    _greyed("Two-Way ANOVA"),
+    Command(anova.ONE_WAY, False, "OneWayANOVA"),
+    Command(anova.TWO_WAY, False, "TwoWayANOVA"),
 )
 INTERVALS: tuple[Command, ...] = (
     Command("One-Sample Z Int", True, "OneSampleZInt"),
@@ -82,7 +76,7 @@ INTERVALS: tuple[Command, ...] = (
     Command("One-Sample t Int", True, "OneSampleTInt"),
     Command("Two-Sample t Int", True, "TwoSampleTInt"),
 )
-COMMANDS = {command.name: command for command in (*TESTS, *INTERVALS) if command.built}
+COMMANDS = {command.name: command for command in (*TESTS, *INTERVALS)}
 
 
 def first_fields(kind: str) -> tuple[Field, ...]:
@@ -95,7 +89,6 @@ def first_fields(kind: str) -> tuple[Field, ...]:
             kind,
             listed[0].name,
             choices=tuple((c.name, c.name) for c in listed),
-            greyed=tuple(c.name for c in listed if not c.built),
         ),
         Field(DATA, "Data", LIST, choices=((LIST, LIST), (VARIABLE, VARIABLE))),
     )
@@ -108,13 +101,21 @@ def takes_list(command: str) -> bool:
     return found is not None and found.sampled
 
 
+def data_of(command: str, values: dict[str, str]) -> str:
+    """How the first page says the command's data come: List, Variable, or a table's size."""
+    if command == anova.TWO_WAY:
+        return values.get(anova.SIZE, anova.SIZES[0])
+    return values.get(DATA, LIST) if takes_list(command) else VARIABLE
+
+
 # Calc's wizard: its first page's Type list, which swaps the command list in place (AI1)
 TYPES = (TEST, INTERVAL, DISTRIBUTION, INVERSE)
 
 
 def wizard_fields(kind: str, command: str = "", data: str = LIST) -> tuple[Field, ...]:
     """The wizard's first page on the screen: Type, the command, and List or Variable for a
-    command that takes a list (check 5 AI1, AJ1)."""
+    command that takes a list (check 5 AI1, AJ1), or Two-Way ANOVA's table size, which the
+    device asks on a page of its own (check 6 AW4)."""
     found = [Field(TYPE, "Type", kind, choices=tuple((t, t) for t in TYPES))]
     if kind in (TEST, INTERVAL):
         listed, data_box = first_fields(kind)
@@ -125,6 +126,8 @@ def wizard_fields(kind: str, command: str = "", data: str = LIST) -> tuple[Field
     found.append(listed)
     if data_box is not None and takes_list(listed.default):
         found.append(replace(data_box, default=data))
+    if listed.default == anova.TWO_WAY:
+        found.append(replace(anova.SIZE_BOX, default=data if data in anova.SIZES else "2×2"))
     return tuple(found)
 
 
@@ -150,6 +153,8 @@ def _condition(key: str, label: str) -> Field:
 def fields(name: str, data: str, lists: Sequence[str]) -> tuple[Field, ...]:
     """The command's boxes in order (pp. 140-144; the guess for those the guide does not
     picture, AJ2)."""
+    if name in anova.NAMES:
+        return tuple(anova.fields(name, data, lists))
     by_list = data == LIST and COMMANDS[name].sampled
     names = tuple((n, n) for n in lists)
     first = lists[0] if lists else "list1"
@@ -391,6 +396,12 @@ def calculate(name: str, data: str, values: dict[str, str], columns: Columns) ->
         if name in (c.name for c in INTERVALS):
             rows = _interval(name, values, columns, by_list=by_list)
             return Result(Report(name, tuple(rows)), None)
+        if name in anova.NAMES:
+            found, graph = anova.calculate(name, data, values, columns)
+            report = Report(name, tuple(found))
+            if isinstance(graph, Plot):
+                return Result(report, None, graph)
+            return Result(report, graph)
         rows, region = _test(name, values, columns, by_list=by_list)
         formula = LINEAR_FORMULA if name == "Linear Reg t-Test" else ""
     except (ArithmeticError, KeyError, TypeError) as error:
