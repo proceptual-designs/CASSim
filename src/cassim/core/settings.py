@@ -63,6 +63,14 @@ class VectorFormat(StrEnum):
     SPHERICAL = "spherical"
 
 
+class Base(StrEnum):
+    """The number base whole-number results are shown in: `255`, `0hFF` or `0b11111111`."""
+
+    DECIMAL = "decimal"
+    HEX = "hex"
+    BINARY = "binary"
+
+
 class Logic(StrEnum):
     """How a result joins conditions: the words `and`, `or` (as the handheld) or `∧`, `∨`."""
 
@@ -85,6 +93,7 @@ class Settings:
     ascii: Ascii = Ascii.OFF
     logic: Logic = Logic.WORDS
     vector: VectorFormat = VectorFormat.RECTANGULAR
+    base: Base = Base.DECIMAL
 
 
 PRESETS = {
@@ -124,6 +133,7 @@ def updated(settings: Settings, changes: dict[str, str]) -> Settings:
         ascii=Ascii(changes.get("ascii", settings.ascii)),
         logic=Logic(changes.get("logic", settings.logic)),
         vector=VectorFormat(changes.get("vector", settings.vector)),
+        base=Base(changes.get("base", settings.base)),
     )
 
 

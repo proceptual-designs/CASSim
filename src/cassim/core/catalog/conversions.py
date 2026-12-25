@@ -9,7 +9,7 @@ from cassim.core.catalog.registry import Host, conversion, eager
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
 from cassim.core.parser import parse
-from cassim.core.settings import Angle, Calc, VectorFormat
+from cassim.core.settings import Angle, Base, Calc, VectorFormat
 from cassim.core.valueops import (
     list_of,
     map_value,
@@ -19,7 +19,7 @@ from cassim.core.valueops import (
     raw_rows,
     vector_parts,
 )
-from cassim.core.values import Expr, MatrixValue, Raw, Shown, Str, Value
+from cassim.core.values import Expr, ListValue, MatrixValue, Raw, Shown, Str, Value
 
 _WORD_BITS = 64
 _ATOM = re.compile(r"-?[\w.ⅇⅈπ∞]+")
@@ -47,26 +47,47 @@ def _integer(value: Value) -> int:
     return number
 
 
-def _based(value: Value, prefix: str, base: str) -> Value:
-    number = _integer(value)
-    # A negative number is shown as its 64-bit two's complement.
-    unsigned = number + (1 << _WORD_BITS) if number < 0 else number
-    return Shown(Expr(cas.integer(number)), prefix + format(unsigned, base).upper())
+_BASES = {Base.HEX: ("0h", "X"), Base.BINARY: ("0b", "b")}
+
+
+def _based(host: Host, value: Value, base: Base, *, strict: bool) -> Value:
+    """A whole number of up to 64 bits (`cas.signed_word`) in hexadecimal or binary, a negative
+    one as its two's complement; and each one in a list or matrix. Anything else is an error
+    when `strict` (▶Base16), and is otherwise left as it is (the Base setting)."""
+    if isinstance(value, ListValue):
+        return ListValue(tuple(_based(host, item, base, strict=strict) for item in value.items))
+    if isinstance(value, MatrixValue):
+        rows = [[_based(host, cell, base, strict=strict) for cell in row] for row in value.rows]
+        text = ";".join(",".join(host.text(cell) for cell in row) for row in rows)
+        return Shown(value, f"[{text}]")
+    if not strict and (not isinstance(value, Expr) or cas.integer_value(value.raw) is None):
+        return value
+    number = cas.signed_word(_integer(value))
+    prefix, letter = _BASES[base]
+    written = prefix + format(number % (1 << _WORD_BITS), letter)
+    return Shown(Expr(cas.integer(number)), written)
 
 
 @conversion("Base16")
 def to_hexadecimal(host: Host, value: Value, args: list[Value]) -> Value:
-    return _based(value, "0h", "x")
+    return _based(host, value, Base.HEX, strict=True)
 
 
 @conversion("Base2")
 def to_binary(host: Host, value: Value, args: list[Value]) -> Value:
-    return _based(value, "0b", "b")
+    return _based(host, value, Base.BINARY, strict=True)
 
 
 @conversion("Base10")
 def to_decimal_base(host: Host, value: Value, args: list[Value]) -> Value:
-    return Expr(cas.integer(_integer(value)))
+    return map_value(lambda item: Expr(cas.integer(_integer(item))), value)
+
+
+def _in_base(host: Host, value: Value) -> Value:
+    """A result as the document's Base shows it. Only the display changes; fractions, decimals
+    and expressions keep their decimal numbers (a guess: `simulator-todo.md`, BP)."""
+    base = host.settings.base
+    return value if base is Base.DECIMAL else _based(host, value, base, strict=False)
 
 
 # ---- decimals and fractions ------------------------------------------------------------------
@@ -242,17 +263,23 @@ def to_rectangular(host: Host, value: Value, args: list[Value]) -> Value:
     return map_value(lambda v: Expr(cas.rectangular(raw_of(v))), value)
 
 
-def asks_for_parts(line: ast.Line) -> bool:
-    """Whether the entry ends in ▶Rect: a vector is then shown by its parts, whatever the
-    Vector format."""
+def as_set(host: Host, line: ast.Line, value: Value, *, based: bool) -> Value:
+    """`line`'s result as the document's Vector format and, when `based`, its Base show it."""
+    conversion = _last_conversion(line)
+    if conversion != "rect":
+        value = _in_vector_format(host, value)
+    return _in_base(host, value) if based and conversion != "base10" else value
+
+
+def _last_conversion(line: ast.Line) -> str:
+    """The conversion an entry ends in, in small letters: after ▶Rect a vector is shown by its
+    parts whatever the Vector format, and after ▶Base10 a number is decimal whatever the Base."""
     last: ast.Node | None = line.statements[-1] if line.statements else None
     if isinstance(last, ast.Assign | ast.Store):
         last = last.value
-    return (
-        isinstance(last, ast.Convert)
-        and isinstance(last.target, ast.Name)
-        and last.target.text.casefold() == "rect"
-    )
+    if isinstance(last, ast.Convert) and isinstance(last.target, ast.Name):
+        return last.target.text.casefold()
+    return ""
 
 
 def _is_vector(value: Value) -> bool:
@@ -301,7 +328,7 @@ def to_spherical(host: Host, value: Value, args: list[Value]) -> Value:
     )
 
 
-def in_vector_format(host: Host, value: Value) -> Value:
+def _in_vector_format(host: Host, value: Value) -> Value:
     """A result as the document's Vector format shows it: a one-row or one-column matrix of
     two or three parts by its length and angles. Only the display changes. Two parts are
     `[r ∠θ]` in both formats (a guess: `simulator-todo.md`, AS4)."""

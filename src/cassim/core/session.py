@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from dataclasses import replace
 
 from cassim.core import ast, errors
-from cassim.core.catalog.conversions import asks_for_parts, in_vector_format
+from cassim.core.catalog.conversions import as_set
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.dialect import Dialect, default_dialect
 from cassim.core.errors import TIError
@@ -58,12 +58,15 @@ class Session:
         """
         return self._evaluate(line, approximate=approximate, remember=True)
 
-    def preview(self, line: str, *, approximate: bool = False) -> Result:
+    def preview(self, line: str, *, approximate: bool = False, based: bool = False) -> Result:
         """Evaluate a line without changing Ans: graph compilation, Calculate on a graph's text,
-        a Notes page's Math Box. `approximate` works it out as ctrl+Enter does."""
-        return self._evaluate(line, approximate=approximate, remember=False)
+        a Notes page's Math Box. `approximate` works it out as ctrl+Enter does; `based`
+        shows whole numbers in the document's Base, for a result that is read by a person."""
+        return self._evaluate(line, approximate=approximate, remember=False, based=based)
 
-    def _evaluate(self, line: str, *, approximate: bool, remember: bool) -> Result:
+    def _evaluate(
+        self, line: str, *, approximate: bool, remember: bool, based: bool = True
+    ) -> Result:
         if approximate and not line.strip():
             if self._ans is None:
                 return Result("", "", None, None)
@@ -87,9 +90,8 @@ class Session:
             if approximate:
                 value = _approximated(value, self.settings)
             dialect = self.dialect
-            result = value  # Ans keeps the vector itself, whatever format shows it
-            if not asks_for_parts(tree):
-                value = in_vector_format(evaluator, value)
+            result = value  # Ans keeps the value itself, whatever format or base shows it
+            value = as_set(evaluator, tree, value, based=based)
             text = dialect.text(value, self.settings)
             if self.settings.ascii is Ascii.ON:
                 text = dialect.ascii(text)

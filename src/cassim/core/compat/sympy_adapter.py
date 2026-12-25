@@ -334,19 +334,44 @@ def boolean(value: bool) -> Raw:
     return sp.true if value else sp.false
 
 
-_BITWISE = {"and": operator.and_, "or": operator.or_, "xor": operator.xor}
-_LOGICAL = {"and": sp.And, "or": sp.Or, "xor": sp.Xor}
+_WORD_BITS = 64
+
+
+def signed_word(number: int) -> int:
+    """A whole number as the signed 64-bit one with the same last 64 bits, as the device's bit by
+    bit operators and other bases take it: 2^64 is 0, and 0hFFFFFFFFFFFFFFFF is -1."""
+    half = 1 << (_WORD_BITS - 1)
+    return (number + half) % (1 << _WORD_BITS) - half
+
+
+_BITWISE = {
+    "and": operator.and_,
+    "or": operator.or_,
+    "xor": operator.xor,
+    "nand": lambda left, right: ~(left & right),
+    "nor": lambda left, right: ~(left | right),
+}
+_LOGICAL = {"and": sp.And, "or": sp.Or, "xor": sp.Xor, "nand": sp.Nand, "nor": sp.Nor}
 
 
 def logic(op: str, left: Raw, right: Raw) -> Raw | None:
-    """`and`/`or`/`xor`: bitwise on two integers (`3 or 4` is 7, `2 xor 3` is 1), else logical;
-    None if neither fits."""
+    """`and`, `or`, `xor`, `nand` and `nor`: bitwise on two integers (`3 or 4` is 7, `2 xor 3`
+    is 1), else logical; None if neither fits."""
     if left.is_Integer and right.is_Integer:
-        return sp.Integer(_BITWISE[op](int(left), int(right)))
+        return sp.Integer(_BITWISE[op](signed_word(int(left)), signed_word(int(right))))
     try:
-        return _LOGICAL[op](left, right)
+        result = _LOGICAL[op](left, right)
+        return result.to_nnf() if op in ("nand", "nor") else result  # `x≤1 or x≥2`, with no `not`
     except TypeError:  # a number or expression that is not true or false
         return None
+
+
+def logical_not(raw: Raw) -> Raw | None:
+    """`not`: every bit of an integer turned over (`not 5` is -6), or a condition's opposite;
+    None if neither fits."""
+    if raw.is_Integer:
+        return sp.Integer(~signed_word(int(raw)))
+    return sp.Not(raw).to_nnf() if isinstance(raw, Boolean) else None
 
 
 def logic_all(relations: list[Raw]) -> Raw:

@@ -9,7 +9,17 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Protocol
 
 from cassim.app.keyboard import key_name
-from cassim.core.settings import Angle, Ascii, Calc, Case, Domain, Settings, VectorFormat, updated
+from cassim.core.settings import (
+    Angle,
+    Ascii,
+    Base,
+    Calc,
+    Case,
+    Domain,
+    Settings,
+    VectorFormat,
+    updated,
+)
 from cassim.device.editor import MARK
 from cassim.device.engine import RemoteSession, local_session
 from cassim.device.keys import Action, Binding, Keyboard, Keypad
@@ -400,6 +410,7 @@ _SETTINGS = (
         tuple((name, name.title()) for name in ("normal", "scientific", "engineering")),
     ),
     ("vector", "Vector format", _choices(VectorFormat)),
+    ("base", "Base", _choices(Base)),
     ("case", "Letter case", _choices(Case)),
     ("ascii", "Results as keyboard text", _choices(Ascii)),
     ("logic", "Join conditions with", (("words", "and, or"), ("symbols", "∧, ∨"))),

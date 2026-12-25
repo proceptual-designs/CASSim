@@ -66,6 +66,7 @@ _ANGLES = {"radian": 1, "degree": 2, "gradian": 3}
 _FORMATS = {"normal": 1, "scientific": 2, "engineering": 3}
 _DOMAINS = {"real": 1, "rectangular": 2, "polar": 3}
 _VECTORS = {"rectangular": 1, "cylindrical": 2, "spherical": 3}
+_BASES = {"decimal": 1, "hex": 2, "binary": 3}
 _CALCS = {"auto": 1, "approximate": 2, "exact": 3}
 _FIX_BASE = 14  # Fix 0 is 14 and Fix 12 is 26 (Float is 1, Float 1 to Float 12 are 2 to 13)
 
@@ -79,8 +80,8 @@ def _digits_code(digits: str) -> int:
 
 
 def _mode_settings(settings: Settings) -> list[int]:
-    """The setting number of each mode, 1 to 8. Base and Unit System are not settings in
-    CASSim: decimal and SI, their first choices."""
+    """The setting number of each mode, 1 to 8. Unit System is not a setting in CASSim:
+    SI, its first choice."""
     return [
         _digits_code(settings.digits),
         _ANGLES.get(settings.angle, 1),
@@ -88,7 +89,7 @@ def _mode_settings(settings: Settings) -> list[int]:
         _DOMAINS.get(settings.domain, 1),
         _CALCS.get(settings.calc, 1),
         _VECTORS.get(settings.vector, 1),
-        1,
+        _BASES.get(settings.base, 1),
         1,
     ]
 

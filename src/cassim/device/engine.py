@@ -556,7 +556,7 @@ def graph_calc(
     session: Session, index: int, line: str, *, approximate: bool = False, full: bool = False
 ) -> GraphCalcReply:
     """Text object `index`'s `line` worked out without changing Ans (R7-B10: `12` gives 12)."""
-    done = session.preview(line, approximate=approximate)
+    done = session.preview(line, approximate=approximate, based=not full)
     if done.error is None:
         return {"index": index, "text": done.full if full else done.text}
     return {"index": index, "text": None, "error": done.error}

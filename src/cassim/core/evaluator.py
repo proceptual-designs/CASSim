@@ -86,6 +86,13 @@ def _from_truth(raw: Raw) -> Value:
     return Expr(raw) if decided is None else Bool(decided)
 
 
+def _not(value: Value) -> Value:
+    result = cas.logical_not(as_expr(value).raw)
+    if result is None:
+        raise _unsupported("the not operator here")  # `not a`, a variable with no value
+    return Expr(result) if result.is_Integer else _from_truth(result)
+
+
 def _logic(op: str, left: Value, right: Value) -> Value:
     """`and`/`or`: element by element over lists, bitwise on integers, else logical."""
     if isinstance(left, ListValue) and isinstance(right, ListValue):
@@ -580,9 +587,9 @@ class Evaluator:
     def _number(self, node: ast.Number) -> Value:
         text = node.text
         if text[:2].lower() == "0b":
-            return Expr(cas.integer(int(text[2:], 2)))
+            return Expr(cas.integer(cas.signed_word(int(text[2:], 2))))
         if text[:2].lower() == "0h":
-            return Expr(cas.integer(int(text[2:], 16)))
+            return Expr(cas.integer(cas.signed_word(int(text[2:], 16))))
         if "." not in text and "ᴇ" not in text:
             return Expr(cas.integer(int(text)))
         digits = self._syntax.decimal_fractions
@@ -882,9 +889,7 @@ class Evaluator:
         if node.op == "-":
             return _combine("*", Expr(cas.integer(-1)), self.expr(node.operand))
         if node.op == "not":
-            value = self.expr(node.operand)
-            if isinstance(value, Bool):
-                return Bool(not value.value)
+            return map_value(_not, self.expr(node.operand))
         raise _unsupported(f"the {node.op} operator here")
 
     def _prime(self, node: ast.Postfix) -> Value:
@@ -1077,7 +1082,7 @@ class Evaluator:
         if op == "∠" and isinstance(left, Expr) and isinstance(right, Expr):
             turn = angles.to_radians(right.raw, self._settings.angle)
             return Expr(cas.polar_number(left.raw, turn))
-        if op in ("and", "or", "xor"):
+        if op in ("and", "or", "xor", "nand", "nor"):
             return _logic(op, left, right)
         if op == "&" and isinstance(left, Str) and isinstance(right, Str):
             return Str(left.value + right.value)
