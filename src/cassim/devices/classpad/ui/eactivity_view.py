@@ -20,7 +20,11 @@ from cassim.devices.classpad.menus import Choice, MenuBar
 from cassim.devices.classpad.ui.box_view import BoxView
 from cassim.devices.classpad.ui.conics_view import ConicsView
 from cassim.devices.classpad.ui.diffeq_view import DiffEqView
+from cassim.devices.classpad.ui.financial_view import FinancialView
+from cassim.devices.classpad.ui.graph_strip import GRAPH, GRAPH_EDITOR
 from cassim.devices.classpad.ui.numsolve_view import NumSolveView
+from cassim.devices.classpad.ui.sequence_view import SequenceView
+from cassim.devices.classpad.ui.spreadsheet_view import SpreadsheetView
 from cassim.devices.classpad.ui.verify_view import VerifyView
 
 if TYPE_CHECKING:
@@ -145,12 +149,24 @@ class NotesView(BoxView):
         self.host.refresh()
 
 
-type StripView = NotesView | NumSolveView | DiffEqView | VerifyView | ConicsView
+type StripView = (
+    NotesView
+    | NumSolveView
+    | DiffEqView
+    | VerifyView
+    | ConicsView
+    | SpreadsheetView
+    | FinancialView
+    | SequenceView
+)
 VIEWS: dict[str, Callable[[ClassPadApp], StripView]] = {
     model.NOTES: NotesView,
     "conics": ConicsView,
     "diffeq": DiffEqView,
+    "financial": FinancialView,
     "numsolve": NumSolveView,
+    "sequence": SequenceView,
+    "spreadsheet": SpreadsheetView,
     "verify": VerifyView,
 }
 
@@ -310,6 +326,10 @@ class EActivityView(BoxView):
         """A strip's button: its application opens with the strip's work."""
         self.close_strip()
         row = self.page.rows[at]
+        if row.app in {GRAPH, GRAPH_EDITOR}:  # on the Graph & Table screen, not in this page
+            self.focus = str(at)
+            await self.host.graph_strip.open(row)
+            return
         if row.app not in self.views:
             self.views[row.app] = VIEWS[row.app](self.host)
         view = self.views[row.app]
@@ -474,6 +494,7 @@ class EActivityView(BoxView):
 
     def dump(self) -> dict[str, Any]:
         self._keep_strip()
+        self.host.graph_strip.keep()
         return self.page.to_dict()
 
     async def load(self, raw: object) -> None:

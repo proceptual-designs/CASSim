@@ -45,7 +45,7 @@ import contextlib
 import dataclasses
 import math
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import flet as ft
 import flet.canvas as cv
@@ -131,10 +131,11 @@ from cassim.devices.classpad.number_table import TableCursor, TableInput
 from cassim.devices.classpad.ui import skin, summary_view, tutorials
 from cassim.devices.classpad.ui.conics_view import ConicsView
 from cassim.devices.classpad.ui.diffeq_view import DiffEqView
-from cassim.devices.classpad.ui.eactivity_view import EActivityView
+from cassim.devices.classpad.ui.eactivity_view import CLOSE_STRIP, EActivityView
 from cassim.devices.classpad.ui.financial_view import FinancialView
 from cassim.devices.classpad.ui.graph_memory import GraphMemory
 from cassim.devices.classpad.ui.graph_sheets import GraphSheets
+from cassim.devices.classpad.ui.graph_strip import GraphStrip
 from cassim.devices.classpad.ui.numsolve_view import NumSolveView
 from cassim.devices.classpad.ui.sequence_view import SequenceView
 from cassim.devices.classpad.ui.spreadsheet_view import SpreadsheetView
@@ -388,6 +389,7 @@ class ClassPadApp:
         self.graph_place = "lower"  # where the graph is on the page: "lower", "link" or ""
         self.memory = GraphMemory(self)  # File ▸ Save and Open Graph Memory
         self.sheets = GraphSheets(self)  # the Graph Editor's tabs
+        self.graph_strip = GraphStrip(self)  # an eActivity's strip that has this screen
         self.summary = SummaryView(self)  # the Summary Table, in the lower half
         self.table_cursor = TableCursor()
         self.lower = "graph"  # what Graph & Table's lower half shows: "graph" or "table"
@@ -1219,8 +1221,12 @@ class ClassPadApp:
             self.device_menu_row.padding = ft.Padding.only(left=px(6))
             return
         shown: list[ft.Control] = list(self._app_menus())
-        # ✕ closes Statistics' graph window, the only way to (check 5 AH9); else greyed
+        # ✕ closes Statistics' graph window, the only way to (check 5 AH9), or an eActivity's
+        # strip on the Graph & Table screen; else greyed
         closing = self.stat.close_graph if self.app_name == STAT_APP and self.stat.plot else None
+        closes = "Close the graph window"
+        if graph and self.graph_strip.row is not None:
+            closing, closes = self.close_graph_strip, CLOSE_STRIP
         ink = theme.screen_text if closing else theme.menu_disabled
         close = ft.Container(
             ft.Text("✕", size=px(12), color=ink),
@@ -1228,7 +1234,7 @@ class ClassPadApp:
             height=px(16),
             alignment=ft.Alignment.CENTER,
             border=ft.Border.all(1, ink),
-            tooltip="Close the graph window" if closing else "Close: Main has one window here",
+            tooltip=closes if closing else "Close: Main has one window here",
             on_click=(lambda _: closing()) if closing else None,
         )
         self.device_menu_row.content = ft.Row(
@@ -1974,6 +1980,8 @@ class ClassPadApp:
             # Graph & Table opens with the Graph Editor active, as on the device
             self.editor_focused = not (self.lower != "graph" and self.table_active)
         self.app_name = name
+        if name != GRAPH_APP:
+            self.graph_strip.leave()
         if name == STAT_APP:  # not the columns a Spreadsheet wizard left
             self.stat.own_lists()
         end = len(self.field.value or "")  # the keys type at the end of the app's line
@@ -2010,6 +2018,15 @@ class ClassPadApp:
             EACT_APP: self.eact,
         }
         return views.get(self.app_name)
+
+    def close_graph_strip(self) -> bool:
+        """✕ or Back on an eActivity's Graph strip: its page again, the strip's work kept.
+        False when none is open."""
+        if self.graph_strip.row is None:
+            return False
+        if not self.busy:
+            self.show_app(EACT_APP)
+        return True
 
     def _menu_key(self) -> None:
         """The icon panel's Menu: the application menu, on the screen as on the device; in
@@ -2253,6 +2270,14 @@ class ClassPadApp:
                 for page in self._graph_tools()
                 for tool in page
             ]
+            if self.graph_strip.row is not None:
+                self.graph_toolbar.controls.append(
+                    ft.OutlinedButton(
+                        CLOSE_STRIP,
+                        icon=ft.Icons.CLOSE,
+                        on_click=lambda _: self.tap_tool(CLOSE_STRIP),
+                    )
+                )
         self.graph_editor.padding = px(2) if self.device else 4
         self.graph_editor.spacing = 0 if self.device else 2
         self._draw_lower(theme)
@@ -3865,6 +3890,7 @@ class ClassPadApp:
             "Table input": self.open_table_input,
             "Table": self.show_table,
             SUMMARY: self.show_summary,
+            CLOSE_STRIP: self.close_graph_strip,
             "Graph": self.show_graph,
             "Graph Editor": self.activate_editor,
             "Draw": self.draw_graphs,
@@ -5956,7 +5982,7 @@ class ClassPadApp:
         if self.tutorials.frame.tuck():
             return True
         view = self._other_view()
-        if view is not None and view.close_window():
+        if (view is not None and view.close_window()) or self.close_graph_strip():
             return True
         if self.keyboard_panel.visible and self.app_name != MENU_APP:
             self.close_keyboard()
@@ -6567,6 +6593,8 @@ class ClassPadApp:
                 graph.picture2[name] = (kind, function.compiled2)
                 graph.picture_bounds[name] = function.bounds
         await self.seq.compile_again()
+        if isinstance(self.eact.strip, SequenceView):  # one open in an eActivity
+            await self.eact.strip.compile_again()
         self.analysis, self.shaded = None, []
         self.refresh()
 
@@ -6858,29 +6886,13 @@ class ClassPadApp:
     # ---- documents: Open, Save and Save as in the app's storage; Import and Export as files ----
 
     def _dump(self, name: str, *, compact: bool = True) -> str:
-        w = self.graph.window
         return document.dumps(
             name,
             self.calculator.settings,
             self.area.entries(),
-            self.graph_lines(),
-            (w.x_min, w.x_max, w.y_min, w.y_max),
-            table=None if self.table_input == TableInput() else (
-                self.table_input.start, self.table_input.end, self.table_input.step
-            ),
-            scales=None if self.graph.scales == DEFAULT_SCALES else (
-                self.graph.scales.x, self.graph.scales.y
-            ),
-            sheet=self.graph.sheet,
+            # its own, not those of an eActivity's strip on its screen
+            **(self.graph_strip.own or self.graph_fields()),
             memory=self.memory.kept,
-            sheet_names=[
-                (at, name)
-                for at, name in enumerate(self.graph.sheet_names)
-                if name != SHEET_NAMES[at]
-            ],
-            graph_format=self.graph_format,
-            theta=None if self.graph.theta == DEFAULT_THETA else self.graph.theta,
-            sliders=[(slider.name, slider.value) for slider in self.sliders],
             variables=self._stored_values(),
             statistics=self.stat.dump(),
             sequence=self.seq.dump(),
@@ -6893,6 +6905,25 @@ class ClassPadApp:
             eactivity=self.eact.dump(),
             compact=compact,
         )  # fmt: skip
+
+    def graph_fields(self) -> dict[str, Any]:
+        """Graph & Table's own arguments of `document.dumps`; Graph Memory is apart, as every
+        Graph strip shares it."""
+        graph, table = self.graph, self.table_input
+        window, scales = graph.window, graph.scales
+        return {
+            "graphs": self.graph_lines(),
+            "window": (window.x_min, window.x_max, window.y_min, window.y_max),
+            "table": None if table == TableInput() else (table.start, table.end, table.step),
+            "scales": None if scales == DEFAULT_SCALES else (scales.x, scales.y),
+            "sheet": graph.sheet,
+            "sheet_names": [
+                (at, name) for at, name in enumerate(graph.sheet_names) if name != SHEET_NAMES[at]
+            ],
+            "graph_format": self.graph_format,
+            "theta": None if graph.theta == DEFAULT_THETA else graph.theta,
+            "sliders": [(slider.name, slider.value) for slider in self.sliders],
+        }
 
     def _autosave(self) -> None:
         """Keep the open document for a reload, unless it is half calculated or unchanged, or
@@ -6963,36 +6994,60 @@ class ClassPadApp:
         self._build_graph_lines()
         self._fill_graph_fields()
 
+    def _set_graphs(self, kept: document.Saved) -> None:
+        """Graph & Table as a document has it, nothing yet defined in the engine or drawn."""
+        self.graph_part2, self.type_palette_open = False, False  # no hidden yt row (review)
+        self.graph = GraphTable(picture={}, sheet=kept.sheet)
+        renamed = dict(kept.sheet_names)
+        self.graph.sheet_names = [renamed.get(at, own) for at, own in enumerate(SHEET_NAMES)]
+        self.analysis = None  # the old document's answers
+        self.shaded = []
+        self.clear_sketches()
+        if kept.window is not None:
+            self.graph.window = Window(*kept.window)
+        self.graph.scales = Scales(*kept.scales) if kept.scales else DEFAULT_SCALES
+        self.graph.theta = theta_in(kept.theta or DEFAULT_THETA, kept.settings.angle)
+        self.original_window, self.previous_window = self.graph.window, None
+        self.original_scales = self.graph.scales
+        self.table_rows = None
+        self.box_zoom = False
+        self.table_input = TableInput(*kept.table) if kept.table else TableInput()
+        self.table_cursor = TableCursor()
+        self.graph_format = kept.graph_format
+        self._open_graph_lines(kept.graphs)
+        self.sliders = [dynamic.Slider(*bar) for bar in kept.sliders]
+
+    async def replace_graphs(self, kept: document.Saved) -> None:
+        """An eActivity's Graph strip on the screen, or the application's own work back."""
+        for function in self.graph.functions:
+            for label, text in (
+                (function.label, function.expression),
+                (function.label2, function.expression2),
+            ):
+                if text:
+                    await self.calculator.define_graph(label, "")
+        self._set_graphs(kept)
+        self.lower, self.linked, self.table_active, self.table_kept = "graph", False, False, None
+        self.graph_kind = Y_TYPE
+        self.stored |= {slider.name for slider in self.sliders}
+        self._store_sliders()
+        await self._define_graphs()
+
+    def show_graph_app(self) -> None:
+        self.show_app(GRAPH_APP)
+
     async def _open(self, kept: document.Saved) -> None:
         """Replace the history and the variables with a document's, calculating each entry."""
         self.busy = True
         self.editing, self.chosen = None, None  # an old selection would name a new pair
         self._set_entry("", field=self.entry)
-        self.graph_part2, self.type_palette_open = False, False  # no hidden yt row (review)
+        self.graph_strip.drop()
         self.refresh()
         try:
             await self.calculator.restart(kept.settings)
             # The graphs first: Main's entries may use y1 (as `y1(2.5)`)
-            self.graph = GraphTable(picture={}, sheet=kept.sheet)
-            renamed = dict(kept.sheet_names)
-            self.graph.sheet_names = [renamed.get(at, own) for at, own in enumerate(SHEET_NAMES)]
-            self.analysis = None  # the old document's answers
-            self.shaded = []
-            self.clear_sketches()
-            if kept.window is not None:
-                self.graph.window = Window(*kept.window)
-            self.graph.scales = Scales(*kept.scales) if kept.scales else DEFAULT_SCALES
-            self.graph.theta = theta_in(kept.theta or DEFAULT_THETA, kept.settings.angle)
-            self.original_window, self.previous_window = self.graph.window, None
-            self.original_scales = self.graph.scales
-            self.table_rows = None
-            self.box_zoom = False
-            self.table_input = TableInput(*kept.table) if kept.table else TableInput()
-            self.table_cursor = TableCursor()
-            self.graph_format = kept.graph_format
+            self._set_graphs(kept)
             self.memory.kept = dict(kept.memory)
-            self._open_graph_lines(kept.graphs)
-            self.sliders = [dynamic.Slider(*bar) for bar in kept.sliders]
             self.stored = {*kept.variables, *(slider.name for slider in self.sliders)}
             await self._store_values(kept.variables)  # the graphs and the entries may use them
             await self._define_graphs()
