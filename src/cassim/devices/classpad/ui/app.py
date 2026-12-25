@@ -90,6 +90,7 @@ from cassim.devices.classpad import (
     menus,
     number_table,
     sketch,
+    traced,
     zooms,
 )
 from cassim.devices.classpad import keyboards as kb
@@ -2455,15 +2456,19 @@ class ClassPadApp:
             self.end_sketch_tool()
             self.enter_value((gsolve.X_VALUE, gsolve.Y_VALUE), self._plot_typed, typed=typed)
             return True
-        if self._on_table() and self.table_cursor.column == 0 and not self.editor_focused:
-            self.enter_value((gsolve.X_VALUE,), self._table_x, typed=typed)
-            return True
+        if self._on_table() and not self.editor_focused:
+            table, column = self._table_columns(), self.table_cursor.column
+            if column < len(table) and not table[column].graph:  # x, or θ, t or y
+                self.enter_value((f"{table[column].name}-value",), self._table_x, typed=typed)
+                return True
         return False
 
     def _pointer_value(self, analysis: Analysis, typed: str) -> bool:
         """A number typed at Trace's, Tangent's, Normal's or ∫dx's pointer."""
         if analysis.action in _POINTER_ACTIONS:
-            self.enter_value((gsolve.X_VALUE,), self._pointer_to, typed=typed)
+            curve = self._curve(analysis.name)
+            label = gsolve.X_VALUE if curve is None else curve.value_label
+            self.enter_value((label,), self._pointer_to, typed=typed)
             return True
         if analysis.action != "integral" or analysis.found:
             return False
@@ -2496,15 +2501,26 @@ class ClassPadApp:
 
     # ---- the graphs Trace and G-Solve work on ----------------------------------------------
 
-    def _drawn_names(self) -> list[str]:
-        return [function.name for _, function in self.graph.drawn()]
+    def _drawn_names(self, action: str = "") -> list[str]:
+        """The graphs drawn that Trace or a G-Solve item works on: the `y=` ones, and for some
+        the polar, parametric and `x=` ones (`traced.kinds`)."""
+        wanted = traced.kinds(action)
+        return [function.name for _, function in self.graph.plotted() if function.kind in wanted]
 
-    def _analysed(self, title: str) -> str | None:
+    def _curve(self, name: str) -> traced.Curve | None:
+        """The line `name` as Trace follows it, by x, θ, t or y."""
+        angle = self.calculator.settings.angle
+        return traced.curve(self.graph, self.graph.named(name), angle)
+
+    def _analysed(self, title: str, action: str = "") -> str | None:
         """The graph Trace and Sketch work on: the Graph Editor's selected line if it is
         drawn, else the first drawn; None (with a notice) if none is drawn."""
-        names = self._drawn_names()
+        names = self._drawn_names(action)
         if not names:
-            self.shell.notice(title, "No graph is drawn: type a function in the Graph Editor.")
+            message = "No graph is drawn: type a function in the Graph Editor."
+            if self.graph.plotted():
+                message = "None of the graphs drawn is of a type this works on: draw a y= graph."
+            self.shell.notice(title, message)
             return None
         if self.app_name != GRAPH_APP:
             self.show_app(GRAPH_APP)
@@ -2514,21 +2530,33 @@ class ClassPadApp:
         self.end_sketch_tool()
         return self.graph_line if self.graph_line in names else names[0]
 
-    def _expression_shown(self, name: str) -> str:
+    def _expression_shown(self, name: str, *, second: bool = False) -> str:
         """A graph's expression as the device writes it over the graph: `x^3-3·x` (a number
         before a letter gets its `·`; check 2, row I2)."""
-        expression = self.graph.named(name).expression
+        function = self.graph.named(name)
+        expression = function.expression2 if second else function.expression
         expression = _BRACKETED_POWER.sub(r"^\1", expression)  # the 2D line's `x^(3)`: `x^3`
         return _NUMBER_THEN_NAME.sub("·", expression.replace("*", "·"))
 
+    def _line_shown(self, name: str) -> str:
+        """A graph's whole line over the graph and the table: `y1=x^2-4`, `r2=2·θ`, and a
+        parametric one's two parts."""
+        function = self.graph.named(name)
+        text = f"{function.label}={self._expression_shown(name)}"
+        if function.kind != PARAMETRIC:
+            return text
+        second = self._expression_shown(name, second=True)
+        return f"{text}   {function.label2}={second}"
+
     def start_trace(self) -> None:
         """Trace: a cross on the graph from the middle of the window, moved by ◀ and ▶ two dots
-        at a time; ▲ and ▼ change graph; a number typed jumps to that x; Esc or Clear stops."""
-        name = self._analysed("Trace")
-        if name is None:
+        at a time; ▲ and ▼ change graph; a number typed jumps to that x; Esc or Clear stops. A
+        polar or parametric graph is followed by θ or t, an `x=` one by y (`traced`)."""
+        name = self._analysed("Trace", "trace")
+        curve = None if name is None else self._curve(name)
+        if name is None or curve is None:
             return
-        w = self.graph.window
-        self.analysis = Analysis("trace", name, given=((w.x_min + w.x_max) / 2,))
+        self.analysis = Analysis("trace", name, given=(curve.start(self.graph.window),))
         self.refresh()
 
     def choose_gsolve(self, action: str) -> None:
@@ -2546,10 +2574,10 @@ class ClassPadApp:
         """A G-Solve item. With more graphs drawn than it needs, it first asks which: ▲ and ▼
         offer each (recoloured and named at the top left) and EXE picks it (check 2, rows I7
         and I11); Intersection with two graphs asks nothing."""
-        name = self._analysed(gsolve.LABELS[action])
+        name = self._analysed(gsolve.LABELS[action], action)
         if name is None:
             return
-        names = self._drawn_names()
+        names = self._drawn_names(action)
         if action == "intersection":
             if len(names) < 2:  # noqa: PLR2004 (two graphs meet)
                 self.shell.notice("Intersection", "Intersection needs two graphs drawn.")
@@ -2583,7 +2611,7 @@ class ClassPadApp:
         chosen = (*analysis.chosen, analysis.name)
         wanted = 2 if analysis.then == "intersection" else 1
         if len(chosen) < wanted:
-            names = [n for n in self._drawn_names() if n not in chosen]
+            names = [n for n in self._drawn_names(analysis.then) if n not in chosen]
             analysis.chosen, analysis.name = chosen, names[0]
             self.refresh()
             return
@@ -2598,7 +2626,11 @@ class ClassPadApp:
         second = self.graph.named(other).compiled if other else None
         if function is None:
             return
-        found = gsolve.solve(action, function, self.graph.window, other=second, given=given)
+        curve = self._curve(name)
+        if curve is not None and curve.turns:  # x-Cal and y-Cal of a polar or parametric graph
+            found = curve.solve(action, given[0])
+        else:
+            found = gsolve.solve(action, function, self.graph.window, other=second, given=given)
         if not found:
             self.analysis = None
             self.refresh()
@@ -2626,9 +2658,11 @@ class ClassPadApp:
     def ask_gsolve(self, action: str, name: str, needs: str) -> ft.AlertDialog | ScreenForm:
         """The values a G-Solve item needs, in Enter Value: x (y-Cal), y (x-Cal), or a lower
         and an upper x (∫dx, when a number is typed at its pointer)."""
+        curve = self._curve(name)
+        turns = curve is not None and curve.turns
         labels = {
-            "x": (gsolve.X_VALUE,),
-            "y": (gsolve.Y_VALUE,),
+            "x": (gsolve.X_VALUE if curve is None else curve.value_label,),
+            "y": (traced.R_VALUE if turns else gsolve.Y_VALUE,),
             "range": (gsolve.LOWER, gsolve.UPPER),
         }[needs]
         return self.enter_value(labels, lambda given: self.solve_graph(action, name, given=given))
@@ -2678,8 +2712,8 @@ class ClassPadApp:
     def _fix_traced(self, analysis: Analysis) -> None:
         """EXE during Trace leaves the point and its `(x,y)` on the graph, and Trace goes on
         (check 3, N3)."""
-        function = self._compiled(analysis.name)
-        point = gsolve.trace_point(function, analysis.given[0]) if function else None
+        curve = self._curve(analysis.name)
+        point = curve.point(analysis.given[0]) if curve is not None else None
         if point is not None:
             text = gsolve.point_label(point)
             self.sketches.append(sketch.Mark("fixed", x=point.x, y=point.y, text=text))
@@ -2691,8 +2725,11 @@ class ClassPadApp:
         if analysis.action in _POINTER_ACTIONS or (
             analysis.action == "integral" and not analysis.found
         ):
-            dx = gsolve.trace_step(self.graph.window, zooms.DOTS_ACROSS)
-            analysis.given, analysis.typed = (analysis.given[0] + step * dx,), False
+            curve = self._curve(analysis.name)
+            if curve is None:
+                return
+            to = curve.moved(analysis.given[0], step, self.graph.window)
+            analysis.given, analysis.typed = (to,), False
         elif analysis.found:
             analysis.index = max(0, min(len(analysis.found) - 1, analysis.index + step))
         self._draw_analysis()
@@ -2701,7 +2738,8 @@ class ClassPadApp:
         """▲ ▼: the graph above or below among those drawn (and not picked already)."""
         analysis = self.analysis
         assert analysis is not None
-        names = [n for n in self._drawn_names() if n not in analysis.chosen]
+        action = analysis.then if analysis.action == "pick" else analysis.action
+        names = [n for n in self._drawn_names(action) if n not in analysis.chosen]
         if analysis.name not in names or len(names) < 2:  # noqa: PLR2004 (one graph: stay)
             return
         name = names[(names.index(analysis.name) + step) % len(names)]
@@ -2711,6 +2749,10 @@ class ClassPadApp:
             return
         self.graph_line = name
         if analysis.action in _POINTER_ACTIONS or not analysis.found:
+            before, after = self._curve(analysis.name), self._curve(name)
+            if before is not None and after is not None and before.kind != after.kind:
+                analysis.given = (after.start(self.graph.window),)  # an x is not a θ
+                analysis.typed = False
             analysis.name = name
             self._draw_analysis()
             return
@@ -2723,22 +2765,22 @@ class ClassPadApp:
         readout along the bottom (check 2, rows I2-I9)."""
         shapes: list[Shape] = self._shading(scene.width, scene.height)
         analysis = self.analysis
-        if analysis is not None and analysis.name not in self._drawn_names():
+        if analysis is not None and analysis.name not in self._drawn_names("trace"):
             self.analysis = analysis = None  # the graph went away
         if analysis is None:
             return scene.replace(Layer("analysis", tuple(shapes)))
-        function = self.graph.named(analysis.name).compiled
-        if function is None:
+        function, curve = self.graph.named(analysis.name).compiled, self._curve(analysis.name)
+        if function is None or curve is None:
             self.analysis = None
             return scene.replace(Layer("analysis", tuple(shapes)))
         width, height = scene.width, scene.height
         size = self.plan.px(11) if self.device else self.cs(13)
-        colours = {f.name: self.graph.colour(f.name) for _, f in self.graph.drawn()}
+        colours = {f.name: self.graph.colour(f.name) for _, f in self.graph.plotted()}
         top = [*analysis.chosen, analysis.name] if analysis.action == "pick" else [analysis.name]
         if analysis.other:
             top.append(analysis.other)
         for line, name in enumerate(top):
-            text = f"{name}={self._expression_shown(name)}"
+            text = self._line_shown(name)
             offered = analysis.action == "pick" and name == analysis.name
             colour = "chosen" if offered else colours[name]
             shapes.append(Label(4, 2 + line * size * 1.3, text, size=size, colour=colour))
@@ -2746,7 +2788,7 @@ class ClassPadApp:
             label = gsolve.SHOWN.get(analysis.then, gsolve.LABELS[analysis.then])
             shapes.append(Label(width - 4, height - size * 1.6, label, size, "ink", Align.RIGHT))
             return scene.replace(Layer("analysis", tuple(shapes)))
-        point, text, label = self._pointer(analysis, function)
+        point, text, label = self._pointer(analysis, curve)
         window = self.graph.window
         lines = text.count("\n") + 1
         band = height - size * (1.3 * lines + 0.4)  # the readout has its own strip
@@ -2774,15 +2816,13 @@ class ClassPadApp:
         return scene.replace(Layer("analysis", tuple(shapes)))
 
     def _pointer(
-        self, analysis: Analysis, function: Callable[[float], float]
+        self, analysis: Analysis, curve: traced.Curve
     ) -> tuple[gsolve.Found | None, str, str]:
         """The point marked, the readout, and the label at the right."""
         if analysis.action in _POINTER_ACTIONS or not analysis.found:
-            x = analysis.given[0]
-            point = gsolve.trace_point(function, x)
-            text = (
-                gsolve.readout("trace", point) if point else f"xc={gsolve.number(x)}   yc=Undefined"
-            )
+            at = analysis.given[0]
+            point = curve.point(at)
+            text = gsolve.readout("trace", point) if point else curve.undefined(at)
             if analysis.action == "integral":
                 label = gsolve.LOWER if analysis.lower is None else gsolve.UPPER
             elif analysis.action == "trace":
@@ -3303,12 +3343,26 @@ class ClassPadApp:
     def _table_columns(self) -> list[number_table.Column]:
         """The table's columns, kept till Table Input or the graphs drawn change: a cursor
         move does not work every cell out again."""
-        drawn = [f for _, f in self.graph.drawn() if f.compiled is not None]
+        drawn = [f for _, f in self.graph.plotted()]
         typed = tuple(sorted(self.table_typed.items()))
-        key = (self.table_input, typed, tuple((f.name, f.source) for f in drawn))
+        lines = tuple((f.name, f.kind, f.source, f.source2) for f in drawn)
+        key = (self.table_input, typed, lines)
         if self.table_kept is None or self.table_kept[0] != key:
-            graphs = [(f.name, f.compiled) for f in drawn if f.compiled is not None]
-            columns = number_table.columns(self.table_input, graphs, self.table_typed)
+            columns: list[number_table.Column] = []
+            for variable, functions in traced.table_groups(drawn) or [("x", [])]:
+                parts = [
+                    (label, compiled, f.name)
+                    for f in functions
+                    for label, compiled in ((f.label, f.compiled), (f.label2, f.compiled2))
+                    if compiled is not None and (label == f.label or f.kind == PARAMETRIC)
+                ]
+                columns += number_table.columns(
+                    self.table_input,
+                    [(label, compiled) for label, compiled, _ in parts],
+                    self.table_typed,
+                    variable=variable,
+                    lines=[name for *_, name in parts],
+                )
             self.table_kept = (key, columns)
         return self.table_kept[1]
 
@@ -3321,9 +3375,10 @@ class ClassPadApp:
         scale = self._table_scale()
         function = ("", "ink")
         column = self.table_cursor.column
-        if 0 < column < len(table):  # a graph's cell: its function over the heads (row I14)
-            name = table[column].name
-            function = (f"{name}={self._expression_shown(name)}", self.graph.colour(name))
+        # a graph's cell: its function over the heads (row I14)
+        name = table[column].graph if column < len(table) else ""
+        if name:
+            function = (self._line_shown(name), self.graph.colour(name))
         scene = number_table.table_scene(
             table, self.table_cursor, width, height, scale, function=function
         )

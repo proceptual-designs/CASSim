@@ -202,7 +202,7 @@ class GraphFunction:
 
     @property
     def of_x(self) -> bool:
-        """A `y=` line: Trace, G-Solve and the table work on these."""
+        """A `y=` line: most of G-Solve and Sketch work on these only (`traced`)."""
         return self.kind == Y_TYPE
 
     def define(self, source: str | None, error: str | None) -> None:
@@ -266,7 +266,7 @@ class GraphTable:
 
     def drawn(self) -> list[tuple[int, GraphFunction]]:
         """The `y=` entries drawn, with their place in the editor (which picks the colour):
-        those Trace, G-Solve and the table work on."""
+        those most of G-Solve and Sketch work on."""
         return [(index, f) for index, f in self.plotted() if f.of_x]
 
     def plotted(self) -> list[tuple[int, GraphFunction]]:
