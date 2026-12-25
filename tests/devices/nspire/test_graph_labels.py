@@ -10,6 +10,7 @@ from cassim.devices.nspire.pages import graph_context, graph_curves, graph_pick
 from cassim.devices.nspire.pages.graphs import Graphs
 from cassim.devices.nspire.ui.graphs_view import GraphsView
 from cassim.graph.sampling import Window
+from cassim.graph.scene import Polyline
 
 SIZE = (400.0, 440.0)
 KINDS = {
@@ -50,11 +51,11 @@ def test_each_kind_of_graph_is_labelled_in_its_colour_beside_it(kind: str) -> No
     assert left >= 0
     assert top >= 0
     assert left + across <= SIZE[0]
-    # its bottom left corner is by a point of the graph
+    # its top or bottom left corner is by a point of the graph
     window, entry = graphs.window, next(e for e in graphs.functions if e.name == name)
     size = view._width, view._plot_height
     points = [window.to_screen(*p, *size) for p in graph_curves.drawn_points(graphs, entry)]
-    assert min(max(abs(left - x), abs(top + tall - y)) for x, y in points) < 25
+    assert min(max(abs(left - x), min(abs(top + tall - y), abs(top - y))) for x, y in points) < 25
     assert label.left == left
 
 
@@ -140,3 +141,22 @@ def test_the_edge_of_a_strict_inequality_is_dotted(relation: str, dotted: bool) 
     graphs, name = _graphs("relation", relation)
     entry = next(e for e in graphs.functions if e.name == name)
     assert graphs._stroke(entry).dotted is dotted
+    layer = graphs.scene(400, 400).layer("curves")
+    assert layer is not None
+    # The dots start again in each piece: in the short pieces of a relation's line they made it
+    # look solid, so a dotted edge is one long line
+    lines = [shape for shape in layer.shapes if isinstance(shape, Polyline)]
+    assert [len(line.points) > 50 for line in lines] == ([True] if dotted else [])
+
+
+@pytest.mark.parametrize(("relation", "below"), [("y<x-4", True), ("y<4-x", False)])
+def test_a_label_is_on_the_side_its_line_does_not_go(relation: str, below: bool) -> None:
+    """R13-AT2: `y<x+1` has its label just under the line."""
+    graphs, name = _graphs("relation", relation)
+    view = _view(graphs)
+    left, top, across, tall = view._label_boxes[name]
+    entry = next(e for e in graphs.functions if e.name == name)
+    size = view._width, view._plot_height
+    points = [graphs.window.to_screen(*p, *size) for p in graph_curves.drawn_points(graphs, entry)]
+    assert not any(left < x < left + across and top < y < top + tall for x, y in points)
+    assert (min(points, key=lambda p: abs(p[0] - left))[1] <= top + 1) is below

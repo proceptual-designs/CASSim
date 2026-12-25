@@ -876,11 +876,12 @@ def test_with_analyze_graph_on_the_line_follows_the_mouse() -> None:
     drawing = view._drawing
     assert drawing is not None
     top = cast("cv.Canvas", drawing.controls[-1])
-    lines = [shape for shape in top.shapes if isinstance(shape, cv.Points)]
+    lines = [shape for shape in top.shapes if isinstance(shape, cv.Path)]  # dotted
     xs = {
-        point.x if isinstance(point, ft.Offset) else point[0]
+        element.x
         for shape in lines
-        for point in shape.points or ()
+        for element in shape.elements
+        if isinstance(element, (cv.Path.MoveTo, cv.Path.LineTo))
     }
     assert 123 in xs
     assert not actions  # nothing goes through the app for a mouse move

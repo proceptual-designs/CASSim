@@ -62,7 +62,8 @@ def test_a_differential_equation_from_the_menu_draws_its_field_and_solution() ->
     (curve,) = _of(graphs, Polyline)
     assert len(curve.points) == 201
     assert curve.points[100] == pytest.approx((200, 200 - 400 * 1 / 13.33), abs=1)
-    assert [label.text for label in _of(graphs, Label)] == ["y1_1"]
+    assert entry.latex == r"\mathbf{y1\_1}"
+    assert not _of(graphs, Label)  # the view draws the label, once, as every graph's
     assert not graphs.session.is_defined("d1")  # nothing is stored in the Problem
 
 

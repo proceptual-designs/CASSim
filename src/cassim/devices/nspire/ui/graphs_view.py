@@ -228,7 +228,8 @@ class GraphsView:
         self._stack = ft.Stack()
         self._drawing: ft.Stack | None = None
         self._labels: dict[str, tuple[tuple[str, str, float], ft.Container]] = {}
-        self._label_anchors: dict[str, tuple[float, float]] = {}  # in graph units
+        # each graph's label point in graph units, and whether the label goes below it
+        self._label_anchors: dict[str, tuple[tuple[float, float], bool]] = {}
         # Each slider's controls by its variable, kept while only its value changes: an
         # animation tick rebuilt them, which ended a long press on a phone before it opened
         # the slider's menu, so Stop animate could not be reached by touch
@@ -1050,6 +1051,8 @@ class GraphsView:
                 signs = sum(map(len, entry.texts)) + 3
             elif entry.kind == DIFFEQ:
                 signs = 5
+            if entry.name in self._label_anchors and self._label_anchors[entry.name][1]:
+                up = -0.2 * size  # below its point
             across = max(60 * self.scale(), each * size * signs)
             label.left = max(
                 _LABEL_MARGIN, min(x + 5 * self.scale(), self._width - across - _LABEL_MARGIN)
@@ -1371,13 +1374,15 @@ class GraphsView:
             return self._label_point(function, graphs.window)
         if entry.kind == FUNCTION or not entry.drawn:
             return None
-        anchor = self._label_anchors.get(entry.name) if self.rough else None
-        if anchor is None:
+        kept = self._label_anchors.get(entry.name) if self.rough else None
+        if kept is None:
             anchor = graph_curves.label_anchor(graphs, entry)
-        if anchor is None:
-            return None
-        self._label_anchors[entry.name] = anchor
-        x, y = graphs.window.to_screen(*anchor, self._width, self._plot_height)
+            if anchor is None:
+                self._label_anchors.pop(entry.name, None)
+                return None
+            kept = anchor, graph_curves.label_below(graphs, entry, anchor)
+        self._label_anchors[entry.name] = kept
+        x, y = graphs.window.to_screen(*kept[0], self._width, self._plot_height)
         return (x, y) if 0 <= x <= self._width and 0 <= y <= self._plot_height else None
 
     def _label_point(

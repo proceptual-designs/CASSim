@@ -1,12 +1,13 @@
 """A `Scene` drawn as Flet canvas shapes (FR-GRAPH-006): the only Flet code that knows the scene.
 
 Every device's pages draw through this, so it lives in the shell. One `Polyline` is one `Points`
-shape (decision 0004); `Segments` is one `Points` shape in lines mode; a `Fill` is one `Path`.
+shape (decision 0004); `Segments` is one `Points` shape in lines mode; a `Fill` is one
+`Path`, and so is a line with dots or dashes.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 import flet as ft
 import flet.canvas as cv
@@ -20,6 +21,7 @@ from cassim.graph.scene import (
     Label,
     Layer,
     Marker,
+    Point,
     Polyline,
     Scene,
     Segments,
@@ -71,14 +73,30 @@ def _paint(stroke: Stroke, colours: Mapping[str, str]) -> ft.Paint:
     )
 
 
+def _lines(
+    points: Sequence[Point], mode: cv.PointMode, stroke: Stroke, colours: Mapping[str, str]
+) -> cv.Shape:
+    """Joined points, or separate pieces. With dots or dashes, a path: a dash pattern has no
+    effect on `cv.Points`, which drew them solid (seen in the browser, 2026-12-25)."""
+    paint = _paint(stroke, colours)
+    if _dashes(stroke) is None:
+        return cv.Points(list(points), mode, paint)
+    each = 2 if mode is cv.PointMode.LINES else max(len(points), 1)
+    elements: list[cv.Path.PathElement] = [
+        cv.Path.LineTo(x, y) if n % each else cv.Path.MoveTo(x, y)
+        for n, (x, y) in enumerate(points)
+    ]
+    return cv.Path(elements, paint)
+
+
 def shape(item: Shape, colours: Mapping[str, str] = COLOURS, text_scale: float = 1.0) -> cv.Shape:
     """One scene shape as one canvas shape. `text_scale` draws its text that much larger than
     the scene gives it (a plot on a touch screen, or a zoomed handheld screen)."""
     match item:
         case Polyline(points, stroke):
-            return cv.Points(list(points), cv.PointMode.POLYGON, _paint(stroke, colours))
+            return _lines(points, cv.PointMode.POLYGON, stroke, colours)
         case Segments(points, stroke):
-            return cv.Points(list(points), cv.PointMode.LINES, _paint(stroke, colours))
+            return _lines(points, cv.PointMode.LINES, stroke, colours)
         case Dots(points, colour, size, marker):
             paint = ft.Paint(
                 color=_colour(colour, colours),

@@ -101,3 +101,15 @@ def test_a_bold_label_is_drawn_bold() -> None:
     assert isinstance(plain, cv.Text)
     assert plain.style is not None
     assert plain.style.weight is None
+
+
+def test_dotted_and_dashed_lines_are_paths_as_points_would_be_drawn_solid() -> None:
+    """FR-GRAPH-006: Flutter draws `Points` without the paint's dash pattern."""
+    stroke = Stroke(dotted=True)
+    joined = scene_canvas.shape(Polyline(((0, 0), (5, 5), (9, 0)), stroke))
+    assert isinstance(joined, cv.Path)
+    assert [type(e) for e in joined.elements] == [cv.Path.MoveTo, cv.Path.LineTo, cv.Path.LineTo]
+    pieces = scene_canvas.shape(Segments(((0, 0), (5, 5), (6, 6), (9, 9)), Stroke(dashed=True)))
+    assert isinstance(pieces, cv.Path)
+    assert [type(e) for e in pieces.elements] == [cv.Path.MoveTo, cv.Path.LineTo] * 2
+    assert isinstance(scene_canvas.shape(Polyline(((0, 0), (5, 5)), Stroke())), cv.Points)

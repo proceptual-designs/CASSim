@@ -60,7 +60,7 @@ def test_broken_thick_and_dot_plot_type_dash_as_the_device() -> None:
     stroke = function.stroke("curve1")
     assert (stroke.width, stroke.pattern) == (3.0, (3.0, 3.0))
     drawn = scene_canvas.shape(Segments(((0, 0), (9, 9)), stroke))
-    assert isinstance(drawn, cv.Points)
+    assert isinstance(drawn, cv.Path)  # `Points` would be drawn solid
     paint = drawn.paint
     assert paint is not None
     assert paint.stroke_dash_pattern == [3.0, 3.0]

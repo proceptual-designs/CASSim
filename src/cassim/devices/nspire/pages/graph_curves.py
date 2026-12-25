@@ -20,7 +20,7 @@ from cassim.device.wizard import Field, Wizard
 from cassim.devices.nspire.pages import graph_tools
 from cassim.graph import curves, diffeq, implicit, sequences
 from cassim.graph.sampling import Viewport
-from cassim.graph.scene import Dots, Label, Stroke
+from cassim.graph.scene import Dots, Stroke
 from cassim.graph.zoom import parse_window_value, window_text
 
 if TYPE_CHECKING:
@@ -31,6 +31,7 @@ DIFFEQ, SEQUENCE = "diffeq", "sequence"
 KINDS = (DIFFEQ, SEQUENCE)
 DIFFEQ_SPAN = (-10.0, 10.0, 0.1)  # Plot Start, Plot End and Plot Step (R12-AF6)
 SEQUENCE_SPAN = (1.0, 99.0, 1.0)  # 1≤n≤99 nstep=1 (R12-AF1)
+_LABEL_NEAR = 0.08  # of the window: how near a label the graph is looked for
 _LABEL_X, _LABEL_Y = 0.75, 0.9  # the part of the window a label is best started in
 _NOWHERE = 1e-6  # pixels
 _NEEDS_IT = "uses it."  # how the message for a missing sequence ends
@@ -220,7 +221,6 @@ def shapes(
         x, y = window.to_screen(*entry.start, width, height)
         if 0 <= x <= width and 0 <= y <= height:
             found.append(Dots(((x, y),), stroke.colour, 6))
-            found.append(Label(x + 3, y + 2, f"y{number_of(entry)}_1", 13, stroke.colour))
     return tuple(found)
 
 
@@ -349,6 +349,22 @@ def label_anchor(graphs: Graphs, entry: FunctionEntry) -> tuple[float, float] | 
             if best is None or rank > best[0]:
                 best = rank, point
     return None if best is None else best[1]
+
+
+def label_below(graphs: Graphs, entry: FunctionEntry, at: tuple[float, float]) -> bool:
+    """Whether the label at `at` goes below the point, not above it: by a starting point as on
+    the device (R13-AT8), and where the graph goes on up to the right, through the place above
+    (`y<x+1`'s is just under its line, R13-AT2)."""
+    if entry.kind == DIFFEQ:
+        return True
+    if entry.kind in ("scatter", SEQUENCE):
+        return False
+    window = graphs.window
+    wide, high = window.x_max - window.x_min, window.y_max - window.y_min
+    return any(
+        0 < (x - at[0]) / wide <= _LABEL_NEAR and 0 < (y - at[1]) / high <= _LABEL_NEAR
+        for x, y in drawn_points(graphs, entry)
+    )
 
 
 def drawn_points(graphs: Graphs, entry: FunctionEntry) -> list[tuple[float, float]]:

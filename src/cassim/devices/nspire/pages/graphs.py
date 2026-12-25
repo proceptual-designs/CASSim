@@ -54,7 +54,7 @@ from cassim.graph.sampling import (
     sample_function,
     sample_traced,
 )
-from cassim.graph.scene import Box, Dots, Label, Layer, Scene, Segments, Stroke
+from cassim.graph.scene import Box, Dots, Label, Layer, Polyline, Scene, Segments, Stroke
 from cassim.graph.zoom import parse_window_value, window_text
 from cassim.stats.data import as_numbers, parse_items
 
@@ -1226,7 +1226,20 @@ class Graphs:
         fills = (
             () if holds is None else implicit.region(relation, viewport, holds, colour, cell=cell)
         )
-        return (*fills, *implicit.curve(relation, viewport, stroke, cell=cell))
+        drawn = implicit.curve(relation, viewport, stroke, cell=cell)
+        if rough or not (stroke.dotted or stroke.dashed):
+            return (*fills, *drawn)
+        # Dots start again in every piece, and each is shorter than its first dot and gap, so
+        # the pieces are put end to end first
+        joined = graph_curves.lines(self, entry)
+        size = viewport.width, viewport.height
+        return (
+            *fills,
+            *(
+                Polyline(tuple(self.window.to_screen(*point, *size) for point in line), stroke)
+                for line in joined
+            ),
+        )
 
     def _traced_shapes(self, entry: FunctionEntry, viewport: Viewport) -> tuple[Shape, ...]:
         """A parametric or polar graph: its points for t or θ from min to max in its steps.
