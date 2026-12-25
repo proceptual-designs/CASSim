@@ -307,6 +307,15 @@ def test_a_z_tests_window_stays_put() -> None:
     assert interval.region is None  # intervals have no graph (p. 140)
 
 
+def test_a_t_tests_window_is_wider_than_zs() -> None:
+    """Check 6 AP26: -4 to 4, however far out t is."""
+    values = {"cond": "≠", "mu0": "0", "mean": "-31.4", "sx": "10", "n": "10"}
+    region = infer.calculate("One-Sample t-Test", "Variable", values, {}).region
+    assert region is not None
+    assert region.window == (-4, 4)
+    assert region.fixed
+
+
 # ---- the app -------------------------------------------------------------------------------------
 
 

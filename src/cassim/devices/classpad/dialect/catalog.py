@@ -20,7 +20,14 @@ from cassim.core.catalog.registry import EagerEntry, Entry, Host, LazyEntry, eag
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import DATA_TYPE, DIMENSION_MISMATCH, DOMAIN, NON_REAL, SYNTAX, TIError
 from cassim.core.settings import Angle, Domain, variable_key
-from cassim.core.valueops import map_value, matrix_of, raw_of, raw_rows, vector_parts
+from cassim.core.valueops import (
+    map_value,
+    matrix_of,
+    raw_list,
+    raw_of,
+    raw_rows,
+    vector_parts,
+)
 from cassim.core.values import Bool, Expr, ListValue, Raw, Shown, Str, Unevaluated, Value
 from cassim.devices.classpad.dialect import finance
 
@@ -203,6 +210,19 @@ def _log(host: Host, args: list[Value]) -> Value:
     """`log(x)` is the common logarithm; `log(base,x)` puts the base first (digest 3.4)."""
     run = _shared("log").run
     return run(host, args if len(args) == 1 else [args[1], args[0]])  # ty: ignore
+
+
+@eager("sum", 1, 3, into=CATALOG)
+def _sum(host: Host, args: list[Value]) -> Value:
+    """`sum(list[,frequencies])`: `sum({1,2,3},{5,4,6})` is 31 (check 6 AP32). A second
+    argument that is not a list is the item to start from, as in the shared one [TBC]."""
+    if len(args) != 2 or not isinstance(args[1], ListValue):  # noqa: PLR2004
+        run = _shared("sum").run
+        return run(host, args)  # ty: ignore
+    items, times = (raw_list(arg) for arg in args)
+    if len(items) != len(times):
+        raise TIError(DIMENSION_MISMATCH)
+    return Expr(cas.add_all([item * time for item, time in zip(items, times, strict=True)]))
 
 
 @eager("dms", 1, 3, into=CATALOG)

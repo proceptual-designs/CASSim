@@ -175,7 +175,8 @@ def axis_numbers(viewport: Viewport, size: float, *, up: bool = True) -> Layer:
     origin_x = min(max(origin_x, size * 2), width)
     origin_y = min(max(origin_y, 0.0), height - size * 1.2)
     shapes: list[Shape] = []
-    x = _last_mark(window.x_min, window.x_max)
+    # Box Whisker of 1…8 writes 8, so its steps are half as long (check 6 AP30) [TBC]
+    x = _last_mark(window.x_min, window.x_max, parts=2 if up else 4)
     if x is not None:
         left = window.to_screen(x, 0, width, height)[0]
         shapes.append(Label(left, origin_y + 3, _mark(x), size * 0.8, "axis", Align.CENTRE))
@@ -187,15 +188,15 @@ def axis_numbers(viewport: Viewport, size: float, *, up: bool = True) -> Layer:
     return Layer("numbers", tuple(shapes))
 
 
-def _last_mark(low: float, high: float) -> float | None:
-    """The number an axis shows [TBC]: a step of 1, 2 or 5 (times a power of ten) nearest half
-    the axis's positive part, and its last multiple in the window (`5` for y up to 8.6, `4`
-    for x from 0.7 to 4.3, as the device shows them)."""
-    half = (high - max(low, 0.0)) / 2
-    if not math.isfinite(half) or half <= 0:
+def _last_mark(low: float, high: float, parts: int = 2) -> float | None:
+    """The number an axis shows [TBC]: a step of 1, 2 or 5 (times a power of ten) nearest one
+    of the `parts` of the axis's positive part, and its last multiple in the window (`5` for
+    y up to 8.6, `4` for x from 0.7 to 4.3, as the device shows them)."""
+    part = (high - max(low, 0.0)) / parts
+    if not math.isfinite(part) or part <= 0:
         return None
-    power = 10.0 ** math.floor(math.log10(half))
-    step = min((k * power for k in (1, 2, 5, 10)), key=lambda step: abs(step - half))
+    power = 10.0 ** math.floor(math.log10(part))
+    step = min((k * power for k in (1, 2, 5, 10)), key=lambda step: abs(step - part))
     mark = math.floor(high / step + 1e-9) * step
     return mark if mark > 0 and mark >= low else None
 

@@ -471,3 +471,19 @@ def test_a_second_answer_for_prob_less_a_step() -> None:
         ).report.rows
         assert rows_[0] == ("xInv", x)
         assert "*xInv" not in dict(rows_)
+
+
+@pytest.mark.parametrize(
+    ("name", "boxes", "at_0", "at_1"),
+    [
+        ("Inverse t CD", {"df": "10"}, "∞", "-∞"),
+        ("Inverse χ² CD", {"df": "5"}, "∞", "0"),
+        ("Inverse F CD", {"ndf": "5", "ddf": "10"}, "∞", "0"),
+    ],
+)
+def test_the_inverses_at_the_ends(name: str, boxes: dict[str, str], at_0: str, at_1: str) -> None:
+    """Check 6 AP23 (FR-STAT-004): not an error; but a df that will not do still is one."""
+    assert rows(name, prob="0", **boxes)["xInv"] == at_0
+    assert rows(name, prob="1", **boxes)["xInv"] == at_1
+    with pytest.raises(ValueError, match="Stat Calculation"):
+        rows(name, prob="0", **dict.fromkeys(boxes, "-1"))

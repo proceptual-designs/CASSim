@@ -155,16 +155,22 @@ class Interval:
 
 
 def default_interval(values: Sequence[float]) -> Interval:
-    """HStart the least value (check 5 AH4); HStep the range over 2√n, to three significant
-    figures: 2.12 for the 20 values 1…20 (check 5 AH4: 19/(2√20) = 2.124).
-
-    [TBC] One case only: the rule is the simplest that gives 2.12. The range over ⌈2√n⌉ bars
-    rounded up (19/9 = 2.111 → 2.12) fits too, and so do two decimal places for three figures.
-    1…10 tells the first two apart (1.42 against 1.29), and 0, 1000 with 18 values of 500 the
-    rounding (112 against 111.8)."""
+    """HStep a round number, the least of 1, 2 or 5 × 10^k that is at least a tenth of the
+    range (1 or more for whole numbers), and HStart a multiple of it: 45…96 in tens from 40.
+    CASSim's own rule (Simon, 2026-12-25): the device's HStep, a ninth of the range rounded up
+    to three figures from the least value (check 6 AP14), makes bars such as 45 to 50.67."""
     low, high = min(values), max(values)
-    width = (high - low) / (2 * math.sqrt(len(values))) if high > low else 1.0
-    return Interval(low, float(f"{width:.3g}") or 1.0)
+    if high <= low:
+        step = Fraction(1)
+    else:
+        # Fractions of the decimals as typed, as 0.3 / 0.1 falls short of 3
+        tenth = (Fraction(str(high)) - Fraction(str(low))) / 10
+        power = Fraction(10) ** math.floor(math.log10(tenth))
+        step = next(size for m in (1, 2, 5, 10, 20) if (size := m * power) >= tenth)
+        if all(float(value).is_integer() for value in values):
+            step = max(step, Fraction(1))
+    start = math.floor(Fraction(str(low)) / step) * step
+    return Interval(float(start), float(step))
 
 
 def interval_fields(interval: Interval) -> tuple[Field, ...]:
