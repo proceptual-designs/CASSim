@@ -7,14 +7,12 @@ The lessons and the gate are `cassim.devices.nspire.lessons`; the panel is the s
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
-import json
 from typing import TYPE_CHECKING
 
 import flet as ft
 
 from cassim.app import tutorials_panel as panel
+from cassim.app.lesson_panel import CalculatorLessons
 from cassim.app.math_canvas import draw
 from cassim.app.my_tutorials import MyTutorials
 from cassim.device.editor_ast import result_row
@@ -24,12 +22,10 @@ from cassim.device.lessons import (
     Key,
     Menu,
     Mode,
-    Progress,
     Tap,
     Target,
     Type,
     Verdict,
-    Waiting,
 )
 from cassim.device.menu import MenuState, item_keys
 from cassim.devices.nspire import lessons
@@ -39,11 +35,9 @@ if TYPE_CHECKING:
     from cassim.devices.nspire.ui.app import App
     from cassim.doc.document import Document
 
-PROGRESS_KEY = "tutorials"  # under the Nspire's own storage prefix
 BESIDE_MIN = 760  # px of window width from which the panel sits beside the handheld
 GAP = panel.GAP
 EXPECTED_SIZE = 22  # px: the maths of a step's expected screen, as the history draws it
-STEP_SECONDS = 0.9  # Show me's pause before each act, at 1×
 KEYPAD_NAMES = {"backspace": "del"}  # a lesson's key names that the keypad calls otherwise
 # The Next chip while the student is in a submenu off the step's path (2 Insert, when the step
 # goes through 4 Statistics): the key that goes back a level (Simon's tester, 2026-12-16)
@@ -66,28 +60,22 @@ def _next_item(menu: MenuState, path: tuple[str, ...]) -> str:
     return panel.short_label(path[depth])
 
 
-def _safe_update(control: ft.Control) -> None:
-    with contextlib.suppress(RuntimeError, AssertionError):  # not on a page yet
-        control.update()
-
-
-class Tutorials:
+class Tutorials(CalculatorLessons["App", "lessons.LessonRun"]):
     """The Tutorials panel's state in one app: whether it is on, the lesson open, the student's
     document while it is put aside."""
 
     def __init__(self, app: App) -> None:
-        self.app = app
-        self.on = False
-        self.shown = panel.Shown(lessons.LESSONS, Progress())
-        self.mine = MyTutorials(
-            app.shell, lessons.DEVICE_ID, lessons.check_tutorial, self._imported
+        super().__init__(
+            app,
+            lessons.LESSONS,
+            self._resized,
+            lambda changed: MyTutorials(
+                app.shell, lessons.DEVICE_ID, lessons.check_tutorial, changed
+            ),
         )
-        self.run: lessons.LessonRun | None = None
         self.stash: Document | None = None  # the student's document, during a lesson
         self.view_before: View | None = None  # the view to return to when Tutorials goes off
-        self.playing = 0  # bumped to stop a Show me playback
         self.quiet = False  # Back's own esc, and Back's replay: no key of the student's
-        self.frame = panel.Frame(on_resized=self._resized)
         self.actions = panel.Actions(
             pick=self.pick,
             mode=self.set_mode,
@@ -106,11 +94,6 @@ class Tutorials:
         )
 
     # -- on and off -----------------------------------------------------------------------------
-
-    @property
-    def box(self) -> ft.Container:
-        """The panel's box, beside or over the handheld."""
-        return self.frame.box
 
     def _resized(self) -> None:
         """The panel's grip was let go: the handheld fits the room the panel now leaves."""
@@ -144,17 +127,8 @@ class Tutorials:
         app.arrange()
         app.refresh()
 
-    async def load(self) -> None:
-        """Stored progress and My tutorials, read once when the app starts."""
-        text = await self.app.shell.read(PROGRESS_KEY)
-        if text:
-            with contextlib.suppress(ValueError):
-                self.shown.progress = Progress.from_dict(json.loads(text))
-        await self.mine.load()
-        self.shown.lessons = (*lessons.LESSONS, *self.mine.lessons)
-
-    def _save(self) -> None:
-        self.app.shell.write(PROGRESS_KEY, json.dumps(self.shown.progress.to_dict()))
+    def answering(self) -> bool:
+        return self.app.busy
 
     # -- drawing --------------------------------------------------------------------------------
 
@@ -257,73 +231,7 @@ class Tutorials:
             return ""
         return press.key
 
-    # -- My tutorials (decision 0050) -----------------------------------------------------------
-
-    def import_tutorial(self) -> None:
-        """The panel's Import tutorial…: a file picked, checked and kept."""
-        if self.run is None:
-            self.app.page.run_task(self.mine.pick)
-
-    async def import_text(self, text: str) -> None:
-        """A tutorial file opened with Doc > Import file…."""
-        if self.run is None:
-            await self.mine.add(text)
-
-    def _imported(self, new: tuple[str, ...]) -> None:
-        """My tutorials has changed: the list again, and after an import the first new lesson
-        picked, with the panel on to show it."""
-        self.shown.lessons = (*lessons.LESSONS, *self.mine.lessons)
-        if new:
-            panel.show_lesson(self.shown, new[0])
-            self.shown.feedback_ok = True
-            self.shown.feedback = (
-                f"{self.mine.title(new[0])} is now in My tutorials."
-                if len(new) == 1
-                else f"{len(new)} tutorials are now in My tutorials."
-            )
-            self._save()
-            if not self.on:
-                self.toggle()
-        self.draw()
-        self.app.refresh()
-
-    def remove(self, lesson_id: str) -> None:
-        """The panel's Remove this tutorial, after asking."""
-        if self.run is None:
-            self.mine.ask_remove(lesson_id, self._removed)
-
-    def _removed(self, lesson_id: str) -> None:
-        progress = self.shown.progress
-        progress.finished.discard(lesson_id)
-        if progress.lesson == lesson_id:
-            progress.lesson = ""
-        self.shown.feedback = ""
-        self._save()
-
     # -- the panel's actions --------------------------------------------------------------------
-
-    def pick(self, lesson_id: str) -> None:
-        self.shown.progress.lesson = lesson_id
-        self._changed()
-
-    def set_topic(self, topic: str) -> None:
-        """The topic choice: the list shows that topic's lessons, kept with the progress."""
-        panel.choose_topic(self.shown, topic)
-        self._changed()
-
-    def set_mode(self, mode: Mode) -> None:
-        self.shown.progress.mode = mode
-        self._changed()
-
-    def set_speed(self, speed: float) -> None:
-        self.shown.progress.speed = speed
-        self._changed()
-
-    def _changed(self) -> None:
-        self.shown.feedback = ""
-        self._save()
-        self.draw()
-        _safe_update(self.box)
 
     def _open(self) -> None:
         """Put the lesson's start document on the calculator, with the gate on."""
@@ -388,13 +296,6 @@ class Tutorials:
             self.stash = None
         app.refresh()
 
-    def _finished(self) -> None:
-        run = self.run
-        if run is None or run.session.lesson.id in self.shown.progress.finished:
-            return
-        self.shown.progress.finished.add(run.session.lesson.id)
-        self._save()
-
     def back(self) -> None:
         """Back: the lesson's document is built again and the earlier steps replayed unseen."""
         run = self.run
@@ -423,55 +324,3 @@ class Tutorials:
         self.app.refresh()
         if self.shown.progress.mode is Mode.SHOW:
             self.app.page.run_task(self._play, self.playing)
-
-    def check(self) -> None:
-        run = self.run
-        if run is None:
-            return
-        passed = run.session.check()
-        self.shown.feedback_ok = passed
-        self.shown.feedback = (
-            "That is right. Well done."
-            if passed
-            else "Not yet. " + (run.session.lesson.challenge.hint or "Check your working.")
-        )
-        if passed:
-            self._finished()
-        self.app.refresh()
-
-    def go_on(self) -> None:
-        if self.run is not None:
-            self.run.session.go_on()
-            self.app.refresh()
-
-    async def _play(self, token: int) -> None:
-        """Show me: the route's acts one at a time, each after a pause, waiting for answers.
-        Over the handheld the box tucks itself away as the first act runs, so the screen is
-        seen; the student brings it back at the tab, and it stays."""
-        first = True
-        while token == self.playing and self.run is not None:
-            run, app = self.run, self.app
-            session = run.session
-            if session.waiting is Waiting.FINISHED:
-                self.shown.feedback, self.shown.feedback_ok = (
-                    "That is the whole lesson. Try Guide me next.",
-                    True,
-                )
-                app.refresh()
-                return
-            await asyncio.sleep(STEP_SECONDS / self.shown.progress.speed)
-            if token != self.playing or self.run is not run:
-                return
-            if app.busy or session.waiting is Waiting.RESULT:
-                continue  # the engine has not answered yet
-            if session.waiting is Waiting.DIFFERS:
-                session.go_on()
-            act = session.next_act
-            if act is None:
-                run.settled()
-            else:
-                if first:
-                    self.frame.pressed()
-                    first = False
-                run.perform(act)
-            app.refresh()

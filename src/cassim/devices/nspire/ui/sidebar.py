@@ -60,12 +60,12 @@ class Sidebar:
         theme = self.theme
         here = (document.problem, document.page)
         pages: list[ft.Control] = []
-        for problem, page, kind in document.sorter():
+        for problem, page, _ in document.sorter():
             problem_session = document.problems[problem].session
             collapsed = self._collapsed_problems.get(problem_session, False)
             if page and collapsed:
                 continue
-            text = f"{problem + 1}.{page + 1}  {self.state.page_name(kind)}"
+            text = f"{problem + 1}.{page + 1}  {self.state.page_title(problem, page)}"
             title = ft.Container(
                 label_text(
                     text,
@@ -217,7 +217,16 @@ class Sidebar:
         )
         parts: list[ft.Control] = []
         on_delete = self.on_delete
-        if deletable and on_delete is not None:
+        if row.locked:
+            parts.append(
+                ft.Icon(
+                    ft.Icons.LOCK_OUTLINE,
+                    size=12,
+                    color=theme.panel_text,
+                    tooltip=f"{row.name} is locked: unLock {row.name} lets it change",
+                )
+            )
+        elif deletable and on_delete is not None:
             parts.append(
                 self._delete_button(
                     f"Delete variable {row.name}", lambda variable=row: on_delete((variable,))

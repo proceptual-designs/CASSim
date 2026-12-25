@@ -14,6 +14,20 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from types import MappingProxyType
+
+# The words that open, divide and end a program's blocks, and its other statements that are not
+# commands of a dialect (`Syntax.programs`), casefolded to their spelling
+PROGRAM_WORDS: Mapping[str, str] = MappingProxyType(
+    {
+        word.casefold(): word
+        for word in (
+            *("Func", "EndFunc", "Prgm", "EndPrgm", "If", "Then", "ElseIf", "Else", "EndIf"),
+            *("For", "EndFor", "While", "EndWhile", "Loop", "EndLoop", "Try", "EndTry"),
+            *("Return", "Exit", "Cycle", "Stop", "Goto", "Lbl"),
+        )
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -62,11 +76,15 @@ class Syntax:
     # The dialect's own spellings of the shared constants, read exactly as written: the
     # ClassPad writes undef as `Undefined` and must read it back (name, constant)
     constant_names: tuple[tuple[str, str], ...] = ()
+    # A variable's name spelled in letters, in any case: the Nspire reads `theta` as θ
+    letter_names: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     # A line that starts with one of these operators starts with `ans` (the ClassPad)
     ans_before: str = ""
     # Each entry numbers its arbitrary constants from 1 again, `constn(1)`, `const(1)` (the
     # ClassPad); otherwise they go on from the last ones the Problem showed (the Nspire)
     constants_restart: bool = False
+    # `Func…EndFunc` and `Prgm…EndPrgm` blocks and the statements in them (the Nspire)
+    programs: bool = False
     # An empty or unclosed argument is `ans`: `sin()` and `sin(` are sin(ans) (the ClassPad)
     empty_argument_is_ans: bool = False
     # Define refuses a function that calls itself, even through another (the ClassPad)
@@ -79,6 +97,15 @@ class Syntax:
     sum_argument_factored: bool = False
     # A stored value is worked out again with the values its variables have now: `a:=x+1`,
     # `x:=2`, then a is 3 (the Nspire, check 6)
+    # `sin(m)` is the matrix sine, not the sine of each entry (the TI-Nspire's Reference Guide)
+    functions_of_matrices: bool = False
+    # `m+3` adds 3 to the diagonal of a square matrix (the TI-Nspire's Reference Guide, + and -);
+    # `m.+3` adds it to every entry
+    number_added_to_diagonal: bool = False
+    # a name that starts with `_` is a unit, `3_m`, and `▶_cm` converts to one (`core/units.py`)
+    units: bool = False
+    # `sin(x)^2+cos(x)^2` is 1 without being asked (the Nspire; the ClassPad's needs `simplify`)
+    squares_make_one: bool = False
     stored_values_follow: bool = False
     _compiled: dict[str, re.Pattern[str]] = field(
         default_factory=dict, init=False, repr=False, compare=False

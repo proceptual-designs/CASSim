@@ -12,6 +12,7 @@ import json
 import math
 import re
 from collections.abc import Mapping
+from fractions import Fraction
 from typing import TYPE_CHECKING, Any
 
 from cassim.device.engine import RemoteSession, graph_calc_op
@@ -33,6 +34,9 @@ DIFFEQ_SPAN = (-10.0, 10.0, 0.1)  # Plot Start, Plot End and Plot Step (R12-AF6)
 SEQUENCE_SPAN = (1.0, 99.0, 1.0)  # 1≤n≤99 nstep=1 (R12-AF1)
 _LABEL_NEAR = 0.08  # of the window: how near a label the graph is looked for
 _LABEL_X, _LABEL_Y = 0.75, 0.9  # the part of the window a label is best started in
+_MOST_DENOMINATOR = 10_000  # of a sequence's term written as a fraction
+_MOST_PRODUCT = 10**10  # of its numerator and denominator
+_TRACE_STRIDE, _TRACE_PLACES = 0.1, 1000  # of t or θ
 _NOWHERE = 1e-6  # pixels
 _NEEDS_IT = "uses it."  # how the message for a missing sequence ends
 # y alone, a number before it or not: 0.5y
@@ -166,13 +170,14 @@ def define_sequences(graphs: Graphs) -> None:
         low, high, _ = entry.span
         every = dict(_each_term(graphs, entry))
         texts = []
+        # a decimal in the rule or the first terms makes the rest decimals
+        exact = "." not in entry.expression and all(v == int(v) for v in entry.initial)
         for n in range(int(low), min(int(high), int(low) + sequences.MAX_TERMS - 1) + 1):
             value = every.get(n)
             if value is None:
                 texts.append("undef")
                 continue
-            whole = value == int(value) and abs(value) < 1e15  # noqa: PLR2004 (exact)
-            texts.append(str(int(value)) if whole else repr(value).replace("e", "ᴇ"))
+            texts.append(_term_text(value, exact=exact))
         place = "n" if low == 1 else f"n-({int(low) - 1})"
         line = f"{entry.name}(n):={{{','.join(texts)}}}[{place}]"
         if line == entry.stored:
@@ -182,6 +187,19 @@ def define_sequences(graphs: Graphs) -> None:
             graphs.session.outbox.append(graph_calc_op(-1, line))
         else:
             graphs.session.eval(line)
+
+
+def _term_text(value: float, *, exact: bool) -> str:
+    """A term as the Calculator is given it: a whole number, a simple fraction where the rule
+    has no decimal in it (`u1(5)` is 1/4 for 1/(n-1): emulator run 13, AS24), or a decimal."""
+    if value == int(value) and abs(value) < 1e15:  # noqa: PLR2004 (exact)
+        return str(int(value))
+    near = Fraction(value).limit_denominator(_MOST_DENOMINATOR)
+    # a large number is this close to some such fraction by chance (review: √(2)*10^7)
+    simple = abs(near.numerator) * near.denominator <= _MOST_PRODUCT
+    if exact and simple and math.isclose(float(near), value, rel_tol=1e-14):
+        return f"{near.numerator}/{near.denominator}"
+    return repr(value).replace("e", "ᴇ")
 
 
 def _each_term(graphs: Graphs, entry: FunctionEntry) -> list[tuple[int, float]]:
@@ -397,17 +415,34 @@ def as_curve(graphs: Graphs, entry: FunctionEntry) -> curves.Curve | None:
 
 
 def trace_points(graphs: Graphs, entry: FunctionEntry) -> list[TracePoint]:
-    """The points a trace visits on a graph that is not a function, in order; none on a
-    scatter plot. A relation's go along its curve, numbered."""
+    """The points a trace visits on a graph that is not a function, in order. A relation's go
+    along its curve, numbered, and a scatter plot's are its dots."""
+    if entry.kind == "scatter":
+        shown = graphs.pairs(entry) if entry.drawn else []
+        return [(float(n), x, y) for n, (x, y) in enumerate(shown)]
+    if entry.kind in ("parametric", "polar"):
+        return _parameter_points(graphs, entry, step=_trace_stride(graphs, entry))
     if entry.kind != "relation":
         return _parameter_points(graphs, entry)
     along = [point for line in lines(graphs, entry) for point in line]
     return [(float(n), x, y) for n, (x, y) in enumerate(along)]
 
 
-def _parameter_points(graphs: Graphs, entry: FunctionEntry) -> list[TracePoint]:
+def _trace_stride(graphs: Graphs, entry: FunctionEntry) -> float:
+    """How far a press moves t or θ: 0.1, whatever the graph's own step (emulator run 13,
+    AB15). In Degree, where that was not seen and would take 3600 presses to go round, the
+    graph's step; a very long range is taken in a thousand."""
+    low, high, step = entry.span
+    if graphs.session.settings.angle.half_turn != math.pi:
+        return step
+    return max(_TRACE_STRIDE, (high - low) / _TRACE_PLACES)
+
+
+def _parameter_points(
+    graphs: Graphs, entry: FunctionEntry, step: float | None = None
+) -> list[TracePoint]:
     """The points of a parametric or polar graph, a sequence or a differential equation's
-    solution; none for any other entry."""
+    solution, `step` apart if given; none for any other entry."""
     from cassim.devices.nspire.pages.graphs import PARAMETRIC, POLAR  # noqa: PLC0415
 
     if entry.kind == SEQUENCE:
@@ -419,7 +454,8 @@ def _parameter_points(graphs: Graphs, entry: FunctionEntry) -> list[TracePoint]:
         return [(x, x, y) for x, y in points]
     if entry.kind not in (PARAMETRIC, POLAR) or not entry.drawn:
         return []
-    low, high, step = entry.span
+    low, high, own = entry.span
+    step = step or own
     found: list[TracePoint] = []
     for n in range(min(int((high - low) / step + 1e-9), diffeq.MAX_STEPS) + 1):
         t = low + n * step

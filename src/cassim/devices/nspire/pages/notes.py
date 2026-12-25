@@ -166,7 +166,7 @@ class Notes:
             op = graph_calc_op(REPLY_BASE + block.id, line, approximate=approximate)
             session.outbox.append(op)
             return
-        done = session.preview(line, approximate=approximate)
+        done = session.preview(line, approximate=approximate, based=True)
         self._placed(block, done.text if done.error is None else done.error)
 
     def recalculate(self) -> None:

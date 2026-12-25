@@ -16,9 +16,10 @@ from cassim.device.editor_ast import result_latex, result_row, text_ems
 from cassim.device.menu import MenuView
 from cassim.devices.nspire.pages.calculator import calculator_of, calculator_on
 from cassim.devices.nspire.pages.graphs import entry_text, graphs_of
+from cassim.devices.nspire.pages.notes import notes_of
 from cassim.devices.nspire.pages.spreadsheet import SheetScreen, spreadsheet_of
 from cassim.devices.nspire.pages.statistics import statistics_of
-from cassim.doc.document import Document, Page
+from cassim.doc.document import EMPTY, Document, Page
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,7 @@ class Line:
     # The maths tree the row is drawn from (decision 0038); None when there is none (a message,
     # an error, a result SymPy draws): the GUI then draws `latex`
     row: tuple[Node, ...] | None = None
+    printed: tuple[str, ...] = ()  # what a program showed, on lines above its result
 
 
 @dataclass(frozen=True)
@@ -61,6 +63,7 @@ class Screen:
     sorter: tuple[tuple[Tile, ...], ...] | None = None
     sheet: SheetScreen | None = None  # a Lists & Spreadsheet page
     graphs: bool = False  # a Graphs page with its own view
+    empty: bool = False  # a pane of a split page with no application yet
     error_title: str = "Error"  # the dialog's title ("Warning" for Show Warning Info)
 
 
@@ -131,12 +134,18 @@ def _log_argument_end(row: Sequence[Node], index: int) -> int | None:
 
 
 def page_name(page: Page, names: Mapping[str, str] | None = None) -> str:
-    """What the device calls this page's type (`names` comes from the profile)."""
+    """What the device calls this page's type (`names` comes from the profile), or a split page's
+    applications."""
+    if page.panes:
+        return ", ".join(page_name(app, names) for app in page.apps) or "Empty"
     return (names or {}).get(str(page.kind), str(page.kind))
 
 
 def thumbnail(page: Page, rows: int = 3, names: Mapping[str, str] | None = None) -> tuple[str, ...]:
-    """The last few lines of a page as plain text, for the page sorter."""
+    """The last few lines of a page as plain text, for the page sorter; a split page's
+    applications by name."""
+    if page.panes:
+        return tuple(page_name(app, names) for app in page.apps)
     sheet = spreadsheet_of(page)
     if sheet is not None:
         headings = ", ".join(shown for _, shown, _ in sheet.columns if shown)
@@ -161,7 +170,10 @@ def thumbnail(page: Page, rows: int = 3, names: Mapping[str, str] | None = None)
         functions = (entry_text(item) for item in graphs.functions if item.expression)
         return (page_name(page, names), *functions)
     if calculator_of(page) is None:
-        return (page_name(page, names), "(not built yet)")
+        notes = notes_of(page)
+        text = "(not built yet)" if notes is None else notes.text
+        written = [line for line in text.splitlines() if line.strip()]
+        return (page_name(page, names), *written[:rows])
     lines = [
         text
         for entry in calculator_on(page).history[-rows:]
@@ -203,6 +215,8 @@ def render(
     if graphs_of(document.current) is not None:
         return Screen(title, status, (), "", None, menu, graphs=True)
     page = calculator_of(document.current)
+    if document.current.type is EMPTY:
+        return Screen(title, status, (), "", None, menu, empty=True)
     if page is None:
         return Screen(title, status, (), "", None, menu, page_name(document.current, names))
     lines: list[Line] = []
@@ -241,6 +255,7 @@ def render(
                     kind == "result" and entry.result.error is not None,
                     width,
                     row,
+                    entry.result.printed if kind == "result" else (),
                 )
             )
     return Screen(

@@ -170,8 +170,8 @@ def _context(state, target: str) -> list[tuple[str, str, bool]]:
 def test_the_axis_boxes_and_the_plots_context_menus() -> None:
     """FR-STAT-006 (emulator run 9, R9-H6 and R9-FU-H6): the x axis's box has Force Categorical
     X, Remove X Variable and Zoom; the y axis's Add Y Variable, Force Categorical Y (not in
-    CASSim yet, grey), Remove Y Variable and Zoom; the plot area ends with Zoom and Connect
-    Data Points."""
+    CASSim yet, grey), Remove Y Variable and Zoom; a scatter plot's area has Zoom and Connect
+    Data Points (run 11, R11-S3)."""
     state, statistics = _page()
     statistics.perform("x:xs")
     statistics.perform("y:ys")
@@ -186,7 +186,8 @@ def test_the_axis_boxes_and_the_plots_context_menus() -> None:
         ("3", "Remove Y variable", True),
         ("4", "Zoom", True),
     ]
-    assert _context(state, "plot")[3:] == [("4", "Zoom", True), ("5", "Connect data points", True)]
+    assert _context(state, "plot") == [("1", "Zoom", True), ("2", "Connect data points", True)]
+    assert _context(state, "point")[2:] == [("3", "Color", True)]
     state.run_action("context_menu", "statistics_context_x")
     assert state.menu is not None
     zoom = state.menu.root.items[2]
@@ -405,20 +406,72 @@ def test_a_list_keeps_the_colour_it_was_first_plotted_in() -> None:
 
 def test_the_empty_plot_area_menu_changes_the_plot_type() -> None:
     """Simon's check (2026-12-13): a right-click beside a histogram's bars offered only Zoom and
-    Connect data points; the plot type is now there too (the device's items: simulator-todo S1)."""
+    Connect data points; the other plot types are there too, as on the device (R11-S2)."""
     state, statistics = _page()
     statistics.perform("x:xs")
     statistics.perform("plot:Histogram")
     assert [label for _key, label, _on in _context(state, "plot")] == [
-        "Plot type", "Add X variable", "Add Y variable", "Zoom", "Connect data points",
+        "Dot Plot", "Box Plot", "Normal Probability Plot", "Scale", "Bin settings", "Zoom",
     ]  # fmt: skip
     state.run_action("context_menu", "statistics_context_plot")
     assert state.menu is not None
-    types = state.menu.root.items[0].items
-    histogram = next(item for item in types if item.label == "Histogram")
-    assert not histogram.enabled
-    box = next(item for item in types if item.label == "Box Plot")
+    box = next(item for item in state.menu.root.items if item.label == "Box Plot")
     state.menu = None  # as choosing the item does
     assert box.action == "statistics"
     state.run_action("statistics", box.arg)
     assert statistics.plot_type is PlotType.BOX
+
+
+def _labels(state, target: str) -> list[str]:
+    return [label for _key, label, _on in _context(state, target)]
+
+
+def test_each_plots_context_menus_are_the_devices() -> None:
+    """FR-STAT-006 (emulator run 11, R11-S1 to S4): the items that apply, numbered in turn."""
+    state, statistics = _page()
+    assert _labels(state, "x") == ["Add variable"]
+    statistics.perform("x:xs")
+    one = ["Force categorical X", "Add X variable", "Remove X variable", "Zoom"]
+    others = ["Box Plot", "Histogram", "Normal Probability Plot"]
+    assert _labels(state, "plot") == [*others, "Zoom"]
+    assert _labels(state, "point") == [*others, "Zoom", "Color"]
+    assert _labels(state, "x") == one
+    assert _labels(state, "y") == ["Add variable", "Add Y summary list"]
+    statistics.perform("plot:Histogram")
+    assert _labels(state, "x") == one
+    assert _labels(state, "y") == ["Add variable", "Add Y summary list", "Zoom"]
+    statistics.perform("plot:Box Plot")
+    statistics.perform("add-x:zs")
+    assert _labels(state, "plot") == ["Dot Plot", "Histogram", "Extend box plot whiskers", "Zoom"]
+    assert _labels(state, "x") == ["Add X variable", "Remove X variable", "Zoom"]
+    assert _labels(state, "y") == ["Add variable"]
+
+
+def test_a_summary_plots_y_axis() -> None:
+    """FR-STAT-006 (R11-R1): its label chooses another summary list; Remove goes back to a
+    histogram that counts."""
+    state, statistics = _page()
+    statistics.perform("x:xs")
+    state.run_action("context_menu", "statistics_context_y")
+    state.run_action("insert", "2")  # Add Y Summary List
+    assert state.menu is not None
+    assert "ys" in [item.label for item in state.menu.root.items]
+    state.menu = None
+    statistics.perform("summary:ys")
+    assert _context(state, "y") == [
+        ("1", "Force categorical Y", False),
+        ("2", "Remove Y variable", True),
+        ("3", "Add Y summary list", True),
+        ("4", "Zoom", True),
+    ]
+    state.run_action("open_menu", "statistics_y")
+    assert state.menu is not None
+    choice = next(item for item in state.menu.root.items if item.label == "zs")
+    state.menu = None
+    state.run_action(choice.action, choice.arg)
+    assert (statistics.summary_name, statistics.y_name) == ("zs", "")
+    assert statistics.plot_type is PlotType.HISTOGRAM
+    state.run_action("context_menu", "statistics_context_y")
+    state.run_action("insert", "2")
+    assert statistics.summary_name == ""
+    assert statistics.plot_type is PlotType.HISTOGRAM

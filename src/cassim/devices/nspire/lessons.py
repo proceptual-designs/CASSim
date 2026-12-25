@@ -50,6 +50,7 @@ from cassim.device.tutorial_check import Vocabulary, play_route
 from cassim.device.tutorial_check import check_tutorial as check
 from cassim.devices.nspire.document import Document
 from cassim.devices.nspire.keymap import HANDHELD, KEYPAD, KEYPAD_QWERTY
+from cassim.devices.nspire.menus import FILL_PANE
 from cassim.devices.nspire.pages import (
     PageKind,
     graph_analyze,
@@ -478,7 +479,7 @@ def _marked(graphs: Graphs, wanted: list[float]) -> bool:
     """Whether Analyze Graph has marked the point `wanted` on the page."""
     for item in graphs.objects:
         found = graph_analyze.result(graphs, item)
-        point = found.point if found is not None else None
+        point = found.point if found is not None and found.line is None else None
         if point is not None and all(
             _close(a, b, _POINT_TOLERANCE) for a, b in zip(point, wanted, strict=True)
         ):
@@ -532,6 +533,8 @@ class LessonRun:
         self._binding = binding
         self._act = self._showing or Key(key_name(binding))
         wanted = self.session.next_act
+        if isinstance(wanted, Key) and HANDHELD.get(wanted.name) == binding:
+            self._act = self._showing or wanted  # by any key that does it: ctrl+K for ctrl+tab
         if isinstance(wanted, Menu) and binding == HANDHELD[menu_key(self.state, wanted.path)]:
             self._verdict = Verdict.HARMLESS  # the menu, opened (again) to choose from
             return True
@@ -960,7 +963,9 @@ class LessonRun:
             return self.state.form is not None and self.state.form.title == value
         if name.startswith("graph:"):
             found = [f for f in graphs.functions if f.name == name[6:]] if graphs else []
-            return bool(found) and found[0].compiled is not None and found[0].visible
+            if not found or not found[0].visible:
+                return False
+            return found[0].compiled is not None or (found[0].kind != "function" and found[0].drawn)
         if name == "window" and graphs is not None:
             window = graphs.window
             have = (window.x_min, window.x_max, window.y_min, window.y_max)
@@ -1122,7 +1127,10 @@ def _menu_problem(path: tuple[str, ...], start: Start) -> str:
             continue
         state = _state(start.course, page)
         graphs = state.graphs
-        walks: list[Callable[[], object]] = [functools.partial(_walk, state, path)]
+        walks: list[Callable[[], object]] = [
+            functools.partial(_walk_from, FILL_PANE, path),  # an empty pane's own menu
+            functools.partial(_walk, state, path),
+        ]
         if graphs is not None:  # the menu while the function table has the focus
             walks.append(functools.partial(_walk_from, graph_table.menu(graphs), path))
         if page == PageKind.STATISTICS:

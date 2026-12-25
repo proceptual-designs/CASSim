@@ -10,7 +10,7 @@ from typing import Protocol, runtime_checkable
 import flet as ft
 
 from cassim import bundle, devices
-from cassim.app import flet_events  # noqa: F401  (mends the long-press move event, invoke replies)
+from cassim.app import flet_diff, flet_events  # noqa: F401  (each mends a Flet fault)
 from cassim.app.back import BackButton
 from cassim.app.home import Home
 from cassim.app.shell import Shell

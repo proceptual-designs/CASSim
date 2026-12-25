@@ -1,5 +1,6 @@
 """The ONLY module allowed to touch SymPy internals; TI-compat fixes live here."""
 
+import contextlib
 import math
 import operator
 import re
@@ -19,7 +20,7 @@ from sympy.logic.boolalg import And, Boolean, Not, Or
 from sympy.printing.latex import LatexPrinter
 from sympy.simplify.fu import TR8
 
-from cassim.core import ast
+from cassim.core import ast, units
 from cassim.core.compat.math_source import ARGUMENTS, check_math_source
 from cassim.core.conventions import Conventions
 from cassim.core.settings import CasMode, Settings
@@ -71,6 +72,9 @@ FUNCTIONS: dict[str, Callable[[Raw], Raw]] = {
     "arcsinh": sp.asinh,
     "arccosh": sp.acosh,
     "arctanh": sp.atanh,
+    "arcsech": sp.asech,
+    "arccsch": sp.acsch,
+    "arccoth": sp.acoth,
     "abs": sp.Abs,
     "sign": sp.sign,
     "floor": _keeps_decimal(sp.floor),
@@ -330,19 +334,114 @@ def boolean(value: bool) -> Raw:
     return sp.true if value else sp.false
 
 
-_BITWISE = {"and": operator.and_, "or": operator.or_, "xor": operator.xor}
-_LOGICAL = {"and": sp.And, "or": sp.Or, "xor": sp.Xor}
+_WORD_BITS = 64
+
+
+def signed_word(number: int) -> int:
+    """A whole number as the signed 64-bit one with the same last 64 bits, as the device's bit by
+    bit operators and other bases take it: 2^64 is 0, and 0hFFFFFFFFFFFFFFFF is -1."""
+    half = 1 << (_WORD_BITS - 1)
+    return (number + half) % (1 << _WORD_BITS) - half
+
+
+_BITWISE = {
+    "and": operator.and_,
+    "or": operator.or_,
+    "xor": operator.xor,
+    "nand": lambda left, right: ~(left & right),
+    "nor": lambda left, right: ~(left | right),
+    "⇒": lambda left, right: ~left | right,
+    "⇔": lambda left, right: ~(left ^ right),
+}
+
+
+def _either(left: Raw, right: Raw, *, same: bool) -> Raw:
+    """`left` and `right` both true or both false (`same`), or just one of them true."""
+    other = right if same else sp.Not(right)
+    return sp.Or(sp.And(left, other), sp.And(sp.Not(left), sp.Not(other)))
+
+
+LOGIC_OPS = frozenset(_BITWISE)
+_LOGICAL = {
+    "and": sp.And,
+    "or": sp.Or,
+    "xor": lambda left, right: _either(left, right, same=False),
+    "nand": sp.Nand,
+    "nor": sp.Nor,
+    "⇒": lambda left, right: sp.Or(sp.Not(left), right),
+    "⇔": lambda left, right: _either(left, right, same=True),
+}
+
+
+def _one_bound(raw: Raw) -> Raw:
+    """`x≥3 and x≥4` is `x≥4`, and with `or` it is `x≥3` (emulator run 9, F): of the numbers a
+    letter must pass in one direction, the one that settles it. Bounds no number can meet are
+    false (`x>2 and x<1`), and ones every number does are true (`x>1 or x<2`)."""
+    if not isinstance(raw, sp.And | sp.Or):
+        return raw
+    both = isinstance(raw, sp.And)
+    kept: dict[tuple[Raw, bool], Raw] = {}  # by letter and direction: the part and its bound
+    others: list[Raw] = []
+    for part in map(_one_bound, raw.args):
+        bound = _bound(part)
+        if bound is None:
+            others.append(part)
+            continue
+        key = (bound.lhs, isinstance(bound, sp.Gt | sp.Ge))
+        before = _bound(kept[key]) if key in kept else None
+        if before is None or _settles(bound, before, upward=key[1] == both, strict=both):
+            kept[key] = part
+    for (letter, upward), part in kept.items():
+        if upward and (letter, False) in kept:
+            low, high = _bound(part), _bound(kept[letter, False])
+            assert low is not None
+            assert high is not None
+            strict = isinstance(low, sp.Gt), isinstance(high, sp.Lt)
+            if both and (low.rhs > high.rhs or (low.rhs == high.rhs and any(strict))):
+                return sp.false
+            if not both and (low.rhs < high.rhs or (low.rhs == high.rhs and not all(strict))):
+                return sp.true
+    return raw.func(*others, *kept.values())
+
+
+def _settles(bound: Raw, before: Raw, *, upward: bool, strict: bool) -> bool:
+    """Whether `bound` takes the place of `before`, the bound of the same letter and direction:
+    the further one `upward`; of two at one number, the `strict` one."""
+    if bound.rhs == before.rhs:
+        return isinstance(bound, sp.Gt | sp.Lt) == strict
+    return bool(bound.rhs > before.rhs) == upward
+
+
+def _bound(raw: Raw) -> Raw | None:
+    """`x<5` or `5>x` as a letter against a number, or None for any other condition."""
+    if not isinstance(raw, sp.Gt | sp.Ge | sp.Lt | sp.Le):
+        return None
+    turned = raw.reversed if raw.rhs.is_Symbol else raw
+    fits = turned.lhs.is_Symbol and turned.rhs.is_number and turned.rhs.is_extended_real
+    return turned if fits else None
 
 
 def logic(op: str, left: Raw, right: Raw) -> Raw | None:
-    """`and`/`or`/`xor`: bitwise on two integers (`3 or 4` is 7, `2 xor 3` is 1), else logical;
-    None if neither fits."""
+    """`and`, `or`, `xor`, `nand`, `nor`, `⇒` and `⇔`: bitwise on two integers (`3 or 4` is 7,
+    `2 xor 3` is 1), else logical, written with `and`, `or` and `not` alone (`a⇔b` is `not a and
+    not b or a and b`; emulator run 8, D1 F2); None if neither fits."""
     if left.is_Integer and right.is_Integer:
-        return sp.Integer(_BITWISE[op](int(left), int(right)))
+        return sp.Integer(_BITWISE[op](signed_word(int(left)), signed_word(int(right))))
     try:
-        return _LOGICAL[op](left, right)
+        result = _LOGICAL[op](left, right)
+        if op not in ("and", "or"):
+            result = result.to_nnf()  # `x≤1 or x≥2`, with no `not`
+        return _one_bound(result)
     except TypeError:  # a number or expression that is not true or false
         return None
+
+
+def logical_not(raw: Raw) -> Raw | None:
+    """`not`: every bit of an integer turned over (`not 5` is -6), or a condition's opposite;
+    None if neither fits."""
+    if raw.is_Integer:
+        return sp.Integer(~signed_word(int(raw)))
+    return sp.Not(raw).to_nnf() if isinstance(raw, Boolean) else None
 
 
 def logic_all(relations: list[Raw]) -> Raw:
@@ -498,6 +597,11 @@ def real_power(base: Raw, exponent: Raw) -> Raw | None:
 
 def is_symbolic(raw: Raw) -> bool:
     return bool(raw.free_symbols or raw.atoms(AppliedUndef))
+
+
+def is_symbol(raw: Raw) -> bool:
+    """Whether `raw` is just a variable with no value. SymPy counts one as a condition too."""
+    return bool(raw.is_Symbol)
 
 
 def undef() -> Raw:
@@ -728,6 +832,10 @@ def from_float(value: float) -> Raw:
     return sp.Float(value, 15)
 
 
+def from_complex(value: complex) -> Raw:
+    return from_float(value.real) + (from_float(value.imag) * sp.I if value.imag else 0)
+
+
 def equal(left: Raw, right: Raw, tolerance: float | None = None) -> bool:
     """Decide mathematical equality, within a relative tolerance if one is given."""
     if left == right:
@@ -846,6 +954,9 @@ class _TILatexPrinter(LatexPrinter):
 
     def _print_And(self, e: Any) -> str:  # noqa: ANN401
         return self._joined(e, self.conventions.latex_and, r"\wedge", sp.Or)
+
+    def _print_Not(self, e: Any) -> str:  # noqa: ANN401
+        return rf"\mathrm{{not}}\ {self._print(e.args[0])}"
 
     def _print_Or(self, e: Any) -> str:  # noqa: ANN401
         return self._joined(e, self.conventions.latex_or, r"\vee", sp.And)
@@ -1038,6 +1149,7 @@ class _Printer:
             (sp.Piecewise, self._when),
             (sp.And, lambda raw: self._logic("and", raw)),
             (sp.Or, lambda raw: self._logic("or", raw)),
+            (sp.Not, lambda raw: ast.Unary("not", self.node(raw.args[0]))),
             # `a!` stays postfix, as typed (emulator check 6, A10 shows `a!=b`).
             (sp.factorial, lambda raw: ast.Postfix("!", self.node(raw.args[0]))),
             ((sp.Function,), self._call),
@@ -1082,7 +1194,10 @@ class _Printer:
         # Highest degree first, as TI orders terms: `t^2+k`, `x^3+a*x+2`. A negative leading
         # term is taken out: `-(3*c1-1)`, `-(√3+2)` (emulator check 6, K4 and K7), and always
         # in a numerator of sines and cosines of a multiple angle: `-(cos(2·x)-1)/2` (R10-O3).
-        first, *rest = self._terms(raw)
+        terms = self._terms(raw)
+        if self._conventions.imaginary_last:
+            terms.sort(key=_is_imaginary_family)
+        first, *rest = terms
         negative_out = self._conventions.negative_sum_out
         if (
             negative_out
@@ -1223,6 +1338,11 @@ class _Printer:
         return ast.Call(self._conventions.function_names.get(name, name), args)
 
 
+def _is_imaginary_family(term: Raw) -> bool:
+    """`(2·n1·π+π/4)·ⅈ`, which the device writes after the real part (run 13, AC1)."""
+    return sp.I in term.args and has_arbitrary_integer(term)
+
+
 def _root_key(clause: Raw) -> tuple[tuple[float, float], str]:
     """Order roots by value, and symbolic ones by their text (so `-√(a)` comes before `√(a)`)."""
     target = clause
@@ -1237,13 +1357,26 @@ def _root_key(clause: Raw) -> tuple[tuple[float, float], str]:
     return (_real_key(at_zero) if usable else (math.inf, 0.0), str(rhs))
 
 
+def _literals(raw: Raw) -> list[tuple[str, bool]]:
+    """The conditions in a part of `and` or `or` by name, a `not` before the same one without
+    (`not a and not b or a and b`; emulator run 8, D1 F2)."""
+    if isinstance(raw, sp.Not):
+        return [(str(raw.args[0]), False)]
+    parts = raw.args if isinstance(raw, sp.And | sp.Or) else ()
+    return sorted(pair for part in parts for pair in _literals(part)) or [(str(raw), True)]
+
+
 def _ordered(op: str, args: tuple[Raw, ...]) -> list[Raw]:
     """Order the parts of `and` and `or` as TI reads them: roots rising, variables by name."""
     relational = sp.core.relational.Relational
-    if op == "or" and all(isinstance(arg, relational | sp.And) for arg in args):
+    if op == "or" and all(
+        isinstance(arg, relational)
+        or (isinstance(arg, sp.And) and all(isinstance(part, relational) for part in arg.args))
+        for arg in args
+    ):
         return sorted(args, key=_root_key)
     if not all(isinstance(arg, relational) for arg in args):
-        return list(args)
+        return sorted(args, key=_literals)
     if op == "and":
         # The equation for the unknown comes first, then conditions on parameters.
         return sorted(args, key=lambda arg: (not isinstance(arg, sp.Eq), str(arg.lhs)))
@@ -1318,6 +1451,10 @@ def _common_logs(raw: Raw) -> Raw:
 
 def inverse_hyperbolic(name: str, raw: Raw) -> Raw:
     """`arcsinh(1)` stays as typed in Auto, where SymPy would give `ln(1+√(2))`."""
+    if name == "arccsch" and not raw.free_symbols and not raw.is_zero:
+        return inverse_hyperbolic("arcsinh", 1 / raw)  # `csch⁻¹(1)` is `sinh⁻¹(1)`
+    if name == "arccoth" and raw.is_Rational and abs(raw) > 1:
+        return sp.log((raw + 1) / (raw - 1)) / 2  # `coth⁻¹(2)` is `ln(3)/2`
     if name != "arcsinh" or raw.is_Float or raw.free_symbols or raw == 0:
         return FUNCTIONS[name](raw)
     return sp.asinh(raw, evaluate=False)
@@ -1485,6 +1622,12 @@ def _prime_powers(n: int) -> PrimePowers | None:
             else:
                 return None
     return sorted((int(prime), int(power)) for prime, power in found.items())
+
+
+def as_whole(raw: Raw) -> Raw:
+    """A decimal with a whole value as that whole number, for factor; others as they are."""
+    whole = isinstance(raw, sp.Float) and abs(raw) < 10**12 and raw == int(raw)
+    return sp.Integer(int(raw)) if whole else raw
 
 
 def prime_factors(raw: Raw) -> tuple[int, PrimePowers, PrimePowers] | None:
@@ -1894,7 +2037,7 @@ def _family(found: Raw, variable: Raw) -> Raw | None:
         # A lone family is written about 0, multiplied out: `x=2·n1·π-π/2` for sin(x)=-1
         # (emulator run 9, R9-A6), `x=n1·π+π/4` for tan(x)=1.
         ((offset, step),) = merged
-        family = sp.expand(_offset_about_zero(offset, step) + step * counter)
+        family = _parts_apart(sp.expand(_offset_about_zero(offset, step) + step * counter))
         return sp.Eq(variable, family, evaluate=False)
     return sp.Or(
         *[
@@ -1902,6 +2045,19 @@ def _family(found: Raw, variable: Raw) -> Raw | None:
             for offset, step in _offsets_from_nearest(merged)
         ]
     )
+
+
+def _parts_apart(raw: Raw) -> Raw:
+    """A complex family's real part, then its imaginary part in one bracket:
+    `ln(2)/2+(2·n1·π+π/4)·ⅈ` for ⅇ^z=1+ⅈ (emulator run 13, AC1)."""
+    terms = sp.Add.make_args(raw)
+    imaginary = [term for term in terms if term.has(sp.I)]
+    if len(imaginary) < 2:  # noqa: PLR2004 (nothing to collect)
+        return raw
+    bracket = sp.Add(*(sp.expand(term / sp.I) for term in imaginary))
+    if bracket.has(sp.I):
+        return raw
+    return sp.Add(*(t for t in terms if not t.has(sp.I)), sp.Mul(bracket, sp.I, evaluate=False))
 
 
 def _offsets_from_nearest(families: list[tuple[Raw, Raw]]) -> list[tuple[Raw, Raw]]:
@@ -2419,19 +2575,9 @@ def substitute(raw: Raw, variable: Raw, value: Raw) -> Raw:
     return raw.subs(variable, value)
 
 
-def unbounded_at(raw: Raw, variable: Raw, points: tuple[Raw, ...]) -> bool:
-    """Whether `raw` has no finite value at one of the `points` (a numeric one): the slope
-    of `√(1-x²)` at 1, for arcLen."""
-    for point in points:
-        if not isinstance(point, sp.Expr) or point.free_symbols:
-            continue
-        try:
-            value = sp.simplify(raw.subs(variable, point))
-        except TypeError, ValueError:
-            continue
-        if value.has(sp.zoo, sp.oo, -sp.oo, sp.nan):
-            return True
-    return False
+def has_circular_measure(raw: Raw) -> bool:
+    """Whether a value has π or an inverse trigonometric function in it, for arcLen."""
+    return raw.has(sp.pi, sp.asin, sp.acos, sp.atan)
 
 
 def _polynomial_denominator(raw: Raw) -> Raw:
@@ -3647,17 +3793,92 @@ def nearby_fraction(raw: Raw, tolerance: float) -> Raw:
 def polar_parts(raw: Raw) -> tuple[Raw, Raw]:
     """(modulus, argument in radians) of a complex number. An argument with no exact value is
     written from the imaginary axis, `π/2-tan⁻¹(3/4)` for 3+4ⅈ, as the device writes it."""
-    argument = sp.arg(raw)
-    real, imaginary = raw.as_real_imag()
-    if argument.has(sp.atan) and imaginary.is_nonzero:
-        argument = sp.sign(imaginary) * sp.pi / 2 - sp.atan(real / imaginary)
-    return sp.Abs(raw), argument
+    return sp.Abs(raw), _from_the_side(sp.arg(raw), *raw.as_real_imag())
+
+
+def _from_the_side(angle: Raw, x: Raw, y: Raw) -> Raw:
+    """The direction of (x, y), when it has no exact value, from the y axis: the device writes
+    `π/2-tan⁻¹(1/2)` for [1,2] (Catalog run 9) and `sign(y)·π/2-tan⁻¹(x/y)` for letters."""
+    letters = angle.has(sp.atan2)
+    if (letters or angle.has(sp.atan)) and not y.is_zero and (letters or y.is_nonzero):
+        return sp.sign(y) * sp.pi / 2 - sp.atan(sp.radsimp(x / y))
+    return angle
 
 
 def polar_number(modulus: Raw, argument: Raw) -> Raw:
     """`(r∠θ)`, θ in radians: exact as a+bⅈ where the angle is a known one, else `r·ⅇ^(ⅈ·θ)`."""
     turned = sp.exp(sp.I * argument)
     return modulus * turned if turned.has(sp.exp) else sp.expand(modulus * turned)
+
+
+# ---- units (`core/units.py`) ------------------------------------------------------------------
+
+
+def unit_symbol(name: str) -> Raw:
+    return sp.Symbol(name, positive=True)
+
+
+def quantity(size: Fraction, powers: Sequence[int], *, exact: bool) -> Raw:
+    """`size` base units to `powers`: a decimal unless `exact`, as on the device, where `3_m` is
+    `3.·_m` (emulator check 5, D32)."""
+    number = sp.Rational(size.numerator, size.denominator)
+    names = zip(units.BASE, powers, strict=True)
+    product = sp.Mul(*(unit_symbol(name) ** power for name, power in names if power))
+    return (number if exact else sp.Float(number, 15)) * product
+
+
+def _units_in(raw: Raw) -> set[Raw]:
+    return {s for s in getattr(raw, "free_symbols", ()) if s.name.startswith("_")}
+
+
+def has_units(raw: Raw) -> bool:
+    return bool(_units_in(raw))
+
+
+def without_units(raw: Raw) -> Raw:
+    """`raw` with each unit taken as 1, to see what else is in it."""
+    return raw.subs(dict.fromkeys(_units_in(raw), 1))
+
+
+def units_agree(raw: Raw) -> bool:
+    """Whether every sum in `raw` adds like quantities; a variable may stand for anything."""
+    for total in raw.atoms(sp.Add) if has_units(raw) else ():
+        kinds = {
+            term.as_independent(*_units_in(total), as_Add=False)[1]
+            for term in total.args
+            if not (term.free_symbols - _units_in(total))
+        }
+        if len(kinds) > 1:
+            return False
+    return True
+
+
+def in_named_unit(raw: Raw) -> Raw:
+    """A quantity in the one named unit that fits it exactly: `_kg·_m/_s²` is `_N`."""
+    if not isinstance(raw, sp.Mul):
+        return raw
+    size, unit = raw.as_independent(*_units_in(raw), as_Add=False)
+    powers = unit.as_powers_dict()
+    name = units.NAMED.get(tuple(powers.get(unit_symbol(base), 0) for base in units.BASE))
+    if name is None or len(powers) != sum(unit_symbol(base) in powers for base in units.BASE):
+        return raw
+    return size * unit_symbol(name)
+
+
+def quotient(left: Raw, right: Raw) -> Raw:
+    return left / right
+
+
+def is_sum(raw: Raw) -> bool:
+    return raw.is_Add
+
+
+def exact_fraction(raw: Raw) -> Fraction | None:
+    """A real number as a fraction (a decimal's own value), or None."""
+    number = raw if raw.is_Rational else raw.evalf(15)
+    if not number.is_Float and not number.is_Rational:
+        return None
+    return Fraction(str(number)) if number.is_finite else None
 
 
 def names_in(raw: Raw) -> set[str]:
@@ -3676,11 +3897,18 @@ def rectangular(raw: Raw) -> Raw:
 
 def _azimuth(x: Raw, y: Raw) -> Raw:
     """The angle round from the x-axis; 0 for a vector with no length across it."""
-    return sp.Integer(0) if x.is_zero and y.is_zero else sp.atan2(y, x)
+    return sp.Integer(0) if x.is_zero and y.is_zero else _from_the_side(sp.atan2(y, x), x, y)
 
 
 def cylindrical(x: Raw, y: Raw) -> tuple[Raw, Raw]:
-    return sp.sqrt(x**2 + y**2), _azimuth(x, y)
+    return _length(x, y), _azimuth(x, y)
+
+
+def _length(*parts: Raw) -> Raw:
+    """√(x²+y²…), with sin² and cos² of one angle taken together: a vector typed with an angle
+    that has no exact sine has its own length back."""
+    square = sp.Add(*(part**2 for part in parts))
+    return sp.sqrt(sp.trigsimp(square) if square.has(sp.sin) and square.has(sp.cos) else square)
 
 
 def polar_point(length: Raw, turn: Raw) -> tuple[Raw, Raw]:
@@ -3688,7 +3916,7 @@ def polar_point(length: Raw, turn: Raw) -> tuple[Raw, Raw]:
 
 
 def spherical(x: Raw, y: Raw, z: Raw) -> tuple[Raw, Raw, Raw]:
-    radius = sp.sqrt(x**2 + y**2 + z**2)
+    radius = _length(x, y, z)
     return radius, _azimuth(x, y), sp.Integer(0) if radius.is_zero else sp.acos(z / radius)
 
 
@@ -3781,6 +4009,30 @@ def _has_trig_power(raw: Raw, *, even: bool = False) -> bool:
         and (power.exp.is_even or not even)
         for power in raw.atoms(sp.Pow)
     )
+
+
+def squares_joined(raw: Raw) -> Raw:
+    """`a·sin(u)²+a·cos(u)²` as `a`, anywhere in a result (corpus m4.trig.inverse-and-solve).
+    Nothing else changes: `1-cos(x)²` stays as it is."""
+    if not (isinstance(raw, sp.Basic) and raw.has(sp.sin) and raw.has(sp.cos)):
+        return raw
+    return raw.replace(lambda part: isinstance(part, sp.Add), _join_squares)
+
+
+def _join_squares(total: Raw) -> Raw:
+    terms = list(sp.Add.make_args(total))
+    found: dict[tuple[Raw, Raw], Raw] = {}  # what multiplies each cos(u)², by it and u
+    for term in terms:
+        for factor in sp.Mul.make_args(term):
+            if isinstance(factor, sp.Pow) and factor.exp == 2 and isinstance(factor.base, sp.cos):  # noqa: PLR2004
+                found[(term / factor, factor.base.args[0])] = term
+    for (rest, angle), cosine in found.items():
+        sine = rest * sp.sin(angle) ** 2
+        if cosine in terms and sine in terms:
+            terms.remove(cosine)
+            terms.remove(sine)
+            terms.append(rest)
+    return sp.Add(*terms)
 
 
 def _has_pythagorean_pair(raw: Raw) -> bool:
@@ -3897,13 +4149,25 @@ def _fourier_of_waves(expression: Raw, variable: Raw, parameter: Raw, b: Raw) ->
 def numerator_denominator(raw: Raw) -> tuple[Raw, Raw]:
     """`getNum` and `getDenom`: over a reduced common denominator, the numerator expanded and
     the denominator factored (emulator run 12, AN1: `getDenom(x/(x+1)+2/x)` is `x·(x+1)`),
-    unless it has a decimal in it: SymPy would give `1.5·x·(0.33333333·x+1.)` (batch review)."""
+    unless it has a decimal in it: then the leading number is divided out of both, so
+    `1/(2.5x²-2.5)` is 0.4 over `x²-1.` (run 13, AP44)."""
     numerator, denominator = sp.fraction(sp.together(raw))
     common = sp.gcd(numerator, denominator)
     denominator = sp.cancel(denominator / common)
+    numerator = sp.cancel(numerator / common)
     if not denominator.has(sp.Float):
-        denominator = sp.factor(denominator)
-    return sp.cancel(numerator / common), denominator
+        return numerator, sp.factor(denominator)
+    if symbols := sorted(denominator.free_symbols, key=str):
+        with contextlib.suppress(sp.PolynomialError):
+            leading = sp.Poly(denominator, *symbols).LC()
+            scaled = sp.expand(denominator / leading)
+            whole = {one: 1 for one in scaled.atoms(sp.Float) if float(one) == 1}
+            terms = [
+                term.xreplace(whole) if term.free_symbols else term
+                for term in sp.Add.make_args(scaled)
+            ]
+            return sp.expand(numerator / leading), sp.Add(*terms)
+    return numerator, denominator
 
 
 def denominator_has_variables(raw: Raw) -> bool:
@@ -4060,17 +4324,17 @@ def _size(raw: Raw) -> float:
 _HYPERBOLIC = (sp.sinh, sp.cosh, sp.tanh, sp.coth, sp.sech, sp.csch)
 
 
-def rewritten(raw: Raw, target: str, *, real: bool = False) -> Raw:
+def rewritten(raw: Raw, target: str) -> Raw:
     """`▶exp`, `▶sin` and `▶cos`, as the emulator gives them (run 12, AN6).
 
-    ▶exp writes hyperbolic functions with ⅇ, and trigonometric ones too unless `real` (Real
-    mode): there `sin(x)▶exp` stays `sin(x)`. ▶sin writes tan, cot, sec and csc with sin and
+    ▶exp writes hyperbolic functions with ⅇ and leaves trigonometric ones, in Rectangular mode
+    too (run 13, AP2). ▶sin writes tan, cot, sec and csc with sin and
     cos and an even power of cos with sin (`cos(x)^2▶sin` is `1-sin(x)^2`, as the Reference
     Guide's example has it); ▶cos the other way about. A term that keeps a cos (a sin for
     ▶cos) is left as it was: `tan(x)▶sin` is `tan(x)`. A denominator is written with its
     highest power positive: `sec(x)^2▶sin` is `-1/(sin(x)^2-1)`."""
     if target == "exp":
-        return raw.rewrite(list(_HYPERBOLIC), sp.exp) if real else raw.rewrite(sp.exp)
+        return raw.rewrite(list(_HYPERBOLIC), sp.exp)
     gone, kept = (sp.cos, sp.sin) if target == "sin" else (sp.sin, sp.cos)
 
     def even_power(node: Raw) -> bool:
@@ -4313,3 +4577,266 @@ def hypergeometric_term(k: int, drawn: int, marked: int, size: int) -> Raw:
         return sp.Integer(0)
     ways = math.comb(marked, k) * math.comb(size - marked, drawn - k)
     return sp.Rational(ways, math.comb(size, drawn))
+
+
+# ---- more matrices, series and logarithms (the TI-Nspire's Advanced and Series menus) ----------
+
+
+def characteristic_polynomial(rows: list[list[Raw]], variable: Raw) -> Raw:
+    """det(λ·I-A) with `variable` for λ, multiplied out."""
+    return sp.expand(polynomial_value(sp.Matrix(rows).charpoly().all_coeffs(), variable))
+
+
+def characteristic_at_matrix(rows: list[list[Raw]], point: list[list[Raw]]) -> list[list[Raw]]:
+    """The characteristic polynomial of one matrix worked out at another, by Horner's rule."""
+    matrix = sp.Matrix(point)
+    unit = sp.eye(matrix.rows)
+    total = sp.zeros(matrix.rows)
+    for coefficient in sp.Matrix(rows).charpoly().all_coeffs():
+        total = total * matrix + coefficient * unit
+    return total.applyfunc(sp.expand).tolist()
+
+
+type Rows = list[list[Raw]]
+
+
+def lu_with_pivoting(rows: Rows, tolerance: Raw | None = None) -> tuple[Rows, Rows, Rows]:
+    """L, U and P with L·U = P·matrix: L has ones on its diagonal, and down each column the row
+    with the largest entry in size is swapped up (partial pivoting, as the Nspire's LU does).
+    An entry with a variable in it is taken as larger than 0 and smaller than any number."""
+    upper = sp.Matrix(rows)
+    smallest = _ref_tolerance(upper, tolerance)
+    if smallest is not None:
+        upper = upper.applyfunc(sp.N)
+    height, width = upper.shape
+    lower, order = sp.eye(height), sp.eye(height)
+    top = 0
+    for column in range(width):
+        if top >= height:
+            break
+        sizes = [(_size(upper[row, column]), row) for row in range(top, height)]
+        largest = max(size for size, _ in sizes)
+        rows_with_it = [row for size, row in sizes if size == largest]
+        # of entries with a variable in them the last is taken, as the Reference Guide has it
+        pivot = rows_with_it[-1 if upper[rows_with_it[0], column].free_symbols else 0]
+        if largest <= (smallest or 0):
+            top += 1
+            continue
+        if pivot != top:
+            upper.row_swap(top, pivot)
+            order.row_swap(top, pivot)
+            for earlier in range(top):
+                lower[top, earlier], lower[pivot, earlier] = (
+                    lower[pivot, earlier],
+                    lower[top, earlier],
+                )
+        for row in range(top + 1, height):
+            factor = sp.simplify(upper[row, column] / upper[top, column])
+            lower[row, top] = factor
+            upper[row, :] = (upper[row, :] - factor * upper[top, :]).applyfunc(sp.simplify)
+            upper[row, column] = sp.Integer(0)
+        top += 1
+    return lower.tolist(), upper.tolist(), order.tolist()
+
+
+def orthogonal_factors(rows: Rows, tolerance: Raw | None = None) -> tuple[Rows, Rows]:
+    """Q, square with columns of length 1 at right angles, and R, upper triangular, with
+    Q·R = matrix, by Gram-Schmidt. A column that depends on the ones before it gives 0 on R's
+    diagonal, and Q is filled up with any columns at right angles to the rest, each with its
+    first nonzero entry positive."""
+    matrix = sp.Matrix(rows)
+    smallest = _ref_tolerance(matrix, tolerance)
+    if smallest is not None:
+        matrix = matrix.applyfunc(sp.N)
+    height, width = matrix.shape
+    columns: dict[int, Raw] = {}
+
+    def left_over(vector: Raw) -> tuple[Raw, Raw]:
+        """What is left of a vector at right angles to the columns so far, and its length."""
+        for _ in range(1 if smallest is None else 2):  # twice, to clear a decimal's rounding
+            for unit in columns.values():
+                vector = vector - unit * unit.dot(vector)
+        vector = vector.applyfunc(sp.simplify)
+        return vector, sp.sqrt(sp.simplify(vector.dot(vector)))
+
+    for column in range(min(height, width)):
+        rest, length = left_over(matrix[:, column])
+        if _size(length) > (smallest or 0):
+            columns[column] = (rest / length).applyfunc(sp.simplify)
+    for column in (c for c in range(height) if c not in columns):
+        for axis in range(height):
+            rest, length = left_over(sp.eye(height)[:, axis])
+            if _size(length) > (1e-9 if smallest is not None else 0):
+                unit = (rest / length).applyfunc(sp.simplify)
+                first = next(entry for entry in unit if _size(entry) > 1e-12)  # noqa: PLR2004
+                columns[column] = -unit if first.is_negative else unit
+                break
+    q = sp.Matrix.hstack(*(columns[c] for c in range(height)))
+    r = sp.zeros(height, width)
+    for row in range(height):
+        for column in range(row, width):
+            entry = sp.simplify(q[:, row].dot(matrix[:, column]))
+            r[row, column] = (
+                sp.Float(0)
+                if smallest is not None and _size(entry) <= max(smallest, 1e-12)
+                else entry
+            )
+    return q.tolist(), r.tolist()
+
+
+_MOST_SERIES_TERMS = 24  # how far a series is taken to find its first terms
+
+
+def _moved_to_zero(expression: Raw, variable: Raw, point: Raw) -> tuple[Raw, Raw, Raw]:
+    """`expression` in a small positive t, t itself, and what t stands for: the distance from
+    the point, or 1/variable for a point at infinity."""
+    small = sp.Dummy("t", positive=True)
+    if point in (sp.oo, -sp.oo):
+        sign = 1 if point == sp.oo else -1
+        return expression.subs(variable, sign / small), small, sign / variable
+    return expression.subs(variable, point + small), small, variable - point
+
+
+def _series_terms(moved: Raw, small: Raw, order: Raw) -> list[tuple[Raw, Raw]] | None:
+    """The terms c·t^k of an expression in t up to t^order, as (k, c), lowest power first; None
+    if it has no such series (an essential singularity)."""
+    count = max(1, int(sp.ceiling(order)) + 1)
+    while count <= _MOST_SERIES_TERMS + abs(int(sp.ceiling(order))):
+        try:
+            found = sp.series(moved, small, 0, count)
+        except ValueError, TypeError, NotImplementedError, sp.PoleError, AttributeError:
+            return None
+        rest = found.getO()
+        if rest is None or sp.simplify(sp.O(small**order, small).contains(rest)) is sp.true:
+            break
+        count += 2
+    terms: dict[Raw, Raw] = {}
+    for term in sp.Add.make_args(sp.expand(found.removeO())):
+        if term == 0:
+            continue
+        coefficient, power = term.as_independent(small, as_Add=False)
+        exponent = sp.powsimp(power).as_base_exp()[1] if power != 1 else sp.Integer(0)
+        base = sp.powsimp(power).as_base_exp()[0] if power != 1 else small
+        if base != small or not exponent.is_Rational:
+            return None  # a logarithm of t, or t inside another function
+        if exponent <= order:
+            terms[exponent] = terms.get(exponent, sp.Integer(0)) + coefficient
+    return sorted((k, c) for k, c in terms.items() if c != 0)
+
+
+def generalized_series(expression: Raw, variable: Raw, order: Raw, point: Raw) -> Raw | None:
+    """The power series about `point` up to degree `order`, with negative and fractional powers;
+    None if there is none."""
+    moved, small, distance = _moved_to_zero(expression, variable, point)
+    terms = _series_terms(moved, small, order)
+    if terms is None:
+        return None
+    return sp.Add(*(c * distance**k for k, c in terms))
+
+
+def dominant_term(expression: Raw, variable: Raw, point: Raw) -> Raw | None:
+    """The term of the power series about `point` that matters most near it; None if there is no
+    such series."""
+    if variable not in expression.free_symbols:
+        return expression
+    moved, small, distance = _moved_to_zero(expression, variable, point)
+    for order in range(1, _MOST_SERIES_TERMS, 4):
+        terms = _series_terms(moved, small, sp.Integer(order))
+        if terms is None:
+            return None
+        if terms:
+            power, coefficient = terms[0]
+            return coefficient * distance**power
+    return None
+
+
+def logarithms_in(raw: Raw, base: Raw | None) -> Raw:
+    """The logarithms of an expression as calls to a function called `ln`, or `log` with the
+    base, for `▶ln` and `▶logbase`: SymPy itself would put the usual form back."""
+
+    if base is None:
+        return raw.replace(
+            lambda part: isinstance(part, sp.log),
+            lambda part: undefined_function("ln", (part.args[0],)),
+        )
+    in_base: dict[Raw, Raw] = {}
+    for part in raw.atoms(sp.log):
+        argument = part.args[0]
+        in_base[part] = sp.Dummy() if argument != base else sp.Integer(1)
+    # ln(a) is log(a,b)·ln(b); where the factors ln(b) do not cancel they are 1/log(ⅇ,b)
+    scale = sp.Dummy(positive=True)
+    changed = sp.simplify(raw.xreplace({part: new * scale for part, new in in_base.items()}))
+    changed = changed.subs(scale, 1 / CommonLog(sp.E, base))
+    back = {new: CommonLog(part.args[0], base) for part, new in in_base.items() if new != 1}
+    return changed.xreplace(back)
+
+
+def polar_angle(x: Raw, y: Raw, quarter: Raw | None = None) -> Raw:
+    """The angle round from the x-axis to (x,y), in radians. With a variable, and a quarter
+    turn in the document's unit, `90·sign(y)-tan⁻¹(x/y)` (Catalog run 9, `R▶Pθ`)."""
+    if quarter is not None:
+        return quarter * sp.sign(y) - sp.atan(x / y)
+    return sp.nan if x.is_zero and y.is_zero else sp.atan2(y, x)
+
+
+def is_rational(raw: Raw) -> bool:
+    return bool(raw.is_Rational)
+
+
+def is_infinite(raw: Raw) -> bool:
+    return raw in (sp.oo, -sp.oo)
+
+
+def central_quotient(ahead: Raw, behind: Raw, step: Raw) -> Raw:
+    """(f(x+h)-f(x-h))/(2h); a polynomial multiplied out, so `centralDiff(x^2,x)` is `2.·x`."""
+    top = ahead - behind
+    if top.is_polynomial():
+        return (sp.expand(top) / (2 * step)).expand()
+    return top / (2 * step)
+
+
+def numbers_at(expressions: list[Raw], symbols: list[Raw], values: list[float]) -> list[float]:
+    """Expressions as real numbers with the symbols given values; a ValueError when one is not
+    a real number there."""
+    places = dict(zip(symbols, (sp.Float(value, 15) for value in values), strict=True))
+    found: list[float] = []
+    for expression in expressions:
+        number = real_float(sp.N(expression.xreplace(places)))
+        if number is None or not math.isfinite(number):
+            raise ValueError(expression)
+        found.append(number)
+    return found
+
+
+def complex_polynomial_roots(expression: Raw, variable: Raw) -> list[Raw]:
+    """Every root of a polynomial, repeated by multiplicity: the real ones first, then the pairs
+    `a-bⅈ, a+bⅈ` by real part. Roots with no exact form are decimals."""
+    polynomial = sp.Poly(expression, variable)
+    exact = sp.roots(polynomial)
+    if sum(exact.values()) == polynomial.degree():
+        found = [root for root, times in exact.items() for _ in range(times)]
+        found = [sp.expand(root, complex=True) for root in found]
+    else:
+        found = polynomial.nroots(n=15, maxsteps=200)
+
+    def place(root: Raw) -> tuple[bool, float, float, float]:
+        number = complex(sp.N(root))
+        size = abs(number.imag)
+        real = size < 1e-12  # noqa: PLR2004
+        return (not real, round(number.real, 9), round(size, 9), 0.0 if real else number.imag)
+
+    return found if polynomial.free_symbols_in_domain else sorted(found, key=place)
+
+
+def solution_values(condition: Raw, variables: list[Raw]) -> list[Raw] | None:
+    """The right sides of `x=a or x=b`, or of `x=a and y=b or …` in the order of the
+    variables; None when a part is not such an equation."""
+    clauses = condition.args if isinstance(condition, sp.Or) else (condition,)
+    found: list[Raw] = []
+    for clause in clauses:
+        parts = clause.args if isinstance(clause, sp.And) else (clause,)
+        if not all(isinstance(part, sp.Eq) and part.lhs in variables for part in parts):
+            return None
+        values = {part.lhs: part.rhs for part in parts}
+        found.extend(values[variable] for variable in variables if variable in values)
+    return _sorted_roots(found) if len(variables) == 1 else found

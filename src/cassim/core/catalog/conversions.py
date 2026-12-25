@@ -1,14 +1,15 @@
 """Conversions (`x▶Base16`, `x▶Polar`, ...), `string`, `expr`, `list▶mat` and `mat▶list`."""
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from dataclasses import replace
 
-from cassim.core import angles, ast, errors
-from cassim.core.catalog.registry import Host, conversion, eager
+from cassim.core import angles, ast, errors, units
+from cassim.core.catalog.registry import Host, conversion, eager, lazy
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
 from cassim.core.parser import parse
-from cassim.core.settings import Angle, Domain, VectorFormat
+from cassim.core.settings import Angle, Base, Calc, VectorFormat
 from cassim.core.valueops import (
     list_of,
     map_value,
@@ -18,7 +19,7 @@ from cassim.core.valueops import (
     raw_rows,
     vector_parts,
 )
-from cassim.core.values import Expr, MatrixValue, Raw, Shown, Str, Value
+from cassim.core.values import Expr, ListValue, MatrixValue, Raw, Shown, Str, Value
 
 _WORD_BITS = 64
 _ATOM = re.compile(r"-?[\w.ⅇⅈπ∞]+")
@@ -46,26 +47,47 @@ def _integer(value: Value) -> int:
     return number
 
 
-def _based(value: Value, prefix: str, base: str) -> Value:
-    number = _integer(value)
-    # A negative number is shown as its 64-bit two's complement.
-    unsigned = number + (1 << _WORD_BITS) if number < 0 else number
-    return Shown(Expr(cas.integer(number)), prefix + format(unsigned, base).upper())
+_BASES = {Base.HEX: ("0h", "X"), Base.BINARY: ("0b", "b")}
+
+
+def _based(host: Host, value: Value, base: Base, *, strict: bool) -> Value:
+    """A whole number of up to 64 bits (`cas.signed_word`) in hexadecimal or binary, a negative
+    one as its two's complement; and each one in a list or matrix. Anything else is an error
+    when `strict` (▶Base16), and is otherwise left as it is (the Base setting)."""
+    if isinstance(value, ListValue):
+        return ListValue(tuple(_based(host, item, base, strict=strict) for item in value.items))
+    if isinstance(value, MatrixValue):
+        rows = [[_based(host, cell, base, strict=strict) for cell in row] for row in value.rows]
+        text = ";".join(",".join(host.text(cell) for cell in row) for row in rows)
+        return Shown(value, f"[{text}]")
+    if not strict and (not isinstance(value, Expr) or cas.integer_value(value.raw) is None):
+        return value
+    number = cas.signed_word(_integer(value))
+    prefix, letter = _BASES[base]
+    written = prefix + format(number % (1 << _WORD_BITS), letter)
+    return Shown(Expr(cas.integer(number)), written)
 
 
 @conversion("Base16")
 def to_hexadecimal(host: Host, value: Value, args: list[Value]) -> Value:
-    return _based(value, "0h", "x")
+    return _based(host, value, Base.HEX, strict=True)
 
 
 @conversion("Base2")
 def to_binary(host: Host, value: Value, args: list[Value]) -> Value:
-    return _based(value, "0b", "b")
+    return _based(host, value, Base.BINARY, strict=True)
 
 
 @conversion("Base10")
 def to_decimal_base(host: Host, value: Value, args: list[Value]) -> Value:
-    return Expr(cas.integer(_integer(value)))
+    return map_value(lambda item: Expr(cas.integer(_integer(item))), value)
+
+
+def _in_base(host: Host, value: Value) -> Value:
+    """A result as the document's Base shows it. Only the display changes; fractions, decimals
+    and expressions keep their decimal numbers (a guess: `simulator-todo.md`, BP)."""
+    base = host.settings.base
+    return value if base is Base.DECIMAL else _based(host, value, base, strict=False)
 
 
 # ---- decimals and fractions ------------------------------------------------------------------
@@ -154,6 +176,17 @@ def _exponential_form(host: Host, modulus: Raw, argument: Raw) -> str:
     return f"{text}*({size})" if modulus.is_Add else f"{text}*{size}"
 
 
+def _written(host: Host, value: Value, write: Callable[[Callable[[Raw], str]], str]) -> Shown:
+    """`value` as `write` has it, given how to write each part; and the same with its parts as
+    decimals, which ctrl+Enter shows."""
+    decimal = replace(host.settings, calc=Calc.APPROXIMATE)
+    return Shown(
+        value,
+        write(lambda raw: _show(host, raw)),
+        decimal=(write(lambda raw: host.text(Expr(cas.finish(raw, decimal)))), ""),
+    )
+
+
 def polar_form(value: Expr, host: Host) -> Value:
     """A complex number written as `r*ⅇ^(ⅈ*θ)`, or `(r∠θ)` when the angle is not in radians,
     with the host's settings."""
@@ -164,19 +197,64 @@ def polar_form(value: Expr, host: Host) -> Value:
     modulus, argument = cas.polar_parts(value.raw)
     if settings.angle is Angle.RADIAN:
         # Finish the two parts, but not their product, which would turn back into a+bⅈ.
-        text = _exponential_form(
-            host, cas.finish(modulus, settings), cas.finish(argument, settings)
-        )
-    else:
-        turned = angles.from_radians(argument, settings.angle)
-        # the quarter turn first, as the device writes it: `(5∠90-tan⁻¹(3/4))`
-        angle = re.sub(r"^-([^+]*)\+(\d+)$", r"\2-\1", _show(host, turned))
-        text = f"({_show(host, modulus)}∠{angle})"
-    return Shown(value, text)
+        texts = [
+            _exponential_form(host, cas.finish(modulus, each), cas.finish(argument, each))
+            for each in (settings, replace(settings, calc=Calc.APPROXIMATE))
+        ]
+        return Shown(value, texts[0], decimal=(texts[1], ""))
+    turned = angles.from_radians(argument, settings.angle)
+    return _written(host, value, lambda show: f"({show(modulus)}∠{_quarter_first(show(turned))})")
+
+
+def _quarter_first(angle: str) -> str:
+    """The quarter turn first, as the device writes it: `90-tan⁻¹(3/4)`, `π/2-tan⁻¹(1/2)`."""
+    return re.sub(r"^-([^+]*)\+(\d+|π/2)$", r"\2-\1", angle)
+
+
+def is_turned(node: ast.Expr) -> bool:
+    """Whether a vector's part is typed as an angle, `∠π/6`."""
+    return isinstance(node, ast.Unary) and node.op == "∠"
+
+
+def rectangular_parts(host: Host, parts: Sequence[ast.Expr]) -> list[Raw]:
+    """x, y (and z) of a vector typed with angles, in the document's angle unit: polar `[r,∠θ]`,
+    cylindrical `[r,∠θ,z]` or spherical `[r,∠θ,∠φ]`, φ from the z axis (Catalog run 9)."""
+    turned = [is_turned(part) for part in parts]
+    if turned not in ([False, True], [False, True, False], [False, True, True]):
+        raise TIError(errors.DATA_TYPE)
+    length, turn, *rest = (
+        angles.to_radians(raw_of(host.expr(part.operand)), host.settings.angle)
+        if isinstance(part, ast.Unary) and part.op == "∠"
+        else raw_of(host.expr(part))
+        for part in parts
+    )
+    if turned[-1] and rest:
+        height, across = cas.polar_point(length, rest[0])
+        return [*cas.polar_point(across, turn), height]
+    return [*cas.polar_point(length, turn), *rest]
+
+
+_PLANE_VECTOR_PARTS = 2
 
 
 @conversion("Polar")
 def to_polar(host: Host, value: Value, args: list[Value]) -> Value:
+    """A complex number, or a vector of two parts as `[r ∠θ]`; the vector itself is unchanged."""
+    if _is_vector(value):
+        parts = vector_parts(value)
+        if len(parts) != _PLANE_VECTOR_PARTS:
+            raise TIError(errors.DIMENSION_MISMATCH)
+        assert isinstance(value, MatrixValue)
+        radius, turn = cas.cylindrical(*parts)
+        turned = angles.from_radians(turn, host.settings.angle)
+        origin = all(part.is_zero for part in parts)
+        column = len(value.rows) > 1
+
+        def write(show: Callable[[Raw], str]) -> str:
+            direction = "R▶Pθ(0,0)" if origin else _quarter_first(show(turned))
+            return f"[{(';' if column else ' ').join((show(radius), '∠' + direction))}]"
+
+        return _written(host, value, write)
     return map_value(lambda v: polar_form(Expr(raw_of(v)), host), value)
 
 
@@ -185,17 +263,67 @@ def to_rectangular(host: Host, value: Value, args: list[Value]) -> Value:
     return map_value(lambda v: Expr(cas.rectangular(raw_of(v))), value)
 
 
-def asks_for_parts(line: ast.Line) -> bool:
-    """Whether the entry ends in ▶Rect: a vector is then shown by its parts, whatever the
-    Vector format."""
+def as_set(host: Host, line: ast.Line, value: Value, *, based: bool) -> Value:
+    """`line`'s result as the document's Vector format and, when `based`, its Base show it."""
+    conversion = _last_conversion(line)
+    if host.syntax.units:
+        value = map_value(_in_named_unit, value)
+    if conversion != "rect":
+        value = _in_vector_format(host, value)
+    return _in_base(host, value) if based and conversion != "base10" else value
+
+
+def _in_named_unit(value: Value) -> Value:
+    if not isinstance(value, Expr) or not cas.has_units(value.raw):
+        return value
+    return Expr(cas.in_named_unit(value.raw))
+
+
+def _converted_temperature(host: Host, args: tuple[ast.Expr, ...], *, difference: bool) -> Value:
+    """`tmpCnv(100_°C,_°F)` is `212.·_°F` (Catalog run 9, part F)."""
+    value, target = args
+    end = target.text if isinstance(target, ast.Name) else ""
+    quantity = raw_of(host.expr(value))
+    # 0_°C is 0 by the time it is worked out: its unit is only in what was typed
+    zero = cas.exact_fraction(quantity) == 0
+    named = set(ast.names_used(value)) if zero else cas.names_in(quantity)
+    start = next((name for name in units.TEMPERATURES if name in named), "")
+    if not start or end not in units.TEMPERATURES:
+        raise TIError(errors.INVALID_UNITS)
+    number = quantity if zero else cas.quotient(quantity, cas.unit_symbol(start))
+    number = cas.exact_fraction(number)
+    if number is None:
+        raise TIError(errors.INVALID_UNITS)
+    answer = units.converted_temperature(number, start, end, difference=difference)
+    exact = host.settings.calc == Calc.EXACT
+    return Expr(cas.quantity(answer, (0,) * len(units.BASE), exact=exact) * cas.unit_symbol(end))
+
+
+@lazy("tmpCnv", 2)
+def temperature(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    return _converted_temperature(host, args, difference=False)
+
+
+@lazy("ΔtmpCnv", 2)
+def temperature_difference(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    return _converted_temperature(host, args, difference=True)
+
+
+@lazy("deltaTmpCnv", 2)
+def temperature_difference_typed(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    """The keyboard's spelling of ΔtmpCnv."""
+    return _converted_temperature(host, args, difference=True)
+
+
+def _last_conversion(line: ast.Line) -> str:
+    """The conversion an entry ends in, in small letters: after ▶Rect a vector is shown by its
+    parts whatever the Vector format, and after ▶Base10 a number is decimal whatever the Base."""
     last: ast.Node | None = line.statements[-1] if line.statements else None
     if isinstance(last, ast.Assign | ast.Store):
         last = last.value
-    return (
-        isinstance(last, ast.Convert)
-        and isinstance(last.target, ast.Name)
-        and last.target.text.casefold() == "rect"
-    )
+    if isinstance(last, ast.Convert) and isinstance(last.target, ast.Name):
+        return last.target.text.casefold()
+    return ""
 
 
 def _is_vector(value: Value) -> bool:
@@ -223,24 +351,28 @@ def to_cylindrical(host: Host, value: Value, args: list[Value]) -> Value:
     radius, azimuth = cas.cylindrical(x, y)
     settings = host.settings
     turned = angles.from_radians(azimuth, settings.angle)
-    shown = [_show(host, radius), "∠" + _show(host, turned), _show(host, z)]
-    return Shown(value, _vector_row(shown))
+    return _written(
+        host,
+        value,
+        lambda show: _vector_row([show(radius), "∠" + _quarter_first(show(turned)), show(z)]),
+    )
 
 
 @conversion("Sphere")
 def to_spherical(host: Host, value: Value, args: list[Value]) -> Value:
     x, y, z = _three_parts(value)
     radius, azimuth, polar = cas.spherical(x, y, z)
-    settings = host.settings
-    shown = [
-        _show(host, radius),
-        "∠" + _show(host, angles.from_radians(azimuth, settings.angle)),
-        "∠" + _show(host, angles.from_radians(polar, settings.angle)),
-    ]
-    return Shown(value, _vector_row(shown))
+    turns = [angles.from_radians(turn, host.settings.angle) for turn in (azimuth, polar)]
+    return _written(
+        host,
+        value,
+        lambda show: _vector_row(
+            [show(radius), *("∠" + _quarter_first(show(turn)) for turn in turns)]
+        ),
+    )
 
 
-def in_vector_format(host: Host, value: Value) -> Value:
+def _in_vector_format(host: Host, value: Value) -> Value:
     """A result as the document's Vector format shows it: a one-row or one-column matrix of
     two or three parts by its length and angles. Only the display changes. Two parts are
     `[r ∠θ]` in both formats (a guess: `simulator-todo.md`, AS4)."""
@@ -255,14 +387,21 @@ def in_vector_format(host: Host, value: Value) -> Value:
     parts = [raw_of(cell) for cell in cells]
     angle = host.settings.angle
     if len(parts) == _SPACE_VECTOR_PARTS and vector is VectorFormat.SPHERICAL:
+        if all(part.is_zero for part in parts):
+            return value  # it has no direction (the device: "Non-real result", run 13, AS23)
         radius, *turns = cas.spherical(*parts)
         rest: list[Raw] = []
     else:
         radius, turn = cas.cylindrical(parts[0], parts[1])
         turns, rest = [turn], parts[2:]
+    written = [
+        "∠" + _quarter_first(_show(host, angles.from_radians(turn, angle))) for turn in turns
+    ]
+    if parts[0].is_zero and parts[1].is_zero:
+        written[0] = "∠R▶Pθ(0,0)"  # no direction in the plane, so no angle (run 13, AS23)
     shown = [
         _show(host, radius),
-        *("∠" + _show(host, angles.from_radians(turn, angle)) for turn in turns),
+        *written,
         *(_show(host, part) for part in rest),
     ]
     return Shown(value, f"[{';'.join(shown)}]" if column else _vector_row(shown))
@@ -315,8 +454,7 @@ def matrix_to_list(host: Host, args: list[Value]) -> Value:
 
 def _rewrite_as(target: str) -> Callable[[Host, Value, list[Value]], Value]:
     def run(host: Host, value: Value, args: list[Value]) -> Value:
-        real = host.settings.domain == Domain.REAL  # `sin(x)▶exp` stays (run 12, AN6)
-        return map_value(lambda v: Expr(cas.rewritten(raw_of(v), target, real=real)), value)
+        return map_value(lambda v: Expr(cas.rewritten(raw_of(v), target)), value)
 
     return run
 
@@ -324,3 +462,28 @@ def _rewrite_as(target: str) -> Callable[[Host, Value, list[Value]], Value]:
 conversion("exp")(_rewrite_as("exp"))
 conversion("sin")(_rewrite_as("sin"))
 conversion("cos")(_rewrite_as("cos"))
+
+
+def _logarithm_form(host: Host, value: Value, base: Raw | None) -> Value:
+    """An expression with its logarithms written in one base. Only the writing changes."""
+
+    def one(item: Value) -> Value:
+        raw = raw_of(item)
+        changed = cas.logarithms_in(raw, base)
+        return Shown(Expr(raw), host.text(Expr(changed)))
+
+    return map_value(one, value)
+
+
+@conversion("ln")
+def to_natural_logarithms(host: Host, value: Value, args: list[Value]) -> Value:
+    """`log(x,2)▶ln` is `ln(x)/ln(2)` (emulator check 6, run 12)."""
+    return _logarithm_form(host, value, None)
+
+
+@conversion("logbase")
+def to_logarithms_in_base(host: Host, value: Value, args: list[Value]) -> Value:
+    """`ln(x)▶logbase(2)` is `log(x,2)/log(ⅇ,2)`."""
+    if len(args) != 1:
+        raise TIError(errors.TOO_FEW_ARGUMENTS if not args else errors.TOO_MANY_ARGUMENTS)
+    return _logarithm_form(host, value, raw_of(args[0]))

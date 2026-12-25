@@ -12,6 +12,8 @@ CASSim aims to be close enough not to confuse a student or teacher (decision 002
 | The cobweb diagram's steps | EXE only | A Step button too, for a computer or a finger | check 6, AX8 |
 | Verify's marks | A right line is taken silently; a wrong one gives a message that it is not equivalent | ✓, ✗ or ? beside each line, with values where two lines differ, to help find the mistake; ? is for a step CASSim cannot settle | check 6, AY6 |
 | Conics' letters | In the equation (how they get values is to check, BH1) | A box for each letter, and a first window that shows the whole curve | simulator-todo BH1 |
+| The Summary Table's arrows | Right-angled hooks | Curves, which show whether the graph is concave up or down | check 6, AV14 |
+| G-Plot and G-Connect from a table | The graph above, the table still below | The graph alone, with the Graph Editor above it; ◆ ▸ Link shows a graph and its table together | check 6, AV15 |
 | CSV files | None on the calculator | Import and Export CSV under the Spreadsheet's File menu | decision 0033 |
 
 ## Noether (TI-Nspire)
@@ -23,7 +25,13 @@ CASSim aims to be close enough not to confuse a student or teacher (decision 002
 | Long press on a touch screen | No menu (mouse; touch not seen) | A long press opens the context menu, since a touch screen has no right-click | run 11 L9 |
 | A dragged curve's numbers | The plot label rounds shorter than the entry line (`15.5` beside `15.49`); a dragged line's constant moves only in steps of 0.01 | One rounding for both, finer steps in a narrow window, so small moves still show | run 11 P2 |
 | The typed-bound box at the bottom edge | Clipped or hidden | Kept on the plot, so it is never cut off | run 11 P7 |
+| Equal answers written another way | `angle(3-4ⅈ)` is `(2·tan⁻¹(3/4)-π)/2`; `(3+4ⅈ)·t` is `3·t+4·t·ⅈ`; `x+y+h` keeps its order; ▶sin and ▶cos rewrite a whole sum over one denominator | `-tan⁻¹(4/3)`; `t·(3+4·ⅈ)`; `x+h+y`; each term rewritten alone. The values are equal, and correctness is judged by value | run 13 AS22, AC2, AC3, AP1 |
+| `+` and `·` on strings | `"x"+"y"` is `"y"+"x"`, left unevaluated | An error: `&` joins strings, and a sum of two is a mistake worth showing | run 13 AS20 |
+| The zero vector in Spherical | An error, "Non-real result" | The vector as it is, since it is a real vector with no direction | run 13 AS23 |
 | nfMax or nfMin with no true extremum | `nfMax(-ⅇ^(-x),x)` is `2301.`, where its numbers underflow, with an underflow warning | `1.ᴇ13`, where the search ends, with a warning that the value only approaches a limit | run 11 Q6 |
 | Data & Statistics prompt | Small grey text | The size of the axis names, greyed until a list is chosen, so the two axis boxes match (Simon, H2/H10) | SDD-07 |
-| A parametric or polar graph's t or θ range | Typed in boxes on the entry line (guidebook; to check, AB1) | A line under the entry that opens a dialog, as Window settings does, so the range is easy to change by touch | simulator-todo AB1 |
-| An equation template's letters | Boxes for m, b, h, k and so on (to check, AD3) | The form typed in as text, its letters to be typed over, until the device's boxes are checked | simulator-todo AD3 |
+| The range of a parametric or polar graph or a sequence | On its own line of the entry, typed over like text: Down to reach it, Right through to the step | A line under the entry that opens a dialog, as Window settings does, so the range is easy to change by touch | run 13 AB1, AF3 |
+| An equation template's letters | Empty boxes in the form, tab going to the next | The form typed in as text, its letters to be typed over. Boxes may come later | run 13 AD3 |
+| ctrl+T on a spreadsheet page | An empty table, with a list of the functions open over its first column | Every function at once, so the values are there with no choosing; Choose and Delete column change it | run 13 AS14 |
+| A graph's colours | Fifteen in the palette; differential equations have two of their own, brown then magenta | Seven, chosen to stay readable in the Dark and Light themes; differential equations take them in order | run 13 AS7, AS12 |
+| Trace on a polar or parametric graph in Degree | Moves θ or t by 0.1 in Radian; Degree was not seen | 0.1 in Radian, and the graph's own step (7.5) in Degree, where 0.1 would take 3600 presses to go round | run 13 AB15 |

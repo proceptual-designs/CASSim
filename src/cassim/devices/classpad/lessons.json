@@ -1045,6 +1045,170 @@
       }
     },
     {
+      "id": "a-graph-inside-a-worksheet",
+      "title": "A graph inside a worksheet",
+      "topic": "Functions and graphs",
+      "course": [
+        "methods",
+        "specialist",
+        "general"
+      ],
+      "problem": "Make a page that solves x² − 4 = 0 and has the graph of y = x² − 4 beside the answer.",
+      "start": {
+        "pages": [
+          "eactivity"
+        ]
+      },
+      "steps": [
+        {
+          "say": "Type solve(x^2-4=0,x) and press [EXE].",
+          "do": [
+            {
+              "type": "solve(x^2-4=0,x)"
+            },
+            {
+              "key": "EXE"
+            }
+          ],
+          "done": {
+            "holds": "row=1={x=-2,x=2}"
+          },
+          "expect": "{x=-2,x=2}"
+        },
+        {
+          "say": "Choose Insert, Strip(1), then Graph Editor.",
+          "do": [
+            {
+              "menu": [
+                "Insert",
+                "Strip(1)",
+                "Graph Editor"
+              ]
+            }
+          ],
+          "why": "The strip opens Graph & Table with its own lines. What you had there before is kept, and comes back when the strip closes."
+        },
+        {
+          "say": "Type x^2-4 and press [EXE].",
+          "do": [
+            {
+              "type": "x^2-4"
+            },
+            {
+              "key": "EXE"
+            }
+          ],
+          "done": {
+            "holds": "y1=x^2-4"
+          }
+        },
+        {
+          "say": "Tap Draw.",
+          "do": [
+            {
+              "tap": "Draw"
+            }
+          ],
+          "done": {
+            "holds": "drawn=y1"
+          },
+          "why": "The graph crosses the x-axis at −2 and 2, the two solutions."
+        },
+        {
+          "say": "Tap ✕ to go back to the page.",
+          "do": [
+            {
+              "tap": "Close the strip"
+            }
+          ],
+          "why": "The strip keeps its graph. Tap its button to see it again."
+        }
+      ],
+      "challenge": {
+        "problem": "On an empty page, put a Graph Editor strip and draw y = x² − 9 in it.",
+        "check": "drawn=y1; y1=x^2-9",
+        "answer": [
+          {
+            "menu": [
+              "Insert",
+              "Strip(1)",
+              "Graph Editor"
+            ]
+          },
+          {
+            "type": "x^2-9"
+          },
+          {
+            "key": "EXE"
+          },
+          {
+            "tap": "Draw"
+          }
+        ],
+        "hint": "Insert, Strip(1), Graph Editor. Type x^2-9, press [EXE] and tap Draw."
+      }
+    },
+    {
+      "id": "where-a-graph-rises-and-bends",
+      "title": "Where a graph rises and bends",
+      "topic": "Functions and graphs",
+      "course": ["methods", "specialist"],
+      "problem": "y1 = x³ − 3x is drawn. Use the Summary Table to say where y1 is increasing, and where its graph changes from concave down to concave up.",
+      "start": {"pages": ["graph"], "data": {"y1": "x^3-3x"}},
+      "steps": [
+        {
+          "say": "Tap Summary table (over the graph it is on the toolbar's second page, after ▶).",
+          "do": [{"tap": "Summary table"}],
+          "done": {"holds": "summary=y1"},
+          "why": "It has a column for each end of the View Window, each turning point and each point of inflection, and the signs of f'(x) and f''(x) between them."
+        },
+        {
+          "say": "Press [▼] to the f'(x) row, then [▶] twice, to the + between x = −7.7 and x = −1.",
+          "do": [{"key": "▼"}, {"key": "▶"}, {"key": "▶"}],
+          "done": {"holds": "cell=f is increasing, concave down"},
+          "why": "f'(x) is positive here, so y1 is increasing. The line under the table says so in words.",
+          "expect": "f is increasing, concave down"
+        },
+        {
+          "say": "Press [▶] to x = −1.",
+          "do": [{"key": "▶"}],
+          "done": {"holds": "cell=0"},
+          "why": "The gradient is 0: a stationary point.",
+          "expect": "0"
+        },
+        {
+          "say": "Press [▶] again.",
+          "do": [{"key": "▶"}],
+          "done": {"holds": "cell=f is decreasing, concave down"},
+          "why": "f'(x) goes from + to −, so (−1, 2) is a local maximum.",
+          "expect": "f is decreasing, concave down"
+        },
+        {
+          "say": "Press [▼] to the f''(x) row, then [▶] to x = 0.",
+          "do": [{"key": "▼"}, {"key": "▶"}],
+          "done": {"holds": "cell=0"},
+          "why": "f''(x) is 0 here and changes sign from − to +, so (0, 0) is a point of inflection.",
+          "expect": "0"
+        }
+      ],
+      "challenge": {
+        "problem": "In y1's Summary Table, move to the part where y1 is increasing and concave up. For which x is that?",
+        "check": "cell=f is increasing, concave up",
+        "answer": [
+          {"tap": "Summary table"},
+          {"key": "▶"},
+          {"key": "▶"},
+          {"key": "▶"},
+          {"key": "▶"},
+          {"key": "▶"},
+          {"key": "▶"},
+          {"key": "▶"},
+          {"key": "▶"}
+        ],
+        "hint": "Both signs are + there: it is the last part, x > 1."
+      }
+    },
+    {
       "id": "normal-and-binomial-probabilities",
       "title": "Normal and binomial probabilities",
       "topic": "Probability",

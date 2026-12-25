@@ -31,14 +31,16 @@ from cassim.device.menu import MenuView, Panel, Row
 from cassim.device.pointer import Pointer
 from cassim.device.wizard import Field, Wizard
 from cassim.devices.nspire.pages.calculator import calculator_of
-from cassim.devices.nspire.pages.spreadsheet import AreaPane, ShadePane, Spreadsheet, pane_boxes
+from cassim.devices.nspire.pages.spreadsheet import AreaPane, Spreadsheet, pane_boxes
 from cassim.devices.nspire.screen import Line, Screen, Tile
 from cassim.devices.nspire.statistics_plot import area_scene, p_value_scene
+from cassim.devices.nspire.ui import page_layout
 from cassim.devices.nspire.ui.graph_table_view import GraphTableView
 from cassim.devices.nspire.ui.graphs_view import GraphsView
 from cassim.devices.nspire.ui.layout import COMPUTER_COLUMN_PADDING, SCREEN_H, SCREEN_W
 from cassim.devices.nspire.ui.notes_view import NotesView
 from cassim.devices.nspire.ui.sheet_view import SheetView
+from cassim.devices.nspire.ui.split_view import SplitView
 from cassim.devices.nspire.ui.state import AUTO_VIEW, MATH_SIZES, SORTER, AppState, Mode
 from cassim.devices.nspire.ui.statistics_view import StatisticsView
 from cassim.devices.nspire.ui.template_icons import HEIGHT as ICON_H
@@ -50,6 +52,10 @@ from cassim.devices.nspire.ui.template_icons import WIDTH as ICON_W
 SYMBOL_FONT = "Symbols"
 SYMBOL_FONT_FILE = "fonts/NotoSansSymbols2-Regular.ttf"
 SYMBOLS = frozenset("◀▶▲▼␣●⏎▸□▮▦✓")  # ✓ too: Android's own fallback drew it as a box
+MATH_FONT = "Math"
+MATH_FONT_FILE = "fonts/NotoSansMath-Regular.ttf"
+FONTS = {SYMBOL_FONT: SYMBOL_FONT_FILE, MATH_FONT: MATH_FONT_FILE}
+_FONT_OF = dict.fromkeys(SYMBOLS, SYMBOL_FONT) | dict.fromkeys("∠⇒⇔", MATH_FONT)
 
 
 MULTI_CLICK = 0.45  # seconds between the clicks of a double or triple click
@@ -141,13 +147,13 @@ def mark_width(size: float) -> float:
 
 
 def label_text(text: str, **style: object) -> ft.Text:
-    """Text whose arrow glyphs use the vendored symbols font; `style` is `ft.Text` keywords."""
-    if not SYMBOLS.intersection(text):
+    """Text whose arrows and symbols use the vendored fonts; `style` is `ft.Text` keywords."""
+    if not _FONT_OF.keys() & set(text):
         return ft.Text(text, **style)  # ty: ignore[invalid-argument-type]
     spans: list[ft.TextSpan] = []
     run = ""
     for ch in text:
-        if (ch in SYMBOLS) == (run[:1] in SYMBOLS) or not run:
+        if not run or _FONT_OF.get(ch) == _FONT_OF.get(run[0]):
             run += ch
             continue
         spans.append(_span(run))
@@ -157,7 +163,8 @@ def label_text(text: str, **style: object) -> ft.Text:
 
 
 def _span(run: str) -> ft.TextSpan:
-    style = ft.TextStyle(font_family=SYMBOL_FONT) if run[0] in SYMBOLS else None
+    font = _FONT_OF.get(run[0])
+    style = None if font is None else ft.TextStyle(font_family=font)
     return ft.TextSpan(run, style=style)
 
 
@@ -500,6 +507,7 @@ class CalculatorView:
 
     _strips: dict[str, Strip]  # long lines scrolled sideways: "entry", "recall"
     touch_screen = False  # fingers are used (the App says): plots get larger text and handles
+    in_pane = False  # this draws a split page's pane that is not in use: its body alone shows
     pointer_shape = ""  # the pointer's arrow, or what a drag from it does (`POINTER_SHAPES`)
 
     def __init__(
@@ -546,8 +554,8 @@ class CalculatorView:
         # Flet reports a size only when it changes) -> height
         self._heights: dict[int, float] = {}
         self._clicked = False  # the next pick came from a click: the line is in view already
-        self._held: int | None = None  # the line a click picked, which the view does not follow
-        self._keep: float | None = None  # the scroll offset when that click was made
+        # the line a click picked, which the view does not follow, and where it was scrolled to
+        self._held, self._keep = _NO_LINE
         self._tapped: str | None = None  # a line whose maths took a tap its line may see too
         self._to_end = False  # after this redraw, scroll the history to its end (the entry line)
         self._strips = {}
@@ -629,21 +637,23 @@ class CalculatorView:
         # `pane_boxes`; `pane_boxes_shown` keeps where each went, for pointer clicks.
         self.sheet_panes = ft.Stack([], expand=True)
         self.pane_boxes_shown: list[tuple[float, float, float, float]] = []
-        self.split_statistics_views: list[StatisticsView] = []
         self.body_size: Callable[[], tuple[float, float]] = lambda: (320.0, 200.0)  # set by the App
-        body = ft.Column([self.history], expand=True, spacing=0)
-        self.body = body
+        self.split = SplitView(  # a split page: this view draws the pane in use
+            self, lambda: CalculatorView(state, theme, on_action, shift)
+        )
+        self.body = body = ft.Column([self.history], expand=True, spacing=0)
         # The pointer the keypad's centre key moves. Its place is in pixels of this layer, the
         # body's own frame under the title bar, which is also the sheet's frame.
         self._pointer_drawn = (state.px(1), "")  # the scale and shape the arrow is drawn at
         self.pointer = pointer_mark(state.px(1), theme)
+        self.page_stack = ft.Stack([body, self.error, menu_layer], expand=True)
         # A dialog is centred on the whole screen, over the title bar too (emulator run 9,
         # R9-I1), so its layer covers the screen; the pointer stays on top, in the body's frame.
         self.control = ft.Container(
             ft.Stack(
                 [
                     ft.Column(
-                        [title_bar, ft.Stack([body, self.error, menu_layer], expand=True)],
+                        [title_bar, self.page_stack],
                         spacing=0,
                     ),
                     self.form_layer,
@@ -664,8 +674,16 @@ class CalculatorView:
         self.form_scroll = screen_form.FormScroll()  # where its rows are scrolled to
 
     def refresh(self) -> None:
+        self.split.place()
         self._refresh()
-        self._screen_form()
+        if not self.in_pane:
+            self.page_stack.controls = [*self.split.controls(), self.error, self.menu_layer]
+            self._screen_form()
+
+    def page_size(self) -> tuple[float, float]:
+        """The room for the application in use: the screen under its title bar, or its pane."""
+        box = self.split.box
+        return self.body_size() if box is None else box[2:]
 
     def _screen_form(self) -> None:
         """The dialog open on the screen, if any, drawn over the page."""
@@ -719,10 +737,14 @@ class CalculatorView:
             self._menu(screen.menu)
             return
 
-        if screen.stub is not None:  # a page type with nothing behind it yet
-            self.history.controls = [stub_notice(screen.stub, self.theme, self.state.px)]
-            self._calculator_shown = False
-            self._follow = False
+        if screen.stub is not None or screen.empty:  # nothing behind it yet, or an empty pane
+            notice = (
+                press_menu(self.theme, self.state.px)
+                if screen.stub is None
+                else stub_notice(screen.stub, self.theme, self.state.px)
+            )
+            self.history.controls = [notice]
+            self._calculator_shown = self._follow = False
             self._error(screen)
             self._menu(screen.menu)
             return
@@ -769,7 +791,7 @@ class CalculatorView:
             return False
         self._calculator_shown = False
         self.body.controls = [self.statistics_view.control]
-        self.statistics_view.refresh(statistics, *self.body_size())
+        self.statistics_view.refresh(statistics, *self.page_size())
         self._follow = False
         self._error(screen)
         self._menu(screen.menu)
@@ -781,7 +803,7 @@ class CalculatorView:
             return False
         self._calculator_shown = False
         self.body.controls = [self.notes_view.control]
-        self.notes_view.refresh(notes)
+        self.notes_view.refresh(notes, covered=self.state.covered)
         self._follow = False
         self._error(screen)
         self._menu(screen.menu)
@@ -793,8 +815,8 @@ class CalculatorView:
             return False
         self._calculator_shown = False
         self.body.controls = [self.graphs_view.control]
-        width, height = self.body_size()
-        if self.state.mode is Mode.COMPUTER:
+        width, height = self.page_size()
+        if self.state.mode is Mode.COMPUTER and self.split.box is None and not self.in_pane:
             width -= 2 * COMPUTER_COLUMN_PADDING
         self.graphs_view.refresh(graphs, width, height)
         self._follow = False
@@ -803,7 +825,7 @@ class CalculatorView:
         return True
 
     def _refresh_sheet(self, sheet: Spreadsheet) -> None:
-        width, height = self.body_size()
+        width, height = self.page_size()
         table = self.state.sheet_table()
         if table is not None:
             self.function_table_view.refresh(table, width, height)
@@ -818,18 +840,6 @@ class CalculatorView:
         sheet_control = self.sheet_view.control
         sheet_control.left, sheet_control.top, sheet_control.width, sheet_control.height = boxes[0]
         controls: list[ft.Control] = [sheet_control]
-        statistics = sheet.split_statistics
-        self.split_statistics_views = self.split_statistics_views[: len(statistics)]
-        while len(self.split_statistics_views) < len(statistics):
-            self.split_statistics_views.append(
-                StatisticsView(
-                    self.theme,
-                    self._split_statistics_action,
-                    lambda: self.state.scale,
-                    self.plot_text_scale,
-                )
-            )
-        views = iter(self.split_statistics_views)
         colours = {
             "ink": self.theme.screen_text,
             "axis": self.theme.sheet_axis,
@@ -838,20 +848,15 @@ class CalculatorView:
         }
         for pane, box in zip(sheet.panes, boxes[1:], strict=True):
             _, _, pane_width, pane_height = box
-            if isinstance(pane, ShadePane | AreaPane):
-                scene = (
-                    area_scene(pane.plot, pane_width, pane_height)
-                    if isinstance(pane, AreaPane)
-                    else p_value_scene(pane.plot, pane_width, pane_height)
-                    if pane.plot is not None
-                    else None
-                )
-                content = scene_canvas.canvas(scene, colours) if scene is not None else None
-                controls.append(self._placed(ft.Container(content), box, divider=True))
-                continue
-            view = next(views)
-            view.refresh(pane, pane_width, pane_height)
-            controls.append(self._placed(view.control, box, divider=True))
+            scene = (
+                area_scene(pane.plot, pane_width, pane_height)
+                if isinstance(pane, AreaPane)
+                else p_value_scene(pane.plot, pane_width, pane_height)
+                if pane.plot is not None
+                else None
+            )
+            content = scene_canvas.canvas(scene, colours) if scene is not None else None
+            controls.append(self._placed(ft.Container(content), box, divider=True))
         self.sheet_panes.controls = controls
         self.body.controls = [self.sheet_panes]
         self._follow = False
@@ -868,17 +873,6 @@ class CalculatorView:
             height=height,
             border=ft.Border.all(0.5, self.theme.sheet_grid) if divider else None,
         )
-
-    def _split_statistics_action(self, action: Action, arg: str) -> None:
-        if action == "context_menu":
-            self.on_action(
-                "open_menu",
-                arg if arg.startswith("statistics_context_") else "menu_statistics",
-            )
-        elif action == "open_menu" and arg == "menu":
-            self.on_action("open_menu", "menu_statistics")
-        else:
-            self.on_action(action, arg)
 
     def _refresh_status(self, status: str, size: float) -> None:
         words = status.split()
@@ -1001,6 +995,12 @@ class CalculatorView:
         page takes it as a mouse moving there (`GraphsView.pointer_at`), and says what shape
         the arrow takes; anywhere else it is the plain arrow."""
         shape = ""
+        if self.split.boxes:
+            here = self.split.inside(x, y)
+            if here is None:
+                self.pointer_shape = shape
+                return
+            x, y = here
         if (
             self._menu_view is None
             and self.state.graphs is not None
@@ -1019,9 +1019,14 @@ class CalculatorView:
             if hit is not None:
                 self.on_action(*hit)
             return True
+        here = self.split.click(x, y) if self.split.boxes else (x, y)
+        return here is None or self._page_click(*here, ctrl=ctrl)
+
+    def _page_click(self, x: float, y: float, *, ctrl: bool) -> bool:
+        """A click in the frame of the page, or of a split page's pane in use."""
         sheet = self.state.sheet
         if sheet is not None and self.body.controls == [self.sheet_panes]:
-            return self._pane_click(sheet, x, y)
+            return self._pane_click(x, y)
         if self.body.controls == [self.function_table_view.control]:
             return True  # its cells take their own clicks
         if self.state.statistics is not None and self.body.controls == [
@@ -1032,20 +1037,13 @@ class CalculatorView:
             return self.graphs_view.click_at(x, y, ctrl=ctrl)
         return self.history_click(x, y)
 
-    def _pane_click(self, sheet: Spreadsheet, x: float, y: float) -> bool:
-        """A pointer click on a sheet page: the pane under it takes it."""
-        boxes = self.pane_boxes_shown or [(0, 0, *self.body_size())]
-        views = iter(self.split_statistics_views)
-        for index, (left, top, width, height) in enumerate(boxes):
-            pane = sheet.panes[index - 1] if index else None
-            view = (
-                next(views, None) if index and not isinstance(pane, ShadePane | AreaPane) else None
-            )
-            if not (left <= x <= left + width and top <= y <= top + height):
-                continue
-            if index == 0:
-                return self.sheet_view.click_at(x - left, y - top)
-            return view.click_at(x - left, y - top) if view is not None else True
+    def _pane_click(self, x: float, y: float) -> bool:
+        """A pointer click on a sheet page: the sheet takes it, or a shaded pane, which does
+        nothing with it."""
+        boxes = self.pane_boxes_shown or [(0, 0, *self.page_size())]
+        left, top, width, height = boxes[0]
+        if left <= x <= left + width and top <= y <= top + height:
+            return self.sheet_view.click_at(x - left, y - top)
         return True
 
     # ---- pointer clicks on the history: sizes reported by Flet while the pointer is in use --
@@ -1094,7 +1092,7 @@ class CalculatorView:
         content = sum(heights) + spacing * (len(heights) - 1)
         offset = self._scroll  # none yet: the history sits at its end, as it scrolls itself
         if offset is None:
-            offset = max(0.0, content - self.body_size()[1])
+            offset = max(0.0, content - self.page_size()[1])
         self._keep = offset  # where the view must stay if the click picks a line
         y += offset
         top = 0.0
@@ -1160,7 +1158,10 @@ class CalculatorView:
 
     def follow_selection(self) -> None:
         """Steer the history after the page update: to its end (the entry line) when that is
-        due, to the picked line, or, for a line picked by a click, back where the view was."""
+        due, to the picked line, or, for a line picked by a click, back where the view was. The
+        same for the Calculators of a split page's other panes."""
+        for _, view in self.split.others.values():
+            view.follow_selection()
         to_end, self._to_end = self._to_end and self._calculator_shown, False
         keep = self._keep if self._held is not None and not self._follow else None
         due = [strip for strip in self._strips.values() if strip.due]
@@ -1212,7 +1213,7 @@ class CalculatorView:
             self._hold,
         )
         line.drop = self._drop
-        built = line.build(calculator.editor)
+        built = line.build(calculator.editor, active=not self.in_pane)
         # a long entry does not wrap: it scrolls sideways, ◂ and ▸ saying there is more
         # (run 5, H3 f), and follows the cursor as it nears either end
         built = self._follow_cursor("entry", built, calculator.editor, line)
@@ -1302,7 +1303,7 @@ class CalculatorView:
     def _line_room(self) -> float:
         """The width a history row or the entry line has for its maths, in pixels: the screen
         as it is drawn now (the Handheld's, or the Computer view's pane), less the padding."""
-        return self.body_size()[0] - LINE_PADDING
+        return self.page_size()[0] - LINE_PADDING
 
     def _drawn(self, ems: float) -> float:
         """About how wide maths of `ems` ems is drawn, in pixels, with a little to spare. The
@@ -1324,6 +1325,8 @@ class CalculatorView:
         """Whether an entry and its result share a line, the entry at the left and the result
         at the right: their drawn widths and a gap against the screen's width (run 5, H9 b)."""
         gap = PAIR_GAP * self.state.math_size + LINE_PADDING
+        if result.printed:
+            return False
         return self._line_width(entry) + self._line_width(result) + gap <= self._line_room
 
     def _follow_cursor(
@@ -1360,18 +1363,28 @@ class CalculatorView:
         screen, with no rule between them (H9 e)."""
         fits = self._fits(entry, result)
         first = self._line(entry, number)
+        shown = [self._printed(text) for text in result.printed]
         second = self._line(result, number + 1, own_line=not fits)
         self._side_by_side[number // 2] = fits
         if fits:
             second.expand = True  # takes the rest of the line, result at the right edge
             body: ft.Control = ft.Row([first, second], spacing=0)
         else:
-            body = ft.Column([first, second], spacing=0)
+            body = ft.Column([first, *shown, second], spacing=0)
         banded = number // 2 % 2 == 0  # the first pair is banded, as on the device
         return ft.Container(
             body,
             bgcolor=history_band(self.theme) if banded else None,
             padding=ft.Padding.only(bottom=self.state.px(2)),
+        )
+
+    def _printed(self, text: str) -> ft.Control:
+        """A line a program showed with `Disp`, between its entry and `Done` (FR-PROG-001)."""
+        return ft.Container(
+            ft.Text(
+                text, size=self.state.math_size, color=self.theme.screen_text, font_family="serif"
+            ),
+            padding=ft.Padding.only(left=6, right=6, top=self.state.px(3)),
         )
 
     def _history_pair(self, entry: Line, result: Line, number: int) -> ft.Control:
@@ -1456,6 +1469,8 @@ class CalculatorView:
         on the handheld. Every row is clickable; a tap outside the panels closes the menu. The
         highlighted row's syntax shows at the foot of the deepest panel (beside every row in
         Computer mode, where there is room)."""
+        if self.in_pane:
+            return
         self.menu.visible = view is not None
         self.menu_layer.allowed_devices = None if view is not None else NO_POINTER
         self._menu_view = view
@@ -1752,6 +1767,8 @@ class CalculatorView:
         return pressable(line, lambda: self.on_action("menu_pick", f"{depth}:{index}"))
 
     def _error(self, screen: Screen) -> None:
+        if self.in_pane:
+            return
         self.error.visible = screen.error is not None
         if screen.error is None:
             return
@@ -1779,6 +1796,18 @@ class CalculatorView:
             border_radius=6,
         )
         self.error.content = pressable(box, lambda: self.on_action("escape", ""))
+
+
+_NO_LINE: tuple[int | None, float | None] = (None, None)
+
+
+def press_menu(theme: Theme, px: Callable[[float], float]) -> ft.Control:
+    """What an empty pane of a split page shows."""
+    return ft.Container(
+        label_text(page_layout.PRESS_MENU, size=px(12), color=theme.screen_text),
+        alignment=ft.Alignment.CENTER,
+        padding=ft.Padding.symmetric(vertical=px(28)),
+    )
 
 
 def stub_notice(name: str, theme: Theme, px: Callable[[float], float]) -> ft.Control:
@@ -2077,14 +2106,16 @@ class _WizardClosing:
     def cancel(self) -> None:
         self.close()
         self.state.close_form()
+        self.on_change()  # a program that asked goes on, and that is only started by a redraw
 
     def dismissed(self) -> None:
-        if not self.closed:
-            self.state.close_form()
-        if not self.closed and self.wizard.back:
-            self.closed = True
+        if self.closed:
+            return
+        self.closed = True
+        self.state.close_form()
+        if self.wizard.back:
             self.state.escape_wizard(self.wizard)
-            self.on_change()
+        self.on_change()
 
 
 def _lesson_hooks(

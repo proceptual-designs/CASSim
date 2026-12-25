@@ -1,18 +1,32 @@
-"""Context menus on the marks of a Data & Statistics plot (FR-STAT-001, FR-STAT-003).
+"""Context menus of a Data & Statistics plot and its axes (FR-STAT-001, FR-STAT-003).
 
-From stats4 R5-G2 (a right-click, a long press or ctrl+menu): a box plot, a histogram bar, and a
-regression line or its equation label, with the Zoom and Color submenus. Numbers and grey items
-are as recorded; actions CASSim has not built (colours, Variable Bin Width,
-Shade Under Function, Graph Trace) stay grey so the numbering matches the device.
+From stats4 R5-G2 and emulator run 11, R11-R1 and S1 to S4 (a right-click, a long press or
+ctrl+menu): the plot's empty part, a point, box or bar (the same with Color after it), a
+regression line or its label, and each axis. The device lists only what applies, so the numbers
+move; what CASSim has not built (colours, Variable Bin Width, Shade Under Function, Graph Trace,
+Force Categorical Y) stays grey. A categorical chart's menus were not recorded: a guess.
 """
 
 from __future__ import annotations
+
+from dataclasses import replace
+from typing import TYPE_CHECKING
 
 from cassim.device.menu import MenuItem
 from cassim.devices.nspire.pages.statistics import Statistics
 from cassim.stats.plots import PlotType
 
-TARGETS = frozenset({"box", "histogram", "regression"})
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+_KEYS = "123456789ABCDEF"
+_ONE_VARIABLE = (
+    PlotType.DOT,
+    PlotType.BOX,
+    PlotType.HISTOGRAM,
+    PlotType.NORMAL_PROBABILITY,
+)
+_CHARTS = frozenset({PlotType.DOT_CHART, PlotType.BAR, PlotType.PIE})
 
 
 def _item(label: str, arg: str, key: str, *, enabled: bool = True) -> MenuItem:
@@ -46,11 +60,6 @@ def color(key: str) -> MenuItem:
         key=key,
         items=(_grey("Line color", "1"), _grey("Fill color", "2"), _grey("Text color", "3")),
     )
-
-
-def _plot(plot: PlotType, key: str, statistics: Statistics | None = None) -> MenuItem:
-    enabled = statistics is None or plot in statistics.available_plot_types()
-    return _item(plot.value, f"plot:{plot.value}", key, enabled=enabled)
 
 
 # ---- several lists on an axis (Plot Properties > Add X or Y Variable) -----------------------
@@ -104,78 +113,108 @@ def add_list(statistics: Statistics, axis: str) -> MenuItem:
     )
 
 
-def context_menu(statistics: Statistics, target: str) -> MenuItem | None:
-    if target == "box":
-        return MenuItem(
-            "Box plot",
-            items=(
-                _plot(PlotType.DOT, "1"),
-                # one list's only: not with several X lists (stacked box plots)
-                _plot(PlotType.HISTOGRAM, "2", statistics),
-                _plot(PlotType.NORMAL_PROBABILITY, "3", statistics),
-                _item(
-                    "Show box plot outliers"
-                    if statistics.extend_whiskers
-                    else "Extend box plot whiskers",
-                    "toggle-whiskers",
-                    "4",
-                ),
-                zoom("5"),
-                color("6"),
-            ),
-        )
-    if target == "histogram":
-        scales = tuple(
-            scale
-            for scale in ("Frequency", "Percent", "Density")
-            if scale != statistics.histogram_scale
-        )
-        return MenuItem(
-            "Histogram",
-            items=(
-                _plot(PlotType.DOT, "1"),
-                _plot(PlotType.BOX, "2"),
-                _plot(PlotType.NORMAL_PROBABILITY, "3"),
-                MenuItem(
-                    "Scale",
-                    key="4",
-                    items=tuple(
-                        _item(scale, f"histogram-scale:{scale}", str(number))
-                        for number, scale in enumerate(scales, start=1)
-                    ),
-                ),
-                MenuItem(
-                    "Bin settings",
-                    key="5",
-                    items=(
-                        _item("Equal bin width", "wizard:bin-width", "1"),
-                        _grey("Variable bin width", "2"),
-                    ),
-                ),
-                zoom("6"),
-                color("7"),
-            ),
-        )
+def _numbered(title: str, *items: MenuItem) -> MenuItem:
+    """A menu of just these items, numbered in turn."""
+    keyed = (replace(item, key=key) for item, key in zip(items, _KEYS, strict=False))
+    return MenuItem(title, items=tuple(keyed))
+
+
+def context_menu(statistics: Statistics, target: str) -> MenuItem:
+    """The menu for what was right-clicked: `x`, `y`, `regression`, a mark or the plot."""
+    if target == "x":
+        return _x_axis(statistics)
+    if target == "y":
+        return _y_axis(statistics)
     if target == "regression":
-        return MenuItem(
-            "Regression",
-            items=(
-                _item("Remove regression", "regression:none", "1"),
-                _grey("Shade under function", "2"),
-                _item(
-                    "Hide residual squares"
-                    if statistics.residual_squares
-                    else "Show residual squares",
-                    "toggle-residual-squares",
-                    "3",
-                ),
-                _item(
-                    "Hide residual plot" if statistics.residual_plot else "Show residual plot",
-                    "toggle-residual-plot",
-                    "4",
-                ),
-                _grey("Graph trace", "5"),
-                color("6"),
-            ),
-        )
-    return None
+        return _regression(statistics)
+    return _plot_area(statistics, mark=target in ("point", "box", "histogram"))
+
+
+def _zoom(statistics: Statistics) -> MenuItem:
+    return zoom("", window=statistics.plot_type not in _CHARTS)
+
+
+def _plot_area(statistics: Statistics, *, mark: bool) -> MenuItem:
+    """The other plot types, then the plot's own choices, then Zoom, and Color on a mark; a
+    scatter plot has just Zoom and Connect Data Points (R11-S1 to S4)."""
+    after = (color(""),) if mark else ()
+    now = statistics.plot_type
+    if now in (PlotType.SCATTER, PlotType.XY_LINE):
+        connect = _item("Connect data points", "toggle-connect", "")
+        return _numbered("Plot", _zoom(statistics), connect, *after)
+    available = statistics.available_plot_types()
+    order = [plot for plot in _ONE_VARIABLE if plot in available]
+    order += [plot for plot in available if plot not in _ONE_VARIABLE]
+    others = (_item(plot.value, f"plot:{plot.value}", "") for plot in order if plot is not now)
+    own: tuple[MenuItem, ...] = ()
+    if now is PlotType.BOX:
+        extended = statistics.extend_whiskers
+        label = "Show box plot outliers" if extended else "Extend box plot whiskers"
+        own = (_item(label, "toggle-whiskers", ""),)
+    elif now is PlotType.HISTOGRAM:
+        own = (_scale(statistics), _bins())
+    return _numbered("Plot", *others, *own, _zoom(statistics), *after)
+
+
+def _scale(statistics: Statistics) -> MenuItem:
+    now = statistics.histogram_scale
+    scales = (scale for scale in ("Frequency", "Percent", "Density") if scale != now)
+    return _numbered("Scale", *(_item(scale, f"histogram-scale:{scale}", "") for scale in scales))
+
+
+def _bins() -> MenuItem:
+    equal = _item("Equal bin width", "wizard:bin-width", "")
+    return _numbered("Bin settings", equal, _grey("Variable bin width"))
+
+
+def _x_axis(statistics: Statistics) -> MenuItem:
+    """Add X Variable is offered with no Y list, Force Categorical X with one X list."""
+    if not statistics.x_name:
+        return _numbered("X axis", _first_variable("x", statistics.lists))
+    force = "Force numeric X" if statistics.categorical_x else "Force categorical X"
+    items = [] if statistics.more_x else [_item(force, "toggle-force-x", "")]
+    if not statistics.y_name:
+        items.append(add_variable(statistics, "x"))
+    return _numbered("X axis", *items, remove_variable(statistics, "x"), _zoom(statistics))
+
+
+def _y_axis(statistics: Statistics) -> MenuItem:
+    lists = statistics.numeric_lists
+    enabled = bool(statistics.x_name) and bool(lists)
+    summary = MenuItem("Add Y summary list", "open_menu", "statistics_summary", enabled=enabled)
+    force = _grey("Force categorical Y")
+    if statistics.y_name:
+        add, remove = add_variable(statistics, "y"), remove_variable(statistics, "y")
+        return _numbered("Y axis", add, force, remove, _zoom(statistics))
+    if statistics.summary_name:  # its heights: Remove goes back to counting (R11-R1)
+        remove = _item("Remove Y variable", "summary:", "")
+        return _numbered("Y axis", force, remove, summary, _zoom(statistics))
+    items = [_first_variable("y", lists)]
+    if not statistics.more_x:
+        items.append(summary)
+    if statistics.plot_type is PlotType.HISTOGRAM:
+        items.append(_zoom(statistics))
+    return _numbered("Y axis", *items)
+
+
+def _first_variable(axis: str, lists: Sequence[str]) -> MenuItem:
+    return MenuItem("Add variable", "open_menu", f"statistics_{axis}", enabled=bool(lists))
+
+
+def _regression(statistics: Statistics) -> MenuItem:
+    squares, residuals = statistics.residual_squares, statistics.residual_plot
+    return _numbered(
+        "Regression",
+        _item("Remove regression", "regression:none", ""),
+        _grey("Shade under function"),
+        _item(
+            "Hide residual squares" if squares else "Show residual squares",
+            "toggle-residual-squares",
+            "",
+        ),
+        _item(
+            "Hide residual plot" if residuals else "Show residual plot", "toggle-residual-plot", ""
+        ),
+        _grey("Graph trace"),
+        color(""),
+    )

@@ -1,6 +1,7 @@
 # Requirements traced here: FR-NOTE-001
 """The Notes page: text and Math Boxes (PLAN.md M4 4f, FR-NOTE-001; emulator notes N1-N5)."""
 
+from types import SimpleNamespace
 from typing import Any, cast
 
 import flet as ft
@@ -319,3 +320,28 @@ def test_on_a_touch_screen_handheld_notes_are_typed_on_the_device_keys() -> None
     state.mode = Mode.HANDHELD
     view.refresh()  # a mouse and keyboard: the computer's keys type
     assert not view.notes_view.boxes[0].read_only
+
+
+def test_a_box_drawn_again_keeps_the_cursor_the_keypad_put_there() -> None:
+    """A new text box reports its cursor at the end of its text, which the page took for the
+    user's: Left on the keypad, then a key, typed at the end."""
+    state, notes = _notes_page()
+    state.run_action("notes_text", "0:ab")
+    view = CalculatorView(state, on_action=state.run_action)
+    state.run_action("left")
+    state.run_action("left")
+    state.run_action("right")
+    view.refresh()
+
+    def report(at: int) -> None:
+        box = view.notes_view.boxes[0]
+        assert box.on_selection_change is not None
+        event = SimpleNamespace(selection=ft.TextSelection(base_offset=at, extent_offset=at))
+        view.notes_view._selected(0, cast("ft.TextSelectionChangeEvent[ft.TextField]", event))
+
+    report(2)  # the new box's own report
+    assert notes.start == 1
+    assert view.notes_view.boxes[0].selection == ft.TextSelection(base_offset=1, extent_offset=1)
+    report(1)
+    report(2)  # and then the user's
+    assert notes.start == 2

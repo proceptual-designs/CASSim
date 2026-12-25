@@ -827,6 +827,11 @@ class Statistics:
     def can_redo(self) -> bool:
         return bool(self._future)
 
+    def forget_undo(self) -> None:
+        """What was done so far is not steps of the user's: a plot made ready for them."""
+        self._history.clear()
+        self._future.clear()
+
     def undo(self) -> bool:
         """Take back the page's last change to its view (a variable, a plot type, the window, an
         axis value...); False when there is none, and ctrl+Z goes to the document."""

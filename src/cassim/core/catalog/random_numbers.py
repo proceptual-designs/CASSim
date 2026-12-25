@@ -9,11 +9,12 @@ import random
 from collections.abc import Callable
 
 from cassim.core import ast, errors
-from cassim.core.catalog.registry import Host, command, eager
+from cassim.core.catalog.registry import Host, command, eager, lazy
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
-from cassim.core.valueops import list_of, raw_of
-from cassim.core.values import Expr, Raw, Value, Void
+from cassim.core.settings import variable_key
+from cassim.core.valueops import list_of, matrix_of, raw_of
+from cassim.core.values import Expr, ListValue, Raw, Value, Void
 
 # The most values one call may ask for.
 _MAX_COUNT = 100_000
@@ -34,6 +35,14 @@ class _Generator:
         else:
             self._first = 40014 * number % self._MODULUS_1
             self._second = number % self.MODULUS_2
+
+    @property
+    def state(self) -> tuple[int, int]:
+        return self._first, self._second
+
+    @state.setter
+    def state(self, state: tuple[int, int]) -> None:
+        self._first, self._second = state
 
     def random(self) -> float:
         """A number in [0, 1)."""
@@ -120,6 +129,15 @@ def rand_bin(host: Host, args: list[Value]) -> Value:
     return _draw(_count(args, 2), lambda: _generator.binomial(trials, chance))
 
 
+def random_state() -> tuple[int, int]:
+    """Where the random numbers have got to, for `restore_random` to go back to."""
+    return _generator.state
+
+
+def restore_random(state: tuple[int, int]) -> None:
+    _generator.state = state
+
+
 @command("RandSeed")
 def rand_seed(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     """`RandSeed n` makes the following random numbers repeatable."""
@@ -128,3 +146,58 @@ def rand_seed(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     number = cas.integer_value(raw_of(host.expr(args[0])))
     _generator.seed(random.randrange(1, _Generator.MODULUS_2) if number is None else number)
     return Void()
+
+
+_LARGEST_COEFFICIENT = 9
+_MOST_CELLS = 10_000
+_HIGHEST_ORDER = 99
+
+
+def _coefficient() -> int:
+    return _generator.randint(-_LARGEST_COEFFICIENT, _LARGEST_COEFFICIENT)
+
+
+@eager("randMat", 2)
+def rand_mat(host: Host, args: list[Value]) -> Value:
+    """`randMat(rows, columns)`: whole numbers from -9 to 9. The last cell is drawn first, as on
+    the device, so a seed gives the same matrix (Catalog run 9, part C3)."""
+    height, width = (cas.integer_value(raw_of(arg)) for arg in args)
+    if height is None or width is None or height < 1 or width < 1 or height * width > _MOST_CELLS:
+        raise TIError(errors.DOMAIN)
+    cells = [cas.integer(_coefficient()) for _ in range(height * width)][::-1]
+    return matrix_of([cells[n * width : (n + 1) * width] for n in range(height)])
+
+
+@lazy("randPoly", 2)
+def rand_poly(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    """`randPoly(var, order)`: coefficients from -9 to 9, the constant term drawn first, and the
+    first coefficient not 0."""
+    name, order_node = args
+    if not isinstance(name, ast.Name):
+        raise TIError(errors.SYNTAX)
+    order = cas.integer_value(raw_of(host.expr(order_node)))
+    if order is None or not 0 <= order <= _HIGHEST_ORDER:
+        raise TIError(errors.DOMAIN)
+    drawn = [_coefficient() for _ in range(order + 1)]
+    while drawn[-1] == 0:
+        drawn[-1] = _coefficient()
+    x = cas.symbol(variable_key(host.settings, name.text))
+    return Expr(cas.add_all([cas.integer(c) * x**power for power, c in enumerate(drawn)]))
+
+
+@eager("randSamp", 2, 3)
+def rand_samp(host: Host, args: list[Value]) -> Value:
+    """`randSamp(list, count[, noRepl])`: elements chosen at random, with replacement unless
+    noRepl is 1."""
+    source, wanted = args[0], _count(args, 1)
+    if not isinstance(source, ListValue):
+        raise TIError(errors.DATA_TYPE)
+    once = cas.integer_value(raw_of(args[2])) if len(args) > 2 else 0  # noqa: PLR2004
+    items = list(source.items)
+    if once not in (0, 1) or not items or wanted is None or (once and wanted > len(items)):
+        raise TIError(errors.DOMAIN)
+    chosen: list[Value] = []
+    for _ in range(wanted):
+        place = _generator.randint(0, len(items) - 1)
+        chosen.append(items.pop(place) if once else items[place])
+    return ListValue(tuple(chosen))

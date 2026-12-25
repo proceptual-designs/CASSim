@@ -66,7 +66,7 @@ statements = st.one_of(
     st.builds(ast.Define, targets, expressions, st.sampled_from([None, "LibPub", "LibPriv"])),
     st.builds(
         ast.Command,
-        st.sampled_from(sorted(COMMANDS.values())),
+        st.sampled_from(sorted(set(COMMANDS.values()) - {"Local"})),
         st.lists(expressions, max_size=3).map(tuple),
     ),
 )

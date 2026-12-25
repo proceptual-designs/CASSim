@@ -1,0 +1,394 @@
+"""Running TI-Basic: the statements of `Func…EndFunc` and `Prgm…EndPrgm` (FR-PROG-001, SDD-09).
+
+The parser gives a program as a tree (`ast.Program`), and `Runner` walks it: each expression in
+it is worked out by the evaluator that called it, so a program can do what an entry can. Python's
+`exec` and `eval` are never used. A block ends early by returning a `Left`, which the blocks round
+it pass on until one of them knows what to do with it: a loop takes `Exit` and `Cycle`, and the
+program takes `Return` and `Stop`.
+
+A function has its parameters and its `Local` variables and can read the Problem's, but not
+change them; a program can. `activation` is what one call has of its own.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+from cassim.core import ast, errors
+from cassim.core.compat import sympy_adapter as cas
+from cassim.core.errors import TIError
+from cassim.core.parser import parse
+from cassim.core.results import Question
+from cassim.core.valueops import raw_of
+from cassim.core.values import Bool, Expr, Str, Value, Void
+
+if TYPE_CHECKING:
+    from cassim.core.compat.sympy_adapter import Raw
+    from cassim.core.evaluator import Evaluator
+    from cassim.core.scope import Function
+
+# Statements one entry may run, so that a loop with no end stops on the desktop too, where there
+# is no worker to end (in the browser, On or Esc ends the engine's worker: FR-EVAL-006)
+MOST_STEPS = 100_000
+ERROR_VARIABLE = "errcode"
+# The ways through its tests that a graphed function may have: each is a run of its own
+MOST_WAYS = 200
+
+
+@dataclass
+class Activation:
+    """One call's own variables. `names` is also the evaluator's frame for the call."""
+
+    names: dict[str, Value]
+    is_function: bool
+    unset: set[str] = field(default_factory=set)  # `Local a` before a has a value
+    functions: dict[str, Function] = field(default_factory=dict)
+
+    def owns(self, name: str) -> bool:
+        return name in self.names or name in self.unset or name in self.functions
+
+    def put(self, name: str, value: Value) -> None:
+        self.unset.discard(name)
+        self.functions.pop(name, None)
+        self.names[name] = value
+
+    def forget(self, name: str) -> None:
+        self.names.pop(name, None)
+        self.functions.pop(name, None)
+        self.unset.add(name)
+
+
+@dataclass(frozen=True, slots=True)
+class Left:
+    """A block ended before its last statement: by which word, with a value or a label."""
+
+    word: str
+    value: Value | None = None
+    label: str = ""
+
+
+class Runner:
+    """Runs one call of a function or program."""
+
+    def __init__(self, evaluator: Evaluator, activation: Activation) -> None:
+        self._evaluator = evaluator
+        self._activation = activation
+        self._last: Value | None = None  # the last value worked out: what a Func gives
+        self._loops = 0
+        self._caught: list[TIError] = []  # the errors of the Try blocks being handled
+
+    def run(self, program: ast.Program) -> Value:
+        left = self._block(program.body)
+        if left is not None and left.word == "Goto":
+            raise TIError(errors.LABEL_NOT_FOUND, hint=f"Lbl {left.label}")
+        if not self._activation.is_function:
+            return Void()
+        value = left.value if left is not None else self._last
+        if value is None or isinstance(value, Void):
+            raise TIError(errors.NO_VALUE_RETURNED)
+        return value
+
+    def _block(self, body: Sequence[ast.Step]) -> Left | None:
+        at = 0
+        while at < len(body):
+            left = self._statement(body[at])
+            at += 1
+            if left is None:
+                continue
+            place = _label(body, left.label) if left.word == "Goto" else None
+            if place is None:
+                return left
+            at = place
+        return None
+
+    def _statement(self, statement: ast.Step) -> Left | None:
+        self._evaluator.step()
+        left: Left | None = None
+        match statement:
+            case ast.If():
+                left = self._if(statement)
+            case ast.For():
+                left = self._for(statement)
+            case ast.Repeat():
+                left = self._repeat(statement)
+            case ast.Try():
+                left = self._try(statement)
+            case ast.Return():
+                left = self._return(statement)
+            case ast.Jump():
+                left = self._jump(statement)
+            case ast.Command(name="Local"):
+                self._local(statement)
+            case ast.Command(name="ClrErr"):
+                self._evaluator.set_error_code(0)
+                if self._caught:
+                    self._caught[-1:] = []
+            case ast.Command(name="PassErr"):
+                if self._caught:
+                    raise self._caught.pop()
+            case _:
+                self._last = self._evaluator.statement(statement)
+        return left
+
+    def _local(self, statement: ast.Command) -> None:
+        for argument in statement.args:
+            if not isinstance(argument, ast.Name):
+                raise TIError(errors.SYNTAX)
+            self._activation.forget(self._evaluator.name_for_store(argument.text))
+
+    def _holds(self, condition: ast.Expr) -> bool:
+        value = self._evaluator.condition(condition)
+        if isinstance(value, Bool):
+            return value.value
+        choices, raw = self._evaluator.dialogue.choices, raw_of(value)
+        opposite = None if choices is None or cas.is_symbol(raw) else cas.logical_not(raw)
+        if choices is None or opposite is None:
+            raise TIError(errors.UNDECIDED_TEST, hint=str(condition))
+        if raw in choices or opposite in choices:
+            return choices[raw] if raw in choices else not choices[opposite]
+        raise Undecided(raw)
+
+    def _if(self, statement: ast.If) -> Left | None:
+        for condition, body in statement.branches:
+            if self._holds(condition):
+                return self._block(body)
+        return self._block(statement.otherwise or ())
+
+    def _loop_body(self, body: Sequence[ast.Step]) -> Left | None:
+        """One pass. `Left("Exit")` ends the loop; anything else goes out through it."""
+        self._loops += 1
+        try:
+            left = self._block(body)
+        finally:
+            self._loops -= 1
+        return None if left is not None and left.word == "Cycle" else left
+
+    def _for(self, statement: ast.For) -> Left | None:
+        evaluator = self._evaluator
+        low, high = evaluator.number(statement.low), evaluator.number(statement.high)
+        step = evaluator.number(statement.step) if statement.step is not None else cas.integer(1)
+        rising = cas.truth(cas.relation("≥", step, cas.integer(0)))
+        if step == cas.integer(0) or rising is None:
+            raise TIError(errors.DOMAIN)
+        evaluator.assign_value(statement.variable, Expr(low))
+        while True:
+            now = evaluator.number(statement.variable)
+            inside = cas.truth(cas.relation("≤" if rising else "≥", now, high))
+            if inside is None:
+                raise TIError(errors.UNDECIDED_TEST)
+            if not inside:
+                return None
+            left = self._loop_body(statement.body)
+            if left is not None:
+                return None if left.word == "Exit" else left
+            evaluator.step()
+            now = evaluator.number(statement.variable)  # the block may have changed it
+            evaluator.assign_value(statement.variable, Expr(now + step))
+
+    def _repeat(self, statement: ast.Repeat) -> Left | None:
+        while statement.condition is None or self._holds(statement.condition):
+            self._evaluator.step()
+            left = self._loop_body(statement.body)
+            if left is not None:
+                return None if left.word == "Exit" else left
+        return None
+
+    def _try(self, statement: ast.Try) -> Left | None:
+        try:
+            return self._block(statement.body)
+        except TIError as error:
+            if error.code == errors.TOO_MANY_STEPS:
+                raise
+            self._caught.append(error)
+            self._evaluator.set_error_code(max(error.code, 0))
+        before = len(self._caught) - 1
+        try:
+            return self._block(statement.handler)
+        finally:
+            del self._caught[before:]
+
+    def _return(self, statement: ast.Return) -> Left:
+        if statement.value is None:
+            if self._activation.is_function:
+                raise TIError(errors.NO_VALUE_RETURNED)
+            return Left("Return")
+        if not self._activation.is_function:
+            raise TIError(errors.INVALID_IN_FUNCTION, hint="a program's Return has no value")
+        return Left("Return", self._evaluator.evaluated(statement.value))
+
+    def _jump(self, statement: ast.Jump) -> Left | None:
+        if statement.word == "Lbl":
+            return None
+        if statement.word in ("Exit", "Cycle") and not self._loops:
+            raise TIError(errors.OUTSIDE_LOOP, hint=statement.word)
+        if statement.word == "Stop":
+            if self._activation.is_function:
+                raise TIError(errors.INVALID_IN_FUNCTION, hint="Stop")
+            raise Stopped
+        return Left(statement.word, label=statement.label.casefold())
+
+
+class Signal(Exception):
+    """A program ends here for a reason that `Try` does not catch."""
+
+
+class Stopped(Signal):
+    """`Stop`: the entry's programs all end here."""
+
+
+class Held(Signal):
+    """A program was called while a file was being opened, which runs none."""
+
+
+class NeedAnswer(Signal):
+    """The program asks something that has no answer yet. The session puts back what the entry
+    had changed, and the page runs it again with the answer (SDD-09)."""
+
+    def __init__(self, question: Question) -> None:
+        super().__init__(question.prompt)
+        self.question = question
+
+
+class Undecided(Signal):
+    """A test on a symbol, in an entry that is worked out once for each way it can go."""
+
+    def __init__(self, condition: Raw) -> None:
+        super().__init__(str(condition))
+        self.condition = condition
+
+
+class Dialogue:
+    """What an entry's programs and the person say to each other: `printed` is what they have
+    shown, a line each, and `answers` what was typed in their dialogs, in the order they ask.
+    None for `answers` is an entry that cannot ask; None for one is a dialog cancelled.
+    `choices` are the ways that undecided tests are taken to go (`Session.each_way`).
+    `runs` says whether a program may be run: only from an entry. A graph, a cell or a Math Box
+    is worked out again unasked, so it may call a function but not a program. `ran` is set when
+    one has been."""
+
+    def __init__(
+        self,
+        answers: Sequence[str | None] | None = None,
+        choices: Mapping[Raw, bool] | None = None,
+        *,
+        runs: bool = False,
+        opening: bool = False,
+    ) -> None:
+        self._runs, self._opening = runs, opening
+        self.ran = False
+        self.choices = choices
+        self._answers = None if answers is None else list(answers)
+        self.printed: list[str] = []
+
+    def run_program(self, name: str) -> None:
+        """A program is about to run: refuse it where it may not."""
+        if self._opening:
+            raise Held(name)
+        if not self._runs:
+            raise TIError(errors.INVALID_IN_FUNCTION, hint=f"run {name} on a Calculator page")
+        self.ran = True
+
+    def ask(self, question: Question) -> str | None:
+        if self._answers is None:
+            raise TIError(errors.CANNOT_ASK)
+        if not self._answers:
+            raise NeedAnswer(question)
+        return self._answers.pop(0)
+
+
+def _label(body: Sequence[ast.Step], label: str) -> int | None:
+    """Where in a block `Lbl label` is."""
+    for at, statement in enumerate(body):
+        if isinstance(statement, ast.Jump) and statement.word == "Lbl":  # noqa: SIM102
+            if statement.label.casefold() == label:
+                return at
+    return None
+
+
+def shown(evaluator: Evaluator, args: Sequence[ast.Expr]) -> str:
+    """The line `Disp` shows for its arguments: a string without its quote marks, and a value as
+    an answer is written."""
+    values = [evaluator.evaluated(argument) for argument in args]
+    return " ".join(
+        value.value if isinstance(value, Str) else evaluator.text(value) for value in values
+    )
+
+
+_LINES = 8  # the lines DispAt can write on
+_LONGEST_WAIT = 100  # seconds
+
+
+def show_at(evaluator: Evaluator, args: Sequence[ast.Expr]) -> None:
+    """`DispAt line, expr1[, expr2, …]`: writes on that line of what the program has shown, in
+    place of what was there. Lines above it that nothing has written on are left empty."""
+    if len(args) < 2:  # noqa: PLR2004
+        raise TIError(errors.TOO_FEW_ARGUMENTS)
+    wanted = evaluator.number(args[0])
+    lines = range(1, _LINES + 1)
+    line = next((n for n in lines if cas.truth(cas.relation("=", wanted, cas.integer(n)))), None)
+    if line is None:
+        raise TIError(errors.DISPLAY_LINE)
+    text = shown(evaluator, args[1:])
+    printed = evaluator.dialogue.printed
+    printed.extend([""] * (line - len(printed)))
+    printed[line - 1] = text
+
+
+def wait(evaluator: Evaluator, args: Sequence[ast.Expr]) -> None:
+    """`Wait seconds`, 0 to 100. The time is checked and not waited for: what a program shows
+    appears when it ends, so a pause would only make its answer late."""
+    if len(args) != 1:
+        raise TIError(errors.TOO_MANY_ARGUMENTS if args else errors.TOO_FEW_ARGUMENTS)
+    seconds = evaluator.number(args[0])
+    for relation, bound in (("≥", 0), ("≤", _LONGEST_WAIT)):
+        if not cas.truth(cas.relation(relation, seconds, cas.integer(bound))):
+            raise TIError(errors.DOMAIN)
+
+
+_MOST_REQUEST = 4  # Request prompt, var, flag, status
+
+
+def request(evaluator: Evaluator, args: Sequence[ast.Expr], *, as_text: bool) -> None:
+    """`Request prompt, var[, flag[, status]]`: the answer is read as an expression, or kept as
+    text (`RequestStr`), and stored; `var` may be `f(x)`. Cancel stores nothing."""
+    if not 2 <= len(args) <= _MOST_REQUEST:  # noqa: PLR2004
+        few = len(args) < 2  # noqa: PLR2004
+        raise TIError(errors.TOO_FEW_ARGUMENTS if few else errors.TOO_MANY_ARGUMENTS)
+    prompt = shown(evaluator, args[:1])
+    answer = evaluator.dialogue.ask(Question(prompt))
+    if answer is not None:
+        if as_text:
+            evaluator.store(args[1], Str(answer))
+        else:
+            evaluator.statement(ast.Assign(args[1], _expression(evaluator, answer)))
+        if _wanted(evaluator, args[2:3]):
+            evaluator.dialogue.printed.append(f"{prompt} {answer}")
+    if len(args) == _MOST_REQUEST:
+        evaluator.store(args[3], Expr(cas.integer(int(answer is not None))))
+
+
+def message(evaluator: Evaluator, args: Sequence[ast.Expr]) -> None:
+    """`Text prompt[, flag]`: a message that waits for OK."""
+    if not args:
+        raise TIError(errors.TOO_FEW_ARGUMENTS)
+    prompt = shown(evaluator, args[:1])
+    evaluator.dialogue.ask(Question(prompt, wants_answer=False))
+    if _wanted(evaluator, args[1:2]):
+        evaluator.dialogue.printed.append(prompt)
+
+
+def _wanted(evaluator: Evaluator, flag: Sequence[ast.Expr]) -> bool:
+    """Whether a DispFlag, if there is one, lets the history show it: anything but 0."""
+    return not flag or evaluator.number(flag[0]) != cas.integer(0)
+
+
+def _expression(evaluator: Evaluator, text: str) -> ast.Expr:
+    line = parse(text, evaluator.syntax)
+    if len(line.statements) != 1:
+        raise TIError(errors.SYNTAX)
+    (statement,) = line.statements
+    if isinstance(statement, ast.Assign | ast.Store | ast.Define | ast.Command):
+        raise TIError(errors.SYNTAX)
+    return statement

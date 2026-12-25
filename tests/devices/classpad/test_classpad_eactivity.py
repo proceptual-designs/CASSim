@@ -11,7 +11,11 @@ from tests.devices.classpad.test_classpad_main import started
 from cassim.devices.classpad import document
 from cassim.devices.classpad import eactivity as model
 from cassim.devices.classpad import keyboards as kb
-from cassim.devices.classpad.ui.app import APP_LABELS, EACT_APP, ClassPadApp
+from cassim.devices.classpad.graph_table import DEFAULT_WINDOW
+from cassim.devices.classpad.ui.app import APP_LABELS, EACT_APP, GRAPH_APP, ClassPadApp
+from cassim.devices.classpad.ui.financial_view import FinancialView
+from cassim.devices.classpad.ui.spreadsheet_view import SpreadsheetView
+from cassim.graph.sampling import Window
 
 EXE = kb.Key("EXE", action=kb.EXE)
 ESC = kb.Key("esc", action=kb.ESC)
@@ -144,6 +148,7 @@ def test_every_strip_opens_and_closes(app_name: str, handheld: bool) -> None:
     app = opened({"kind": "strip", "app": app_name, "text": "Try this"}, handheld=handheld)
     asyncio.run(app.eact.open_strip(0))
     app.refresh()
+    assert (app.app_name == GRAPH_APP) == app_name.startswith("graph")
     app.tap_tool("Close the strip")
     assert app.eact.strip is None
     assert app.app_name == EACT_APP
@@ -196,3 +201,202 @@ def test_a_document_opened_over_an_eactivity_is_worked_out() -> None:
     app.eact.fill("0", "1")
     asyncio.run(app._open(kept))
     assert results(app) == ["5"]
+
+
+def tasks(app: ClassPadApp) -> None:
+    page: Any = app.page
+    page.run_tasks()
+
+
+def lines(app: ClassPadApp) -> list[tuple[str, str]]:
+    return [(line.name, line.expression) for line in app.graph_lines()]
+
+
+def with_graphs(expression: str = "x^2") -> ClassPadApp:
+    """An eActivity with two Graph strips, and `expression` in Graph & Table itself."""
+    app = started()
+    app.cassim_action("view:handheld")
+    app.show_app(GRAPH_APP)
+    asyncio.run(app._define_graph("y1", expression))
+    app._fill_graph_fields()
+    app.draw_graphs()
+    tasks(app)
+    app.graph.window = Window(-2, 2, -1, 9)
+    app.show_app(EACT_APP)
+    rows = [{"kind": "strip", "app": "graph"}, {"kind": "strip", "app": "graph_editor"}]
+    asyncio.run(app.eact.load({"rows": rows}))
+    return app
+
+
+def value(app: ClassPadApp, entry: str) -> str:
+    return asyncio.run(app.calculator.evaluate(entry)).text
+
+
+def test_a_graph_strip_borrows_graph_and_table_and_gives_it_back() -> None:
+    app = with_graphs()
+    asyncio.run(app.eact.open_strip(0))
+    assert app.app_name == GRAPH_APP
+    assert not app.editor_focused  # Graph opens on the graph, Graph Editor on its lines
+    assert lines(app) == []  # though showing the screen saved the document
+    assert app.graph.window == DEFAULT_WINDOW
+    assert value(app, "y1(3)") == "y1(3)"  # the application's own y1 is away
+    asyncio.run(app._define_graph("y1", "x+5"))
+    app.graph.window = Window(0, 4, 0, 10)
+    assert value(app, "y1(3)") == "8"
+    assert app.close_topmost()  # Back
+    tasks(app)
+    assert app.app_name == EACT_APP
+    assert value(app, "y1(3)") == "9"
+    assert lines(app) == [("y1", "x^2")]
+    assert app.graph.window == Window(-2, 2, -1, 9)
+    assert app.graph.picture  # drawn, as it was
+    asyncio.run(app.eact.open_strip(0))
+    assert lines(app) == [("y1", "x+5")]
+    assert app.graph.window == Window(0, 4, 0, 10)
+
+
+def test_each_graph_strip_has_its_own_work_even_when_opened_at_once() -> None:
+    app = with_graphs()
+    asyncio.run(app.eact.open_strip(1))
+    assert app.editor_focused
+    asyncio.run(app._define_graph("y1", "2x"))
+    app.tap_tool("Close the strip")
+    asyncio.run(app.eact.open_strip(0))  # before the application has its own back
+    tasks(app)
+    assert lines(app) == []
+    app.show_app("main")  # any way out of the strip
+    tasks(app)
+    assert lines(app) == [("y1", "x^2")]
+    assert [line["expression"] for line in app.eact.page.rows[1].data["functions"]] == ["2x"]
+
+
+def test_a_document_saved_with_a_graph_strip_open_has_both() -> None:
+    app = with_graphs()
+    asyncio.run(app.eact.open_strip(0))
+    asyncio.run(app._define_graph("y1", "x+5"))
+    kept = document.loads(app.dump_document())
+    assert [line.expression for line in kept.graphs] == ["x^2"]
+    assert kept.window == (-2, 2, -1, 9)
+    asyncio.run(app._open(kept))  # over the strip open
+    tasks(app)
+    assert lines(app) == [("y1", "x^2")]
+    assert app.graph_strip.row is None
+    app.show_app(EACT_APP)
+    asyncio.run(app.eact.open_strip(0))
+    assert lines(app) == [("y1", "x+5")]
+
+
+def test_a_sequence_a_sheet_and_a_loan_can_be_strips() -> None:
+    rows: list[dict[str, object]] = [
+        {"kind": "strip", "app": name} for name in ("sequence", "spreadsheet", "financial")
+    ]
+    app = opened(*rows)
+    asyncio.run(app.eact.open_strip(1))
+    strip = app.eact.strip
+    assert isinstance(strip, SpreadsheetView)
+    assert strip is not app.sheet
+    asyncio.run(strip.load({"cells": {"A1": {"entry": "3"}, "A2": {"entry": "=A1^2"}}}))
+    app.close_topmost()
+    assert app.sheet.sheet.cells == {}
+    asyncio.run(app.eact.open_strip(1))
+    strip = app.eact.strip
+    assert isinstance(strip, SpreadsheetView)
+    assert strip.sheet.cells[0, 1].shown == "9"
+
+
+# ---- PR 40's review -----------------------------------------------------------------------------
+
+
+def test_a_line_typed_and_not_entered_goes_with_the_work_it_is_in() -> None:
+    """Closing a strip, and opening one over the application, keep the selected line."""
+    app = with_graphs()
+    app.line_input = False
+    app.show_app(GRAPH_APP)
+    app._graph_focus("y2")
+    app.graph_2d.load("3x")
+    app.show_app(EACT_APP)
+    asyncio.run(app.eact.open_strip(1))
+    app.graph_2d.load("x^2-4")
+    app.close_topmost()
+    tasks(app)
+    assert [line["expression"] for line in app.eact.page.rows[1].data["functions"]] == ["x^(2)-4"]
+    assert lines(app) == [("y1", "x^2"), ("y2", "3*x")]
+
+
+def test_a_graph_strip_that_cannot_be_read_keeps_its_work(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app = with_graphs()
+    damaged = {"functions": [{"name": "y1", "expression": "x", "type": "new"}], "window": "no"}
+    app.eact.page.rows[0].data = dict(damaged)
+    said: list[str] = []
+    monkeypatch.setattr(app.shell, "notice", lambda _title, text: said.append(text))
+    asyncio.run(app.eact.open_strip(0))
+    assert len(said) == 1
+    assert app.app_name == EACT_APP
+    app.eact.dump()
+    assert app.eact.page.rows[0].data == damaged
+    assert lines(app) == [("y1", "x^2")]
+
+
+def test_another_application_chosen_while_a_graph_strip_opens_stays(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app = with_graphs()
+    define = app.calculator.define_graph
+
+    async def slowly(*args: Any) -> Any:
+        await asyncio.sleep(0.01)
+        return await define(*args)
+
+    async def both() -> None:
+        opening = asyncio.create_task(app.eact.open_strip(0))
+        await asyncio.sleep(0.005)
+        app.show_app("main")
+        await asyncio.gather(opening, app.graph_strip.give_back())
+
+    monkeypatch.setattr(app.calculator, "define_graph", slowly)
+    asyncio.run(both())
+    tasks(app)
+    assert app.app_name == "main"
+    assert lines(app) == [("y1", "x^2")]
+    assert app.graph_strip.own is None
+    assert not app.busy
+
+
+def test_a_graph_strip_leaves_the_number_tables_own_rows() -> None:
+    app = with_graphs()
+    app.table_rows = [9.0, 2.0, 3.0]
+    asyncio.run(app.eact.open_strip(0))
+    assert app.table_rows is None
+    app.close_topmost()
+    tasks(app)
+    assert app.table_rows == [9.0, 2.0, 3.0]
+
+
+def test_a_spreadsheet_strip_shows_nothing_of_another() -> None:
+    app = opened({"kind": "strip", "app": "spreadsheet"}, {"kind": "strip", "app": "spreadsheet"})
+    asyncio.run(app.eact.open_strip(0))
+    first = app.eact.strip
+    assert isinstance(first, SpreadsheetView)
+    first.by_row = True
+    app.close_topmost()
+    asyncio.run(app.eact.open_strip(1))
+    second = app.eact.strip
+    assert isinstance(second, SpreadsheetView)
+    assert (second.plot, second.report, second.by_row) == (None, None, False)
+
+
+def test_financial_format_is_the_strips_while_one_is_open(monkeypatch: pytest.MonkeyPatch) -> None:
+    app = opened({"kind": "strip", "app": "financial"})
+    asyncio.run(app.eact.open_strip(0))
+    asked: list[object] = []
+
+    def open_format(view: FinancialView) -> None:
+        asked.append(view)
+
+    monkeypatch.setattr(FinancialView, "open_format", open_format)
+    app.settings_action("financial_format")
+    app.show_app("main")
+    app.settings_action("financial_format")
+    assert asked == [app.eact.strip, app.fin]

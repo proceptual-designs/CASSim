@@ -5,6 +5,8 @@ payments per year `pp` and the compounding periods per year `cp`. Money paid out
 `at` is 0 for payments at the end of each period and 1 for the beginning.
 """
 
+import datetime
+import itertools
 import math
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
@@ -163,3 +165,78 @@ def amortization(loan: Loan, payments: int) -> list[tuple[int, float, float, flo
         balance = _rounded(balance + principal, loan.places)
         rows.append((number, interest, principal, balance))
     return rows
+
+
+# ---- cash flows and dates ----------------------------------------------------------------------
+
+
+def net_present_value(percent: float, flows: list[float]) -> float:
+    """The first flow now and each later one a period on, at a rate per period."""
+    growth = 1 + percent / 100
+
+    def now(flow: float, period: int) -> float:
+        try:
+            return flow / growth**period
+        except OverflowError:  # so far off, at so high a rate, that it is worth nothing now
+            return 0.0
+
+    return sum(now(flow, period) for period, flow in enumerate(flows))
+
+
+# Rates tried in turn, close enough together to tell two answers apart: -99% to 200%, a half of a
+# percent at a time, then further apart
+_FLOW_RATES = (*(n / 200 for n in range(-198, 401)), 3.0, 5.0, 10.0, 30.0, 100.0)
+
+
+def internal_rate(flows: list[float]) -> float:
+    """The rate, as a percent, that makes the flows' present value 0: the one nearest 0 when
+    there are several."""
+
+    def value(rate: float) -> float:
+        try:
+            return net_present_value(100 * rate, flows)
+        except ZeroDivisionError:  # near -100% a far flow is worth more than a float can hold
+            return math.nan  # which has no sign, so no crossing is looked for there
+
+    def crossing(low: float, high: float) -> float:
+        for _ in range(_BISECTIONS):
+            middle = (low + high) / 2
+            low, high = (low, middle) if value(low) * value(middle) <= 0 else (middle, high)
+        return (low + high) / 2
+
+    pairs = itertools.pairwise(_FLOW_RATES)
+    found = [crossing(low, high) for low, high in pairs if value(low) * value(high) <= 0]
+    if not found:
+        raise ValueError(flows)
+    return 100 * min(found, key=abs)
+
+
+def modified_internal_rate(finance: float, reinvest: float, flows: list[float]) -> float:
+    """What is received, reinvested to the end at one rate, against what is paid, brought back
+    to now at the other: the steady rate per period, as a percent."""
+    periods = len(flows) - 1
+    paid = -net_present_value(finance, [min(flow, 0.0) for flow in flows])
+    received = net_present_value(reinvest, [max(flow, 0.0) for flow in flows])
+    if paid <= 0 or received <= 0 or periods < 1:
+        raise ValueError(flows)
+    grown = received * (1 + reinvest / 100) ** periods
+    return 100 * ((grown / paid) ** (1 / periods) - 1)
+
+
+_FIRST_YEAR = 50  # two-digit years are 1950 to 2049
+
+
+def date_number(written: float, *, day_first: bool | None) -> int:
+    """A date written `MM.DDYY` or `DDMM.YY` as a count of days. With `day_first` None the
+    number tells: only a day and month together pass 100."""
+    if day_first is None:
+        day_first = written >= 100  # noqa: PLR2004
+    whole = round(written * 10**4) if not day_first else round(written * 100)
+    if not day_first:
+        month, rest = divmod(whole, 10**4)
+        day, year = divmod(rest, 100)
+    else:
+        day_and_month, year = divmod(whole, 100)
+        day, month = divmod(day_and_month, 100)
+    century = 1900 if year >= _FIRST_YEAR else 2000
+    return datetime.date(century + year, month, day).toordinal()

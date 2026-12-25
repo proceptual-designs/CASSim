@@ -18,6 +18,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from fractions import Fraction
 
+from cassim.core import samples
 from cassim.device.wizard import Field
 from cassim.devices.classpad import anova, densities
 from cassim.devices.classpad.distribution import (
@@ -320,13 +321,11 @@ def _expanded(columns: Columns, name: str, freq: str) -> list[Fraction]:
 # ---- p-values and their graphs -----------------------------------------------------------------
 
 
+_ALTERNATIVES = {"≠": 0, "<": -1, ">": 1}
+
+
 def _p_value(below: Callable[[float], float], statistic: float, condition: str) -> float:
-    lower = below(statistic)
-    if condition == "<":
-        return lower
-    if condition == ">":
-        return 1 - lower
-    return min(1.0, 2 * min(lower, 1 - lower))
+    return samples.p_value(statistic, below, _ALTERNATIVES[condition])
 
 
 def _symmetric_region(
@@ -492,13 +491,8 @@ def _two_sample_spread(
     """The standard error, the degrees of freedom and the pooled sp (None unpooled)."""
     if s1.n < 2 or s2.n < 2 or not (s1.sx > 0 and s2.sx > 0):  # noqa: PLR2004
         raise ValueError(_ERROR)
-    if pooled:
-        df = s1.n + s2.n - 2
-        sp = math.sqrt(((s1.n - 1) * s1.sx**2 + (s2.n - 1) * s2.sx**2) / df)
-        return sp * math.sqrt(1 / s1.n + 1 / s2.n), df, sp
-    a, b = s1.sx**2 / s1.n, s2.sx**2 / s2.n
-    df = (a + b) ** 2 / (a**2 / (s1.n - 1) + b**2 / (s2.n - 1))
-    return math.sqrt(a + b), df, None
+    found = samples.two_sample_spread((s1.sx, s1.n), (s2.sx, s2.n), pooled=pooled)
+    return found.error, found.degrees, found.pooled
 
 
 def _linear_reg_t(
@@ -512,24 +506,14 @@ def _linear_reg_t(
         raise ValueError("Dimension mismatch")
     if len(xs) < 3:  # noqa: PLR2004 (a slope and a spread need three points)
         raise ValueError("Too few data")
-    n = len(xs)
-    mx, my = statistics.fmean(xs), statistics.fmean(ys)
-    sxx = sum((x - mx) ** 2 for x in xs)
-    syy = sum((y - my) ** 2 for y in ys)
-    sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True))
-    if sxx == 0:
+    line = samples.fitted_line(xs, ys)
+    if line.slope_error == 0:
         raise ValueError(_ERROR)
-    b = sxy / sxx
-    a = my - b * mx
-    residual = sum((y - a - b * x) ** 2 for x, y in zip(xs, ys, strict=True))
-    se = math.sqrt(residual / (n - 2))
-    if se == 0:
-        raise ValueError(_ERROR)
-    t = b / (se / math.sqrt(sxx))
-    r = sxy / math.sqrt(sxx * syy) if syy else math.nan
-    rows = [("a", shown(a)), ("b", shown(b)), ("se", shown(se)), ("r", shown(r)),
-            ("r²", shown(r * r)), ("SEb", shown(se / math.sqrt(sxx)))]  # fmt: skip
-    return _t_result((f"β&{RHO}{condition}", "0"), t, n - 2, condition, rows)
+    r = line.correlation
+    rows = [("a", shown(line.intercept)), ("b", shown(line.slope)), ("se", shown(line.residual)),
+            ("r", shown(r)), ("r²", shown(r * r)), ("SEb", shown(line.slope_error))]  # fmt: skip
+    t = line.slope / line.slope_error
+    return _t_result((f"β&{RHO}{condition}", "0"), t, line.degrees, condition, rows)
 
 
 def _f_test(

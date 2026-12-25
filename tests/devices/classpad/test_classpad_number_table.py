@@ -49,7 +49,7 @@ def test_the_columns_are_x_then_each_graph() -> None:
     assert table[1].values == (1, 0, 1)
     assert table[2].values == (None, 0, 1)  # √-1 is not a real number
     assert columns(TableInput(-3, 3, 1), [("y1", lambda x: 1 / x)])[1].values[3] is None  # 1/0
-    typed = columns(TableInput(), [("y1", lambda x: x**3 - 3 * x)], {1: 2.5})  # row I14
+    typed = columns(TableInput(), [("y1", lambda x: x**3 - 3 * x)], [1, 2.5, 3, 4, 5])  # row I14
     assert typed[0].values == (1, 2.5, 3, 4, 5)
     assert typed[1].values[1] == pytest.approx(8.125)
 

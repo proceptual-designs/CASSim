@@ -39,12 +39,14 @@ class Shown:
     """A number that prints differently from its usual form: `0hFF`, `30°30'`, `2+1/3`.
 
     Arithmetic and comparison use `value`; only printing uses `text`, and `latex` in the 2D
-    display when it is given (the powers of `factor(360)`).
+    display when it is given (the powers of `factor(360)`). `decimal` is the pair for the same
+    thing made approximate with ctrl+Enter, `(2.)^3*(3.)^2*5.`.
     """
 
     value: Value
     text: str
     latex: str = ""
+    decimal: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True, slots=True)

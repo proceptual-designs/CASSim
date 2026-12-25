@@ -310,6 +310,8 @@ cassim/device/lessons.py        Lesson, Step, Act, Done, Start, Challenge; Sessi
 cassim/device/lesson_file.py    the tutorial file: lessons read and written as JSON (section 15)
 cassim/device/tutorial_check.py the checker: a lesson's names against a device, its route played
 cassim/app/tutorials_panel.py   the panel and the phone strip: one for every app (SDD-15)
+cassim/app/lesson_panel.py      what every app's ui/tutorials.py does the same: the lesson chosen, progress,
+                                Check; on the calculators My tutorials and Show me's playback too
 cassim/app/my_tutorials.py      imported tutorials: Import, keep, list, Remove (section 15)
 devices/nspire/lessons.json     the Nspire's lessons, as a tutorial file
 devices/nspire/lessons.py       the run of an Nspire lesson, its named checks and vocabulary
@@ -372,6 +374,7 @@ Short lessons: three to seven steps and at most about four results, so that Back
 | Find a turning point and the intercepts | Analyze Graph ▸ Minimum, Zero; Trace to x = 0 for the y-intercept | Analysis ▸ G-Solve ▸ Max, Root, y-Intercept |
 | Where two graphs meet | Analyze Graph ▸ Intersection | G-Solve ▸ Intersection, ◀ ▶ for the next |
 | A table of values | The function table | Table Input and the table |
+| Where a graph rises and bends | | The Summary Table's signs of f' and f'' (2026-12-25) |
 | Normal and binomial probabilities | The distribution wizards | The distribution commands with Interactive's dialog |
 | Solve simultaneous equations | Solve with `and`, or the system template | The simultaneous-equation key |
 | Complex solutions (Specialist) | cSolve; rectangular and polar forms | Complex mode, solve; compToPol |

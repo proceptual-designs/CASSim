@@ -16,8 +16,11 @@ Each kind of page has its own Menu, with the handheld's sections in the handheld
 | Lists & Spreadsheet | Actions, Insert, Data, Statistics (Table is greyed) |
 | Data & Statistics | Plot type, Plot properties, Actions, Analyze, Window/zoom |
 | Notes | Actions (Evaluate, Approximate, Evaluate & replace), Templates, Insert (Math box), Format; the templates, formatting, the other Insert items, Math box options and Calculations are greyed |
+| Program Editor | Actions (New…, Open…), Check syntax & store, Define variables, Control, Transfer, I/O, Mode; Import, View, Find and Go to line are greyed |
 
 Some items open a small form instead of expecting you to type the command, for example the distributions, regressions, creating a matrix, systems of equations, polynomial roots and the Finance solver.
+
+**Actions ▸ Insert comment** on a Calculator page types `©`: what follows on that line is a remark, not maths. Press Enter to keep it in the history, on a line of its own or after an entry.
 
 A page type CASSim has not built yet has no Menu.
 
@@ -28,8 +31,8 @@ A page type CASSim has not built yet has no Menu.
 | File | New document, Open document and Save for documents kept in this browser; Save as; Import file… and Export file… for `.cassim` files (`homework.n.cassim`); Copy share link |
 | Edit | Undo, redo, cut, copy, paste and delete; move a page or a Problem earlier or later |
 | View | Back and Forward (previous and next page), Page sorter |
-| Insert | A Problem, a page, or a page of a given type (Calculator, Graphs, Lists & Spreadsheet, Data & Statistics, Notes) |
-| Page layout | Delete page |
+| Insert | A Problem, a page, or a page of a given type (Calculator, Graphs, Lists & Spreadsheet, Data & Statistics, Notes, Program Editor) |
+| Page layout | Up to four applications on one page: Custom split, Select layout, Select app, Swap applications, Delete application, Group and Ungroup ([[Documents and sharing]]); Delete page |
 | Settings & status | Document settings and Handheld setup ([[Settings]]) |
 
 Refresh libraries, Login and Press-to-Test are greyed. [[Documents and sharing]] explains the File items.

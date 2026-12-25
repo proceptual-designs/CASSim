@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 type Action = Literal[
-    "accent", "add_page", "add_problem", "approximate", "backspace", "caps", "clear",
+    "accent", "add_page", "add_problem", "answer", "approximate", "backspace", "caps", "clear",
     "context_menu", "copy", "cut", "delete", "delete_page", "dialog", "down", "end", "enter",
     "escape", "extend", "first_line", "form", "goto", "home", "home_key", "insert", "insert_linear",
     "last_line", "left", "menu_back", "menu_page", "menu_pick", "move_page", "move_problem",
@@ -26,6 +26,7 @@ type Action = Literal[
     "statistics", "graphs_select", "graphs_submit", "graphs_toggle", "graphs_zoom",
     "graphs", "graphs_gesture", "graphs_standard", "graphs_view", "statistics_eval",
     "statistics_point", "notes", "notes_text", "notes_caret", "notes_focus", "first_page",
+    "page_layout", "fill_pane", "program",
     "tab", "template", "undo", "undo_pages", "up",
     "wizard", "word_left", "word_right", "delete_word_left", "delete_word_right",
 ]  # fmt: skip

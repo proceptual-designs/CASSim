@@ -30,6 +30,8 @@ Some commands are spelt as the ClassPad spells them, not as the TI-Nspire does: 
 Choose Graph & Table from the icon panel's **Menu**.
 
 - **The Graph Editor** has lines `y1` to `y20`. Type a function in x and press EXE: the line is stored and ticked and the next line is selected, but nothing is drawn yet. Tap the draw button (the toolbar's first button), or tap the graph, to draw every ticked line; untick a line to hide it at the next draw. Each line can be used in Main too: `y1(2.5)`. Over the graph, Edit ▸ Clear All asks *Are you sure?* and clears the graph until it is drawn again; the Graph Editor keeps its lines.
+- **Sheets.** The Graph Editor has five sheets of 20 lines, on the tabs over it: Sheet2 starts at `y21`, Sheet3 at `y41`, and so on. Tap a tab to bring its sheet to the front; only that sheet's lines are drawn, but Main can use the lines of any sheet. Tap the tab in front to give the sheet a name; ◆ ▸ Sheet ▸ Default Name puts `Sheet1` back, and Clear Sheet empties that sheet alone (Edit ▸ Clear All empties all five).
+- **Graph Memory.** File ▸ Save Graph Memory keeps all the Graph Editor's lines, on every sheet, under a name in your document; Open Graph Memory puts them back in place of the lines there now (it asks first if any would be lost). Tap the draw button to draw them.
 - **Line types.** The ▼ beside the toolbar's `y=` button opens the device's palette of the 13 line types. Choose one for the selected line: `r=` (polar, in θ), `xt=` (parametric, in t: after EXE a `yt` row appears below for y), `x=` (x in terms of y) and the inequalities `y>`, `y<`, `y≥`, `y≤`, `x>`, `x<`, `x≥` and `x≤` (the region is shaded; a strict one has a dotted edge). The line's name changes (`r6`, `xt7`, `x8`) and the next empty line takes the same type. `y◆` shades between two functions: type `{x^2-4,x}|-1<x<2`, the lower function, the upper, then the x values. ◆ ▸ Draw Shade asks for the four parts and writes the line for you.
 - **Sliders.** Put letters in a graph, such as `a·x^2+b`, then choose ◆ ▸ Dynamic Graph. Each letter gets a bar from -10 to 10, starting at 1. Drag the knob, tap the track or press ◀ and ▶, and the graph follows. ✕ takes the bars away; the letters keep their values.
 - **Modify** (Analysis ▸ Modify) changes one number of a `y=` graph's formula. The formula shows under the graph with the last number marked: press ◀ or ▶ to change it by 1 and watch the graph. Tap another number to change that one, or press EXE to go to the one before; ▲ and ▼ change graph. The graph as it was stays beside the new one. Modify does not change the Graph Editor: press Copy to keep the new formula, and Esc to stop.
@@ -39,7 +41,10 @@ Choose Graph & Table from the icon panel's **Menu**.
 - **Trace** moves along a graph with ◀ and ▶ (▲ and ▼ for the next graph) and shows the point; with Grid off, a dotted line joins it to the y axis. Type a number to go to that x.
 - **G-Solve** finds roots, maxima, minima, inflection points, intersections, the y-intercept, y for a given x and x for a given y, and the area under a graph between two bounds. ◀ and ▶ step to the next answer across the window. With more than one graph, choose the graph with ▲ and ▼ and press EXE. For ∫dx, move the pointer to the lower bound and press EXE, then the upper, or type the bounds. ∫dx Root and ∫dx Intersection move from one root or intersection to the next, and show both the integral and the area between. π∫f(x)²dx is the volume when the graph turns about the x-axis, with its bounds chosen as for ∫dx. For Distance, tap two points; the distance shows under the graph.
 - **Sketch** draws points, lines, text, circles, tangents and normals (with their equations), vertical and horizontal lines and the inverse of a graph.
-- **The table** shows x and each drawn graph's values; Table Input sets the start, end and step, and the Table button shows the table. The first x is selected; ▼ walks down the x column and ▶ goes to the graphs' values. Type a number on an x cell to change that row's x.
+- **The table** shows x and each drawn graph's values; Table Input sets the start, end and step, and the Table button shows the table. The first x is selected; ▼ walks down the x column and ▶ goes to the graphs' values. Type a number on an x cell to change that row's x. **T-Fact** deletes the selected row, or puts a copy of it above (Insert) or below (Add) for you to type over. **Graph ▸ G-Plot** draws the table's rows as points; draw the graphs again to get the curves back. ◆ ▸ ReTable makes the table from Table Input again.
+- **The Summary Table** (the toolbar's Summary table button) shows how a `y=` graph behaves across the View Window: a column for each end, turning point and point of inflection, with x, f'(x), f''(x) and f(x), and between them the signs of f' and f'' and an arrow for the way f goes. Move around it with the cursor keys; the line at the foot gives the value in full, or says it in words, such as *f is increasing, concave down*. Past the top or bottom row is the next ticked graph. A place where the function or its derivative does not exist shows `Undefined`. After changing the View Window choose ◆ ▸ ReTable.
+- **Link** (◆, in either table) puts the graph above the table, with a pointer at the selected x. Move the cursor and the pointer follows. Choose Link again to end it.
+- **Built-In** (the Graph Editor's ◆) types a general formula such as `a·x^2+b·x+c` for you, ready for Dynamic Graph.
 - **Dialogs.** View Window, Table Input, Factor, Enter Value, Style Settings, Graph Format and the Interactive menu's dialogs open on the calculator's screen in the Handheld and Tablet views, above the soft keyboard, as on the ClassPad. Type into them with the calculator's keys or your keyboard; a phone or tablet does not bring up its own keyboard. Tap a box to move to it; **EXE** goes on to the next box, **Esc** is Cancel, and on a computer **Tab** moves on and **Enter** is OK. On a touch screen the small keyboard button in the dialog lets you type with the system keyboard instead. In the Computer view the dialogs open in the middle of the window. Basic Format still opens in the middle of the window in every view.
 
 ## Statistics
@@ -178,12 +183,13 @@ Open it from **Menu ▸ eActivity**. It is a page that mixes text, calculations 
 
 - **A calculation row** is worked out by **EXE**, and so is every calculation below it. `ans` is the result of the calculation above, so changing one line carries down the page.
 - **A text row** is for words. **B** makes it bold. The first toolbar button (**1+2** or **Abc**) changes the row the cursor is in from one kind to the other.
-- **Insert** adds a row, or a strip from **Strip(1)** or **Strip(2)**: Notes, Conics Editor, DiffEqGraph Editor, NumSolve or Verify. Type a title in its box, and tap its button to open it. **✕** or **Esc** goes back to the page.
+- **Insert** adds a row, or a strip from **Strip(1)** or **Strip(2)**: Graph, Graph Editor, Spreadsheet or Notes, and Conics Editor, DiffEqGraph Editor, Financial, NumSolve, Sequence Editor or Verify. Type a title in its box, and tap its button to open it. **✕** or **Esc** goes back to the page.
 - Each strip keeps its own work, and does not change the application itself.
+- **A Graph or Graph Editor strip** opens Graph & Table with the strip's own graphs, window and table. Your own come back when you close it with **✕** (at the end of the menu bar; in Computer view, the last toolbar button) or go to another application. The two differ only in where they open: on the graph, or on the lines.
 - **↻** (**File ▸ Reload**) works out every row again. **Edit ▸ Delete** takes away the row the cursor is in, and **File ▸ New** clears the page after asking.
 - The page is part of the document: **Doc ▸ Save** keeps it, and **Doc ▸ Export** makes a file to give to a class. Variables are shared with Main.
 
-Not built yet: the other strips, Geometry Link, strip help, and the File menu's Open and Save.
+Not built yet: the other strips (Stat Graph, Stat Editor, Main, Conics Graph, DiffEqGraph and Probability among them), Geometry Link, strip help, and the File menu's Open and Save.
 
 ## Tutorials
 
@@ -191,7 +197,7 @@ Not built yet: the other strips, Geometry Link, strip help, and the File menu's 
 
 - **Getting started:** setting up for your course from the status bar, a first calculation, the last answer, fixing a mistake, storing a value, finding solve in the Action menu, and a worksheet that works itself out in eActivity.
 - **Algebra:** solving an equation, defining a function, expanding and factorising, simultaneous equations, exponential and logarithm equations, solving numerically with NumSolve, and checking your algebra line by line with Verify.
-- **Functions and graphs:** graphing a function and setting the window, a turning point and the intercepts with G-Solve, where two graphs meet, a table of values, exploring a graph with sliders, changing a number in a rule with Modify; in Conics, a circle from its equation, and a hyperbola and its asymptotes.
+- **Functions and graphs:** graphing a function and setting the window, a turning point and the intercepts with G-Solve, where two graphs meet, a table of values, where a graph rises and bends with the Summary Table, a graph inside an eActivity worksheet, exploring a graph with sliders, changing a number in a rule with Modify; in Conics, a circle from its equation, and a hyperbola and its asymptotes.
 - **Trigonometry:** trigonometric equations on an interval, right-angled triangles.
 - **Calculus:** differentiating and finding a gradient, stationary points, tangents and normals, an antiderivative, a definite integral, the area between two curves (in Main, and on the graph), a volume of revolution, a differential equation, and a slope field with a solution curve in DiffEq-Graph.
 - **Complex numbers:** complex solutions; modulus, argument and polar form; roots of a complex number; factorising over the complex numbers; a locus in the complex plane.
@@ -221,6 +227,6 @@ How they work:
 
 - The other applications (Geometry, 3D Graph, Probability, Picture Plot and Program).
 - The Catalog's Program commands (greyed there), the Action menu's DispStat and Clear_a_z, and the Assistant mode (Alg is always on).
-- The Graph Editor's other sheets, Link Trace, and the summary table.
+- Trace moving along a linked table.
 
 Greyed menu items are on the device but not in CASSim yet. The [[Roadmap]] says what is coming.

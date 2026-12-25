@@ -100,8 +100,16 @@ def test_a_sequence_with_no_first_term_replaces_what_the_calculator_had() -> Non
     _, graphs = _page(("sequence", "n^2", ""))
     assert graphs.session.eval("u1(5)").text == "25"
     graphs.submit(graphs.functions.index(_named(graphs, "u1")), "1/(n-1)", "")
-    assert graphs.session.eval("u1(5)").text == "0.25"
+    assert graphs.session.eval("u1(5)").text == "1/4"  # exact (emulator run 13, AS24)
     assert graphs.session.eval("u1(1)").text == "undef"
+
+
+def test_a_large_irrational_term_is_not_made_a_fraction() -> None:
+    """PR 40's review: some fraction is always near a number past a million."""
+    _, graphs = _page(("sequence", "10^7*√(n)", ""))
+    assert graphs.session.eval("u1(2)").text == "14142136."
+    graphs.submit(graphs.functions.index(_named(graphs, "u1")), "1000*(3/4)^n", "")
+    assert graphs.session.eval("u1(2)").text == "1125/2"
 
 
 def test_undo_puts_back_every_box() -> None:
@@ -220,6 +228,23 @@ def test_a_trace_does_not_wait_for_a_graph_that_fails_or_for_none() -> None:
     assert empty.tools.waiting is None
 
 
+def test_analyze_graph_waits_for_its_graph() -> None:
+    """FR-GRAPH-003 (once PLAN.md section 12, A26): zero chosen before f1 is plotted starts when it
+    is; for a graph that fails, it is dropped."""
+    graphs, answer = _plotting("function", "x^2-1")
+    graph_analyze.start(graphs, "zero")
+    assert graphs.tools.tool is None
+    assert graph_tools.key(graphs, Binding("right"))  # meant for what is about to start
+    answer()
+    assert graphs.tools.tool is graph_tools.Tool.ANALYZE
+    assert graphs.tools.analysis == "zero"
+    assert graphs.tools.waiting is None
+    graphs, answer = _plotting("function", "[1,2]")
+    graph_analyze.start(graphs, "zero")
+    answer()
+    assert (graphs.tools.tool, graphs.tools.waiting) == (None, None)
+
+
 def test_a_page_not_shown_takes_its_functions() -> None:
     remote, engine = RemoteSession(0), EngineCore()
     graphs = Graphs(remote)
@@ -276,7 +301,7 @@ def test_a_pinned_curve_is_not_dragged_from_a_point_on_its_vertex() -> None:
     assert target() is None
 
 
-def test_the_table_item_is_for_functions_only() -> None:
+def test_the_table_item_is_for_graphs_it_can_show() -> None:
     _, graphs = _page(("function", "x^2"), ("polar", "3"))
 
     def enabled(name: str) -> bool:
@@ -285,7 +310,7 @@ def test_the_table_item_is_for_functions_only() -> None:
         return next(item for item in menu.items if item.label == "Table").enabled
 
     assert enabled("f1")
-    assert not enabled("r1")
+    assert enabled("r1")  # by θ (emulator run 13, AB8, has x1 and y1 by t)
 
 
 def test_the_dots_drawn_by_trace_all_are_on_its_line() -> None:

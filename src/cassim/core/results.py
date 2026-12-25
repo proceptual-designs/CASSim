@@ -10,6 +10,15 @@ from cassim.core.values import Value
 
 
 @dataclass(frozen=True, slots=True)
+class Question:
+    """What a running program asks the person: `Request`'s and `RequestStr`'s prompt, or
+    `Text`'s message, which only wants OK (FR-PROG-001)."""
+
+    prompt: str
+    wants_answer: bool = True
+
+
+@dataclass(frozen=True, slots=True)
 class Result:
     text: str
     latex: str
@@ -18,6 +27,14 @@ class Result:
     full: str = ""  # the text at 14 digits: what `Ans` stands for in a history line
     warnings: tuple[str, ...] = ()  # shown by the entry's warning triangle (FR-CALC-007)
     hint: str = ""  # with an error: what in particular is wrong, in CASSim's words
+    unread: bool = False  # an error found in reading the entry, before any of it was worked out
+    printed: tuple[str, ...] = ()  # what the entry's programs showed with Disp (FR-PROG-001)
+    # A program stopped to ask this: nothing it did is kept, and the entry is to be run again
+    # from its start with one more answer (`Session.eval`)
+    asks: Question | None = None
+    # The entry ran a program: what it changed in the Problem, a name and its new definition
+    # each ("" for one deleted). None: it ran none.
+    ran: tuple[tuple[str, str], ...] | None = None
 
     @property
     def explained(self) -> str | None:
@@ -25,6 +42,18 @@ class Result:
         if self.error is None or not self.hint:
             return self.error
         return f"{self.error}: {self.hint}"
+
+
+@dataclass(frozen=True, slots=True)
+class Kept:
+    """What an entry that ran a program left, as saved with it: opening the file shows this and
+    puts back `changes` (`Result.ran`), and does not run the program again."""
+
+    text: str
+    full: str
+    error: str | None
+    printed: tuple[str, ...]
+    changes: tuple[tuple[str, str], ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,6 +66,7 @@ class VariableInfo:
     is_function: bool
     items: tuple[str, ...] | None = None  # formatted list items or matrix rows/cells
     source: str = ""  # a restorable TI definition, for the Computer variable-list undo
+    locked: bool = False  # by the Nspire's `Lock`: nothing changes or deletes it
 
 
 def latex_for_markdown(latex: str) -> str:

@@ -14,7 +14,7 @@ import dataclasses
 import json
 import math
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -25,6 +25,8 @@ from cassim.devices.classpad.graph_table import (
     COLOURS,
     NORMAL,
     OLD_STYLES,
+    SHEET_NAME_LENGTH,
+    SHEET_NAMES,
     START_FORMAT,
     STYLES,
     TYPES,
@@ -70,6 +72,9 @@ class Saved:
     verify: dict[str, Any] = field(default_factory=dict)  # Verify's lines
     conics: dict[str, Any] = field(default_factory=dict)  # the Conics editor
     eactivity: dict[str, Any] = field(default_factory=dict)  # eActivity's rows
+    sheet: int = 0  # the Graph Editor's sheet in front, from 0
+    sheet_names: tuple[tuple[int, str], ...] = ()  # those not named as they started
+    memory: dict[str, tuple[Graph, ...]] = field(default_factory=dict)  # Graph Memory's sets
 
     @property
     def labels(self) -> bool:
@@ -119,6 +124,9 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     graph_format: GraphFormat = START_FORMAT,
     theta: tuple[float, float, float] | None = None,
     sliders: Iterable[tuple[str, float]] = (),
+    sheet: int = 0,
+    sheet_names: Iterable[tuple[int, str]] = (),
+    memory: Mapping[str, Iterable[Graph]] | None = None,
     variables: dict[str, str] | None = None,
     statistics: dict[str, Any] | None = None,
     sequence: dict[str, Any] | None = None,
@@ -149,6 +157,14 @@ def dumps(  # noqa: PLR0913  (each part of the document)
         graph_table["theta"] = list(theta)
     if bars := [list(bar) for bar in sliders]:  # Dynamic Graph's
         graph_table["sliders"] = bars
+    if sheet:
+        graph_table["sheet"] = sheet
+    if names := [list(each) for each in sheet_names]:
+        graph_table["sheet_names"] = names
+    if memory:
+        graph_table["memory"] = {
+            kept: [_graph_dict(line) for line in lines] for kept, lines in memory.items()
+        }
     kept = {
         key: value
         for key, value in dataclasses.asdict(graph_format).items()
@@ -185,6 +201,18 @@ def device_of(text: str) -> str | None:
         return None
     device = data.get("device", "nspire")
     return device if isinstance(device, str) else None
+
+
+def graph_part(fields: dict[str, Any]) -> dict[str, Any]:
+    """Graph & Table's part of a document alone, from `dumps`' arguments for it: what a Graph
+    strip of an eActivity keeps."""
+    return json.loads(dumps("", basic_format.default_settings(), [], **fields))["graph_table"]
+
+
+def saved_graphs(part: dict[str, Any], settings: Settings) -> Saved:
+    """A `graph_part` read back, as a document with nothing else in it."""
+    whole = json.loads(dumps("", settings, []))
+    return loads(json.dumps(whole | {"graph_table": part or whole["graph_table"]}))
 
 
 def loads(text: str) -> Saved:
@@ -233,6 +261,8 @@ def loads(text: str) -> Saved:
         _statistics(data.get("verify")),
         _statistics(data.get("conics")),
         _statistics(data.get("eactivity")),
+        *_sheets(part),
+        _memory(part),
     )
 
 
@@ -339,7 +369,34 @@ def _entries(main: dict[str, Any]) -> tuple[str, ...]:
     return tuple(entries[-LIMIT:])
 
 
-_GRAPH_NAME = re.compile(r"y([1-9]|1\d|20)")
+_GRAPH_NAME = re.compile(r"y([1-9]|[1-9]\d|100)")  # five sheets of 20
+
+
+def _sheets(part: dict[str, Any]) -> tuple[int, tuple[tuple[int, str], ...]]:
+    """The Graph Editor's sheet in front and the sheets' names."""
+    front, names = part.get("sheet", 0), part.get("sheet_names", [])
+    places = range(len(SHEET_NAMES))
+    if type(front) is not int or front not in places or not isinstance(names, list):
+        msg = "the Graph Editor's sheets are damaged"
+        raise DocumentFileError(msg)
+    found: list[tuple[int, str]] = []
+    for each in names:
+        match each:
+            case [int(at), str(name)] if at in places and name.strip():
+                found.append((int(at), name.strip()[:SHEET_NAME_LENGTH]))
+            case _:
+                msg = "the Graph Editor's sheets are damaged"
+                raise DocumentFileError(msg)
+    return front, tuple(found)
+
+
+def _memory(part: dict[str, Any]) -> dict[str, tuple[Graph, ...]]:
+    """Graph Memory's sets of lines, by name."""
+    kept = part.get("memory", {})
+    if not isinstance(kept, dict) or not all(isinstance(lines, list) for lines in kept.values()):
+        msg = "the Graph Memory is damaged"
+        raise DocumentFileError(msg)
+    return {str(name): _graph_table({"functions": lines})[0] for name, lines in kept.items()}
 
 
 def _graph_table(

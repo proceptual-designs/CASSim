@@ -727,8 +727,7 @@ cases:
     captured: '2026-11-13'
     reviewed_by: claude (transcribed from Cowork's check 6 part B results); human review pending
     evidence: ../docs/testing/pages-shots-6/B-U1-unit-3m.png, ../docs/testing/pages-shots-6/B-U2-unit-sum.png, ../docs/testing/pages-shots-6/B-U3-unit-convert.png
-  status: xfail
-  xfail_reason: CASSim keeps exact unit coefficients and has no unit conversion yet.
+  status: pass
 - id: c6.cmd.expression-recall
   course: none
   settings: *id001

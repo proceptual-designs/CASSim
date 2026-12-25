@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import copy
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Literal
 
-from cassim.core.results import Result
+from cassim.core.results import Kept, Question, Result
 from cassim.device.clipboard import Clipboard
 from cassim.device.editor import (
+    COMMENT,
     Editor,
     Node,
     Template,
@@ -23,6 +24,7 @@ from cassim.device.editor import (
     modernised,
     parse_target,
     position_near,
+    split_comment,
     substitute_ans,
 )
 from cassim.device.editor import Row as EditorRow
@@ -66,6 +68,11 @@ class Entry:
     # a saved file keeps. `nodes` and `text` show the value `ans` had (emulator check 3, H1 g).
     source: tuple[Node, ...] = ()
 
+    @property
+    def is_comment(self) -> bool:
+        """A line that is only a remark, `©hello`: it has no result (emulator run 8, R8-D2)."""
+        return self.source[:1] == (COMMENT,)
+
 
 @dataclass(frozen=True)
 class Pending:
@@ -73,6 +80,9 @@ class Pending:
 
     text: str
     approximate: bool
+    answers: tuple[str | None, ...] = ()  # to what its programs have asked (FR-PROG-001)
+    opening: bool = False  # from a file being opened: no program is run (`Session.reopen`)
+    kept: Kept | None = None  # and what its program had left
 
 
 class Calculator:
@@ -102,6 +112,12 @@ class Calculator:
         # With a deferred session (the maths runs in another worker) Enter only queues the entry;
         # the app evaluates it and calls `finish` (or `abort` after a Cancel).
         self.pending: Pending | None = None
+        # What a program of an entry asks (`Request`), and that entry (FR-PROG-001)
+        self.question: Question | None = None
+        self._asking: Pending | None = None
+        # While the page is loaded from a file, and what the entry's program had left
+        self.opening = False
+        self.kept: Kept | None = None
         self._own = self._own_actions()
 
     @property
@@ -154,6 +170,7 @@ class Calculator:
                 "down": lambda _: _done(self._vertical(up=False)),
                 "enter": lambda _: _done(self._enter(approximate=False)),
                 "approximate": lambda _: _done(self._enter(approximate=True)),
+                "answer": lambda arg: _done(self.answer(arg)),
                 "undo": lambda _: _done(self._step(undo=True)),
                 "redo": lambda _: _done(self._step(undo=False)),
                 "first_line": lambda _: _done(self._first_line()),
@@ -352,7 +369,9 @@ class Calculator:
             (self.editor.up if up else self.editor.down)()
             return
         rows: list[tuple[int, Row]] = [
-            (i, kind) for i in range(len(self.history)) for kind in ("entry", "result")
+            (i, kind)
+            for i, entry in enumerate(self.history)
+            for kind in (("entry",) if entry.is_comment else ("entry", "result"))
         ]
         at = rows.index(self.recall) if self.recall in rows else len(rows)
         at = max(at - 1, 0) if up else at + 1
@@ -370,6 +389,8 @@ class Calculator:
         picked = (int(index), "result" if row == "result" else "entry")
         if not 0 <= picked[0] < len(self.history):
             return
+        if self.history[picked[0]].is_comment:
+            picked = (picked[0], "entry")  # it has no answer to pick
         if self.recall == picked:
             self._enter(approximate=False)
             return
@@ -404,16 +425,53 @@ class Calculator:
             else:
                 self.editor.insert_linear(last.text)
             text = self.editor.linear()
+        maths, remark = split_comment(self.editor.root)
+        if remark:
+            text = linear_text(maths).strip()
+            if not text:
+                self.finish(Result("", "", None, None), linear_text(remark), approximate=False)
+                return
         if not text:
             return
         refused = self._refused()
         if refused is not None:  # a dialog, and the entry stays on the entry line to be mended
             self.error = refused
             return
+        entry = Pending(text, approximate, opening=self.opening, kept=self.kept)
         if getattr(self.session, "deferred", False):
-            self.pending = Pending(text, approximate)
+            self.pending = entry
             return
-        self.finish(self.session.eval(text, approximate=approximate), text, approximate)
+        self._run_here(entry)
+
+    def _run_here(self, entry: Pending) -> None:
+        """Run an entry on a session of this page's own, where there is no engine to send to."""
+        text, approximate = entry.text, entry.approximate
+        if entry.opening and not isinstance(self.session, RemoteSession):
+            result = self.session.reopen(text, approximate=approximate, kept=entry.kept)
+        else:
+            result = self.session.eval(text, approximate=approximate, answers=entry.answers)
+        self.take(result, entry)
+
+    def take(self, result: Result, entry: Pending) -> None:
+        """An entry's result, or the question one of its programs asks: then the entry waits for
+        `answer`, and is run again with it."""
+        self.pending = None
+        if result.asks is None:
+            self.question = self._asking = None
+            self.finish(result, entry.text, entry.approximate)
+            return
+        self.question, self._asking = result.asks, entry
+
+    def answer(self, text: str | None) -> None:
+        """What the person typed in a program's dialog; None if it was cancelled."""
+        entry, self.question, self._asking = self._asking, None, None
+        if entry is None:
+            return
+        entry = replace(entry, answers=(*entry.answers, text))
+        if getattr(self.session, "deferred", False):
+            self.pending = entry
+        else:
+            self._run_here(entry)
 
     def _refused(self) -> str | None:
         """Why the entry line cannot be run at all, or None. These are caught before the engine
@@ -422,18 +480,25 @@ class Calculator:
         History, or first on a fresh page: run 5, H5 h; editor check T1 i)."""
         if _has_empty_template(self.editor.root):
             return "Syntax error: fill in the empty boxes"
-        if self._ans_entry() is None and _ANS_WORD.search(self.editor.linear()):
+        if self._ans_entry() is None and _ANS_WORD.search(
+            linear_text(split_comment(self.editor.root)[0])
+        ):
             return "No previous answer: Ans is undefined"
         return None
 
     def finish(self, result: Result, text: str, approximate: bool) -> None:
         """Record an evaluated entry: history on success, an error dialog otherwise."""
         self.pending = None
+        if result.unread:  # a dialog alone, and the entry stays to be mended (run 13, AP6)
+            self.error = result.explained
+            return
         if result.error is not None:
             # a dialog, and the entry stays in the history with the message as a quoted string
             # after `Error: ` (emulator run 12, AN4: `"Error: Argument Error"`)
             self.error = result.explained  # the dialog says what in particular is wrong
-            result = Result(f'"Error: {result.error}"', "", None, result.error)
+            message = f'"Error: {result.error}"'
+            error, printed, ran = result.error, result.printed, result.ran
+            result = Result(message, "", None, error, printed=printed, ran=ran)
         # undo goes back to the entry as typed, cursor at its end
         before = self.entry.snapshot()
         before.path, before.pos, before.selected, before.anchor = [], len(before.root), False, None
@@ -441,13 +506,14 @@ class Calculator:
         # the entry is kept as written on paper: π, √ and ⅇ^ for pi, sqrt( and exp(, Catalog
         # names in the Catalog's case, and `ans` shown as the value it had. Names are bold only
         # on the entry line: the history draws a defined name italic again (check 4, A4).
+        maths, remark = split_comment(self.editor.root)  # a remark stays as it is typed
         shown = Editor()
-        shown.root = modernised(self.editor.root)
+        shown.root = modernised(maths)
         previous = self._ans_entry()
         if previous is not None:
             shown.root = substitute_ans(shown.root, previous.result.full or previous.result.text)
-        written = linear_text(shown.root) if shown.root != self.editor.root else text
-        shown.root = _stacked(shown.root)
+        written = linear_text(shown.root) if shown.root != maths else text
+        shown.root = [*_stacked(shown.root), *remark]
         entry = Entry(
             written,
             shown.latex(cursor=False),

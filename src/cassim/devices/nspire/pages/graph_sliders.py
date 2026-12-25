@@ -29,10 +29,12 @@ from cassim.core.ast import Name, Node
 from cassim.core.builtin_names import is_builtin
 from cassim.core.parser import parse_expression
 from cassim.core.settings import variable_key
+from cassim.device.engine import RemoteSession
 from cassim.device.keys import Binding
 from cassim.device.wizard import Field, Wizard
 from cassim.devices.nspire.dialect.numbers import decimal_text
 from cassim.devices.nspire.pages.graph_axis import DIGITS
+from cassim.graph.zoom import parse_window_value
 
 if TYPE_CHECKING:
     from cassim.devices.nspire.pages.graphs import Graphs
@@ -67,11 +69,17 @@ class Slider:
     place: tuple[float, float] = SPOTS["offer"]  # its top left, as shares of the plot
     # Animate: the step it moves by each tick, +1 or -1 strides; 0 while still (graphs3 D16)
     animating: int = 0
+    # its variable has been deleted: `a =_`, with no knob (emulator run 13, T49)
+    unset: bool = False
+    # the variable's value as the Problem last wrote it, and under which settings: another page
+    # changed it when this does. None after the slider's own change, whose text is to come.
+    known: tuple[str, object] | None = None
+    asked: str = ""  # an exact value, `√(2)`, whose number the engine is asked for
 
     @property
     def inside(self) -> bool:
         """Whether the value is in the range: one outside has no knob (emulator run 12, AE2)."""
-        return self.minimum <= self.value <= self.maximum
+        return not self.unset and self.minimum <= self.value <= self.maximum
 
     @property
     def stride(self) -> float:
@@ -161,11 +169,67 @@ def add(graphs: Graphs, slider: Slider) -> None:
 def set_value(graphs: Graphs, variable: str, value: float) -> None:
     """A slider moved: its value in the Problem, and every graph that uses it drawn again."""
     slider = find(graphs, variable)
-    if slider is None:
+    if slider is None or _is_locked(graphs, variable):
         return
     slider.value = slider.snapped(value)
+    slider.unset, slider.known, slider.asked = False, None, ""
     graphs.session.store_numbers({variable: slider.value})
     graphs.redraw_using(variable)
+
+
+def _is_locked(graphs: Graphs, variable: str) -> bool:
+    """`Lock a` on a Calculator page: its slider stays where it is."""
+    key = variable_key(graphs.session.settings, variable)
+    return any(row.locked for row in graphs.session.variables() if row.name == key)
+
+
+def follow(graphs: Graphs) -> None:
+    """Each slider shows its variable as the Problem has it: a value given on another page, or
+    nothing after `DelVar`, when the graphs that use it go too (emulator run 13, T49)."""
+    session = graphs.session
+    if not graphs.sliders:
+        return
+    rows = {row.name: row for row in session.variables()}
+    for slider in graphs.sliders:
+        if isinstance(session, RemoteSession) and session.is_queued(slider.variable):
+            continue  # the slider's own change is on its way
+        row = rows.get(variable_key(session.settings, slider.variable))
+        if row is None:
+            if not slider.unset:
+                slider.unset, slider.known, slider.animating = True, None, 0
+                graphs.redraw_using(slider.variable)
+            continue
+        before, slider.known = slider.known, (row.text, session.settings)
+        elsewhere = before is not None and before[1] == session.settings and before[0] != row.text
+        if not (slider.unset or elsewhere):
+            continue
+        slider.unset = False
+        value = _numeric(row.text)
+        slider.asked = row.text if value is None else ""
+        if value is not None:
+            slider.value = round(value, 12)
+        graphs.redraw_using(slider.variable)
+    take_numbers(graphs)
+
+
+def take_numbers(graphs: Graphs) -> None:
+    """A slider whose variable has an exact value the text alone does not give (`√(2)`, `ln(2)`)
+    takes its number once the engine has worked it out; a value with no number leaves it."""
+    for slider in graphs.sliders:
+        if not slider.asked:
+            continue
+        numbers = graphs.list_values(f"{{{slider.asked}}}", ask=True)
+        if len(numbers) == 1 and numbers[0] is not None:
+            slider.value, slider.asked = round(numbers[0], 12), ""
+
+
+def _numeric(text: str) -> float | None:
+    """A variable's value as a number, `1/2` and `π` too; None if it is not one."""
+    try:
+        value = parse_window_value(text)
+    except ValueError:
+        return None
+    return value if math.isfinite(value) else None
 
 
 def step(graphs: Graphs, variable: str, way: int) -> None:
@@ -386,11 +450,14 @@ def _settle(graphs: Graphs, variable: str, values: dict[str, Any]) -> None:
     # a value outside the range is kept, and the range too: a warning says the slider cannot
     # show it, and it has no knob (emulator run 12, AE2)
     slider.value = round(_typed(values["value"]), 12)
+    slider.unset, slider.known, slider.asked = False, None, ""
     graphs.slider_warning = not slider.inside
     if new:
         add(graphs, slider)
     else:
         graphs.session.store_numbers({slider.variable: slider.value})
+    if _is_locked(graphs, slider.variable):
+        take_values(graphs)  # it keeps the value it is locked at
     graphs.redraw_using(slider.variable)
     if old != slider.variable:
         graphs.redraw_using(old)
@@ -408,6 +475,7 @@ def dump(graphs: Graphs) -> list[dict[str, Any]]:
             "show_variable": slider.show_variable,
             "show_scale": slider.show_scale,
             "place": list(slider.place),
+            **({"unset": True} if slider.unset else {}),
         }
         for slider in graphs.sliders
     ]
@@ -424,19 +492,34 @@ def load(graphs: Graphs, saved: object) -> None:
         if slider is None or find(graphs, slider.variable) is not None:
             continue
         if not graphs.session.is_defined(slider.variable):
-            add(graphs, slider)
+            if slider.unset:  # deleted before the document was saved, and still
+                graphs.sliders.append(slider)
+            else:
+                add(graphs, slider)
             continue
-        known = _problem_value(graphs, slider.variable)
-        if known is not None:
-            slider.value = round(known, 12)  # outside the range: no knob (run 12 AE2)
+        slider.unset = False
         graphs.sliders.append(slider)
+    take_values(graphs)
 
 
-def _problem_value(graphs: Graphs, variable: str) -> float | None:
-    """The variable's value in the Problem, if it is a number."""
+def take_values(graphs: Graphs) -> None:
+    """Every slider shows its variable's value in the Problem, when that is a number. Outside
+    the range it has no knob (run 12 AE2)."""
+    for slider in graphs.sliders:
+        text = _problem_text(graphs, slider.variable)
+        if text is None:
+            continue
+        known = _numeric(text)
+        slider.unset, slider.known, slider.asked = False, None, text if known is None else ""
+        if known is not None:
+            slider.value = round(known, 12)
+
+
+def _problem_text(graphs: Graphs, variable: str) -> str | None:
+    """The variable's value in the Problem, as it is written."""
     key = variable_key(graphs.session.settings, variable)
     row = next((row for row in graphs.session.variables() if row.name == key), None)
-    return None if row is None else _number(row.text)
+    return None if row is None else row.text
 
 
 def _loaded(item: object) -> Slider | None:
@@ -471,6 +554,7 @@ def _loaded(item: object) -> Slider | None:
         item.get("show_variable") is not False,
         item.get("show_scale") is not False,
         spot,
+        unset=item.get("unset") is True,
     )
 
 

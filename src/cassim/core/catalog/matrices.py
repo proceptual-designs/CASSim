@@ -1,9 +1,10 @@
 """Matrices and vectors: determinants, powers, row reduction, dot and cross products."""
 
-from cassim.core import errors
-from cassim.core.catalog.registry import Host, eager
+from cassim.core import ast, errors
+from cassim.core.catalog.registry import Host, command, eager, lazy
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
+from cassim.core.settings import variable_key
 from cassim.core.valueops import (
     list_of,
     matrix_of,
@@ -12,7 +13,7 @@ from cassim.core.valueops import (
     vector_like,
     vector_parts,
 )
-from cassim.core.values import Expr, ListValue, MatrixValue, Raw, Value
+from cassim.core.values import Expr, ListValue, MatrixValue, Raw, Value, Void
 
 
 def _square(value: Value) -> list[list[Raw]]:
@@ -269,3 +270,81 @@ def multiply_row_add(host: Host, args: list[Value]) -> Value:
 def trace(host: Host, args: list[Value]) -> Value:
     rows = _square(args[0])
     return Expr(cas.add_all([rows[n][n] for n in range(len(rows))]))
+
+
+_MOST_CELLS = 10_000
+
+
+@lazy("constructMat", 5)
+def construct_matrix(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    """`constructMat(expr, var1, var2, rows, columns)`: the expression worked out for each row
+    number and column number."""
+    body, row_name, column_name, *sizes = args
+    if not isinstance(row_name, ast.Name) or not isinstance(column_name, ast.Name):
+        raise TIError(errors.SYNTAX)
+    row_key = variable_key(host.settings, row_name.text)
+    column_key = variable_key(host.settings, column_name.text)
+    height, width = (_whole(host.expr(size)) for size in sizes)
+    if height < 1 or width < 1 or height * width > _MOST_CELLS:
+        raise TIError(errors.DOMAIN)
+
+    def cell(row: int, column: int) -> Raw:
+        places: dict[str, Value] = {
+            row_key: Expr(cas.integer(row)),
+            column_key: Expr(cas.integer(column)),
+        }
+        with host.bound(places):
+            return raw_of(host.expr(body))
+
+    return matrix_of(
+        [[cell(row, column) for column in range(1, width + 1)] for row in range(1, height + 1)]
+    )
+
+
+@lazy("charPoly", 2)
+def characteristic_polynomial(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    """`charPoly(matrix, var)`: det(var·I-matrix); an expression or a matrix of the same size
+    may take the variable's place."""
+    rows = _square(host.expr(args[0]))
+    point = host.expr(args[1])
+    if isinstance(point, MatrixValue):
+        inside = _square(point)
+        if len(inside) != len(rows):
+            raise TIError(errors.DIMENSION_MISMATCH)
+        return matrix_of(cas.characteristic_at_matrix(rows, inside))
+    return Expr(cas.characteristic_polynomial(rows, raw_of(point)))
+
+
+def _decomposed(
+    host: Host, args: tuple[ast.Expr, ...], names: int
+) -> tuple[list[list[Raw]], Raw | None]:
+    """The matrix and the optional tolerance of `LU` and `QR`, which store `names` results."""
+    if len(args) <= names:
+        raise TIError(errors.TOO_FEW_ARGUMENTS)
+    if len(args) > names + 2:
+        raise TIError(errors.TOO_MANY_ARGUMENTS)
+    rows = raw_rows(host.expr(args[0]))
+    return rows, raw_of(host.expr(args[names + 1])) if len(args) > names + 1 else None
+
+
+def _store_matrices(
+    host: Host, names: tuple[ast.Expr, ...], found: tuple[list[list[Raw]], ...]
+) -> Value:
+    for name, rows in zip(names, found, strict=True):
+        host.store(name, matrix_of([[cas.finish(cell, host.settings) for cell in row]
+                                    for row in rows]))  # fmt: skip
+    return Void()
+
+
+@command("LU")
+def lower_upper(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    """`LU matrix, l, u, p[, tolerance]` stores the factors, with l·u = p·matrix."""
+    rows, tolerance = _decomposed(host, args, 3)
+    return _store_matrices(host, args[1:4], cas.lu_with_pivoting(rows, tolerance))
+
+
+@command("QR")
+def orthogonal_upper(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    """`QR matrix, q, r[, tolerance]` stores the factors, with q·r = matrix."""
+    rows, tolerance = _decomposed(host, args, 2)
+    return _store_matrices(host, args[1:3], cas.orthogonal_factors(rows, tolerance))

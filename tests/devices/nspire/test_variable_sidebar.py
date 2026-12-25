@@ -8,7 +8,7 @@ from typing import cast
 import flet as ft
 import pytest
 
-from cassim.device.engine import LocalEngine, Op, RemoteSession, check_reply, eval_op
+from cassim.device.engine import EngineCore, LocalEngine, Op, RemoteSession, check_reply, eval_op
 from cassim.devices.nspire.menus import WIZARDS
 from cassim.devices.nspire.pages import PageKind
 from cassim.devices.nspire.runner import Runner
@@ -45,6 +45,30 @@ def named_button(controls: list[ft.Control], tooltip: str) -> ft.Control:
                 if getattr(control, "tooltip", None) == tooltip:
                     return control
     raise AssertionError(f"button not found: {tooltip}")
+
+
+def test_a_locked_variable_has_a_padlock_and_no_delete_button() -> None:
+    state, sidebar = setup_sidebar()
+    sidebar.on_delete = lambda _rows: None
+    session = state.document.problems[0].session
+    session.eval("a:=1")
+    session.eval("b:=2")
+    session.eval("Lock a")
+    sidebar.refresh()
+    first, second = sidebar.variable_list.controls
+    assert isinstance(first, ft.Row)
+    assert isinstance(first.controls[0], ft.Icon)
+    assert first.controls[0].icon == ft.Icons.LOCK_OUTLINE
+    assert isinstance(second, ft.Row)
+    assert isinstance(second.controls[0], ft.IconButton)
+
+
+def test_the_lock_comes_back_from_the_engines_worker() -> None:
+    remote, engine = RemoteSession(0), EngineCore()
+    for line in ("a:=1", "Lock a"):
+        sent = [*remote.take(), eval_op(line, approximate=False)]
+        remote.accept(sent, check_reply(engine.apply(0, sent)))
+    assert [row.locked for row in remote.variables()] == [True]
 
 
 def test_variables_heading_hides_and_shows_without_losing_list_state() -> None:

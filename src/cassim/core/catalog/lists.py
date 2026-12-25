@@ -248,6 +248,8 @@ def dim(host: Host, args: list[Value]) -> Value:
     value = args[0]
     if isinstance(value, ListValue):
         return Expr(cas.integer(len(value.items)))
+    if isinstance(value, Str):
+        return Expr(cas.integer(len(value.value)))
     if isinstance(value, MatrixValue):
         return list_of([cas.integer(len(value.rows)), cas.integer(len(value.rows[0]))])
     raise TIError(errors.DATA_TYPE)
@@ -257,7 +259,7 @@ def _stored_list(host: Host, node: ast.Expr) -> tuple[str, tuple[Value, ...]]:
     if not isinstance(node, ast.Name):
         raise TIError(errors.VARIABLE_NAME_NEEDED)
     name = variable_key(host.settings, node.text)
-    stored = host.scope.get(name)
+    stored = host.stored(name)
     if not isinstance(stored, ListValue):
         raise TIError(errors.DATA_TYPE)
     return name, stored.items
@@ -277,11 +279,14 @@ def _sort(host: Host, args: tuple[ast.Expr, ...], *, descending: bool) -> Value:
     if not args:
         raise TIError(errors.TOO_FEW_ARGUMENTS)
     lists = [_stored_list(host, arg) for arg in args]
+    own = {name for name, _ in lists if host.stored(name) is not host.scope.get(name)}
+    if any(name in host.scope.locked and name not in own for name, _ in lists):
+        raise TIError(errors.LOCKED)  # before any of them is changed
     order = sorted_order(lists[0][1], descending=descending)
     if any(len(items) != len(order) for _, items in lists):
         raise TIError(errors.DIMENSION_MISMATCH)
     for name, items in lists:
-        host.scope.define(name, ListValue(tuple(items[i] for i in order)))
+        host.store(ast.Name(name), ListValue(tuple(items[i] for i in order)))
     return Void()
 
 

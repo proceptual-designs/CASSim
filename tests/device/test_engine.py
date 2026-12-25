@@ -89,13 +89,13 @@ def test_an_error_becomes_a_dialog_and_a_quoted_history_entry() -> None:
     runner, document = make()
 
     async def go() -> None:
-        await enter(runner, document, "solve(")
+        await enter(runner, document, "getMode(9")
 
     asyncio.run(go())
     calculator = calculator_of(document.current)
     assert calculator is not None
     assert calculator.error is not None
-    assert [entry.text for entry in calculator.history] == ["solve()"]
+    assert [entry.text for entry in calculator.history] == ["getMode(9)"]
     assert calculator.history[0].result.text.startswith('"')
 
 

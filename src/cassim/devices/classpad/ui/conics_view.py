@@ -28,6 +28,7 @@ from cassim.devices.classpad.graph_table import Scales, axes
 from cassim.devices.classpad.menus import Choice
 from cassim.devices.classpad.ui.box_view import INVALID, BoxView
 from cassim.devices.classpad.ui.statistics_view import computer_dialog
+from cassim.graph import conics as shapes
 from cassim.graph import implicit
 from cassim.graph.sampling import Viewport, Window, automatic_tick_step
 from cassim.graph.scene import Align, Dots, Label, Layer, Scene, Segments, Shape, Stroke
@@ -306,7 +307,7 @@ class ConicsView(BoxView):
             x, y = (stats.shown(value) for value in answer.point)
             return f"xc={x} yc={y}"
         if answer.line is not None:
-            return model.equation_of(answer.line, stats.shown)
+            return shapes.equation_of(answer.line, stats.shown)
         return f"{answer.name}={stats.shown(answer.value)}"
 
     # ---- making the graph -----------------------------------------------------------------------
@@ -321,12 +322,12 @@ class ConicsView(BoxView):
             self._make_boxes()
         try:
             relation = await self._relation()
-            found = model.coefficients(relation)
+            found = shapes.coefficients(relation)
         except ValueError as error:
             self.host.shell.notice(gsolve.ERROR_TITLE, str(error))
             self.host.refresh()
             return False
-        self.drawn = Drawn(relation, found, model.conic(found))
+        self.drawn = Drawn(relation, found, shapes.conic(found))
         self.host.refresh()
         return True
 
@@ -337,7 +338,7 @@ class ConicsView(BoxView):
             raise ValueError(model.NO_EQUATION)
         names = self.letters()
         if len(names) + 2 > len(ARGUMENTS):
-            raise ValueError(model.NOT_CONIC)
+            raise ValueError(shapes.NOT_CONIC)
         given = []
         for name in names:
             value = await self.number(self.editor.values[name])

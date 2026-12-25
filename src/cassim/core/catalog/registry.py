@@ -14,7 +14,7 @@ from typing import Protocol
 
 from cassim.core import ast
 from cassim.core.builtin_names import canonical
-from cassim.core.scope import Scope
+from cassim.core.scope import Function, Scope
 from cassim.core.settings import Settings
 from cassim.core.syntax import Syntax
 from cassim.core.values import Raw, Value
@@ -59,7 +59,20 @@ class Host(Protocol):
         """The value a variable has now (a binding, then the Problem), if it has one."""
         ...
 
+    def stored(self, name: str) -> Value | Function | None:
+        """What a name holds, for a command that changes it: a running program's own variable,
+        else the Problem's (FR-PROG-001)."""
+        ...
+
+    def change_modes(self, changes: dict[str, str]) -> None:
+        """Change settings until the running function or program ends (`setMode`)."""
+        ...
+
     def bound(self, bindings: dict[str, Value]) -> AbstractContextManager[None]: ...
+
+    def store(self, target: ast.Expr, value: Value | Function) -> None:
+        """Store under the name a command was given, refusing what `:=` would refuse."""
+        ...
 
 
 type Eager = Callable[[Host, list[Value]], Value]

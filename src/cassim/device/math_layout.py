@@ -31,6 +31,7 @@ from cassim.device.editor import (
     at_constants,
     constant_style,
     name_styles,
+    text_places,
 )
 from cassim.device.templates import Kind
 
@@ -666,13 +667,11 @@ def stretched_brackets(row: Row) -> dict[int, int]:
     power, opening index to closing index (as `\\left( \\right)` in the LaTeX)."""
     pairs: dict[int, int] = {}
     opened: list[int] = []
-    in_text = False
+    text = text_places(row)
     for index, node in enumerate(row):
-        if node == '"':
-            in_text = not in_text
-        elif in_text:
+        if index in text:
             continue
-        elif node == "(":
+        if node == "(":
             opened.append(index)
         elif node == ")" and opened:
             start = opened.pop()

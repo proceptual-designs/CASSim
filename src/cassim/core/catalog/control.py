@@ -66,6 +66,7 @@ _ANGLES = {"radian": 1, "degree": 2, "gradian": 3}
 _FORMATS = {"normal": 1, "scientific": 2, "engineering": 3}
 _DOMAINS = {"real": 1, "rectangular": 2, "polar": 3}
 _VECTORS = {"rectangular": 1, "cylindrical": 2, "spherical": 3}
+_BASES = {"decimal": 1, "hex": 2, "binary": 3}
 _CALCS = {"auto": 1, "approximate": 2, "exact": 3}
 _FIX_BASE = 14  # Fix 0 is 14 and Fix 12 is 26 (Float is 1, Float 1 to Float 12 are 2 to 13)
 
@@ -79,8 +80,8 @@ def _digits_code(digits: str) -> int:
 
 
 def _mode_settings(settings: Settings) -> list[int]:
-    """The setting number of each mode, 1 to 8. Base and Unit System are not settings in
-    CASSim: decimal and SI, their first choices."""
+    """The setting number of each mode, 1 to 8. Unit System is not a setting in CASSim:
+    SI, its first choice."""
     return [
         _digits_code(settings.digits),
         _ANGLES.get(settings.angle, 1),
@@ -88,7 +89,7 @@ def _mode_settings(settings: Settings) -> list[int]:
         _DOMAINS.get(settings.domain, 1),
         _CALCS.get(settings.calc, 1),
         _VECTORS.get(settings.vector, 1),
-        1,
+        _BASES.get(settings.base, 1),
         1,
     ]
 
@@ -105,6 +106,58 @@ def get_mode(host: Host, args: list[Value]) -> Value:
     if number is None or not 1 <= number <= _MODES:
         raise TIError(errors.DOMAIN)
     return _whole(codes[number - 1])
+
+
+# What each mode is called in the settings, with its choices by number: `setMode(2,1)`
+_CHOICES: dict[int, tuple[str, dict[str, int]]] = {
+    2: ("angle", _ANGLES),
+    3: ("exp_format", _FORMATS),
+    4: ("domain", _DOMAINS),
+    5: ("calc", _CALCS),
+    6: ("vector", _VECTORS),
+    7: ("base", _BASES),
+}
+_DIGITS = 1
+_UNITS = 8  # SI only (`_mode_settings`)
+_SETTINGS = {_digits_code(name): name for name in ("float", *(f"float{n}" for n in range(1, 13)))}
+_SETTINGS |= {_digits_code(f"fix{n}"): f"fix{n}" for n in range(13)}
+
+
+def _mode_change(mode: int | None, code: int | None) -> dict[str, str]:
+    """The change of settings that a pair of numbers asks for."""
+    if mode == _DIGITS and code in _SETTINGS:
+        return {"digits": _SETTINGS[code]}
+    if mode == _UNITS and code == 1:
+        return {}
+    name, choices = _CHOICES.get(mode or 0, ("", {}))
+    chosen = [choice for choice, number in choices.items() if number == code]
+    if not chosen:
+        raise TIError(errors.DOMAIN)
+    return {name: chosen[0]}
+
+
+@eager("setMode", 1, 2)
+def set_mode(host: Host, args: list[Value]) -> Value:
+    """`setMode(mode,setting)` or `setMode({mode,setting,…})`: changes modes until the function
+    or program ends, and gives the settings they had, to put back with another setMode."""
+    pairs = args[0]
+    if len(args) == 1 and not isinstance(pairs, ListValue):
+        raise TIError(errors.TOO_FEW_ARGUMENTS)
+    items = pairs.items if isinstance(pairs, ListValue) else tuple(args)
+    if len(items) % 2:
+        raise TIError(errors.DIMENSION)
+    codes = [cas.integer_value(raw_of(item)) for item in items]
+    before = _mode_settings(host.settings)
+    changes: dict[str, str] = {}
+    old: list[int] = []
+    for mode, code in zip(codes[::2], codes[1::2], strict=True):
+        changes |= _mode_change(mode, code)
+        assert mode is not None  # `_mode_change` refuses it
+        old += [mode, before[mode - 1]]
+    host.change_modes(changes)
+    if len(args) == 1:
+        return ListValue(tuple(_whole(code) for code in old))
+    return _whole(old[1])
 
 
 def _whole(code: int) -> Value:

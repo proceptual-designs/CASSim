@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 
 from cassim.core import ast, errors
-from cassim.core.catalog.registry import Host, command
+from cassim.core.catalog.registry import Host, command, eager
 from cassim.core.compat import inference as infer
 from cassim.core.compat import statistics as stats
 from cassim.core.compat import sympy_adapter as cas
@@ -222,6 +222,16 @@ def one_var(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     results.add("n", "n", summary.n)
     _spread_rows(results, summary, "x")
     _sum_of_squares_row(results, summary, "x")
+    results.store(host)
+    return Void()
+
+
+@command("FiveNumSummary")
+def five_number_summary(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    """`FiveNumSummary x[, freq[, category, include]]`: least, quartiles, median, greatest."""
+    (column,), frequencies = _read(host, args, 1)
+    results = _Results("Five-Number Summary")
+    _spread_rows(results, stats.summarise(stats.expand(column, frequencies)), "x")
     results.store(host)
     return Void()
 
@@ -981,4 +991,27 @@ RESULT_COMMANDS = (
     "χ²2way",
     "LinRegtTest",
     "LinRegtIntervals",
+    "ANOVA",
+    "ANOVA2way",
+    "MultReg",
+    "MultRegIntervals",
+    "MultRegTests",
 )
+
+
+_MOST_LISTS = 20
+
+
+@eager("corrMat", 2, _MOST_LISTS)
+def correlation_matrix(host: Host, args: list[Value]) -> Value:
+    """`corrMat(list1, list2, …)`: r between each pair of lists."""
+    columns = [_numbers(value) for value in args]
+    if len({len(column) for column in columns}) != 1:
+        raise TIError(errors.DIMENSION_MISMATCH)
+    try:
+        rows = [
+            [_decimal(1.0 if a is b else stats.correlation(a, b)) for b in columns] for a in columns
+        ]
+    except ValueError, ZeroDivisionError:
+        raise TIError(errors.DOMAIN) from None
+    return MatrixValue(tuple(tuple(row) for row in rows))

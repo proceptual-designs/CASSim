@@ -4,6 +4,7 @@ Every store or delete raises the scope's revision and records it against the nam
 can send only what changed since its last reply (decision 0031, FR-DOC-008).
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from cassim.core import ast
@@ -15,7 +16,7 @@ class Function:
     """A user function. The body stays as typed and is evaluated at each call."""
 
     params: tuple[str, ...]
-    body: ast.Expr
+    body: ast.Expr | ast.Program
 
 
 type Variable = Value | Function
@@ -33,6 +34,7 @@ class Scope:
         # sheet itself stores past them.
         self.lists: set[str] = set()
         self.read_only: set[str] = set()
+        self.locked: set[str] = set()  # by `Lock`, until `unLock`
 
     def _touch(self, name: str) -> None:
         self.revision += 1
@@ -50,8 +52,10 @@ class Scope:
             self._touch(name)
 
     def clear_az(self) -> None:
-        """Delete every single-letter name from a to z, as ClearAZ does."""
+        """Delete every single-letter name from a to z that is not locked, as ClearAZ does."""
         for name in [n for n in self._items if len(n) == 1 and "a" <= n <= "z"]:
+            if name in self.locked:
+                continue
             del self._items[name]
             self._touch(name)
 
@@ -61,13 +65,39 @@ class Scope:
         items = {name.casefold(): item for name, item in self._items.items()}
         self._items.clear()
         self._items.update(items)
+        self.locked = {name.casefold() for name in self.locked}
         for name in sorted(before | set(items)):
             self._touch(name)
+
+    def snapshot(self) -> tuple[dict[str, Variable], set[str]]:
+        """What `restore` puts back: the variables, and which are locked."""
+        return dict(self._items), set(self.locked)
+
+    def restore(self, before: tuple[dict[str, Variable], set[str]]) -> None:
+        items, locked = before
+        for name in sorted(items.keys() | self._items.keys() | locked | self.locked):
+            held = items.get(name) is self._items.get(name)
+            if not held or (name in locked) != (name in self.locked):
+                self._touch(name)
+        self._items, self.locked = dict(items), set(locked)
 
     def clear(self) -> None:
         for name in sorted(self._items):
             self._touch(name)
         self._items.clear()
+        self.locked.clear()
+
+    def lock(self, names: Iterable[str]) -> None:
+        for name in names:
+            if name not in self.locked:
+                self.locked.add(name)
+                self._touch(name)  # its row in the variable list says it is locked
+
+    def unlock(self, names: Iterable[str]) -> None:
+        for name in names:
+            if name in self.locked:
+                self.locked.discard(name)
+                self._touch(name)
 
     def names(self) -> frozenset[str]:
         return frozenset(self._items)

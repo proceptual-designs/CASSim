@@ -7,6 +7,11 @@ Problem.
 Page types are registered, not named here (FR-PROF-006, decision 0032): a device gives the document
 its `PageTypes`, and each `PageType` makes, saves and loads its own page model. A type whose `new`
 gives None is a placeholder for a page that is not built yet.
+
+A page can be split into up to four panes, each an application of its own (FR-DOC-009). The panes
+are `Page` objects held by a page of the type `SPLIT`, and `Document.current` is the one in use,
+so everything that acts on the current page acts on that pane. Every change to a split page replaces
+the page that holds the panes, which is all that undo needs to put it back.
 """
 
 from __future__ import annotations
@@ -19,6 +24,7 @@ from cassim.core.dialect import Dialect, default_dialect
 from cassim.core.settings import Settings
 from cassim.device.clipboard import Clipboard
 from cassim.device.engine import RemoteSession, local_session
+from cassim.doc import layouts
 
 if TYPE_CHECKING:
     from cassim.core.session import Session
@@ -62,6 +68,10 @@ class PageType:
     # Called once all the pages of the model's Problem are loaded: a sheet rebuilds itself in the
     # engine then, so its saved values win over the Problem's older Calculator entries.
     after: Callable[[Any], None] = _after_nothing
+    # Whether the page names things the Problem's other pages use (a graph's `f1`, a sheet's
+    # columns). It is loaded before them, wherever it is, so that their entries find those names;
+    # `after` is then called twice, before the others and once they are all loaded.
+    names: bool = False
 
 
 class PageTypes:
@@ -83,14 +93,32 @@ class PageTypes:
         return iter(self._types.values())
 
 
+SPLIT = PageType("split", "Split page")  # a page that holds panes
+EMPTY = PageType("empty", "Empty")  # a pane with no application yet
+
+
 @dataclass
 class Page:
     type: PageType
     model: Any = None  # None on a page whose type is not built yet
+    panes: list[Page] = field(default_factory=list)  # a SPLIT page's, in the layout's order
+    layout: int = 1  # `layouts` number
+    focus: int = 0  # which pane is in use
+    split: layouts.Split = layouts.MIDDLE
 
     @property
     def kind(self) -> str:
         return self.type.kind
+
+    @property
+    def shown(self) -> Page:
+        """The application in use: the page itself, or a split page's pane."""
+        return self.panes[self.focus] if self.panes else self
+
+    @property
+    def apps(self) -> list[Page]:
+        """The page's applications, leaving out empty panes."""
+        return [pane for pane in self.panes if pane.type is not EMPTY] if self.panes else [self]
 
 
 @dataclass
@@ -99,6 +127,11 @@ class Problem:
     clipboard: Clipboard
     types: PageTypes
     pages: list[Page] = field(default_factory=list)
+
+    @property
+    def apps(self) -> list[Page]:
+        """Every application of every page."""
+        return [app for page in self.pages for app in page.apps]
 
     def new_page(self, kind: str) -> Page:
         page_type = self.types[kind]
@@ -171,8 +204,14 @@ class Document:
     # ---- looking ---------------------------------------------------------------------------
 
     @property
-    def current(self) -> Page:
+    def whole(self) -> Page:
+        """The page showing, with its panes if it is split."""
         return self.problems[self.problem].pages[self.page]
+
+    @property
+    def current(self) -> Page:
+        """The application in use: the page showing, or the pane of it with the focus."""
+        return self.whole.shown
 
     def sorter(self) -> list[tuple[int, int, str]]:
         """Every page as (problem, page, kind), numbered from 0, for the page sorter."""
@@ -249,6 +288,146 @@ class Document:
             return
         self.problem = min(self.problem, len(self.problems) - 1)
         self.page = 0
+
+    # ---- split pages (Doc > Page layout) ---------------------------------------------------
+
+    def _arrange(self, layout: int, panes: list[Page], in_use: Page, split: layouts.Split) -> None:
+        """Show the page as these panes, or as the one application when there is only one."""
+        pages = self.problems[self.problem].pages
+        if len(panes) == 1:
+            only = panes[0]
+            if only.type is EMPTY:  # an empty page is a new one of the default type
+                only = self.problems[self.problem].new_page(self.types.default.kind)
+            pages[self.page] = only
+            return
+        focus = next((n for n, pane in enumerate(panes) if pane is in_use), 0)
+        pages[self.page] = Page(SPLIT, None, panes, layout, focus, split)
+
+    def layout_fits(self, layout: int) -> bool:
+        """Whether the page can be laid out so: every application needs a pane, and it is not
+        laid out so now."""
+        whole = self.whole
+        return layout != whole.layout and layouts.SIZES[layout] >= len(whole.apps)
+
+    def set_layout(self, layout: int, *, remember: bool = True) -> None:
+        """Select layout: the applications keep their order, and new panes are empty."""
+        if not self.layout_fits(layout):
+            return
+        if remember:
+            self._remember()
+        whole, in_use = self.whole, self.current
+        apps = whole.apps
+        size = layouts.SIZES[layout]
+        panes = [Page(EMPTY) for _ in range(size)]
+        for place, app in zip(layouts.places(layout, whole.layout, len(apps)), apps, strict=True):
+            panes[place] = app
+        self._arrange(layout, panes, in_use, whole.split)
+
+    def fill_pane(self, kind: str) -> Page:
+        """Put a new application in the pane in use, which is empty."""
+        whole = self.whole
+        self._remember()
+        page = self.problems[self.problem].new_page(kind)
+        panes = [page if n == whole.focus else pane for n, pane in enumerate(whole.panes)]
+        self._arrange(whole.layout, panes, page, whole.split)
+        return page
+
+    def add_application(self, kind: str, model: object, *, remember: bool = True) -> Page:
+        """Put an application on the page beside those there, in an empty pane if it has one, and
+        use it; a full page is left as it is and the application has a page of its own."""
+        if remember:
+            self._remember()
+        whole = self.whole
+        apps = whole.apps
+        page = Page(self.types[kind], model)
+        if len(apps) >= layouts.MOST:
+            self.problems[self.problem].pages.insert(self.page + 1, page)
+            self.page += 1
+            return page
+        if len(apps) < len(whole.panes):
+            empty = next(n for n, pane in enumerate(whole.panes) if pane.type is EMPTY)
+            panes = [page if n == empty else pane for n, pane in enumerate(whole.panes)]
+            layout = whole.layout
+        else:
+            layout, places, place = layouts.with_another(whole.layout, len(apps))
+            panes = [Page(EMPTY) for _ in range(layouts.SIZES[layout])]
+            for at, app in zip((*places, place), (*apps, page), strict=True):
+                panes[at] = app
+        self._arrange(layout, panes, page, whole.split)
+        return page
+
+    def focus_pane(self, place: int) -> None:
+        """Use another pane. (Not an undo step.)"""
+        if 0 <= place < len(self.whole.panes):
+            self.whole.focus = place
+
+    def next_pane(self, step: int = 1) -> bool:
+        """The next pane, round to the first after the last. False on a page with one."""
+        whole = self.whole
+        if not whole.panes:
+            return False
+        whole.focus = (whole.focus + step) % len(whole.panes)
+        return True
+
+    def delete_application(self) -> None:
+        """Take the pane in use off the page; its neighbour takes the room (emulator, H10). The
+        only application of a page goes with the page."""
+        whole = self.whole
+        if not whole.panes:
+            self.delete_page()
+            return
+        self._remember()
+        panes = [pane for n, pane in enumerate(whole.panes) if n != whole.focus]
+        layout = layouts.without(whole.layout, whole.focus)
+        self._arrange(layout, panes, panes[max(0, whole.focus - 1)], whole.split)
+
+    def swap_panes(self, place: int, other: int) -> None:
+        """Swap two applications; the one in use stays in use."""
+        whole, in_use = self.whole, self.current
+        if place == other:
+            return
+        self._remember()
+        panes = list(whole.panes)
+        panes[place], panes[other] = panes[other], panes[place]
+        self._arrange(whole.layout, panes, in_use, whole.split)
+
+    def move_dividers(self, across: float, down: float, *, remember: bool) -> None:
+        """Custom split: move the dividers by these parts of the page."""
+        if remember:
+            self._remember()
+        whole = self.whole
+        split = layouts.moved(whole.split, across, down)
+        self._arrange(whole.layout, whole.panes, whole.shown, split)
+
+    def can_group(self) -> bool:
+        """Two pages of one application each, this one and the next."""
+        pages = self.problems[self.problem].pages[self.page : self.page + 2]
+        return len(pages) == 2 and not any(page.panes for page in pages)  # noqa: PLR2004 (a pair)
+
+    def group(self) -> None:
+        """Put the next page beside this one, on one page (emulator, R5-H17)."""
+        if not self.can_group():
+            return
+        self._remember()
+        pages = self.problems[self.problem].pages
+        first, second = pages[self.page], pages.pop(self.page + 1)
+        self._arrange(layouts.for_count(2), [first, second], first, layouts.MIDDLE)
+
+    def can_ungroup(self) -> bool:
+        whole = self.whole
+        room = MAX_PAGES - len(self.problems[self.problem].pages)
+        return bool(whole.panes) and len(whole.apps) <= room + 1
+
+    def ungroup(self) -> None:
+        """Give each application a page of its own; empty panes go."""
+        if not self.can_ungroup():
+            return
+        self._remember()
+        pages, whole = self.problems[self.problem].pages, self.whole
+        apps = whole.apps or [self.problems[self.problem].new_page(self.types.default.kind)]
+        at = next((n for n, app in enumerate(apps) if app is whole.shown), 0)
+        pages[self.page : self.page + 1] = apps
+        self.page += at
 
     # ---- moving ----------------------------------------------------------------------------
 
