@@ -98,9 +98,8 @@ from cassim.devices.nspire.ui.state import (
     System,
 )
 from cassim.devices.nspire.ui.views import (
+    FONTS,
     POINTER_TICK,
-    SYMBOL_FONT,
-    SYMBOL_FONT_FILE,
     CalculatorView,
     label_text,
     settings_dialog,
@@ -380,7 +379,7 @@ class App:
         self.starting = True  # refresh callbacks can run before the autosave has been recovered
         page = self.page
         page.title = f"{about.product_name()} Noether"
-        page.fonts = {SYMBOL_FONT: SYMBOL_FONT_FILE}
+        page.fonts = dict(FONTS)
         page.theme_mode = ft.ThemeMode.DARK
         page.bgcolor = self.theme.background
         page.padding = 0
