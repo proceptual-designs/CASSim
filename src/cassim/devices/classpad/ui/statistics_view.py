@@ -559,7 +559,16 @@ class StatisticsView:
             self.regression = True
             self.previous_reg, self.previous_curve = True, report.curve
         self.calc_values = values
+        left = model.residuals(self.editor, report, values)
+        if left is not None:
+            self.host.page.run_task(self._keep_residuals, *left)
         self.show_report(report)
+
+    async def _keep_residuals(self, name: str, items: list[str]) -> None:
+        """Copy Residual: the list stored, and shown if a column has it."""
+        self.editor.formulas.pop(name, None)  # its Cal▶ formula made the old items
+        if await self._store(name, items):
+            self.host.refresh()
 
     def change_form(self, form: str) -> model.Report | None:
         """Linear Reg's form chosen on its results: worked out again in that form, which is

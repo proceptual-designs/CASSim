@@ -16,6 +16,7 @@ from tests.devices.classpad.test_classpad_statistics import run
 from cassim.devices.classpad import anova, statgraph
 from cassim.devices.classpad import distribution as dist
 from cassim.devices.classpad import inference as infer
+from cassim.devices.classpad import statistics as model
 from cassim.devices.classpad.ui.app import STAT_APP, ClassPadApp
 
 LISTS = ("list1", "list2", "list3", "list4", "list5", "list6")
@@ -184,3 +185,41 @@ def test_two_way_anovas_table_is_chosen_on_the_first_page() -> None:
     command.value = anova.TWO_WAY
     command.on_select(None)
     assert (data.visible, size.visible) == (False, True)
+
+
+# ---- Copy Residual ----------------------------------------------------------------------------
+
+
+def test_copy_residual_keeps_observed_less_fitted() -> None:
+    """ClassPad check 6 AW6: y=0.6·x+2.2 over 2, 4, 5, 4, 5 (FR-STAT-004)."""
+    app = started()
+    type_entry(app, "{1,2,3,4,5}⇒list1")
+    type_entry(app, "{2,4,5,4,5}⇒list2")
+    app.show_app(STAT_APP)
+    run(app)
+    boxes = model.calc_fields(app.stat.editor, "Linear Reg")
+    residual = next(box for box in boxes if box.name == "residual")
+    assert [c for c, _ in residual.choices][:3] == ["Off", "On", "list3"]
+    values = {box.name: box.default for box in boxes}
+    for target, kept in (("list3", "list3"), ("On", "residual")):
+        values["residual"] = target
+        report = model.calculate(app.stat.editor, "Linear Reg", values)
+        app.stat._calculated(report, values)
+        run(app)
+        assert app.stat.editor.items[kept] == ["-0.8", "0.6", "1", "-0.6", "-0.2"]
+        app.stat.close_report()
+    with pytest.raises(ValueError, match="Copy Residual"):
+        model.calculate(app.stat.editor, "Linear Reg", {**values, "residual": "list2"})
+
+
+def test_a_perfect_fits_residuals_are_exactly_nought() -> None:
+    app = started()
+    type_entry(app, "{1,2,3,4}⇒list1")
+    type_entry(app, "{0.1,0.4,0.9,1.6}⇒list2")
+    app.show_app(STAT_APP)
+    run(app)
+    values = {"xlist": "list1", "ylist": "list2", "residual": "On"}
+    report = model.calculate(app.stat.editor, "Quadratic Reg", values)
+    left = model.residuals(app.stat.editor, report, values)
+    assert left is not None
+    assert [float(item) for item in left[1]] == [0, 0, 0, 0]
