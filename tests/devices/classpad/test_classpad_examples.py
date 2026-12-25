@@ -227,7 +227,6 @@ def test_0310_the_inflection_of_x_cubed_minus_1() -> None:
     assert (bend.x, bend.y) == pytest.approx((0, -1), abs=1e-5)
 
 
-@gap("G-Solve π∫f(x)²dx (volume of revolution)")
 def test_0311_the_volume_of_revolution() -> None:
     (solid,) = gsolve.solve("volume", lambda x: x * x - x - 2, DEFAULT_WINDOW, given=(1.0, 2.0))
     assert solid.value == pytest.approx(5.34070751)  # 1.7π
