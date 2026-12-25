@@ -58,7 +58,7 @@ from cassim.devices.scientific.values import CalcError, Exact, Number
 
 DEVICE_ID = "scientific"
 FORMAT = "cassim-document"  # the same envelope as every CASSim file (doc/serialize.py)
-SCHEMA = 5
+SCHEMA = 6
 SHARE_PREFIX = "doc="  # a share link is the same for every device; its JSON names the device
 MAX_FRAGMENT = 2000
 MAX_JSON = 200_000
