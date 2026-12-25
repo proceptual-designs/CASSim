@@ -607,7 +607,7 @@ class Evaluator:
                 waiting.extend(self._key(more) for more in _called(stored.body))
 
     def _command(self, statement: ast.Command) -> Value:
-        if statement.name in ("Disp", "Text", "Request", "RequestStr"):
+        if statement.name in ("Disp", "DispAt", "Text", "Request", "RequestStr", "Wait"):
             return self._talk(statement)
         if statement.name in ("Local", "ClrErr", "PassErr"):
             raise TIError(errors.OUTSIDE_PROGRAM)
@@ -624,7 +624,7 @@ class Evaluator:
         return run(self, statement.args)
 
     def _talk(self, statement: ast.Command) -> Value:
-        """`Disp`, and the commands that open a dialog: programs only, bar a `Disp` alone."""
+        """`Disp`, `Wait` and the commands that open a dialog: programs only, bar a `Disp` alone."""
         name, args = statement.name, statement.args
         if self._activation is not None and self._activation.is_function:
             raise TIError(errors.INVALID_IN_FUNCTION, hint=name)
@@ -632,6 +632,10 @@ class Evaluator:
             self.dialogue.printed.append(programs.shown(self, args))
         elif self._activation is None:
             raise TIError(errors.OUTSIDE_PROGRAM, hint=name)
+        elif name == "DispAt":
+            programs.show_at(self, args)
+        elif name == "Wait":
+            programs.wait(self, args)
         elif name == "Text":
             programs.message(self, args)
         else:

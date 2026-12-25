@@ -13,6 +13,7 @@ from cassim.core.errors import (
     DATA_TYPE,
     DIMENSION,
     DIMENSION_MISMATCH,
+    DISPLAY_LINE,
     DOMAIN,
     IMPLIED_MULTIPLY,
     INCONSISTENT_UNITS,
@@ -92,6 +93,7 @@ MESSAGES: dict[int, str] = {
     OUTSIDE_LOOP: "Only for use in a For, While or Loop block",
     NOT_DEFINED: "The variable has no value",
     LABEL_NOT_FOUND: "There is no such label",
+    DISPLAY_LINE: "DispAt needs a line from 1 to 8",
     CANNOT_ASK: "Only a program run on a Calculator page can ask for this",
     TOO_MANY_STEPS: "Stopped after 100,000 steps: does a loop never end?",
 }

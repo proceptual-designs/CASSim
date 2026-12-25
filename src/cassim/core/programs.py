@@ -296,6 +296,37 @@ def shown(evaluator: Evaluator, args: Sequence[ast.Expr]) -> str:
     )
 
 
+_LINES = 8  # the lines DispAt can write on
+_LONGEST_WAIT = 100  # seconds
+
+
+def show_at(evaluator: Evaluator, args: Sequence[ast.Expr]) -> None:
+    """`DispAt line, expr1[, expr2, …]`: writes on that line of what the program has shown, in
+    place of what was there. Lines above it that nothing has written on are left empty."""
+    if len(args) < 2:  # noqa: PLR2004
+        raise TIError(errors.TOO_FEW_ARGUMENTS)
+    wanted = evaluator.number(args[0])
+    lines = range(1, _LINES + 1)
+    line = next((n for n in lines if cas.truth(cas.relation("=", wanted, cas.integer(n)))), None)
+    if line is None:
+        raise TIError(errors.DISPLAY_LINE)
+    text = shown(evaluator, args[1:])
+    printed = evaluator.dialogue.printed
+    printed.extend([""] * (line - len(printed)))
+    printed[line - 1] = text
+
+
+def wait(evaluator: Evaluator, args: Sequence[ast.Expr]) -> None:
+    """`Wait seconds`, 0 to 100. The time is checked and not waited for: what a program shows
+    appears when it ends, so a pause would only make its answer late."""
+    if len(args) != 1:
+        raise TIError(errors.TOO_MANY_ARGUMENTS if args else errors.TOO_FEW_ARGUMENTS)
+    seconds = evaluator.number(args[0])
+    for relation, bound in (("≥", 0), ("≤", _LONGEST_WAIT)):
+        if not cas.truth(cas.relation(relation, seconds, cas.integer(bound))):
+            raise TIError(errors.DOMAIN)
+
+
 _MOST_REQUEST = 4  # Request prompt, var, flag, status
 
 

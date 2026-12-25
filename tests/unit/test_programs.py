@@ -283,6 +283,43 @@ def test_request_str_keeps_the_answer_as_text() -> None:
     assert session.eval("p()", answers=("a+b",)).printed == ("3 a+b",)
 
 
+def test_disp_at_writes_over_a_line_of_what_the_program_shows() -> None:
+    """FR-PROG-001: the Reference Guide's two examples."""
+    session = _run(
+        'Define z()=Prgm:For n,1,3:DispAt 1,"N:",n:Disp "Hello":EndFor:EndPrgm',
+        "Define gap()=Prgm:DispAt 3,7:Disp 8:DispAt 2.,9:EndPrgm",
+    )
+    assert session.eval("z()").printed == ("N: 3", "Hello", "Hello", "Hello")
+    assert session.eval("gap()").printed == ("", "9", "7", "8")
+
+
+@pytest.mark.parametrize(
+    ("statement", "code"),
+    [
+        ("DispAt 0,1", errors.DISPLAY_LINE),
+        ("DispAt 9,1", errors.DISPLAY_LINE),
+        ("DispAt 1.5,1", errors.DISPLAY_LINE),
+        ("DispAt k,1", errors.DISPLAY_LINE),
+        ("DispAt 1", errors.TOO_FEW_ARGUMENTS),
+        ("Wait -1", errors.DOMAIN),
+        ("Wait 101", errors.DOMAIN),
+        ("Wait k", errors.DOMAIN),
+        ("Wait 1,2", errors.TOO_MANY_ARGUMENTS),
+        ("Wait 0.5", None),
+    ],
+)
+def test_the_limits_of_disp_at_and_wait(statement: str, code: int | None) -> None:
+    result = _run(f"Define p()=Prgm:{statement}:EndPrgm").eval("p()")
+    assert result.error == (None if code is None else _error(code))
+
+
+@pytest.mark.parametrize("statement", ["DispAt 1,2", "Wait 1"])
+def test_disp_at_and_wait_are_for_programs_only(statement: str) -> None:
+    function = _run(f"Define f()=Func:{statement}:Return 1:EndFunc")
+    assert function.eval("f()").error == _error(errors.INVALID_IN_FUNCTION)
+    assert Session().eval(statement).error == _error(errors.OUTSIDE_PROGRAM)
+
+
 def test_an_answer_that_cannot_be_read_is_an_error() -> None:
     session = _run('Define p()=Prgm:Request "x:",x:EndPrgm')
     for answer in ("2+", "y:=3", ""):

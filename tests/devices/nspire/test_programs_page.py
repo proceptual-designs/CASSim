@@ -121,6 +121,8 @@ def _pick(state: AppState, *keys: str) -> str:
         (("5", "5"), "For ,,::EndFor"),
         (("6", "1"), "Return "),
         (("7", "1"), "Disp "),
+        (("7", "2"), "DispAt ,"),
+        (("5", "D"), "Wait "),
         (("8", "1", "A"), "setMode(1,10)"),  # Float9 (emulator run 8, E7)
         (("8", "2", "2"), "setMode(2,2)"),
         (("8", "8", "1"), "setMode(8,1)"),

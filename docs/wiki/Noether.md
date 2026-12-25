@@ -134,7 +134,8 @@ A function that needs a decision or a loop is written between `Func` and `EndFun
 | Leave a loop, or go to its next pass | `Exit`, `Cycle` |
 | Finish | `Return answer` in a function, `Return` or `Stop` in a program |
 | Carry on after an error | `Try … Else … EndTry`; `errCode` is the error's number, `ClrErr` clears it and `PassErr` passes it on |
-| Show something (programs only) | `Disp "x is",x`; `Text "message"` waits for OK |
+| Show something (programs only) | `Disp "x is",x`; `DispAt 1,x` writes over line 1 of what is shown (lines 1 to 8); `Text "message"` waits for OK |
+| Pause (programs only) | `Wait 2` is accepted, but does not pause: CASSim shows what a program displays when it ends |
 | Ask for something (programs only) | `Request "Radius:",r`; `RequestStr` keeps the answer as text |
 | Change a mode until the end | `setMode(2,1)`, from **Functions & programs ▸ Mode** |
 

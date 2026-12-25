@@ -671,10 +671,10 @@ def test_placeholders_keep_the_handheld_numbering() -> None:
     state = AppState()
     state.key_event("F2")
     assert [row.key for row in _menu(state).rows] == list("123456789")
-    state.key_event("9")  # Functions & Programs ▸ I/O: DispAt is greyed, between two that work
+    state.key_event("9")  # Functions & Programs ▸ I/O: getKey is greyed, after five that work
     state.key_event("7")
     rows = _menu(state).rows
-    assert [(row.key, row.enabled) for row in rows[:3]] == [("1", True), ("2", False), ("3", True)]
+    assert [(row.key, row.enabled) for row in rows[4:6]] == [("5", True), ("6", False)]
     state.key_event("Arrow Left")
     state.key_event("Arrow Left")
     state.key_event("3")  # Algebra
