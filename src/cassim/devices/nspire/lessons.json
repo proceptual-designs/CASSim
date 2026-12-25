@@ -1801,10 +1801,10 @@
           "done": {"holds": "page=calculator"}
         },
         {
-          "say": "Press [var] and choose stat.Q3X, type −, press [var] and choose stat.Q1X, then press [enter].",
+          "say": "Press [var] and choose stat.Q₃X, type −, press [var] and choose stat.Q₁X, then press [enter].",
           "do": [{"type": "stat.Q3X-stat.Q1X"}, {"key": "enter"}],
           "done": {"result": "10.5"},
-          "why": "The interquartile range is Q3 − Q1 = 25.5 − 15. The quartiles are the medians of the lower and upper halves, leaving out the median when n is odd.",
+          "why": "The interquartile range is Q3 − Q1 = 25.5 − 15. The quartiles are the medians of the lower and upper halves, leaving out the median when n is odd. Choose the names from the list: the calculator does not know them typed with an ordinary 3 or 1.",
           "expect": "10.5"
         }
       ],
@@ -1983,7 +1983,7 @@
           "say": "Press [menu], then choose Analyze, Regression, Linear (mx+b).",
           "do": [{"key": "menu"}, {"menu": ["Analyze", "Regression", "Linear (mx+b)"]}],
           "done": {"holds": "plot:regression=LinRegMx"},
-          "why": "The least squares line is drawn with its equation. Read the slope: each extra hour of study goes with about 4.2 more marks."
+          "why": "The least squares line is drawn with its equation. Read the slope: each extra hour of study goes with about 4.5 more marks."
         }
       ],
       "challenge": {

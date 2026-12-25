@@ -179,14 +179,16 @@ def label_latex(root: Row, is_defined: Callable[[str], bool]) -> str:
 
 def curve_latex(entry: FunctionEntry, is_defined: Callable[[str], bool]) -> str:
     """The label of a graph that is not a function: a relation as entered, with no name
-    (`x²+y²=1`, as the device writes it); a differential equation's `y1_1` (R12-AF6). A
-    parametric graph's two lines, `r1(θ)=…` and `(xs,ys)` are guesses (emulator rows AT4 to
-    AT6). A sequence's is its rule, which `graph_actions.label_latex` names."""
+    (`x²+y²=1`); a parametric graph's two lines; `r1(θ)=…`; a scatter plot's `(xs,ys)`, or
+    `s2:user-defined` for lists typed in; a differential equation's `y1_1` (emulator run 13,
+    R13-AT2 to AT8). A sequence's is its rule, which `graph_actions.label_latex` names."""
     bodies = [row_latex(part.editor.root, is_defined) for part in entry.parts]
     if entry.kind == DIFFEQ:
         return rf"\mathbf{{y{graph_curves.number_of(entry)}\_1}}"
     if entry.kind == SCATTER:
-        return f"({bodies[0]},{bodies[1]})"
+        if all(text.strip().isidentifier() for text in entry.texts):
+            return f"({bodies[0]},{bodies[1]})"
+        return rf"\mathbf{{{entry.name}}}\text{{:user-defined}}"
     if entry.kind in (RELATION, SEQUENCE):
         return label_latex(entry.parts[0].editor.root, is_defined)
     variable = r"\theta" if entry.kind == POLAR else entry.variable
@@ -541,8 +543,8 @@ class Graphs:
         self.entry_shown = True
 
     def open_recent_kind(self) -> None:
-        """Tab: an empty entry of the kind last used, so that after a relation comes
-        the next relation, not the next fN (Simon, 2026-12-25)."""
+        """Tab and ctrl+G: an empty entry of the kind last used, so that after a relation comes
+        the next relation, not the next fN (Simon, 2026-12-25; R13-AS33, AB6)."""
         if self.functions:
             self.open_kind(self.functions[self.active_index].kind)
 
@@ -1183,11 +1185,13 @@ class Graphs:
         """How a graph other than a function is drawn: its colour, and its attributes' weight
         and style."""
         found = self.attributes.get(entry.name) or graph_actions.Attributes()
+        strict = entry.kind == RELATION and entry.symbol in ("<", ">")
         return Stroke(
             self._shown_colour(entry),
             graph_actions.WEIGHT_PIXELS[found.weight],
             dashed=found.style == 2,  # noqa: PLR2004 (Dashed)
-            dotted=found.style == 1,
+            # the edge of a strict inequality is not in its region (R13-AD1)
+            dotted=found.style == 1 or (strict and found.style == 0),
         )
 
     def curve_point(self, entry: FunctionEntry, t: float) -> tuple[float, float] | None:

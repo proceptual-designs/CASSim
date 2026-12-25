@@ -303,7 +303,7 @@ def _graph_entry_menu() -> MenuItem:
         "Graph entry/edit",
         key="3",
         items=(
-            MenuItem("Function", "goto", key="1"),
+            MenuItem("Function", "graphs", "kind:function", key="1"),
             MenuItem("Relation", "graphs", "kind:relation", key="2"),
             MenuItem(
                 "Equation templates",
@@ -1036,13 +1036,13 @@ class AppState:
             return action == "escape"
         if action in _GRAPH_ENTRY_OPENERS:
             # the entry line comes back on an empty entry of the kind last used, and something
-            # typed goes into it; ctrl+G and Menu > Function bring the first empty fN
+            # typed goes into it
             graphs.entry_shown = True
-            if action in ("graphs_select", "goto"):
+            if action == "graphs_select":
                 self._graphs_navigation(graphs, binding)
             elif graphs.functions:
                 graphs.open_recent_kind()
-                if action != "tab":
+                if action not in ("tab", "goto"):
                     graphs.edit(binding)
             return True
         return action in _GRAPH_ENTRY_ONLY  # nothing to move in or edit
@@ -1154,14 +1154,12 @@ class AppState:
             graphs.select_function(int(binding.arg))
         elif binding.action == "tab" and graphs.next_part():
             return  # x to y, in a parametric graph or a scatter plot
-        elif binding.action == "goto":  # ctrl+G, Menu > Function
-            graphs.select_empty_function()
-        elif (
+        elif binding.action == "goto" or (
             # Tab goes to an empty entry of the same kind (Simon, 2026-12-25);
             # inside a template it moves between the slots (R6-A9)
             binding.action == "tab"
             and not graphs.functions[graphs.active_index].editing.editor.path
-        ):
+        ):  # ctrl+G
             graphs.open_recent_kind()
         elif graphs.functions[graphs.active_index].editing.editor.path:
             graphs.edit(binding)

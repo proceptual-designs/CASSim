@@ -120,3 +120,23 @@ def test_a_pan_moves_the_label_without_following_the_line_again(
     graphs.set_window(Window(-8, 12, graphs.window.y_min, graphs.window.y_max))
     view.refresh(graphs, *SIZE)
     assert view._labels[name][1].left == pytest.approx(before - 40)
+
+
+def test_a_scatter_label_names_its_lists_beside_the_last_dot() -> None:
+    """R13-AT6: `(xs,ys)`, and `s1:user-defined` for lists typed in."""
+    graphs, name = _graphs("scatter", "{1,2,3}", "{2,4,1}")
+    entry = next(e for e in graphs.functions if e.name == name)
+    assert entry.latex == r"\mathbf{s1}\text{:user-defined}"
+    assert graph_curves.label_anchor(graphs, entry) == (3, 1)
+    graphs.set_window(Window(0, 2.5, 0, 5))  # the last dot is off the window
+    assert graph_curves.label_anchor(graphs, entry) == (2, 4)
+
+
+@pytest.mark.parametrize(
+    ("relation", "dotted"), [("y<x+1", True), ("y>x+1", True), ("y≤x+1", False), ("y=x+1", False)]
+)
+def test_the_edge_of_a_strict_inequality_is_dotted(relation: str, dotted: bool) -> None:
+    """R13-AD1."""
+    graphs, name = _graphs("relation", relation)
+    entry = next(e for e in graphs.functions if e.name == name)
+    assert graphs._stroke(entry).dotted is dotted

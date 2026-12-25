@@ -53,12 +53,15 @@ def test_tab_opens_the_next_entry_of_the_kind_last_entered(
     assert _active(graphs) == following
 
 
-def test_ctrl_g_opens_the_first_empty_function_after_a_relation() -> None:
+def test_ctrl_g_opens_the_next_relation_and_the_menu_the_next_function() -> None:
+    """As the device does (R13-AS33)."""
     state = AppState()
     graphs = _on_graphs(state)
     graphs.perform_entry("kind:relation")
     _enter(state, "x=3")
     state.run_action("goto", "")
+    assert _active(graphs) == "rel2"
+    state.run_action("graphs", "kind:function")  # Menu > Graph entry/edit > Function
     assert _active(graphs) == "f1"
 
 

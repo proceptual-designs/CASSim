@@ -318,9 +318,10 @@ def lines(graphs: Graphs, entry: FunctionEntry) -> list[curves.Line]:
 
 def label_anchor(graphs: Graphs, entry: FunctionEntry) -> tuple[float, float] | None:
     """The point of a graph that is not a function which its label goes beside: a sequence's
-    first dot, a solution's starting point (R12-AF6), else the drawn point furthest to the
-    upper right, where a label that starts there is clear of a closed curve. Points near the
-    right and top edges come second, as a label there would be pushed back over the curve.
+    first dot, a scatter plot's last (R13-AT6), a solution's starting point (R12-AF6), else
+    the drawn point furthest to the upper right, where a label that starts there is clear of a
+    closed curve. Points near the right and top edges come second, as a label there would be
+    pushed back over the curve.
     None when no part of the graph is in the window."""
     if entry.kind == SEQUENCE:
         return graphs.first_dot(entry)
@@ -330,6 +331,12 @@ def label_anchor(graphs: Graphs, entry: FunctionEntry) -> tuple[float, float] | 
     def across(point: tuple[float, float]) -> tuple[float, float]:
         return (point[0] - window.x_min) / wide, (point[1] - window.y_min) / high
 
+    if entry.kind == "scatter":
+        for point in reversed(graphs.pairs(entry)):
+            x, y = across(point)
+            if 0 <= x <= 1 and 0 <= y <= 1:
+                return point
+        return None
     if entry.kind == DIFFEQ and entry.start is not None:
         x, y = across(entry.start)
         if 0 <= x <= 1 and 0 <= y <= 1:
