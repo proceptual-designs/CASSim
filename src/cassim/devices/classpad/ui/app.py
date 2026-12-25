@@ -75,6 +75,7 @@ from cassim.app.saved import SavedDocuments
 from cassim.app.scene_canvas import layer_shapes, scene_colours
 from cassim.app.shell import BrowserOffers
 from cassim.app.system_bars import steady_resize
+from cassim.core.compat.math_source import compile_math_source
 from cassim.device.editor import MARK
 from cassim.device.editor_ast import result_row
 from cassim.device.engine import LocalEngine
@@ -89,6 +90,7 @@ from cassim.devices.classpad import (
     gsolve,
     menus,
     number_table,
+    shade,
     sketch,
     traced,
     zooms,
@@ -103,10 +105,12 @@ from cassim.devices.classpad.graph_table import (
     DEFAULT_SCALES,
     DEFAULT_THETA,
     DEFAULT_WINDOW,
+    EVERYWHERE,
     GREY_COLOURS,
     GRID_COLOUR,
     INEQUALITIES,
     PARAMETRIC,
+    SHADE,
     STYLES,
     Y_TYPE,
     GraphFormat,
@@ -126,7 +130,7 @@ from cassim.devices.classpad.ui.statistics_view import StatisticsView
 from cassim.doc.library import CURRENT_KEY
 from cassim.doc.serialize import OPEN_EXTENSIONS, DocumentFileError
 from cassim.doc.share import LinkTooLongError, encode_text, unpack
-from cassim.graph.sampling import Window
+from cassim.graph.sampling import CompiledFunction, Window
 from cassim.graph.scene import (
     Align,
     Box,
@@ -1418,6 +1422,10 @@ class ClassPadApp:
             self.confirm(menus.CLEAR_ALL, "Are you sure?", self.clear_graph)
         elif action == "redraw":
             self.draw_graphs()
+        elif action == "draw_shade":
+            self.open_draw_shade()
+        elif action.startswith("type:"):
+            self.choose_graph_type(action.removeprefix("type:"))
         elif action in {"delete_table", "g_connect"}:
             self.show_graph()
         elif action == "retable":
@@ -1765,7 +1773,8 @@ class ClassPadApp:
             problem.value, problem.visible = function.error, bool(function.error)
             problem.color = theme.screen_error
             label = self.graph_labels[function.name]
-            relation = function.kind[1:] if function.kind in INEQUALITIES else ":"
+            marked = function.kind in INEQUALITIES or function.kind == SHADE
+            relation = function.kind[1:] if marked else ":"  # `y1>`, `y1◆`
             label.value = f"{function.label}{relation}"
             colour = self.graph.colour(function.name)
             # Black is the screen's ink: off the device the editor is on CASSim's panel, where
@@ -1923,24 +1932,64 @@ class ClassPadApp:
     async def _define_graph(self, name: str, expression: str, then_draw: bool = False) -> None:
         function = self.graph.named(name)
         function.expression = expression
-        source, error = await self.calculator.define_graph(
-            function.label, expression, function.variable
-        )
-        function.define(source, error)
+        await self._compile_line(function)
         if then_draw:
             self.graph.draw()
         self.refresh()
         if self.debug:
-            print(f"CASSIM: DEFINED {name} {error or 'ok'}", flush=True)
+            print(f"CASSIM: DEFINED {name} {function.error or 'ok'}", flush=True)
+
+    async def _compile_line(self, function: GraphFunction) -> None:
+        """A line's expression through the engine (a `y◆` line's functions and bounds)."""
+        if function.kind == SHADE and function.expression:
+            await self._compile_shade(function)
+            return
+        source, error = await self.calculator.define_graph(
+            function.label, function.expression, function.variable
+        )
+        function.define(source, error)
+        if function.kind == SHADE:  # an empty one
+            function.define2(None, None)
+            function.bounds = EVERYWHERE
+
+    async def _compile_shade(self, function: GraphFunction) -> None:
+        """A `y◆` line, `{lower,upper}|L<x<R` (`shade`): it draws, and defines nothing."""
+        function.define2(None, None)
+        function.bounds = EVERYWHERE
+        try:
+            parts = shade.parse(function.expression)
+        except ValueError as error:
+            function.define(None, str(error))
+            return
+        texts = [t for t in (parts.lower, parts.upper, parts.low, parts.high) if t]
+        sources: list[str] = []
+        for text in texts:
+            # with a second name the engine keeps no definition; a line in y has no graph
+            source, error = await self.calculator.define_graph(function.label, text, "x", "y")
+            try:
+                CompiledFunction(source or "", compile_math_source(source or ""))
+            except SyntaxError, ValueError:
+                function.define(None, error or "it is not a function of x")
+                return
+            sources.append(source or "")
+        ends = [compile_math_source(source) for source in sources[2:]]
+        if ends:
+            try:
+                (low, high), again = [tuple(float(f(x)) for f in ends) for x in (0.0, 1.0)]
+            except ArithmeticError, ValueError, TypeError:
+                low, high, again = math.nan, math.nan, ()
+            if (low, high) != again or not low < high:
+                function.define(None, "the bounds are two numbers, the smaller first")
+                return
+            function.bounds = (low, high)
+        function.define(sources[0], None)
+        function.define2(sources[1], None)
 
     async def _define_graphs(self) -> None:
         """Define every Graph Editor entry that holds an expression (an opened document)."""
         for function in self.graph.functions:
             if function.expression:
-                source, error = await self.calculator.define_graph(
-                    function.label, function.expression, function.variable
-                )
-                function.define(source, error)
+                await self._compile_line(function)
             if function.expression2:
                 source, error = await self.calculator.define_graph(
                     function.label2, function.expression2, function.variable
@@ -2079,6 +2128,58 @@ class ClassPadApp:
         )
         self.page.show_dialog(dialog)
         return dialog
+
+    def open_draw_shade(self, values: dict[str, str] | None = None) -> ft.AlertDialog | ScreenForm:
+        """◆ ▸ Draw Shade: the two functions and the x values between which to shade. OK puts
+        the region on the next empty line as `{0,3}|4<x<6`, ticked, and draws it (check 6, AV9;
+        the device's Style button is not here: a tap on the line's style is the way)."""
+        names = shade.FIELDS
+        typed = dict.fromkeys(names, "") | (values or {})
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            try:
+                text = shade.line(*(values[name] for name in names))
+            except ValueError as error:
+                return _sentence(str(error))
+            return lambda: self._add_shade(text)
+
+        if self.device:
+            boxes = tuple(Field(name, name, typed[name]) for name in names)
+            return self._open_screen(shade.TITLE, boxes, check, elsewhere=self.open_draw_shade)
+        fields = [ft.TextField(label=n, value=typed[n], dense=True, width=230) for n in names]
+        problem = ft.Text("", size=12)
+
+        def done(_: object) -> None:
+            values = {name: field.value or "" for name, field in zip(names, fields, strict=True)}
+            self._flet_ok(problem, values, check)
+
+        fields[-1].on_submit = done
+        dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text(shade.TITLE),
+            content=ft.Column([*fields, problem], tight=True),
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _: self.page.pop_dialog()),
+                ft.TextButton("OK", on_click=done),
+            ],
+        )
+        self.page.show_dialog(dialog)
+        return dialog
+
+    def _add_shade(self, text: str) -> None:
+        """Draw Shade's region on the first empty line, drawn at once."""
+        typed = self.graph_line if self._graph_text().strip() else ""  # not yet stored
+        empty = (
+            f
+            for f in self.graph.functions
+            if not f.expression and not f.expression2 and f.name != typed
+        )
+        function = next(empty, None)
+        if function is None:
+            self.shell.notice(shade.TITLE, "Every line of the Graph Editor is in use.")
+            return
+        function.kind, function.checked = SHADE, True
+        self.define_graph(function.name, text, then_draw=True)
 
     def start_box_zoom(self) -> None:
         """Box: the next drag on the graph draws a box, and the graph zooms into it; a tap ends
@@ -5767,6 +5868,7 @@ class ClassPadApp:
             kind, drawn = graph.picture2.get(name, (function.kind, None))
             if drawn == second:
                 graph.picture2[name] = (kind, function.compiled2)
+                graph.picture_bounds[name] = function.bounds
         await self.seq.compile_again()
         self.analysis, self.shaded = None, []
         self.refresh()

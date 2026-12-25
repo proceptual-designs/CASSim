@@ -116,7 +116,7 @@ def test_a_document_with_the_old_dot_style_opens() -> None:
 
 def test_the_editors_arrow_beside_y_opens_the_palette_of_line_types() -> None:
     """Check 3, O7: `y=` on a y= line shows nothing; the ▼ beside it opens a palette of the 13
-    types, three to a row; CASSim draws all but y◆ (check 4, P12), which is greyed."""
+    types, three to a row; CASSim draws them all."""
     app = started()
     app.cassim_action("view:handheld")
     app.show_app("graph")
@@ -131,8 +131,6 @@ def test_the_editors_arrow_beside_y_opens_the_palette_of_line_types() -> None:
     assert names == list(menus.GRAPH_TYPES)
     assert names[:4] == ["y=", "y>", "x>", "xt="]
     enabled = [cell.content.value for row in rows for cell in row.controls if cell.on_click]
-    assert enabled == list(menus.GRAPH_TYPES[:-1])
-    app.choose_graph_type("y◆")  # greyed: nothing
-    assert app.type_palette.visible
+    assert enabled == list(menus.GRAPH_TYPES)
     app.choose_graph_type("y=")
     assert not app.type_palette.visible

@@ -88,7 +88,7 @@ def drawn_curves(app: ClassPadApp) -> tuple[Any, ...]:
 def test_a_line_type_changes_the_label_and_carries_to_the_next_empty_line() -> None:
     """Check 4, P12 (FR-GRAPH-002): r= on the empty y6 line makes it r6; the toolbar's type
     button shows r=; EXE stores it and the next empty line reads r7; Clear All puts every line
-    back to y=. Only y◆ is greyed."""
+    back to y=."""
     app = started()
     app.show_app("graph")
     app._graph_focus("y6")
@@ -105,8 +105,8 @@ def test_a_line_type_changes_the_label_and_carries_to_the_next_empty_line() -> N
     app.clear_graph_editor()
     assert {f.kind for f in app.graph.functions} == {"y="}
     assert app.graph_kind == "y="
-    app.choose_graph_type("y◆")
-    assert app.graph_kind == "y="
+    app.choose_graph_type("y◆")  # check 6, AV8
+    assert app.graph_labels["y1"].value == "y1◆"
 
 
 def test_polar_x_equals_and_parametric_lines_draw() -> None:
