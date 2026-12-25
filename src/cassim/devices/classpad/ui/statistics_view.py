@@ -42,7 +42,9 @@ if TYPE_CHECKING:
 
     from cassim.device.screen_form import ScreenForm
     from cassim.device.wizard import Field
+    from cassim.devices.classpad.graph_table import Scales
     from cassim.devices.classpad.ui.app import ClassPadApp, Tool
+    from cassim.graph.sampling import Window
 
 ROWS = 8  # data rows drawn at least: the rest scroll
 NEXT, BACK = "Next >>", "<< Back"  # the wizard's buttons (check 5 AI1)
@@ -66,6 +68,7 @@ class StatisticsView:
         # ticked; a regression ticks it (UG p. 134; check 5 AH5, AH6, AH10)
         self.previous_reg = False
         self.previous_curve: Callable[[float], float] | None = None
+        self.last_view: tuple[Window, Scales] | None = None  # the last StatGraphs' window
         self.linear_form = model.LINEAR_FORMS[0]  # Linear Reg's form, remembered
         self.calc_values: dict[str, str] = {}  # Set Calculation's, for a new form
         # The wizard's command and what was typed in its boxes, which << Back then Next >>
@@ -264,6 +267,8 @@ class StatisticsView:
     # ---- the cursor and the edit line ------------------------------------------------------------
 
     def tap(self, column: int, row: int) -> None:
+        if row >= 0 and not self.editor.names[column]:
+            row = NAME  # a closed column has no cells: its name box (check 6 AP12)
         self.editor.select(column, row)
         self._load_line()
         self.host.refresh()
@@ -876,10 +881,21 @@ class StatisticsView:
         return self._computer_dialog(graphs.INTERVAL_TITLE, fields, check)
 
     def _show_plot(self, plot: graphs.Plot) -> None:
+        """A curve on its own has no data to fit, so the window stays as it was (check 6
+        AP19)."""
+        self._keep_view()
+        if not plot.drawn and self.last_view is not None:
+            plot.window, plot.scales = self.last_view
         self.plot = plot
         self.host.refresh()
 
+    def _keep_view(self) -> None:
+        plot = self.plot
+        if isinstance(plot, graphs.Plot) and plot.window is not None and plot.scales is not None:
+            self.last_view = (plot.window, plot.scales)
+
     def close_graph(self) -> None:
+        self._keep_view()
         self.plot = None
         self.host.refresh()
 

@@ -388,7 +388,8 @@ def test_each_graph_kind_draws_from_its_series() -> None:
 def test_every_graph_has_one_number_on_each_axis() -> None:
     """ClassPad check 5 AM1: every graph type (Pie has no axes) writes one number on each
     axis: for A1:B4 = 1…4 and 2, 4, 7, 8, x 4 and y 5 (Line, Column, Scatter), y 4 and x 5
-    (Bar), x 4 and y 1 (Histogram); Box Whisker has its x number only."""
+    (Bar), y 1 (Histogram; its x is 6, not the device's 4, as our bars are wider: Simon's
+    choice, check 6 AP14); Box Whisker has its x number only."""
     data = [charts.Series("A", (1.0, 2.0, 3.0, 4.0)), charts.Series("B", (2.0, 4.0, 7.0, 8.0))]
     for kind in charts.KINDS:
         scene = charts.numbered(charts.plot(kind, data), 300, 200)
@@ -400,9 +401,13 @@ def test_every_graph_has_one_number_on_each_axis() -> None:
         labels = [s for s in numbers.shapes if isinstance(s, Label)]
         assert len(labels) == (1 if kind == charts.BOX else 2), kind  # boxes: x only
         texts = [s.text for s in labels]
-        seen = {charts.BAR: ["5", "4"], charts.HISTOGRAM: ["4", "1"]}.get(kind, ["4", "5"])
-        if kind != charts.BOX:  # the device's 8 on Box Whisker's x axis is not matched [TBC]
+        seen = {charts.BAR: ["5", "4"], charts.HISTOGRAM: ["6", "1"]}.get(kind, ["4", "5"])
+        if kind != charts.BOX:
             assert texts == seen, kind
+    eight = [charts.Series("A", tuple(float(n) for n in range(1, 9)))]
+    numbers = charts.numbered(charts.plot(charts.BOX, eight), 300, 200).layer("numbers")
+    assert numbers is not None
+    assert [s.text for s in numbers.shapes if isinstance(s, Label)] == ["8"]  # check 6 AP30
 
 
 def test_calc_works_on_the_selected_columns() -> None:

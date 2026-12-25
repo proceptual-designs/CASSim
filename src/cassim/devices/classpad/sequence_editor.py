@@ -232,16 +232,11 @@ class SequenceEditor:
         return found
 
     def sums(self) -> dict[str, dict[int, float | None]]:
-        """Every line's running sums (Σdisplay): each term added to those before it, from the
-        first term (a₀ or a₁; on the Explicit tab the first n from 0 where the formula is
-        defined, so 1/n adds from n = 1 [TBC] AP27); Undefined after an Undefined term."""
+        """Every line's running sums (Σdisplay): each term added to those before it, from a₀
+        or a₁ on the Recursive tab (check 5 AK4), and from the table's Start on the Explicit
+        tab (check 6 AP27: aₙE = n from Start 3 gives 3, 7, 12); Undefined after an Undefined
+        term."""
         terms = self.terms()
-        if self.tab == EXPLICIT:
-            last = max(self.ns(), default=0)
-            for line in self.explicit:
-                values = {n: _call(line.compiled, n, ()) for n in range(last + 1)}
-                first = next((n for n, value in values.items() if value is not None), last + 1)
-                terms[line.name] = {n: value for n, value in values.items() if n >= first}
         found: dict[str, dict[int, float | None]] = {}
         for name, values in terms.items():
             total: float | None = 0.0

@@ -135,15 +135,24 @@ def test_sigma_display_adds_from_the_first_term(calculator: Calculator) -> None:
     assert back.sigma
 
 
-def test_explicit_sigma_display_starts_where_the_formula_is_defined(calculator: Calculator) -> None:
-    """Batch review (FR-CPD-003): aₙE = 1/n is undefined at n = 0, so its running sums start
-    at n = 1 (1, 1.5, 1.8333…) instead of all being Undefined. [TBC] emulator row AP27."""
+def test_explicit_sigma_display_starts_at_the_tables_start(calculator: Calculator) -> None:
+    """Check 6 AP27: aₙE = n from Start 3 gives 3, 7, 12; and CT63 (FR-CPD-003): 50+10(n-1)
+    from Start 1 is 950 at n = 10, not 990 with a term for n = 0."""
+    editor = editor_with(calculator, "n", (0, 0), tab=model.EXPLICIT, sigma=True, start=3, end=5)
+    assert table(editor)["ΣaₙE"] == (3, 7, 12)
+    editor = editor_with(calculator, "50+10(n-1)", (0, 0), tab=model.EXPLICIT, sigma=True, end=10)
+    assert table(editor)["ΣaₙE"][-1] == 950
+
+
+def test_explicit_sums_are_undefined_after_an_undefined_term(calculator: Calculator) -> None:
+    """aₙE = 1/n: from Start 1 the sums are 1, 1.5, 1.8333…; from Start 0, where the first
+    term is undefined, none is defined."""
     editor = editor_with(calculator, "1/n", (0, 0), tab=model.EXPLICIT, sigma=True, end=3)
     sums = table(editor)["ΣaₙE"]
     assert sums[:2] == (1, 1.5)
     assert sums[2] == pytest.approx(11 / 6)
     editor.start = 0
-    assert table(editor)["ΣaₙE"][:2] == (None, 1)
+    assert table(editor)["ΣaₙE"][:2] == (None, None)
 
 
 def test_progression_of_difference_of_example_0604(calculator: Calculator) -> None:

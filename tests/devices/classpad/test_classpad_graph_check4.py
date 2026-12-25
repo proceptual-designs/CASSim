@@ -440,8 +440,24 @@ def test_a_wide_window_never_numbers_the_mark_below_the_origin() -> None:
     window = Window(-3, 20, -4.6, 4.6)
     layer = axes(Viewport(window, 308, 184), look=GraphFormat(grid=GRID_OFF))
     texts = [s.text for s in layer.shapes if isinstance(s, Label) and s.size < 12]
-    assert texts[:2] == ["1", "18"]
+    assert texts[:2] == ["−2", "19"]
     assert "−1" not in texts
+
+
+@pytest.mark.parametrize(
+    ("reach", "across", "up"),
+    [(10, ["−9", "9"], ["−9", "9"]), (20, ["−18", "18"], ["−18", "19"]), (30, ["−27", "28"], None)],
+)
+def test_a_wide_window_numbers_the_outermost_marks_that_fit(
+    reach: int, across: list[str], up: list[str] | None
+) -> None:
+    """Check 6 AP39 (FR-CPD-003); y ±10 is not from the device."""
+    window = Window(-reach, reach, -reach, reach)
+    layer = axes(Viewport(window, 308, 184), look=GraphFormat(grid=GRID_OFF))
+    texts = [s.text for s in layer.shapes if isinstance(s, Label) and s.size < 12]
+    assert texts[:2] == across
+    if up is not None:
+        assert texts[2:] == up
 
 
 def test_a_wide_window_draws_no_grid() -> None:

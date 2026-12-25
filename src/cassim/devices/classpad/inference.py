@@ -38,7 +38,8 @@ CONDITIONS = ("≠", "<", ">")
 RHO = "\N{GREEK SMALL LETTER RHO}"  # the population correlation
 LINEAR_FORMULA = "ŷ=a+b·x"  # Linear Reg t-Test's first row (check 5 AJ4)
 _ERROR = "Stat Calculation"  # the emulator's message (check 5 AJ6)
-_WINDOW = 3.7  # z and t are drawn from -3.7 to 3.7, whatever the statistic (check 5 AJ7)
+_WINDOW = 3.7  # z is drawn from -3.7 to 3.7, whatever the statistic (check 5 AJ7)
+_T_WINDOW = 4.0  # and t from -4 to 4 (check 6 AP26)
 
 Columns = dict[str, list[Fraction]]
 
@@ -324,11 +325,15 @@ def _p_value(below: Callable[[float], float], statistic: float, condition: str) 
 
 
 def _symmetric_region(
-    density: Callable[[float], float], statistic: float, condition: str, caption: str
+    density: Callable[[float], float],
+    statistic: float,
+    condition: str,
+    caption: str,
+    reach: float = _WINDOW,
 ) -> Region:
     """z's or t's p-value shaded: one tail, or both for ≠. The window stays as it is, so a
     statistic far outside it shades nothing (check 5 AJ7: z = 56.58)."""
-    at, window = statistic, (-_WINDOW, _WINDOW)
+    at, window = statistic, (-reach, reach)
     if condition == "<":
         return Region(density, None, window, -math.inf, at, caption=caption, fixed=True)
     if condition == ">":
@@ -361,7 +366,9 @@ def _t_result(
     prob = _p_value(lambda x: densities.t_cdf(-math.inf, x, df), t, condition)
     caption = f"t={shown(t)} p={shown(prob)}"
     found = [title, ("t", shown(t)), ("prob", shown(prob)), ("df", shown(df)), *rows]
-    return found, _symmetric_region(lambda x: densities.t_pdf(x, df), t, condition, caption)
+    return found, _symmetric_region(
+        lambda x: densities.t_pdf(x, df), t, condition, caption, _T_WINDOW
+    )
 
 
 def _rows(sample: Sample, suffix: str = "") -> list[tuple[str, str]]:

@@ -104,10 +104,14 @@ GRID_OFF, GRID_DOTS, GRID_LINE = "off", "on", "line"
 # Graph Format's Inequality Plot: Union shades each inequality's region (the device's start,
 # check 3, O13); Intersection shades only where every drawn inequality holds (user's guide p. 99)
 UNION, INTERSECTION = "union", "intersection"
-# Numbers on an axis before only the end ones are written: at x −20…20 (scale 1) the device
-# writes −18 and 18 only, two marks in from each end (check 5 P26; the limit is a guess)
+# Numbers on an axis before only the end ones are written, at x −10…10 for one (check 6 AP39;
+# the limit between that and the default window's 14 is a guess)
 _MOST_NUMBERS = 16
-_END_NUMBER = 2  # marks in from the axis's end
+# The end ones are the outermost with room on the screen: how far in from the axis's low and
+# high ends they must be, as parts of its length. They fit every window seen: x ±10 writes −9
+# and 9, ±20 −18 and 18, ±30 −27 and 28, and y ±20 −18 and 19 (check 5 P26, check 6 AP39)
+_ROOM_ACROSS = (0.04, 0.03)
+_ROOM_UP = (0.04, 0.02)
 _GRID_WIDTH = 2.0  # px: a grid line's width and a grid dot's side, about 2 dots (check 4, P13)
 GRID_COLOUR = "graph_grid"  # the scene colour of the grid: cyan, as the device draws it (P13)
 
@@ -614,11 +618,13 @@ def _axis_numbers(viewport: Viewport, scales: Scales, size: float) -> list[Shape
     origin_x, origin_y = window.to_screen(0, 0, width, height)
     shapes: list[Shape] = []
     if window.y_min <= 0 <= window.y_max:
-        for t in _numbered(_units(window.x_min, window.x_max, scales.x), scales.x):
+        marks = _units(window.x_min, window.x_max, scales.x)
+        for t in _numbered(marks, scales.x, (window.x_min, window.x_max), _ROOM_ACROSS):
             x = window.to_screen(t, 0, width, height)[0]
             shapes.append(Label(x, origin_y + _TICK + 1, _number(t), size, "axis", Align.CENTRE))
     if window.x_min <= 0 <= window.x_max:
-        for t in _numbered(_units(window.y_min, window.y_max, scales.y), scales.y):
+        marks = _units(window.y_min, window.y_max, scales.y)
+        for t in _numbered(marks, scales.y, (window.y_min, window.y_max), _ROOM_UP):
             y = window.to_screen(0, t, width, height)[1]
             label = Label(
                 origin_x - _TICK - 1, y - size * 0.6, _number(t), size, "axis", Align.RIGHT
@@ -627,14 +633,18 @@ def _axis_numbers(viewport: Viewport, scales: Scales, size: float) -> list[Shape
     return shapes
 
 
-def _numbered(marks: list[float], scale: float) -> list[float]:
+def _numbered(
+    marks: list[float], scale: float, ends: tuple[float, float], room: tuple[float, float]
+) -> list[float]:
     """The marks that get a number: all but the one a scale step below 0; with more than
-    `_MOST_NUMBERS`, only the two `_END_NUMBER` numbered marks in from the ends (check 5 P26;
-    [TBC] which ones when −1 is among them: here never −1, batch review)."""
+    `_MOST_NUMBERS`, only the first and last with `room` before the axis's `ends`."""
     values = [t for t in marks if not math.isclose(t, -scale)]
     if len(values) <= _MOST_NUMBERS:
         return values
-    return [values[_END_NUMBER], values[-1 - _END_NUMBER]]
+    low, high = ends
+    first, last = low + room[0] * (high - low), high - room[1] * (high - low)
+    inside = [t for t in values if first <= t <= last]
+    return [inside[0], inside[-1]] if len(inside) > 1 else inside
 
 
 def _number(value: float) -> str:

@@ -444,10 +444,14 @@ def _continuous(name: str, v: dict[str, str]) -> tuple[list[tuple[str, str]], Re
 
 
 def _continuous_inverse(name: str, v: dict[str, str]) -> list[tuple[str, str]]:
-    """xInv: the lower bound of the upper tail with area prob (p. 147; which tail, AI4)."""
+    """xInv: the lower bound of the upper tail with area prob (p. 147; which tail, AI4). The
+    whole line for prob 1, and nothing for 0 (check 6 AP23)."""
     prob = float(_chance(v["prob"]))
-    if not 0 < prob < 1:
-        raise ValueError(_ERROR)
+    if prob in (0, 1):
+        for box in ("df",) if name != "Inverse F CD" else ("ndf", "ddf"):
+            _positive(v[box])
+        lowest = -math.inf if name == "Inverse t CD" else 0.0
+        return [("xInv", _bound(lowest if prob else math.inf))]
     if name == "Inverse t CD":
         found = dist.inv_t(1 - prob, _positive(v["df"]))
     elif name == "Inverse χ² CD":

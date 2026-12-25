@@ -4,7 +4,7 @@ The editor's tabs, Recursive and Explicit, each have three lines: a tick box, th
 (`aₙ₊₁:` while empty, `aₙ₊₁=` once stored: check 4, P10) and its formula, and on Recursive
 the first terms under it (`a₀=0`). EXE stores the line the cursor is in and moves to the
 next box; a stored formula is ticked. The toolbar makes the table under the editor (the kind
-chosen in ◆, CASSim's stand-in for the toolbar button's ▾), opens Sequence Table Input, and
+chosen from the ▼ beside its button; check 6 AP43), opens Sequence Table Input, and
 draws the ticked lines' terms joined (Connect) or as points (G-Plot) where the editor was,
 in the View Window as it stands;
 Esc (or Computer view's Close graph) brings the editor back. The RUN window is Main, where
@@ -55,10 +55,6 @@ def menu_bar(kind: model.Kind) -> tuple[tuple[str, tuple[Choice, ...]], ...]:
             term = f"{name}ₙ₊{'₁' if ahead == 1 else '₂'}"
             terms.append(Choice(term, f"insert:{term}" if usable else "", rule=name == "a"))
     terms.append(Choice("Explicit", items=tuple(Choice(f"{n}ₙE") for n in model.NAMES)))
-    tables = tuple(
-        Choice(label, f"table:{key}", rule=key == model.ARITHMETIC)
-        for key, label in model.TABLE_KINDS.items()
-    )
     return (
         ("Edit", (Choice("Clear All", "clear_all"),)),
         ("Type", tuple(Choice(k.label, f"kind:{at}") for at, k in enumerate(model.KINDS))),
@@ -66,10 +62,8 @@ def menu_bar(kind: model.Kind) -> tuple[tuple[str, tuple[Choice, ...]], ...]:
         (
             "◆",
             (
-                *tables,
                 Choice(
                     "Σdisplay",
-                    rule=True,
                     items=(Choice("On", "sigma:on"), Choice("Off", "sigma:off")),
                 ),
                 Choice("Set Sequence"),
