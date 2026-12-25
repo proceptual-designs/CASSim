@@ -22,7 +22,7 @@ from fractions import Fraction
 
 from cassim.device.wizard import Field
 from cassim.devices.classpad import densities as dist
-from cassim.devices.classpad.graph_table import Scales, axes
+from cassim.devices.classpad.graph_table import PLAIN_FORMAT, GraphFormat, Scales, axes
 from cassim.devices.classpad.statgraph import Plot
 from cassim.devices.classpad.statistics import Report, number, shown
 from cassim.graph.sampling import Viewport, Window, automatic_tick_step, sample_function
@@ -473,7 +473,14 @@ class Graph:
 
     region: Region
 
-    def scene(self, width: float, height: float, *, label_size: float = 12.0) -> Scene:
+    def scene(
+        self,
+        width: float,
+        height: float,
+        *,
+        label_size: float = 12.0,
+        look: GraphFormat = PLAIN_FORMAT,
+    ) -> Scene:
         region = self.region
         x_min, x_max = region.window
         if region.discrete is not None:  # the bar for k stands on [k, k + 1] (check 5 AI7)
@@ -483,7 +490,7 @@ class Graph:
                 x_min, x_max = min(x_min, bound - 0.5), max(x_max, bound + 0.5)
         tallest = self._tallest(x_min, x_max)
         y_max = tallest * 1.25 or 1.0
-        foot = 0.2 if region.discrete is not None and region.point is not None else 0.08
+        foot = 0.2 if region.discrete is not None and region.point is not None else 0.12
         window = Window(x_min, x_max, -y_max * foot, y_max)  # a trace's readout under the axis
         viewport = Viewport(window, width, height)
         scales = Scales(automatic_tick_step(x_min, x_max), automatic_tick_step(0, y_max))
@@ -492,7 +499,10 @@ class Graph:
         )
         if region.caption:
             shapes.append(Label(width - 4, 2, region.caption, label_size, "ink", Align.RIGHT))
-        layers = (axes(viewport, scales, label_size=label_size), Layer("curves", tuple(shapes)))
+        layers = (
+            axes(viewport, scales, look=look, label_size=label_size),
+            Layer("curves", tuple(shapes)),
+        )
         return Scene(width, height, layers)
 
     def _tallest(self, x_min: float, x_max: float) -> float:

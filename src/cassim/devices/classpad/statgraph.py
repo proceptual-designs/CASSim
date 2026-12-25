@@ -20,7 +20,7 @@ from dataclasses import dataclass, field, replace
 from fractions import Fraction
 
 from cassim.device.wizard import Field
-from cassim.devices.classpad.graph_table import Scales, axes
+from cassim.devices.classpad.graph_table import PLAIN_FORMAT, GraphFormat, Scales, axes
 from cassim.devices.classpad.statistics import box_text
 from cassim.graph.sampling import Viewport, Window, automatic_tick_step, sample_function
 from cassim.graph.scene import (
@@ -336,7 +336,7 @@ def auto_window(drawn: Sequence[Drawn], intervals: dict[int, Interval]) -> tuple
         if low >= 0 and all(i.graph.kind in BINNED | {N_DIST} for i in drawn):
             y_min = -(high - low) * _Y_MARGIN or -1.0  # the bars stand on the x axis
     else:
-        y_min, y_max = 0.0, 1.0
+        y_min, y_max = -0.15, 1.0  # the boxes stand above the x axis and its numbers (AW3)
     window = Window(x_min, x_max, y_min, y_max)
     return window, Scales(_scale(x_min, x_max), _scale(y_min, y_max))
 
@@ -371,7 +371,16 @@ class Plot:
     def fit(self) -> None:
         self.window, self.scales = auto_window(self.drawn, self.intervals)
 
-    def scene(self, width: float, height: float, *, label_size: float = 12.0) -> Scene:
+    def scene(
+        self,
+        width: float,
+        height: float,
+        *,
+        label_size: float = 12.0,
+        look: GraphFormat = PLAIN_FORMAT,
+    ) -> Scene:
+        """`look` is Graph Format's axes, grid and labels, which the stat graphs follow too
+        (check 6, AW1 to AW6)."""
         window, scales = self.window, self.scales
         if window is None or scales is None:
             window, scales = self.window, self.scales = auto_window(self.drawn, self.intervals)
@@ -389,7 +398,7 @@ class Plot:
             # the regression's curve is blue, as StatGraph1 (check 5 AH7)
             shapes.extend(sample_function(self.curve, viewport, stroke=Stroke("curve1", 2)))
         layers = (
-            axes(viewport, scales, label_size=label_size),
+            axes(viewport, scales, look=look, label_size=label_size),
             Layer("curves", tuple(shapes)),
         )
         return Scene(width, height, layers)
@@ -455,7 +464,7 @@ def _band(index: int, count: int, window: Window, *, only: bool) -> tuple[float,
     """The y range a MedBox draws in: the window split among the boxes, top to bottom; with
     other graphs, the top tenth, in the window's margin above their data (check 5 AH8: the
     box sits near the top, above a scatter's points; its height is a guess)."""
-    top, bottom = window.y_max, window.y_min
+    top, bottom = window.y_max, 0.0 if only else window.y_min
     if not only:
         bottom = top - (top - bottom) * _SHARED_BAND
     size = (top - bottom) / count

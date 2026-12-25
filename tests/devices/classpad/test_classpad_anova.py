@@ -7,7 +7,7 @@ from fractions import Fraction
 from typing import Any
 
 import pytest
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 from scipy import stats
 from tests.devices.classpad.test_classpad_main import started, type_entry
@@ -17,7 +17,9 @@ from cassim.devices.classpad import anova, statgraph
 from cassim.devices.classpad import distribution as dist
 from cassim.devices.classpad import inference as infer
 from cassim.devices.classpad import statistics as model
+from cassim.devices.classpad.graph_table import START_FORMAT
 from cassim.devices.classpad.ui.app import STAT_APP, ClassPadApp
+from cassim.graph.scene import Label
 
 LISTS = ("list1", "list2", "list3", "list4", "list5", "list6")
 
@@ -119,10 +121,14 @@ def test_the_chi_squared_test_agrees_with_scipy(table: list[tuple[int, int, int]
 _group = st.lists(st.integers(-20, 20), min_size=2, max_size=6).filter(lambda g: len(set(g)) > 1)
 
 
+@example([0, 0, 0, 0, 1], [0, 0, 1, 0, 0], [0, 0, 0, 0, 1])
 @given(_group, _group, _group)
 def test_one_way_anova_agrees_with_scipy(a: list[int], b: list[int], c: list[int]) -> None:
     chosen = {"list1": "list1", "list2": "list2", "list3": "list3"}
     rows = dict(worked(anova.ONE_WAY, a, b, c, **chosen)[0])
+    if len({Fraction(sum(group), len(group)) for group in (a, b, c)}) == 1:
+        assert (rows["A F"], rows["A p"]) == ("0", "1")  # exactly, where SciPy's rounding gives nan
+        return
     expected: Any = stats.f_oneway(a, b, c)
     assert float(rows["A F"].replace("ᴇ", "e")) == pytest.approx(expected[0], rel=1e-3, abs=1e-6)
     assert float(rows["A p"].replace("ᴇ", "e")) == pytest.approx(expected[1], rel=1e-3, abs=1e-6)
@@ -223,3 +229,19 @@ def test_a_perfect_fits_residuals_are_exactly_nought() -> None:
     left = model.residuals(app.stat.editor, report, values)
     assert left is not None
     assert [float(item) for item in left[1]] == [0, 0, 0, 0]
+
+
+def test_the_stat_graphs_follow_graph_format() -> None:
+    """The ClassPad numbers a stat graph's axes and draws its grid as Graph Format says (check 6,
+    AW1 and AW3; FR-STAT-004)."""
+    lists = {"list1": "list1", "list2": "list2"}
+    _, boxes = worked(anova.ONE_WAY, [1, 2, 3, 4], [2, 3, 4, 5], **lists)
+    _, curve = worked(anova.CHI, matrix="[[10,20][30,40]]")
+    assert isinstance(boxes, statgraph.Plot)
+    assert isinstance(curve, dist.Region)
+    for graph in (boxes, dist.Graph(curve)):
+        layer = graph.scene(300, 200, look=START_FORMAT).layer("axes")
+        assert layer is not None
+        numbers = [shape for shape in layer.shapes if isinstance(shape, Label)]
+        assert {"1", "2", "3"} <= {label.text for label in numbers}
+        assert all(label.y + label.size <= 200 for label in numbers if label.text in "123")

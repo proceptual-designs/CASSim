@@ -239,7 +239,7 @@ class StatisticsView:
             return
         width, height = host.graph_size()
         size = host.plan.px(12) if host.device else 13
-        scene = plot.scene(width, height, label_size=size)
+        scene = plot.scene(width, height, label_size=size, look=host.graph_format)
         colours = host.graph_colours()
         self.graph_stack.controls = [
             cv.Canvas(shapes=layer_shapes(layer, colours), width=width, height=height)
