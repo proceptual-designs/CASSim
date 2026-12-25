@@ -8,7 +8,6 @@ EXE in the equation lists its letters; EXE in another box moves to the next. The
 
 from __future__ import annotations
 
-import contextlib
 from typing import TYPE_CHECKING
 
 import flet as ft
@@ -19,7 +18,8 @@ from cassim.devices.classpad import gsolve
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import numsolve as model
 from cassim.devices.classpad import statistics as stats
-from cassim.devices.classpad.menus import Choice, MenuBar
+from cassim.devices.classpad.menus import Choice
+from cassim.devices.classpad.ui.box_view import INVALID, BoxView
 from cassim.devices.classpad.ui.statistics_view import computer_dialog
 
 if TYPE_CHECKING:
@@ -31,7 +31,6 @@ EQUATION, LOWER, UPPER = "equation", "lower", "upper"  # the boxes besides the l
 EXECUTE = "Execute"  # the toolbar button's name, as the menu item's: Solve is the menu
 CONVERGENCE = "Convergence"
 _NAME = "seq99"  # the engine's name while the equation is compiled; nothing stays defined
-_INVALID = "Invalid Data Type"
 
 
 def menu_bar() -> tuple[tuple[str, tuple[Choice, ...]], ...]:
@@ -58,27 +57,16 @@ def menu_bar() -> tuple[tuple[str, tuple[Choice, ...]], ...]:
     )
 
 
-class NumSolveView:
+class NumSolveView(BoxView):
     """The Numeric Solver in a `ClassPadApp`: its part of the screen, its menus and toolbar,
     and what its keys do."""
 
     def __init__(self, host: ClassPadApp) -> None:
-        self.host = host
+        super().__init__(host, menu_bar())
         self.solver = model.Solver()
         self.focus = EQUATION
-        self.clip = ""  # what Edit ▸ Cut or Copy took last
         self.result = ""  # the last Result, for a test or a lesson
-        self.boxes: dict[str, ft.TextField] = {}
-        self.toolbar = ft.Row(spacing=6, wrap=True)  # Computer view's buttons
-        self.body = ft.Column(spacing=2, scroll=ft.ScrollMode.AUTO, expand=True)
         self.part = ft.Column([self.toolbar, self.body], spacing=4, expand=True)
-        self.menus: list[ft.SubmenuButton] = []
-        for label, choices in menu_bar():
-            menu = ft.SubmenuButton(content=label, controls=host.menu_choices(choices, self.menu))
-            menu.on_open = lambda _: host.menu_shown(1)
-            menu.on_close = lambda _: host.menu_shown(-1)
-            host.device_menus[menu] = label  # styled for the screen with the others
-            self.menus.append(menu)
         self._make_boxes()
 
     # ---- drawing ------------------------------------------------------------------------------
@@ -106,15 +94,7 @@ class NumSolveView:
     def _make_boxes(self) -> None:
         typed = self.boxes[EQUATION].value if EQUATION in self.boxes else self.solver.equation
         self.boxes = {
-            name: ft.TextField(
-                value=typed if name == EQUATION else self._text(name),
-                dense=True,
-                expand=True,
-                content_padding=ft.Padding.symmetric(horizontal=4, vertical=2),
-                on_focus=lambda _, name=name: self._focused(name),
-                on_change=lambda event, name=name: self._typed(name, event.control.value),
-                on_submit=lambda _: self.exe(),
-            )
+            name: self.box(name, (typed or "") if name == EQUATION else self._text(name))
             for name in self.names()
         }
 
@@ -168,19 +148,12 @@ class NumSolveView:
 
     # ---- typing -------------------------------------------------------------------------------
 
-    def _focused(self, name: str) -> None:
-        self.focus = name
-
     def _typed(self, name: str, text: str | None) -> None:
         if name.startswith("="):
             self.solver.values[name[1:]] = text or ""
         elif name != EQUATION:  # the equation is stored by EXE
             setattr(self.solver, name, text or "")
         self.host.lesson_moved()
-
-    def _put(self, name: str, text: str) -> None:
-        self.boxes[name].value = text
-        self._typed(name, text)
 
     def choose(self, name: str) -> None:
         """A letter's button: the one to solve for."""
@@ -217,63 +190,11 @@ class NumSolveView:
         }
 
     def press(self, key: kb.Key) -> bool:
-        """A device key in the application; False for one it leaves to the app."""
-        action = key.action
         if self.focus not in self.boxes:
             self.focus = EQUATION
-        text = self.boxes[self.focus].value or ""
-        if action in (kb.UP, kb.DOWN):
-            self._step_focus(-1 if action == kb.UP else 1)
-        elif action == kb.EXE:
-            self.exe()
-        elif action in (kb.BACKSPACE, kb.CLEAR):
-            self._put(self.focus, "" if action == kb.CLEAR else text[:-1])
-            self.host.refresh()
-        elif not action:
-            typed, _ = kb.typed(text, len(text), len(text), key, ans=False)
-            self._put(self.focus, typed)
-            self.host.refresh()
-            self._focus()
-        else:
-            return False
-        return True
-
-    def _step_focus(self, step: int) -> None:
-        names = self.names()
-        at = names.index(self.focus) if self.focus in names else 0
-        self.focus = names[(at + step) % len(names)]
-        self._focus()
-        self.host.refresh()
-
-    def _focus(self) -> None:
-        self.host.page.run_task(_focus, self.boxes[self.focus])
-
-    def computer_key(self, name: str) -> bool:
-        """A computer's typing goes into the boxes."""
-        del name
-        return False
-
-    def close_window(self) -> bool:
-        """Back (SDD-15 section 8.5): no window opens over this one."""
-        return False
+        return super().press(key)
 
     # ---- a lesson open (`ui.tutorials`) --------------------------------------------------------
-
-    def menu_model(self) -> MenuBar:
-        return menu_bar()
-
-    def lesson_entry(self) -> str:
-        return self.boxes[self.focus].value or "" if self.focus in self.boxes else ""
-
-    def lesson_type(self, text: str) -> None:
-        self._put(self.focus, text)
-        self.host.refresh()
-
-    def fill(self, name: str, text: str) -> None:
-        if name in self.boxes:
-            self.focus = name
-            self._put(name, text)
-            self.host.refresh()
 
     def lesson_taps(self) -> dict[str, Callable[[], object]]:
         """The letters' buttons."""
@@ -295,13 +216,8 @@ class NumSolveView:
         elif action == "bounds":
             self.solver.lower, self.solver.upper = model.LOWER, model.UPPER
             self._make_boxes()
-        elif self.focus in self.boxes:
-            text = self.boxes[self.focus].value or ""
-            if action in {"cut", "copy"}:
-                self.clip = text
-                self.host.shell.copy(text)
-            if action in {"cut", "paste"}:
-                self._put(self.focus, "" if action == "cut" else text + self.clip)
+        else:
+            self.edit(action)
         self.host.refresh()
 
     def open_convergence(self) -> object:
@@ -344,7 +260,7 @@ class NumSolveView:
             low = model.bound(await self._number(solver.lower), solver.lower)
             high = model.bound(await self._number(solver.upper), solver.upper)
             if low is None or high is None:
-                raise ValueError(_INVALID)
+                raise ValueError(INVALID)
             residual = await self._residual(given)
             root = model.solve(residual, given[chosen], low, high, solver.digits)
         except ValueError as error:
@@ -365,7 +281,7 @@ class NumSolveView:
             _NAME, model.residual(self.solver.equation), "x", ",".join(others) or "y"
         )
         if source is None:
-            raise ValueError(error or _INVALID)
+            raise ValueError(error or INVALID)
         order = ["x", *(others or ["y"])]
         compiled = compile_many_source(source, len(order))
         values = [given.get(name, 0.0) for name in order]
@@ -379,19 +295,12 @@ class NumSolveView:
     async def _value(self, text: str) -> float:
         found = await self._number(text)
         if found is None:
-            raise ValueError(_INVALID)
+            raise ValueError(INVALID)
         return found
 
     async def _number(self, text: str) -> float | None:
-        """A box's number: typed (`2.5`, `1/3`) or an expression the engine works out."""
-        text = text.strip()
-        value = stats.number(text) if text else None
-        if value is None and text and model.bound(None, text) is None:
-            result = await self.host.calculator.evaluate(f"approx({text})", keep_ans=True)
-            value = None if result.error else stats.number(result.full or result.text)
-        with contextlib.suppress(OverflowError):
-            return None if value is None else float(value)
-        return None
+        """A box's number; None for a bound beyond every number (`9ᴇ999`) too."""
+        return None if model.bound(None, text) is not None else await self.number(text)
 
     # ---- the document ---------------------------------------------------------------------------
 
@@ -403,12 +312,3 @@ class NumSolveView:
         self.focus, self.boxes = EQUATION, {}
         self._make_boxes()
         self.host.refresh()
-
-
-async def _focus(box: ft.TextField) -> None:
-    """The cursor into `box`, at the end of its text."""
-    with contextlib.suppress(RuntimeError, AssertionError):  # not on a page (a test)
-        await box.focus()
-        end = len(box.value or "")
-        box.selection = ft.TextSelection(base_offset=end, extent_offset=end)
-        box.update()
