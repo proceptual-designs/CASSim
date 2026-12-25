@@ -1,0 +1,224 @@
+"""The Spreadsheet application's Insert and Delete of rows and columns, Sort, Search, and Import
+and Export of variables (no Flet or SymPy; UG ch. 13; ClassPad check 6, AX1, AX2 and AX4).
+
+A formula follows the cells it uses when rows or columns move: with a row put in above row 2,
+`=A1+A2` is `=A1+A3`. A reference to a cell taken out is `??`, and the formula shows `#REF`. A
+range keeps the cells it has left, and grows with one put in its middle (a guess: BB1).
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from cassim.devices.classpad import statistics as stats
+from cassim.devices.classpad.spreadsheet import (
+    COLUMNS,
+    FAILED,
+    RANGE,
+    REFERENCE,
+    ROWS,
+    Cell,
+    Key,
+    Spreadsheet,
+    cells_in,
+    column_index,
+    column_name,
+    moved,
+)
+
+GONE = "??"  # a reference to a cell taken out (AX1)
+VALUES, FORMULAS = "Values", "Formulas"
+BY_ROWS, BY_COLUMNS = "Rows", "Columns"
+LIST, MATRIX, EXPR = "LIST", "MATRIX", "EXPR"
+_ROW = re.compile(r"\[([^\[\]]*)\]")
+_QUOTED = re.compile(r'("[^"]*")')
+
+# where a row or column goes, by its number: None when it is taken out or pushed off the sheet
+type Shift = Callable[[int], int | None]
+
+
+# ---- rows and columns -------------------------------------------------------------------------
+
+
+def insert(sheet: Spreadsheet, at: int, count: int, *, columns: bool = False) -> None:
+    """`count` empty rows (or columns) put in before number `at`."""
+    size = COLUMNS if columns else ROWS
+
+    def shift(place: int) -> int | None:
+        new = place + count if place >= at else place
+        return new if new < size else None
+
+    _shifted(sheet, shift, columns=columns)
+
+
+def delete(sheet: Spreadsheet, at: int, count: int, *, columns: bool = False) -> None:
+    """`count` rows (or columns) from number `at` taken out, the rest closing up."""
+
+    def shift(place: int) -> int | None:
+        if at <= place < at + count:
+            return None
+        return place - count if place >= at + count else place
+
+    _shifted(sheet, shift, columns=columns)
+
+
+def _shifted(sheet: Spreadsheet, shift: Shift, *, columns: bool) -> None:
+    cells: dict[Key, Cell] = {}
+    for (column, row), cell in sheet.cells.items():
+        new = shift(column if columns else row)
+        if new is None:
+            continue
+        if cell.entry.startswith("="):
+            cell.entry = _followed(cell.entry, shift, columns=columns)
+        cells[(new, row) if columns else (column, new)] = cell
+    sheet.cells = cells
+
+
+def _followed(entry: str, shift: Shift, *, columns: bool) -> str:
+    """A formula whose references follow the cells they name."""
+    size = COLUMNS if columns else ROWS
+
+    def place(name: str, row: str) -> int | None:
+        return column_index(name) if columns else int(row) - 1
+
+    def written(parts: tuple[str, ...], new: int) -> str:
+        fixed_column, name, fixed_row, row = parts
+        if columns:
+            return f"{fixed_column}{column_name(new)}{fixed_row}{row}"
+        return f"{fixed_column}{name}{fixed_row}{new + 1}"
+
+    def one(match: re.Match[str]) -> str:
+        parts = match.groups()
+        old = place(parts[1], parts[3])
+        if old is None:
+            return match[0]
+        new = shift(old)
+        return GONE if new is None else written(parts, new)
+
+    def span(match: re.Match[str]) -> str:
+        first, last = match.groups()[:4], match.groups()[4:]
+        ends = place(first[1], first[3]), place(last[1], last[3])
+        if ends[0] is None or ends[1] is None:
+            return match[0]
+        low, high = min(ends[0], ends[1]), max(ends[0], ends[1])
+        left = [
+            new for old in range(low, min(high, size - 1) + 1) if (new := shift(old)) is not None
+        ]
+        if not left:
+            return GONE
+        new_ends = (left[0], left[-1]) if ends[0] <= ends[1] else (left[-1], left[0])
+        return f"{written(first, new_ends[0])}:{written(last, new_ends[1])}"
+
+    def part(text: str) -> str:
+        found: list[str] = []
+        at = 0
+        for match in RANGE.finditer(text):  # a range first: its ends are references too
+            found += [REFERENCE.sub(one, text[at : match.start()]), span(match)]
+            at = match.end()
+        return "".join([*found, REFERENCE.sub(one, text[at:])])
+
+    pieces = _QUOTED.split(entry)  # text in quotes stays as it is
+    return "".join(piece if n % 2 else part(piece) for n, piece in enumerate(pieces))
+
+
+# ---- Sort and Search --------------------------------------------------------------------------
+
+
+def sort(sheet: Spreadsheet, start: Key, end: Key, key: int, *, descending: bool = False) -> None:
+    """The range's rows in order of column `key`, each row moving whole and blanks last (AX2).
+    Numbers come before text, as in Excel; a formula's relative references move with it."""
+
+    def order(row: int) -> tuple[int, float, str]:
+        cell = sheet.cell((key, row))
+        value = stats.number(cell.value) if cell.value else None
+        return (0, float(value), "") if value is not None else (1, 0.0, cell.shown.lower())
+
+    rows = range(start[1], end[1] + 1)
+    filled = [row for row in rows if sheet.cell((key, row)).entry.strip()]
+    blank = [row for row in rows if row not in filled]
+    wanted = [*sorted(filled, key=order, reverse=descending), *blank]
+    kept = {at: sheet.cells.pop(at) for at in cells_in(start, end) if at in sheet.cells}
+    for new, old in zip(rows, wanted, strict=True):
+        for column in range(start[0], end[0] + 1):
+            cell = kept.get((column, old))
+            if cell is not None:
+                cell.entry = moved(cell.entry, 0, new - old)
+                sheet.cells[column, new] = cell
+
+
+@dataclass(frozen=True)
+class Search:
+    """Search's dialog as it was filled in, which Search Again uses."""
+
+    text: str
+    start: Key
+    end: Key
+    by: str = BY_COLUMNS
+    look_in: str = VALUES
+    case: bool = False
+    entire: bool = False
+
+    def matches(self, cell: Cell) -> bool:
+        held, wanted = cell.shown if self.look_in == VALUES else cell.entry, self.text
+        if not self.case:
+            held, wanted = held.lower(), wanted.lower()
+        return held == wanted if self.entire else wanted in held
+
+    def find(self, sheet: Spreadsheet, after: Key | None = None) -> Key | None:
+        """The first cell with the text, or the next past `after`, going round to the start."""
+        places = cells_in(self.start, self.end)
+        if self.by == BY_ROWS:
+            places.sort(key=lambda place: (place[1], place[0]))
+        if after in places:
+            at = places.index(after) + 1
+            places = [*places[at:], *places[:at]]
+        return next((p for p in places if p in sheet.cells and self.matches(sheet.cells[p])), None)
+
+
+# ---- Import and Export ------------------------------------------------------------------------
+
+
+def imported(text: str) -> list[list[str]] | None:
+    """A variable's value as rows of cells: a list goes down, a matrix fills a block, and
+    anything else is one cell (AX4). None for a list or matrix that cannot be read."""
+    text = text.strip()
+    if text.startswith("{"):
+        items = stats.items_of(text)
+        return None if items is None else [[item] for item in items]
+    if text.startswith("[["):
+        rows = [stats.items_of("{" + row + "}") for row in _ROW.findall(text[1:-1])]
+        found = [row for row in rows if row is not None]
+        return found if len(found) == len(rows) else None
+    return [[text]]
+
+
+def exported(sheet: Spreadsheet, start: Key, end: Key, kind: str) -> str:
+    """The range as a list, column by column, a matrix, or its first cell alone (AX4). An
+    empty cell is left out of a list and is 0 in a matrix (a guess: BB4). Raises ValueError
+    for a cell showing an error."""
+
+    def value(key: Key) -> str | None:
+        cell = sheet.cell(key)
+        if cell.shown in FAILED:
+            raise ValueError("Invalid data")
+        if not cell.entry.strip():
+            return None
+        return cell.value if cell.value is not None else f'"{cell.shown}"'
+
+    if kind == EXPR:
+        found = value(start)
+        if found is None:
+            raise ValueError("Invalid data")
+        return found
+    if kind == MATRIX:
+        rows = (
+            ",".join(value((column, row)) or "0" for column in range(start[0], end[0] + 1))
+            for row in range(start[1], end[1] + 1)
+        )
+        return "[" + "".join(f"[{row}]" for row in rows) + "]"
+    items = [found for key in cells_in(start, end) if (found := value(key)) is not None]
+    if not items:
+        raise ValueError("Invalid data")
+    return "{" + ",".join(items) + "}"

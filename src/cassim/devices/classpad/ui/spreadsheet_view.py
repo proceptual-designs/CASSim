@@ -21,7 +21,7 @@ import flet.canvas as cv
 from cassim.app.scene_canvas import layer_shapes
 from cassim.core.errors import SYNTAX as SYNTAX_CODE
 from cassim.device.wizard import Field
-from cassim.devices.classpad import gsolve
+from cassim.devices.classpad import gsolve, sheet_edit
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import sheet_graph as charts
 from cassim.devices.classpad import spreadsheet as model
@@ -58,7 +58,14 @@ def _inserts(names: tuple[str, ...]) -> tuple[Choice, ...]:
 
 # The menus after ⚙, in the device's order (UG pp. 219-220); greyed: not built yet
 MENUS = (
-    ("File", (Choice("Import"), Choice("Export"), Choice("Recalculate", "recalculate"))),
+    (
+        "File",
+        (
+            Choice("Import", "import"),
+            Choice("Export", "export"),
+            Choice("Recalculate", "recalculate"),
+        ),
+    ),
     (
         "Edit",
         (
@@ -78,10 +85,17 @@ MENUS = (
                 ),
             ),
             Choice("Select", items=(Choice(GOTO, "goto"), Choice(SELECT_RANGE, "select"))),
-            Choice("Insert", items=(Choice("Rows"), Choice("Columns"))),
+            Choice(
+                "Insert",
+                items=(Choice("Rows", "put_in:rows"), Choice("Columns", "put_in:columns")),
+            ),
             Choice(
                 "Delete",
-                items=(Choice("Rows"), Choice("Columns"), Choice("Cells", "delete_cells")),
+                items=(
+                    Choice("Rows", "take_out:rows"),
+                    Choice("Columns", "take_out:columns"),
+                    Choice("Cells", "delete_cells"),
+                ),
             ),
             Choice(
                 "Fill",
@@ -89,7 +103,11 @@ MENUS = (
             ),
             Choice(
                 "Sort/Search",
-                items=(Choice("Sort"), Choice("Search"), Choice("Search Again")),
+                items=(
+                    Choice("Sort", "sort"),
+                    Choice("Search", "search"),
+                    Choice("Search Again", "search_again"),
+                ),
             ),
         ),
     ),
@@ -598,6 +616,9 @@ class SpreadsheetView:
         if verb == "graph":
             self.draw_graph(rest)
             return
+        if verb in ("put_in", "take_out"):
+            self.shift(rest, put_in=verb == "put_in")
+            return
         if verb == "series":
             self.by_row = rest == "row"
             if self.plot is not None and self.kind:
@@ -616,6 +637,11 @@ class SpreadsheetView:
             "fill_sequence": self.open_fill_sequence,
             "goto": self.open_goto,
             "select": self.open_select_range,
+            "sort": self.open_sort,
+            "search": self.open_search,
+            "search_again": self.search_again,
+            "import": self.open_import,
+            "export": self.open_export,
         }
         act = actions.get(action)
         if act is not None:
@@ -754,6 +780,154 @@ class SpreadsheetView:
             self.sheet.cells.pop(key, None)
         self._load_line()
         self.recalculate()
+
+    # ---- Insert, Delete, Sort and Search, Import and Export (`sheet_edit`) ----------------------
+
+    last_search: sheet_edit.Search | None = None
+
+    def shift(self, what: str, *, put_in: bool) -> None:
+        """Insert or Delete ▸ Rows or Columns: as many as the selection has, before its first
+        or from it."""
+        start, end = self.cursor.selection()
+        axis = 0 if what == "columns" else 1
+        act = sheet_edit.insert if put_in else sheet_edit.delete
+        act(self.sheet, start[axis], end[axis] - start[axis] + 1, columns=axis == 0)
+        self.cursor.go(start)
+        self._load_line()
+        self.recalculate()
+
+    def _range_text(self) -> str:
+        """The range a dialog starts with: the selection, or with one cell every cell used."""
+        start, end = self.cursor.selection()
+        if start == end:
+            return f"A1:{model.cell_name(self.sheet.last())}"
+        return self.cursor.selection_name()
+
+    def open_sort(self) -> object:
+        """Sort: the range's rows in the order of the Key Column (check 6 AX2)."""
+        up, down = "Ascending", "Descending"
+        fields = (
+            Field("range", "Range", self._range_text()),
+            Field("key", "Key Column", model.column_name(self.cursor.selection()[0][0])),
+            Field("order", "Order", up, choices=((up, up), (down, down))),
+        )
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            found = model.parse_range(values["range"])
+            key = model.column_index(values["key"].strip().upper())
+            if found is None or key is None or not found[0][0] <= key <= found[1][0]:
+                return "Invalid data"
+
+            def act() -> None:
+                sheet_edit.sort(self.sheet, *found, key, descending=values["order"] == down)
+                self._load_line()
+                self.recalculate()
+
+            return act
+
+        return self._dialog("Sort", fields, check, self.open_sort)
+
+    def open_search(self) -> object:
+        """Search: the first cell with the text is selected (check 6 AX2)."""
+        by = tuple((name, name) for name in (sheet_edit.BY_ROWS, sheet_edit.BY_COLUMNS))
+        look_in = tuple((name, name) for name in (sheet_edit.VALUES, sheet_edit.FORMULAS))
+        fields = (
+            Field("text", "Search", self.last_search.text if self.last_search else ""),
+            Field("range", "Range", self._range_text()),
+            Field("by", "Search by", sheet_edit.BY_COLUMNS, choices=by),
+            Field("look_in", "Look in", sheet_edit.VALUES, choices=look_in),
+            Field("case", "Match Case", "0", toggle=True),
+            Field("entire", "Match Entire Cell", "0", toggle=True),
+        )
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            found = model.parse_range(values["range"])
+            if found is None or not values["text"]:
+                return "Invalid data"
+            self.last_search = sheet_edit.Search(
+                values["text"],
+                *found,
+                values["by"],
+                values["look_in"],
+                case=values["case"] == "1",
+                entire=values["entire"] == "1",
+            )
+            return lambda: self._found(None)
+
+        return self._dialog("Search", fields, check, self.open_search)
+
+    def search_again(self) -> None:
+        """Search Again: the next cell with the same text, with no dialog (check 6 AX2)."""
+        if self.last_search is None:
+            self.open_search()
+        else:
+            self._found(self.cursor.key)
+
+    def _found(self, after: model.Key | None) -> None:
+        search = self.last_search
+        key = search.find(self.sheet, after) if search is not None else None
+        if key is None:
+            self.host.shell.notice("Search", "No cell has that text.")
+            return
+        self._select(key, key)
+
+    def open_import(self) -> object:
+        """Import: a list down from the cell, or a matrix as a block (check 6 AX4)."""
+        fields = (
+            Field("variable", "Variable", ""),
+            Field("cell", "Cell", model.cell_name(self.cursor.key)),
+        )
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            key, name = model.parse_cell(values["cell"]), values["variable"].strip()
+            if key is None or not name:
+                return "Invalid data"
+            return lambda: self.host.page.run_task(self._import, name, key)
+
+        return self._dialog("Import", fields, check, self.open_import)
+
+    async def _import(self, name: str, start: model.Key) -> None:
+        result = await self.host.calculator.evaluate(name, keep_ans=True)
+        rows = None if result.error else sheet_edit.imported(result.full or result.text)
+        missing = name.isidentifier() and not self.host.calculator.session.is_defined(name)
+        if rows is None or missing:
+            self.host.shell.notice(gsolve.ERROR_TITLE, result.error or "Undefined Variable")
+            return
+        for down, row in enumerate(rows):
+            for across, item in enumerate(row):
+                key = start[0] + across, start[1] + down
+                if key[0] < model.COLUMNS and key[1] < model.ROWS:
+                    cell = model.Cell(item)
+                    cell.settle()
+                    self.sheet.put(key, item, calc=cell.value is None)  # `1/3` is worked out
+        self._load_line()
+        await self.recalculate_now()
+
+    def open_export(self) -> object:
+        """Export: a range stored as a list, a matrix or an expression (check 6 AX4)."""
+        kinds = (sheet_edit.LIST, sheet_edit.MATRIX, sheet_edit.EXPR)
+        fields = (
+            Field("variable", "Variable", ""),
+            Field("type", "Type", kinds[0], choices=tuple((kind, kind) for kind in kinds)),
+            Field("range", "Range", self.cursor.selection_name()),
+        )
+
+        def check(values: dict[str, str]) -> str | Callable[[], object]:
+            found, name = model.parse_range(values["range"]), values["variable"].strip()
+            if found is None or not name.isidentifier():
+                return "Invalid data"
+            try:
+                text = sheet_edit.exported(self.sheet, *found, values["type"])
+            except ValueError as error:
+                return str(error)
+            return lambda: self.host.page.run_task(self._export, f"{text}⇒{name}")
+
+        return self._dialog("Export", fields, check, self.open_export)
+
+    async def _export(self, line: str) -> None:
+        result = await self.host.calculator.evaluate(line, keep_ans=True)
+        if result.error:
+            self.host.shell.notice(gsolve.ERROR_TITLE, result.error)
 
     # ---- dialogs -------------------------------------------------------------------------------
 

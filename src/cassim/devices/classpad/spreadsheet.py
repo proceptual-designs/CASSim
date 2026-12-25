@@ -41,8 +41,9 @@ _REF = r"(\$?)([A-Z]{1,2})(\$?)([1-9][0-9]{0,2})"
 REFERENCE = re.compile(rf"(?<![A-Za-z0-9_]){_REF}(?![A-Za-z0-9_(])")
 RANGE = re.compile(rf"(?<![A-Za-z0-9_]){_REF}:{_REF}(?![A-Za-z0-9_(])")
 _NUMBER = re.compile(r"[+\-−]?(?:\d+\.?\d*|\.\d+)(?:ᴇ[+\-−]?\d+)?")
-# A reference pasted off the sheet: its column or row is `?` (check 5 AL5: `=?8`, `=?$1`)
-LOST = re.compile(r"(?<![A-Za-z0-9_\"])(?:\$?\?\$?[1-9][0-9]{0,2}|\$?[A-Z]{1,2}\$?\?)")
+# A reference pasted off the sheet: its column or row is `?` (check 5 AL5: `=?8`, `=?$1`);
+# one to a cell taken out is `??` (check 6 AX1)
+LOST = re.compile(r"(?<![A-Za-z0-9_\"])(?:\$?\?\$?[1-9][0-9]{0,2}|\$?[A-Z]{1,2}\$?\?|\?\?)")
 _STRING = re.compile(r'"[^"]*"')  # a quoted string: its `?` is text, not a lost reference
 
 
