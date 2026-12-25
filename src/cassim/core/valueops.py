@@ -19,6 +19,14 @@ from cassim.core.values import (
 )
 
 
+def parts_of(value: Value) -> Value:
+    """A vector shown by its length and angles (▶Polar, ▶Sphere) as the matrix it is: those only
+    change the display, so what is stored, and `ans`, has the parts (the guide)."""
+    if isinstance(value, Shown) and isinstance(value.value, ListValue | MatrixValue):
+        return value.value
+    return value
+
+
 def as_expr(value: Value) -> Expr:
     if isinstance(value, Expr):
         return value

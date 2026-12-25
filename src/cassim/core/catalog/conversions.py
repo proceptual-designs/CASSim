@@ -1,14 +1,15 @@
 """Conversions (`x▶Base16`, `x▶Polar`, ...), `string`, `expr`, `list▶mat` and `mat▶list`."""
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from dataclasses import replace
 
 from cassim.core import angles, ast, errors
 from cassim.core.catalog.registry import Host, conversion, eager
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
 from cassim.core.parser import parse
-from cassim.core.settings import Angle, VectorFormat
+from cassim.core.settings import Angle, Calc, VectorFormat
 from cassim.core.valueops import (
     list_of,
     map_value,
@@ -154,6 +155,17 @@ def _exponential_form(host: Host, modulus: Raw, argument: Raw) -> str:
     return f"{text}*({size})" if modulus.is_Add else f"{text}*{size}"
 
 
+def _written(host: Host, value: Value, write: Callable[[Callable[[Raw], str]], str]) -> Shown:
+    """`value` as `write` has it, given how to write each part; and the same with its parts as
+    decimals, which ctrl+Enter shows."""
+    decimal = replace(host.settings, calc=Calc.APPROXIMATE)
+    return Shown(
+        value,
+        write(lambda raw: _show(host, raw)),
+        decimal=(write(lambda raw: host.text(Expr(cas.finish(raw, decimal)))), ""),
+    )
+
+
 def polar_form(value: Expr, host: Host) -> Value:
     """A complex number written as `r*ⅇ^(ⅈ*θ)`, or `(r∠θ)` when the angle is not in radians,
     with the host's settings."""
@@ -164,19 +176,64 @@ def polar_form(value: Expr, host: Host) -> Value:
     modulus, argument = cas.polar_parts(value.raw)
     if settings.angle is Angle.RADIAN:
         # Finish the two parts, but not their product, which would turn back into a+bⅈ.
-        text = _exponential_form(
-            host, cas.finish(modulus, settings), cas.finish(argument, settings)
-        )
-    else:
-        turned = angles.from_radians(argument, settings.angle)
-        # the quarter turn first, as the device writes it: `(5∠90-tan⁻¹(3/4))`
-        angle = re.sub(r"^-([^+]*)\+(\d+)$", r"\2-\1", _show(host, turned))
-        text = f"({_show(host, modulus)}∠{angle})"
-    return Shown(value, text)
+        texts = [
+            _exponential_form(host, cas.finish(modulus, each), cas.finish(argument, each))
+            for each in (settings, replace(settings, calc=Calc.APPROXIMATE))
+        ]
+        return Shown(value, texts[0], decimal=(texts[1], ""))
+    turned = angles.from_radians(argument, settings.angle)
+    return _written(host, value, lambda show: f"({show(modulus)}∠{_quarter_first(show(turned))})")
+
+
+def _quarter_first(angle: str) -> str:
+    """The quarter turn first, as the device writes it: `90-tan⁻¹(3/4)`, `π/2-tan⁻¹(1/2)`."""
+    return re.sub(r"^-([^+]*)\+(\d+|π/2)$", r"\2-\1", angle)
+
+
+def is_turned(node: ast.Expr) -> bool:
+    """Whether a vector's part is typed as an angle, `∠π/6`."""
+    return isinstance(node, ast.Unary) and node.op == "∠"
+
+
+def rectangular_parts(host: Host, parts: Sequence[ast.Expr]) -> list[Raw]:
+    """x, y (and z) of a vector typed with angles, in the document's angle unit: polar `[r,∠θ]`,
+    cylindrical `[r,∠θ,z]` or spherical `[r,∠θ,∠φ]`, φ from the z axis (Catalog run 9)."""
+    turned = [is_turned(part) for part in parts]
+    if turned not in ([False, True], [False, True, False], [False, True, True]):
+        raise TIError(errors.DATA_TYPE)
+    length, turn, *rest = (
+        angles.to_radians(raw_of(host.expr(part.operand)), host.settings.angle)
+        if isinstance(part, ast.Unary) and part.op == "∠"
+        else raw_of(host.expr(part))
+        for part in parts
+    )
+    if turned[-1] and rest:
+        height, across = cas.polar_point(length, rest[0])
+        return [*cas.polar_point(across, turn), height]
+    return [*cas.polar_point(length, turn), *rest]
+
+
+_PLANE_VECTOR_PARTS = 2
 
 
 @conversion("Polar")
 def to_polar(host: Host, value: Value, args: list[Value]) -> Value:
+    """A complex number, or a vector of two parts as `[r ∠θ]`; the vector itself is unchanged."""
+    if _is_vector(value):
+        parts = vector_parts(value)
+        if len(parts) != _PLANE_VECTOR_PARTS:
+            raise TIError(errors.DIMENSION_MISMATCH)
+        assert isinstance(value, MatrixValue)
+        radius, turn = cas.cylindrical(*parts)
+        turned = angles.from_radians(turn, host.settings.angle)
+        origin = all(part.is_zero for part in parts)
+        column = len(value.rows) > 1
+
+        def write(show: Callable[[Raw], str]) -> str:
+            direction = "R▶Pθ(0,0)" if origin else _quarter_first(show(turned))
+            return f"[{(';' if column else ' ').join((show(radius), '∠' + direction))}]"
+
+        return _written(host, value, write)
     return map_value(lambda v: polar_form(Expr(raw_of(v)), host), value)
 
 
@@ -223,21 +280,25 @@ def to_cylindrical(host: Host, value: Value, args: list[Value]) -> Value:
     radius, azimuth = cas.cylindrical(x, y)
     settings = host.settings
     turned = angles.from_radians(azimuth, settings.angle)
-    shown = [_show(host, radius), "∠" + _show(host, turned), _show(host, z)]
-    return Shown(value, _vector_row(shown))
+    return _written(
+        host,
+        value,
+        lambda show: _vector_row([show(radius), "∠" + _quarter_first(show(turned)), show(z)]),
+    )
 
 
 @conversion("Sphere")
 def to_spherical(host: Host, value: Value, args: list[Value]) -> Value:
     x, y, z = _three_parts(value)
     radius, azimuth, polar = cas.spherical(x, y, z)
-    settings = host.settings
-    shown = [
-        _show(host, radius),
-        "∠" + _show(host, angles.from_radians(azimuth, settings.angle)),
-        "∠" + _show(host, angles.from_radians(polar, settings.angle)),
-    ]
-    return Shown(value, _vector_row(shown))
+    turns = [angles.from_radians(turn, host.settings.angle) for turn in (azimuth, polar)]
+    return _written(
+        host,
+        value,
+        lambda show: _vector_row(
+            [show(radius), *("∠" + _quarter_first(show(turn)) for turn in turns)]
+        ),
+    )
 
 
 def in_vector_format(host: Host, value: Value) -> Value:
@@ -262,7 +323,9 @@ def in_vector_format(host: Host, value: Value) -> Value:
     else:
         radius, turn = cas.cylindrical(parts[0], parts[1])
         turns, rest = [turn], parts[2:]
-    written = ["∠" + _show(host, angles.from_radians(turn, angle)) for turn in turns]
+    written = [
+        "∠" + _quarter_first(_show(host, angles.from_radians(turn, angle))) for turn in turns
+    ]
     if parts[0].is_zero and parts[1].is_zero:
         written[0] = "∠R▶Pθ(0,0)"  # no direction in the plane, so no angle (run 13, AS23)
     shown = [

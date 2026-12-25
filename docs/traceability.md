@@ -98,7 +98,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-LANG-002 | Must | `tests/unit/test_lexer.py` |
 | FR-LANG-003 | Must | `tests/unit/test_printer.py` |
 | FR-LANG-004 | Must | `tests/unit/test_lexer.py` |
-| FR-EVAL-001 | Must | `tests/unit/test_batch_c_engine.py`, `tests/unit/test_cas_run13.py`, `tests/unit/test_empty_elements.py` and 2 more |
+| FR-EVAL-001 | Must | `tests/unit/test_batch_c_engine.py`, `tests/unit/test_cas_run13.py`, `tests/unit/test_empty_elements.py` and 3 more |
 | FR-EVAL-002 | Must | `tests/unit/test_batch_c_engine.py`, `tests/unit/test_cas_run13.py`, `tests/unit/test_document_formats.py` and 2 more |
 | FR-EVAL-003 | Must | `tests/unit/test_session.py` |
 | FR-EVAL-004 | Must | `tests/unit/test_session.py` |
@@ -107,11 +107,11 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-SCOPE-001 | Must | `tests/unit/test_scope.py` |
 | FR-SCOPE-002 | Must | `tests/device/test_document.py` |
 | FR-CAT-001 | Must | `tests/devices/classpad/test_classpad_main.py`, `tests/devices/classpad/test_classpad_matrices.py`, `tests/devices/nspire/test_calculator_factor.py` and 13 more |
-| FR-CAT-002 | Should | `tests/unit/test_conversions.py`, `tests/unit/test_graph_sliders.py`, `tests/unit/test_linear_models.py` and 2 more |
+| FR-CAT-002 | Should | `tests/unit/test_conversions.py`, `tests/unit/test_graph_sliders.py`, `tests/unit/test_linear_models.py` and 3 more |
 | FR-CAT-004 | Should | `tests/devices/nspire/test_calculator_menus.py`, `tests/devices/nspire/test_menus.py` |
 | FR-CAT-005 | Must | `tests/unit/test_ref_matrix.py` |
 | FR-CAT-006 | Must | `tests/unit/test_conversions.py`, `tests/unit/test_scope.py` |
-| FR-CALC-001 | Must | `tests/device/test_calculator.py`, `tests/device/test_history_run5.py`, `tests/unit/test_classpad_action.py` |
+| FR-CALC-001 | Must | `tests/device/test_calculator.py`, `tests/device/test_history_run5.py`, `tests/devices/nspire/test_calculator_comments.py` and 1 more |
 | FR-CALC-002 | Must | `tests/device/test_calculator.py` |
 | FR-CALC-003 | Must | `tests/device/test_calculator.py`, `tests/device/test_editor.py`, `tests/device/test_engine.py` and 2 more |
 | FR-CALC-004 | Must | `tests/app/test_math_canvas.py`, `tests/device/test_calculator.py`, `tests/device/test_click_place.py` and 27 more |

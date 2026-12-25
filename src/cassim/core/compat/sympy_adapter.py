@@ -3676,11 +3676,16 @@ def nearby_fraction(raw: Raw, tolerance: float) -> Raw:
 def polar_parts(raw: Raw) -> tuple[Raw, Raw]:
     """(modulus, argument in radians) of a complex number. An argument with no exact value is
     written from the imaginary axis, `π/2-tan⁻¹(3/4)` for 3+4ⅈ, as the device writes it."""
-    argument = sp.arg(raw)
-    real, imaginary = raw.as_real_imag()
-    if argument.has(sp.atan) and imaginary.is_nonzero:
-        argument = sp.sign(imaginary) * sp.pi / 2 - sp.atan(real / imaginary)
-    return sp.Abs(raw), argument
+    return sp.Abs(raw), _from_the_side(sp.arg(raw), *raw.as_real_imag())
+
+
+def _from_the_side(angle: Raw, x: Raw, y: Raw) -> Raw:
+    """The direction of (x, y), when it has no exact value, from the y axis: the device writes
+    `π/2-tan⁻¹(1/2)` for [1,2] (Catalog run 9) and `sign(y)·π/2-tan⁻¹(x/y)` for letters."""
+    letters = angle.has(sp.atan2)
+    if (letters or angle.has(sp.atan)) and not y.is_zero and (letters or y.is_nonzero):
+        return sp.sign(y) * sp.pi / 2 - sp.atan(sp.radsimp(x / y))
+    return angle
 
 
 def polar_number(modulus: Raw, argument: Raw) -> Raw:
@@ -3705,11 +3710,18 @@ def rectangular(raw: Raw) -> Raw:
 
 def _azimuth(x: Raw, y: Raw) -> Raw:
     """The angle round from the x-axis; 0 for a vector with no length across it."""
-    return sp.Integer(0) if x.is_zero and y.is_zero else sp.atan2(y, x)
+    return sp.Integer(0) if x.is_zero and y.is_zero else _from_the_side(sp.atan2(y, x), x, y)
 
 
 def cylindrical(x: Raw, y: Raw) -> tuple[Raw, Raw]:
-    return sp.sqrt(x**2 + y**2), _azimuth(x, y)
+    return _length(x, y), _azimuth(x, y)
+
+
+def _length(*parts: Raw) -> Raw:
+    """√(x²+y²…), with sin² and cos² of one angle taken together: a vector typed with an angle
+    that has no exact sine has its own length back."""
+    square = sp.Add(*(part**2 for part in parts))
+    return sp.sqrt(sp.trigsimp(square) if square.has(sp.sin) and square.has(sp.cos) else square)
 
 
 def polar_point(length: Raw, turn: Raw) -> tuple[Raw, Raw]:
@@ -3717,7 +3729,7 @@ def polar_point(length: Raw, turn: Raw) -> tuple[Raw, Raw]:
 
 
 def spherical(x: Raw, y: Raw, z: Raw) -> tuple[Raw, Raw, Raw]:
-    radius = sp.sqrt(x**2 + y**2 + z**2)
+    radius = _length(x, y, z)
     return radius, _azimuth(x, y), sp.Integer(0) if radius.is_zero else sp.acos(z / radius)
 
 
@@ -3810,6 +3822,30 @@ def _has_trig_power(raw: Raw, *, even: bool = False) -> bool:
         and (power.exp.is_even or not even)
         for power in raw.atoms(sp.Pow)
     )
+
+
+def squares_joined(raw: Raw) -> Raw:
+    """`a·sin(u)²+a·cos(u)²` as `a`, anywhere in a result (corpus m4.trig.inverse-and-solve).
+    Nothing else changes: `1-cos(x)²` stays as it is."""
+    if not (isinstance(raw, sp.Basic) and raw.has(sp.sin) and raw.has(sp.cos)):
+        return raw
+    return raw.replace(lambda part: isinstance(part, sp.Add), _join_squares)
+
+
+def _join_squares(total: Raw) -> Raw:
+    terms = list(sp.Add.make_args(total))
+    found: dict[tuple[Raw, Raw], Raw] = {}  # what multiplies each cos(u)², by it and u
+    for term in terms:
+        for factor in sp.Mul.make_args(term):
+            if isinstance(factor, sp.Pow) and factor.exp == 2 and isinstance(factor.base, sp.cos):  # noqa: PLR2004
+                found[(term / factor, factor.base.args[0])] = term
+    for (rest, angle), cosine in found.items():
+        sine = rest * sp.sin(angle) ** 2
+        if cosine in terms and sine in terms:
+            terms.remove(cosine)
+            terms.remove(sine)
+            terms.append(rest)
+    return sp.Add(*terms)
 
 
 def _has_pythagorean_pair(raw: Raw) -> bool:

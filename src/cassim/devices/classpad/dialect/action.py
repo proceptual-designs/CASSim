@@ -12,6 +12,7 @@ from fractions import Fraction
 
 from cassim.core import angles, ast
 from cassim.core.catalog import SHARED, Catalog
+from cassim.core.catalog.conversions import is_turned, rectangular_parts
 from cassim.core.catalog.registry import Host, eager, lazy
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import (
@@ -421,22 +422,9 @@ def _rectangular_parts(host: Host, node: ast.Expr) -> list[Raw]:
     """A vector's x, y (and z). Typed with an angle it is polar, `[2,∠(π/3)]`; with a third
     part, cylindrical, or spherical when that is an angle too."""
     row = node.rows[0] if isinstance(node, ast.Matrix) and len(node.rows) == 1 else ()
-    turned = [isinstance(item, ast.Unary) and item.op == "∠" for item in row]
-    if not any(turned):
-        return vector_parts(host.expr(node))
-    if turned not in ([False, True], [False, True, False], [False, True, True]):
-        raise TIError(DATA_TYPE)
-    parts = [
-        angles.to_radians(raw_of(host.expr(item.operand)), host.settings.angle)
-        if isinstance(item, ast.Unary) and item.op == "∠"
-        else raw_of(host.expr(item))
-        for item in row
-    ]
-    length, turn = parts[0], parts[1]
-    if turned[-1] and len(parts) == 3:  # noqa: PLR2004
-        across, height = cas.polar_point(length, parts[2])[::-1]
-        return [*cas.polar_point(across, turn), height]
-    return [*cas.polar_point(length, turn), *parts[2:]]
+    if any(is_turned(item) for item in row):
+        return rectangular_parts(host, row)
+    return vector_parts(host.expr(node))
 
 
 def _vectors(catalog: Catalog) -> None:

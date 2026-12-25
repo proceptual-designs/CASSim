@@ -1621,6 +1621,57 @@
       }
     },
     {
+      "id": "vectors-by-direction",
+      "title": "Add vectors given by length and direction",
+      "topic": "Matrices and vectors",
+      "course": ["specialist"],
+      "problem": "a is 6 units long in the direction of i, and b is 4 units long at an angle of π/3 to i. Find a + b, its length and its direction.",
+      "start": {"course": "specialist"},
+      "steps": [
+        {
+          "say": "Type a:=[6,∠0] and press [enter]. For ∠, press [ctrl] then [catalog] and choose it from the symbols, or type @<.",
+          "do": [{"type": "a:=[6,∠0]"}, {"key": "enter"}],
+          "done": {"result": "[6,0]"},
+          "why": "A vector can be typed as its length and its angle from i. The calculator stores its parts: 6i + 0j.",
+          "expect": "[6,0]"
+        },
+        {
+          "say": "Type b:=[4,∠π/3] and press [enter].",
+          "do": [{"type": "b:=[4,∠π/3]"}, {"key": "enter"}],
+          "done": {"result": "[2,2*√(3)]"},
+          "why": "The parts are 4cos(π/3) = 2 and 4sin(π/3) = 2√3. The angle is in the document's unit, here radians.",
+          "expect": "[2,2*√(3)]"
+        },
+        {
+          "say": "Type norm(a+b) and press [enter].",
+          "do": [{"type": "norm(a+b)"}, {"key": "enter"}],
+          "done": {"result": "2*√(19)"},
+          "why": "a + b = 8i + 2√3j, so its length is √(64 + 12) = 2√19.",
+          "expect": "2*√(19)"
+        },
+        {
+          "say": "Type a+b, then press [menu] and choose Matrix & vector, Vector, Convert to polar.",
+          "do": [
+            {"type": "a+b"},
+            {"key": "menu"},
+            {"menu": ["Matrix & vector", "Vector", "Convert to polar"]}
+          ],
+          "done": {"entry": "a+b▶Polar"}
+        },
+        {
+          "say": "Press [ctrl] then [enter] for decimals.",
+          "do": [{"key": "ctrl+enter"}],
+          "why": "The length is about 8.72 and the direction about 0.41 radians, or 23°, above i."
+        }
+      ],
+      "challenge": {
+        "problem": "p is 2 units long at an angle of π/6 to i, and q = i + j. Find p·q.",
+        "check": "ans=1+√(3)",
+        "answer": [{"type": "dotP([2,∠π/6],[1,1])"}, {"key": "enter"}],
+        "hint": "Type p as [2,∠π/6] inside dotP."
+      }
+    },
+    {
       "id": "angle-between-two-lines-in-space",
       "title": "The angle between two lines",
       "topic": "Matrices and vectors",

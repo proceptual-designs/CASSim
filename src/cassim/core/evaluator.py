@@ -10,7 +10,7 @@ from itertools import pairwise
 from typing import Any
 
 from cassim.core import angles, ast, builtin_names, catalog, errors
-from cassim.core.catalog.conversions import polar_form
+from cassim.core.catalog.conversions import is_turned, polar_form, rectangular_parts
 from cassim.core.catalog.matrices import matrix_power
 from cassim.core.catalog.matrix_functions import exponential
 from cassim.core.compat import sympy_adapter as cas
@@ -19,7 +19,7 @@ from cassim.core.errors import TIError
 from cassim.core.scope import Function, Scope
 from cassim.core.settings import Angle, CasMode, Domain, Settings, variable_key
 from cassim.core.syntax import Syntax
-from cassim.core.valueops import as_expr, cell_of, map_value, raw_of, raw_rows
+from cassim.core.valueops import as_expr, cell_of, map_value, parts_of, raw_of, raw_rows
 from cassim.core.values import (
     Bool,
     Empty,
@@ -483,11 +483,12 @@ class Evaluator:
             return Void()
         value = self._evaluated(body)
         self._check_store(name, value)
+        kept = parts_of(value)
         if self._syntax.stored_values_follow and any(
-            name in cas.names_in(item.raw) for item in _leaves_of(value) if isinstance(item, Expr)
+            name in cas.names_in(item.raw) for item in _leaves_of(kept) if isinstance(item, Expr)
         ):
             raise TIError(errors.CIRCULAR)  # `x:=x+1` with x undefined
-        self._scope.define(name, value)
+        self._scope.define(name, kept)
         return value
 
     def _make_function(self, target: ast.Call, body: ast.Expr) -> Function:
@@ -561,7 +562,8 @@ class Evaluator:
             value = Expr(cancelled)
         if self._settings.cas_mode != CasMode.ON and cas.is_symbolic(value.raw):
             raise TIError(errors.CAS_RESTRICTED)
-        finished = Expr(cas.finish(value.raw, self._settings))
+        joined = cas.squares_joined(value.raw) if self._syntax.squares_make_one else value.raw
+        finished = Expr(cas.finish(joined, self._settings))
         if self._non_real and cas.is_non_real_number(finished.raw):
             raise TIError(errors.NON_REAL)  # only ever set in Real mode
         if self._non_real and errors.NON_REAL_CALCULATION not in self.warnings:
@@ -861,9 +863,20 @@ class Evaluator:
     def _matrix(self, node: ast.Matrix) -> Value:
         if len({len(row) for row in node.rows}) != 1:
             raise TIError(errors.INVALID_LIST_OR_MATRIX)
+        if any(is_turned(cell) for row in node.rows for cell in row):
+            return self._turned_vector(node)
         return MatrixValue(
             tuple(tuple(cell_of(self.expr(cell)) for cell in row) for row in node.rows)
         )
+
+    def _turned_vector(self, node: ast.Matrix) -> Value:
+        """`[5,∠60°]`, a vector typed by its length and direction, kept as its x and y."""
+        column = len(node.rows[0]) == 1
+        if len(node.rows) > 1 and not column:
+            raise TIError(errors.DATA_TYPE)
+        parts = rectangular_parts(self, [row[0] for row in node.rows] if column else node.rows[0])
+        cells = [Expr(cas.finish(part, self._settings)) for part in parts]
+        return MatrixValue(tuple((cell,) for cell in cells) if column else (tuple(cells),))
 
     def _unary(self, node: ast.Unary) -> Value:
         if node.op == "-":

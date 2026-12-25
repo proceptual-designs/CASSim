@@ -12,7 +12,7 @@ from cassim.core.evaluator import Evaluator
 from cassim.core.results import Result, VariableInfo
 from cassim.core.scope import Function, Scope
 from cassim.core.settings import Ascii, Calc, Case, Logic, Settings, updated, variable_key
-from cassim.core.valueops import map_value, raw_of
+from cassim.core.valueops import map_value, parts_of, raw_of
 from cassim.core.values import (
     Bool,
     Expr,
@@ -113,7 +113,7 @@ class Session:
             return Result(message, "", None, message)
         value = result
         if remember and not isinstance(value, Void):
-            self._ans = value
+            self._ans = parts_of(value)
         if remember:
             # Only the constants the answer shows are used up, not those of a discarded attempt,
             # and those an answer holds without showing them (emulator run 8, R8-A6).
@@ -239,7 +239,13 @@ def _approximated(value: Value, settings: Settings) -> Value:
     if isinstance(value, Shown) and value.decimal is not None:
         return Shown(_approximated(value.value, settings), *value.decimal)
     decimal = replace(settings, calc=Calc.APPROXIMATE)
-    return map_value(lambda v: Expr(cas.finish(raw_of(v), decimal)), value)
+
+    def one(item: Value) -> Value:
+        if isinstance(item, Shown) and item.decimal is not None:
+            return _approximated(item, settings)
+        return Expr(cas.finish(raw_of(item), decimal))
+
+    return map_value(one, value)
 
 
 def same_value(left: Value, right: Value, tolerance: float | None = None) -> bool:
