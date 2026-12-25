@@ -65,6 +65,7 @@ class Saved:
 
     sliders: tuple[tuple[str, float], ...] = ()  # Dynamic Graph's bars: a letter and its value
     numsolve: dict[str, Any] = field(default_factory=dict)  # the Numeric Solver's window
+    diffeq: dict[str, Any] = field(default_factory=dict)  # DiffEq-Graph's editor
 
     @property
     def labels(self) -> bool:
@@ -119,6 +120,7 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     spreadsheet: dict[str, Any] | None = None,
     financial: dict[str, Any] | None = None,
     numsolve: dict[str, Any] | None = None,
+    diffeq: dict[str, Any] | None = None,
     compact: bool = False,
 ) -> str:
     document: dict[str, Any] = {
@@ -147,16 +149,15 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     if kept:  # only what differs from the device's start
         graph_table["graph_format"] = kept
     document["graph_table"] = graph_table
-    if statistics:  # the Statistics application's lists, columns and Cal formulas
-        document["statistics"] = statistics
-    if sequence:  # the Sequence application's lines, type and Table Input
-        document["sequence"] = sequence
-    if spreadsheet:  # the Spreadsheet application's cells
-        document["spreadsheet"] = spreadsheet
-    if financial:  # the Financial application's pages and Financial Format
-        document["financial"] = financial
-    if numsolve:  # the Numeric Solver's equation and values
-        document["numsolve"] = numsolve
+    applications = {
+        "statistics": statistics,  # its lists, columns and Cal formulas
+        "sequence": sequence,  # its lines, type and Table Input
+        "spreadsheet": spreadsheet,  # its cells
+        "financial": financial,  # its pages and Financial Format
+        "numsolve": numsolve,  # the Numeric Solver's equation and values
+        "diffeq": diffeq,  # DiffEq-Graph's equations, conditions and window
+    }
+    document |= {name: kept for name, kept in applications.items() if kept}
     if compact:
         return json.dumps(document, ensure_ascii=False, separators=(",", ":"))
     return json.dumps(document, ensure_ascii=False, indent=1)
@@ -215,6 +216,7 @@ def loads(text: str) -> Saved:
         _statistics(data.get("financial")),
         tuple((bar.name, bar.value) for bar in dynamic.load(part.get("sliders"))),
         _statistics(data.get("numsolve")),
+        _statistics(data.get("diffeq")),
     )
 
 
