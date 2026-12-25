@@ -11,6 +11,7 @@ works the sheet out again, as switching to the app does (p. 227).
 
 from __future__ import annotations
 
+import codecs
 import contextlib
 from dataclasses import replace
 from typing import TYPE_CHECKING
@@ -1131,10 +1132,10 @@ class SpreadsheetView:
     async def export_csv(self) -> None:
         """Export CSV…: the whole sheet's values (FR-SHEET-003)."""
         await self.recalculate_now()
+        # the mark at the start tells Excel the file is UTF-8, for Output's `x̄` and `μ≠`
+        data = codecs.BOM_UTF8 + write_csv(sheet_edit.csv_rows(self.sheet))
         try:
-            await self.host.shell.save_bytes_file(
-                "spreadsheet.csv", write_csv(sheet_edit.csv_rows(self.sheet)), "Export CSV data"
-            )
+            await self.host.shell.save_bytes_file("spreadsheet.csv", data, "Export CSV data")
         except OSError as error:
             self.host.shell.notice("Cannot export CSV data", str(error))
 

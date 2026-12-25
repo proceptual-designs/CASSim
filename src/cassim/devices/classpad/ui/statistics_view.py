@@ -1349,11 +1349,17 @@ def report_card(
                         ft.OutlinedButton(
                             label,
                             on_click=lambda _, act=act: act(),
-                            style=ft.ButtonStyle(color=theme.screen_text),
+                            style=ft.ButtonStyle(
+                                color=theme.screen_text,
+                                padding=ft.Padding.symmetric(horizontal=px(9)),
+                            ),
                         )
                         for label, act in buttons
                     ],
                     alignment=ft.MainAxisAlignment.CENTER,
+                    spacing=6,
+                    run_spacing=4,
+                    wrap=True,  # the Spreadsheet's results have four: none may be cut off
                 ),
             ],
             spacing=4,

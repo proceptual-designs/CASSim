@@ -56,6 +56,7 @@ def test_import_and_export_in_the_app(monkeypatch: pytest.MonkeyPatch) -> None:
     assert shown(app, "B2") == "0.33333"
     asyncio.run(app.sheet.export_csv())
     assert saved[0][0] == "spreadsheet.csv"
+    assert saved[0][1].startswith(b"\xef\xbb\xbf")  # so Excel reads `x̄` as UTF-8
     rows = [[cell.text for cell in row] for row in read_csv(saved[0][1])]
     assert rows == [["1", "3", "word"], ["1/3", "0.333333333333333", "12345678901234567890"]]
     asyncio.run(app.sheet.import_csv())

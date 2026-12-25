@@ -14,6 +14,7 @@ from cassim.devices.classpad import distribution as dist
 from cassim.devices.classpad import inference as infer
 from cassim.devices.classpad.statgraph import Plot
 from cassim.devices.classpad.ui.app import SHEET_APP, STAT_APP, ClassPadApp
+from cassim.devices.classpad.ui.statistics_view import report_card
 
 
 def filled(*, handheld: bool = True) -> ClassPadApp:
@@ -119,3 +120,15 @@ def test_statistics_has_its_own_lists_again() -> None:
     found = {b.label: b for b in page.dialogs[-1].content.controls if hasattr(b, "label")}
     assert found["List"].value == "list1"
     app.show_app(SHEET_APP)
+
+
+def test_the_results_four_buttons_wrap_rather_than_run_off() -> None:
+    app = filled()
+    app.sheet.open_wizard("infer", infer.TEST)
+    fill_in(app.screen_form)
+    fill_in(app.screen_form, mu0="2", sigma="1")
+    report = app.sheet.report
+    assert report is not None
+    card: Any = report_card(app, report, app.sheet._report_buttons())
+    row = card.content.controls[-1]
+    assert (len(row.controls), row.wrap) == (4, True)
