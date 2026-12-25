@@ -26,6 +26,7 @@ from cassim.devices.nspire.pages import (
     graph_actions,
     graph_analyze,
     graph_context,
+    graph_curves,
     graph_drag,
     graph_pick,
     graph_sliders,
@@ -37,6 +38,8 @@ from cassim.devices.nspire.pages.graphs import (
     AXIS_REACH,
     FUNCTION,
     FUNCTION_COLOURS,
+    PARAMETRIC,
+    SCATTER,
     FunctionEntry,
     Graphs,
     axis_drag_factor,
@@ -143,6 +146,9 @@ def _cut(
     return pieces
 
 
+_PROMPT_GAP = 6  # between a curve's name and what is typed, on its entry line
+
+
 def _span_text(value: float) -> str:
     """A t or θ range value on the entry line, to two decimal places as the device shows them
     (`0≤t≤6.28  tstep=0.13`, emulator-graphs6 results)."""
@@ -222,6 +228,8 @@ class GraphsView:
         self._stack = ft.Stack()
         self._drawing: ft.Stack | None = None
         self._labels: dict[str, tuple[tuple[str, str, float], ft.Container]] = {}
+        # each graph's label point in graph units, and whether the label goes below it
+        self._label_anchors: dict[str, tuple[tuple[float, float], bool]] = {}
         # Each slider's controls by its variable, kept while only its value changes: an
         # animation tick rebuilt them, which ended a long press on a phone before it opened
         # the slider's menu, so Stop animate could not be reached by touch
@@ -432,7 +440,7 @@ class GraphsView:
             rows.append(
                 ft.Row(
                     [prompt, area],
-                    spacing=2 * scale,
+                    spacing=_PROMPT_GAP * scale,
                     height=line_height,
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,
                 )
@@ -469,13 +477,19 @@ class GraphsView:
             ft.Container(
                 ft.Row(
                     [
-                        ft.Checkbox(
-                            value=entry.visible,
-                            on_change=lambda _, name=entry.name: self._act("graphs_toggle", name),
-                            fill_color=self.theme.screen_accent,
-                            check_color=self.theme.screen_text,
-                            visual_density=ft.VisualDensity.COMPACT,
-                            semantics_label=f"Show {entry.name}",
+                        ft.Container(  # level with the first line's name
+                            ft.Checkbox(
+                                value=entry.visible,
+                                on_change=lambda _, name=entry.name: self._act(
+                                    "graphs_toggle", name
+                                ),
+                                fill_color=self.theme.screen_accent,
+                                check_color=self.theme.screen_text,
+                                visual_density=ft.VisualDensity.COMPACT,
+                                semantics_label=f"Show {entry.name}",
+                            ),
+                            height=cast("ft.Row", rows[0]).height,
+                            alignment=ft.Alignment.CENTER,
                         ),
                         ft.Column(rows, spacing=0, expand=True),
                     ],
@@ -1030,23 +1044,33 @@ class GraphsView:
                 self._labels[entry.name] = (key, label)
             # a sequence's label starts further right and has more signs in it, which are spaced out
             each = 0.75 if entry.kind == SEQUENCE else 0.55
-            across = max(60 * self.scale(), each * size * (len(entry.expression) + 6))
+            signs, up, tall = len(entry.expression) + 6, 1.6 * size, 1.7 * size
+            if entry.kind == PARAMETRIC:  # a line for each part
+                signs, up, tall = max(map(len, entry.texts)) + 8, 3.1 * size, 3.2 * size
+            elif entry.kind == SCATTER:
+                signs = sum(map(len, entry.texts)) + 3
+            elif entry.kind == DIFFEQ:
+                signs = 5
+            if entry.name in self._label_anchors and self._label_anchors[entry.name][1]:
+                up = -0.2 * size  # below its point
+            across = max(60 * self.scale(), each * size * signs)
             label.left = max(
                 _LABEL_MARGIN, min(x + 5 * self.scale(), self._width - across - _LABEL_MARGIN)
             )
-            label.top = max(_LABEL_MARGIN, min(y - 1.6 * size, self._plot_height - 1.7 * size))
+            label.top = max(_LABEL_MARGIN, min(y - up, self._plot_height - tall))
             placed = graphs.label_places.get(entry.name)
             # dragged there; out of the window it goes back by its curve
             if placed is not None and live is None:
                 px, py = graphs.window.to_screen(*placed, self._width, self._plot_height)
                 if 0 <= px <= self._width - _LABEL_MARGIN and 0 <= py <= self._plot_height - 12:
                     label.left, label.top = px, py
-            self._label_boxes[entry.name] = (label.left, label.top, across, 1.7 * size)
+            self._label_boxes[entry.name] = (label.left, label.top, across, tall)
             labels.append(label)
             drawn.add(entry.name)
         for name in set(self._labels) - drawn:  # hidden, deleted or another page's functions
             del self._labels[name]
             self._label_boxes.pop(name, None)
+            self._label_anchors.pop(name, None)
         return labels
 
     # ---- handles ---------------------------------------------------------------------------
@@ -1343,13 +1367,23 @@ class GraphsView:
     def _label_start(
         self, graphs: Graphs, entry: FunctionEntry, function: Callable[[float], float] | None
     ) -> tuple[float, float] | None:
-        """Where a graph's label goes: by a function's curve, or a sequence's first dot."""
+        """Where a graph's label goes: by a function's curve, or by the point of another graph
+        that `graph_curves.label_anchor` picks. In a gesture it keeps to the point it had, as
+        a relation's line is slow to follow again for every frame."""
         if function is not None:
             return self._label_point(function, graphs.window)
-        first = graphs.first_dot(entry) if entry.kind == SEQUENCE else None
-        if first is None:
+        if entry.kind == FUNCTION or not entry.drawn:
             return None
-        return graphs.window.to_screen(*first, self._width, self._plot_height)
+        kept = self._label_anchors.get(entry.name) if self.rough else None
+        if kept is None:
+            anchor = graph_curves.label_anchor(graphs, entry)
+            if anchor is None:
+                self._label_anchors.pop(entry.name, None)
+                return None
+            kept = anchor, graph_curves.label_below(graphs, entry, anchor)
+        self._label_anchors[entry.name] = kept
+        x, y = graphs.window.to_screen(*kept[0], self._width, self._plot_height)
+        return (x, y) if 0 <= x <= self._width and 0 <= y <= self._plot_height else None
 
     def _label_point(
         self, function: Callable[[float], float], window: Window

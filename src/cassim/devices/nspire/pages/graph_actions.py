@@ -141,6 +141,8 @@ def label_latex(entry: FunctionEntry, style: int, body: str | None = None) -> st
     if entry.kind == "sequence":  # `u1(n)=…` (emulator run 12, R12-AF1)
         styles = {1: name, 2: f"{name}(n)", 4: f"y={name}(n)", 5: f"y={latex}"}
         return styles.get(style, f"{name}(n)={latex}")
+    if entry.kind != "function":  # named, or not, where it is made (`graphs.curve_latex`)
+        return latex
     return {
         1: name,
         2: f"{name}(x)",
