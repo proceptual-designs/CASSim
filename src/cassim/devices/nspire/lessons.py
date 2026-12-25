@@ -1126,8 +1126,8 @@ def _menu_problem(path: tuple[str, ...], start: Start) -> str:
         state = _state(start.course, page)
         graphs = state.graphs
         walks: list[Callable[[], object]] = [
-            functools.partial(_walk, state, path),
             functools.partial(_walk_from, FILL_PANE, path),  # an empty pane's own menu
+            functools.partial(_walk, state, path),
         ]
         if graphs is not None:  # the menu while the function table has the focus
             walks.append(functools.partial(_walk_from, graph_table.menu(graphs), path))
