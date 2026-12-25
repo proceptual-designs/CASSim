@@ -44,6 +44,17 @@ def _atom_node(value: Str | Bool | Void | Empty | Shown, conventions: Convention
     return ast.Name(conventions.done_word)
 
 
+# What a string beside a number leaves as it was typed, `"x"+3` and `"x"<3`, with its LaTeX
+_OPERATORS = {"+": "+", "=": "=", "≠": r"\ne ", "<": "<", "≤": r"\le ", ">": ">", "≥": r"\ge "}
+
+
+def _as_typed(name: str, args: tuple[ast.Expr, ...]) -> ast.Expr:
+    if name not in _OPERATORS:
+        return ast.Call(name, args)
+    left, right = args
+    return ast.Binary(name, left, right) if name == "+" else ast.Compare(left, ((name, right),))
+
+
 def node(value: Value, settings: Settings, conventions: Conventions, numbers: Numbers) -> ast.Expr:
     """`value` as a syntax tree, written with the dialect's conventions and numbers."""
 
@@ -55,10 +66,8 @@ def node(value: Value, settings: Settings, conventions: Conventions, numbers: Nu
         return cas.to_ast(raw, lambda d: numbers(d, settings), conventions)
     if isinstance(value, Str | Bool | Void | Empty | Shown):
         return _atom_node(value, conventions)
-    if isinstance(value, Unevaluated) and value.name == "+":  # `"x"+3`
-        return ast.Binary("+", *(again(arg) for arg in value.args))
     if isinstance(value, Unevaluated):
-        return ast.Call(value.name, tuple(again(arg) for arg in value.args))
+        return _as_typed(value.name, tuple(again(arg) for arg in value.args))
     if isinstance(value, ListValue):
         return ast.ListLit(tuple(again(item) for item in value.items))
     rows = tuple(tuple(again(cell) for cell in row) for row in value.rows)
@@ -121,8 +130,8 @@ def latex(
     if isinstance(value, Str | Bool | Void | Empty | Shown):
         return _atom_latex(value, conventions)
     if isinstance(value, Unevaluated):
-        if value.name == "+":
-            return "+".join(again(arg) for arg in value.args)
+        if value.name in _OPERATORS:
+            return _OPERATORS[value.name].join(again(arg) for arg in value.args)
         arguments = ",".join(again(arg) for arg in value.args)
         return rf"\text{{{value.name}}}\left({arguments}\right)"
     if isinstance(value, ListValue):

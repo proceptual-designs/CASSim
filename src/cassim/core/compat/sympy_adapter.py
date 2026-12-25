@@ -72,6 +72,9 @@ FUNCTIONS: dict[str, Callable[[Raw], Raw]] = {
     "arcsinh": sp.asinh,
     "arccosh": sp.acosh,
     "arctanh": sp.atanh,
+    "arcsech": sp.asech,
+    "arccsch": sp.acsch,
+    "arccoth": sp.acoth,
     "abs": sp.Abs,
     "sign": sp.sign,
     "floor": _keeps_decimal(sp.floor),
@@ -1327,6 +1330,10 @@ def _common_logs(raw: Raw) -> Raw:
 
 def inverse_hyperbolic(name: str, raw: Raw) -> Raw:
     """`arcsinh(1)` stays as typed in Auto, where SymPy would give `ln(1+√(2))`."""
+    if name == "arccsch" and not raw.free_symbols and not raw.is_zero:
+        return inverse_hyperbolic("arcsinh", 1 / raw)  # `csch⁻¹(1)` is `sinh⁻¹(1)`
+    if name == "arccoth" and raw.is_Rational and abs(raw) > 1:
+        return sp.log((raw + 1) / (raw - 1)) / 2  # `coth⁻¹(2)` is `ln(3)/2`
     if name != "arcsinh" or raw.is_Float or raw.free_symbols or raw == 0:
         return FUNCTIONS[name](raw)
     return sp.asinh(raw, evaluate=False)
@@ -4343,3 +4350,266 @@ def hypergeometric_term(k: int, drawn: int, marked: int, size: int) -> Raw:
         return sp.Integer(0)
     ways = math.comb(marked, k) * math.comb(size - marked, drawn - k)
     return sp.Rational(ways, math.comb(size, drawn))
+
+
+# ---- more matrices, series and logarithms (the TI-Nspire's Advanced and Series menus) ----------
+
+
+def characteristic_polynomial(rows: list[list[Raw]], variable: Raw) -> Raw:
+    """det(λ·I-A) with `variable` for λ, multiplied out."""
+    return sp.expand(polynomial_value(sp.Matrix(rows).charpoly().all_coeffs(), variable))
+
+
+def characteristic_at_matrix(rows: list[list[Raw]], point: list[list[Raw]]) -> list[list[Raw]]:
+    """The characteristic polynomial of one matrix worked out at another, by Horner's rule."""
+    matrix = sp.Matrix(point)
+    unit = sp.eye(matrix.rows)
+    total = sp.zeros(matrix.rows)
+    for coefficient in sp.Matrix(rows).charpoly().all_coeffs():
+        total = total * matrix + coefficient * unit
+    return total.applyfunc(sp.expand).tolist()
+
+
+type Rows = list[list[Raw]]
+
+
+def lu_with_pivoting(rows: Rows, tolerance: Raw | None = None) -> tuple[Rows, Rows, Rows]:
+    """L, U and P with L·U = P·matrix: L has ones on its diagonal, and down each column the row
+    with the largest entry in size is swapped up (partial pivoting, as the Nspire's LU does).
+    An entry with a variable in it is taken as larger than 0 and smaller than any number."""
+    upper = sp.Matrix(rows)
+    smallest = _ref_tolerance(upper, tolerance)
+    if smallest is not None:
+        upper = upper.applyfunc(sp.N)
+    height, width = upper.shape
+    lower, order = sp.eye(height), sp.eye(height)
+    top = 0
+    for column in range(width):
+        if top >= height:
+            break
+        sizes = [(_size(upper[row, column]), row) for row in range(top, height)]
+        largest = max(size for size, _ in sizes)
+        rows_with_it = [row for size, row in sizes if size == largest]
+        # of entries with a variable in them the last is taken, as the Reference Guide has it
+        pivot = rows_with_it[-1 if upper[rows_with_it[0], column].free_symbols else 0]
+        if largest <= (smallest or 0):
+            top += 1
+            continue
+        if pivot != top:
+            upper.row_swap(top, pivot)
+            order.row_swap(top, pivot)
+            for earlier in range(top):
+                lower[top, earlier], lower[pivot, earlier] = (
+                    lower[pivot, earlier],
+                    lower[top, earlier],
+                )
+        for row in range(top + 1, height):
+            factor = sp.simplify(upper[row, column] / upper[top, column])
+            lower[row, top] = factor
+            upper[row, :] = (upper[row, :] - factor * upper[top, :]).applyfunc(sp.simplify)
+            upper[row, column] = sp.Integer(0)
+        top += 1
+    return lower.tolist(), upper.tolist(), order.tolist()
+
+
+def orthogonal_factors(rows: Rows, tolerance: Raw | None = None) -> tuple[Rows, Rows]:
+    """Q, square with columns of length 1 at right angles, and R, upper triangular, with
+    Q·R = matrix, by Gram-Schmidt. A column that depends on the ones before it gives 0 on R's
+    diagonal, and Q is filled up with any columns at right angles to the rest, each with its
+    first nonzero entry positive."""
+    matrix = sp.Matrix(rows)
+    smallest = _ref_tolerance(matrix, tolerance)
+    if smallest is not None:
+        matrix = matrix.applyfunc(sp.N)
+    height, width = matrix.shape
+    columns: dict[int, Raw] = {}
+
+    def left_over(vector: Raw) -> tuple[Raw, Raw]:
+        """What is left of a vector at right angles to the columns so far, and its length."""
+        for _ in range(1 if smallest is None else 2):  # twice, to clear a decimal's rounding
+            for unit in columns.values():
+                vector = vector - unit * unit.dot(vector)
+        vector = vector.applyfunc(sp.simplify)
+        return vector, sp.sqrt(sp.simplify(vector.dot(vector)))
+
+    for column in range(min(height, width)):
+        rest, length = left_over(matrix[:, column])
+        if _size(length) > (smallest or 0):
+            columns[column] = (rest / length).applyfunc(sp.simplify)
+    for column in (c for c in range(height) if c not in columns):
+        for axis in range(height):
+            rest, length = left_over(sp.eye(height)[:, axis])
+            if _size(length) > (1e-9 if smallest is not None else 0):
+                unit = (rest / length).applyfunc(sp.simplify)
+                first = next(entry for entry in unit if _size(entry) > 1e-12)  # noqa: PLR2004
+                columns[column] = -unit if first.is_negative else unit
+                break
+    q = sp.Matrix.hstack(*(columns[c] for c in range(height)))
+    r = sp.zeros(height, width)
+    for row in range(height):
+        for column in range(row, width):
+            entry = sp.simplify(q[:, row].dot(matrix[:, column]))
+            r[row, column] = (
+                sp.Float(0)
+                if smallest is not None and _size(entry) <= max(smallest, 1e-12)
+                else entry
+            )
+    return q.tolist(), r.tolist()
+
+
+_MOST_SERIES_TERMS = 24  # how far a series is taken to find its first terms
+
+
+def _moved_to_zero(expression: Raw, variable: Raw, point: Raw) -> tuple[Raw, Raw, Raw]:
+    """`expression` in a small positive t, t itself, and what t stands for: the distance from
+    the point, or 1/variable for a point at infinity."""
+    small = sp.Dummy("t", positive=True)
+    if point in (sp.oo, -sp.oo):
+        sign = 1 if point == sp.oo else -1
+        return expression.subs(variable, sign / small), small, sign / variable
+    return expression.subs(variable, point + small), small, variable - point
+
+
+def _series_terms(moved: Raw, small: Raw, order: Raw) -> list[tuple[Raw, Raw]] | None:
+    """The terms c·t^k of an expression in t up to t^order, as (k, c), lowest power first; None
+    if it has no such series (an essential singularity)."""
+    count = max(1, int(sp.ceiling(order)) + 1)
+    while count <= _MOST_SERIES_TERMS + abs(int(sp.ceiling(order))):
+        try:
+            found = sp.series(moved, small, 0, count)
+        except ValueError, TypeError, NotImplementedError, sp.PoleError, AttributeError:
+            return None
+        rest = found.getO()
+        if rest is None or sp.simplify(sp.O(small**order, small).contains(rest)) is sp.true:
+            break
+        count += 2
+    terms: dict[Raw, Raw] = {}
+    for term in sp.Add.make_args(sp.expand(found.removeO())):
+        if term == 0:
+            continue
+        coefficient, power = term.as_independent(small, as_Add=False)
+        exponent = sp.powsimp(power).as_base_exp()[1] if power != 1 else sp.Integer(0)
+        base = sp.powsimp(power).as_base_exp()[0] if power != 1 else small
+        if base != small or not exponent.is_Rational:
+            return None  # a logarithm of t, or t inside another function
+        if exponent <= order:
+            terms[exponent] = terms.get(exponent, sp.Integer(0)) + coefficient
+    return sorted((k, c) for k, c in terms.items() if c != 0)
+
+
+def generalized_series(expression: Raw, variable: Raw, order: Raw, point: Raw) -> Raw | None:
+    """The power series about `point` up to degree `order`, with negative and fractional powers;
+    None if there is none."""
+    moved, small, distance = _moved_to_zero(expression, variable, point)
+    terms = _series_terms(moved, small, order)
+    if terms is None:
+        return None
+    return sp.Add(*(c * distance**k for k, c in terms))
+
+
+def dominant_term(expression: Raw, variable: Raw, point: Raw) -> Raw | None:
+    """The term of the power series about `point` that matters most near it; None if there is no
+    such series."""
+    if variable not in expression.free_symbols:
+        return expression
+    moved, small, distance = _moved_to_zero(expression, variable, point)
+    for order in range(1, _MOST_SERIES_TERMS, 4):
+        terms = _series_terms(moved, small, sp.Integer(order))
+        if terms is None:
+            return None
+        if terms:
+            power, coefficient = terms[0]
+            return coefficient * distance**power
+    return None
+
+
+def logarithms_in(raw: Raw, base: Raw | None) -> Raw:
+    """The logarithms of an expression as calls to a function called `ln`, or `log` with the
+    base, for `▶ln` and `▶logbase`: SymPy itself would put the usual form back."""
+
+    if base is None:
+        return raw.replace(
+            lambda part: isinstance(part, sp.log),
+            lambda part: undefined_function("ln", (part.args[0],)),
+        )
+    in_base: dict[Raw, Raw] = {}
+    for part in raw.atoms(sp.log):
+        argument = part.args[0]
+        in_base[part] = sp.Dummy() if argument != base else sp.Integer(1)
+    # ln(a) is log(a,b)·ln(b); where the factors ln(b) do not cancel they are 1/log(ⅇ,b)
+    scale = sp.Dummy(positive=True)
+    changed = sp.simplify(raw.xreplace({part: new * scale for part, new in in_base.items()}))
+    changed = changed.subs(scale, 1 / CommonLog(sp.E, base))
+    back = {new: CommonLog(part.args[0], base) for part, new in in_base.items() if new != 1}
+    return changed.xreplace(back)
+
+
+def polar_angle(x: Raw, y: Raw, quarter: Raw | None = None) -> Raw:
+    """The angle round from the x-axis to (x,y), in radians. With a variable, and a quarter
+    turn in the document's unit, `90·sign(y)-tan⁻¹(x/y)` (Catalog run 9, `R▶Pθ`)."""
+    if quarter is not None:
+        return quarter * sp.sign(y) - sp.atan(x / y)
+    return sp.nan if x.is_zero and y.is_zero else sp.atan2(y, x)
+
+
+def is_rational(raw: Raw) -> bool:
+    return bool(raw.is_Rational)
+
+
+def is_infinite(raw: Raw) -> bool:
+    return raw in (sp.oo, -sp.oo)
+
+
+def central_quotient(ahead: Raw, behind: Raw, step: Raw) -> Raw:
+    """(f(x+h)-f(x-h))/(2h); a polynomial multiplied out, so `centralDiff(x^2,x)` is `2.·x`."""
+    top = ahead - behind
+    if top.is_polynomial():
+        return (sp.expand(top) / (2 * step)).expand()
+    return top / (2 * step)
+
+
+def numbers_at(expressions: list[Raw], symbols: list[Raw], values: list[float]) -> list[float]:
+    """Expressions as real numbers with the symbols given values; a ValueError when one is not
+    a real number there."""
+    places = dict(zip(symbols, (sp.Float(value, 15) for value in values), strict=True))
+    found: list[float] = []
+    for expression in expressions:
+        number = real_float(sp.N(expression.xreplace(places)))
+        if number is None or not math.isfinite(number):
+            raise ValueError(expression)
+        found.append(number)
+    return found
+
+
+def complex_polynomial_roots(expression: Raw, variable: Raw) -> list[Raw]:
+    """Every root of a polynomial, repeated by multiplicity: the real ones first, then the pairs
+    `a-bⅈ, a+bⅈ` by real part. Roots with no exact form are decimals."""
+    polynomial = sp.Poly(expression, variable)
+    exact = sp.roots(polynomial)
+    if sum(exact.values()) == polynomial.degree():
+        found = [root for root, times in exact.items() for _ in range(times)]
+        found = [sp.expand(root, complex=True) for root in found]
+    else:
+        found = polynomial.nroots(n=15, maxsteps=200)
+
+    def place(root: Raw) -> tuple[bool, float, float, float]:
+        number = complex(sp.N(root))
+        size = abs(number.imag)
+        real = size < 1e-12  # noqa: PLR2004
+        return (not real, round(number.real, 9), round(size, 9), 0.0 if real else number.imag)
+
+    return found if polynomial.free_symbols_in_domain else sorted(found, key=place)
+
+
+def solution_values(condition: Raw, variables: list[Raw]) -> list[Raw] | None:
+    """The right sides of `x=a or x=b`, or of `x=a and y=b or …` in the order of the
+    variables; None when a part is not such an equation."""
+    clauses = condition.args if isinstance(condition, sp.Or) else (condition,)
+    found: list[Raw] = []
+    for clause in clauses:
+        parts = clause.args if isinstance(clause, sp.And) else (clause,)
+        if not all(isinstance(part, sp.Eq) and part.lhs in variables for part in parts):
+            return None
+        values = {part.lhs: part.rhs for part in parts}
+        found.extend(values[variable] for variable in variables if variable in values)
+    return _sorted_roots(found) if len(variables) == 1 else found

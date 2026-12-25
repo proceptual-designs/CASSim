@@ -192,8 +192,50 @@ def c_zeros(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     return _zeros(host, args, complex_roots=True)
 
 
-@lazy("polyRoots", 2, cas=True)
+def _from_coefficients(host: Host, node: ast.Expr) -> tuple[Raw, Raw]:
+    """The polynomial with a list of coefficients, the highest power's first."""
+    variable = cas.symbol("x")
+    return cas.polynomial_value(raw_list(host.expr(node)), variable), variable
+
+
+@lazy("cPolyRoots", 1, 2, cas=True)
+def c_poly_roots(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    """`cPolyRoots(polynomial, x)` or `cPolyRoots(coefficients)`: every root, complex ones
+    too, whatever the Real or complex setting."""
+    if len(args) == 1:
+        polynomial, symbol = _from_coefficients(host, args[0])
+    else:
+        name = _single_unknown(host, args[1])
+        (polynomial,) = _equations(host, args[0], [name])
+        symbol = cas.symbol(name)
+    return list_of(cas.complex_polynomial_roots(polynomial, symbol))
+
+
+@eager("system", 1, None)
+def system(host: Host, args: list[Value]) -> Value:
+    """`system(eq1, eq2, …)`: the equations of the system template, as a list."""
+    return ListValue(tuple(args))
+
+
+@lazy("exp▶list", 2)
+def expression_to_list(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    """`exp▶list(x=-1 or x=2, x)`: the right sides, `{-1,2}`. With a list of variables, their
+    values in that order."""
+    names = _unknowns(host, args[1])
+    with host.bound({name: Expr(cas.symbol(name)) for name in names}):
+        found = host.expr(args[0])
+    if isinstance(found, Bool):
+        return ListValue(())
+    values = cas.solution_values(raw_of(found), [cas.symbol(name) for name in names])
+    if values is None:
+        raise TIError(errors.DATA_TYPE)
+    return list_of(values)
+
+
+@lazy("polyRoots", 1, 2, cas=True)
 def poly_roots(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    if len(args) == 1:
+        return list_of(cas.polynomial_roots(*_from_coefficients(host, args[0])) or [])
     polynomial_node, unknown_node = args
     name = _single_unknown(host, unknown_node)
     (polynomial,) = _equations(host, polynomial_node, [name])

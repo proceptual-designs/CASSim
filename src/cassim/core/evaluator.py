@@ -1,6 +1,7 @@
 """AST to Value, mode-aware."""
 
 import dataclasses
+import operator
 import sys
 from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager
@@ -103,6 +104,53 @@ def _logic(op: str, left: Value, right: Value) -> Value:
     return Expr(result) if result.is_Integer else _from_truth(result)
 
 
+_ORDER: dict[str, Callable[[str, str], bool]] = {
+    "=": operator.eq,
+    "≠": operator.ne,
+    "<": operator.lt,
+    "≤": operator.le,
+    ">": operator.gt,
+    "≥": operator.ge,
+}
+
+
+def _compare_values(op: str, left: Value, right: Value) -> Value:
+    """One comparison, element by element over a list or matrix: `{1,2,3}<2.5` is
+    `{true,true,false}` (Reference Guide, = to ≥). Two strings compare by their letters."""
+    if isinstance(left, Str) and isinstance(right, Str):
+        return Bool(_ORDER[op](left.value, right.value))
+    if isinstance(left, ListValue) and isinstance(right, ListValue):
+        if len(left.items) != len(right.items):
+            raise TIError(errors.DIMENSION_MISMATCH)
+        items = zip(left.items, right.items, strict=True)
+        return ListValue(tuple(_compare_values(op, a, b) for a, b in items))
+    if isinstance(left, MatrixValue) and isinstance(right, MatrixValue):
+        a, b = (ListValue(tuple(ListValue(row) for row in side.rows)) for side in (left, right))
+        found = _compare_values(op, a, b)
+        return _rows_of(found.items) if isinstance(found, ListValue) else found
+    if isinstance(left, ListValue | MatrixValue):
+        return map_value(lambda item: _compare_values(op, item, right), left)
+    if isinstance(right, ListValue | MatrixValue):
+        return map_value(lambda item: _compare_values(op, left, item), right)
+    return _compare_plain(op, left, right)
+
+
+def _compare_plain(op: str, left: Value, right: Value) -> Value:
+    if isinstance(left, Empty) or isinstance(right, Empty):
+        return Empty()
+    if isinstance(left, Str) or isinstance(right, Str):
+        return Unevaluated(op, (left, right))  # `{1,"a"}<2.5`: neither true nor false
+    return _from_truth(cas.relation(op, as_expr(left).raw, as_expr(right).raw))
+
+
+def _rows_of(rows: tuple[Value, ...]) -> MatrixValue:
+    return MatrixValue(
+        tuple(
+            tuple(cell_of(item) for item in row.items) for row in rows if isinstance(row, ListValue)
+        )
+    )
+
+
 def _arithmetic(op: str, left: Value, right: Value) -> Value:
     if isinstance(left, Empty) or isinstance(right, Empty):
         return Empty()  # 3+_ is _
@@ -159,6 +207,29 @@ def _with_text(op: str, left: Value, right: Value) -> Value:
     if cas.is_symbolic(other.raw):
         raise TIError(errors.DATA_TYPE)
     return Unevaluated("+", (text, other))
+
+
+def _cell_by_cell(op: str, left: Value, right: Value) -> Value:
+    """The dot operators: `m.*n` multiplies the entries in the same places, and `m.^2` squares
+    each one."""
+    if isinstance(left, MatrixValue) and isinstance(right, MatrixValue):
+        return _matrix_sum(op, left, right)
+    if isinstance(left, MatrixValue):
+        return map_value(lambda item: _arithmetic(op, item, right), left)
+    return map_value(lambda item: _arithmetic(op, left, item), right)
+
+
+def _on_diagonal(value: Value, other: Value) -> Value:
+    """A number to be added to a matrix, as that number down the diagonal of one its size."""
+    if not isinstance(other, MatrixValue) or not isinstance(value, Expr):
+        return value
+    raw_rows(other)  # a Data type error for `stat.results+1`, which has words in it
+    if len(other.rows) != len(other.rows[0]):
+        raise TIError(errors.DIMENSION_MISMATCH)
+    size, zero = len(other.rows), Expr(cas.integer(0))
+    return MatrixValue(
+        tuple(tuple(value if r == c else zero for c in range(size)) for r in range(size))
+    )
 
 
 def _combine_matrices(op: str, left: MatrixValue, right: MatrixValue) -> Value:
@@ -353,6 +424,13 @@ class Evaluator:
         """The key a variable called `text` is stored under, or the TIError a store to it gives
         (a built-in name, a constant, `ans`): for naming a spreadsheet column."""
         return self._variable_name(ast.Name(text))
+
+    def store(self, target: ast.Expr, value: Value | Function) -> None:
+        if not isinstance(target, ast.Name):
+            raise TIError(errors.VARIABLE_NAME_NEEDED)
+        name = self._variable_name(target)
+        self._check_store(name, value)
+        self._scope.define(name, value)
 
     def _variable_name(self, node: ast.Expr) -> str:
         """The key for a name being stored to; constants and built-ins are refused."""
@@ -690,21 +768,53 @@ class Evaluator:
 
     def _index(self, node: ast.Index) -> Value:
         base = self.expr(node.base)
-        if not isinstance(base, ListValue) or len(node.subscripts) != 1:
-            raise _unsupported("this subscript")
+        if isinstance(base, MatrixValue):
+            return self._matrix_part(base, node.subscripts)
+        if not isinstance(base, ListValue):
+            raise TIError(errors.DATA_TYPE)
+        if len(node.subscripts) != 1:
+            raise TIError(errors.DIMENSION)
         position = self._position(node.subscripts[0])
         if not 1 <= position <= len(base.items):
             raise TIError(errors.DIMENSION)
         return base.items[position - 1]
 
+    def _matrix_part(self, matrix: MatrixValue, subscripts: tuple[ast.Expr, ...]) -> Value:
+        """`m[r]` is a row, as a matrix, and `m[r,c]` a cell."""
+        places = [self._position(node) for node in subscripts]
+        sizes = (len(matrix.rows), len(matrix.rows[0]))
+        if len(places) > len(sizes):
+            raise TIError(errors.DIMENSION)
+        if not all(1 <= place <= size for place, size in zip(places, sizes, strict=False)):
+            raise TIError(errors.DIMENSION)
+        row = matrix.rows[places[0] - 1]
+        return MatrixValue((row,)) if len(places) == 1 else row[places[1] - 1]
+
+    def _assign_cell(self, name: str, target: ast.Index, body: ast.Expr) -> Value:
+        """`m[r,c]:=v` replaces a cell of a stored matrix."""
+        stored = self._scope.get(name)
+        if not isinstance(stored, MatrixValue):
+            raise TIError(errors.DATA_TYPE)
+        self._matrix_part(stored, target.subscripts)  # an error outside the matrix
+        row, column = (self._position(node) for node in target.subscripts)
+        value = self._evaluated(body)
+        if isinstance(value, ListValue | MatrixValue | Void):
+            raise TIError(errors.DATA_TYPE)
+        rows = [list(each) for each in stored.rows]
+        rows[row - 1][column - 1] = cell_of(value)
+        self._scope.define(name, MatrixValue(tuple(tuple(each) for each in rows)))
+        return value
+
     def _assign_index(self, target: ast.Index, body: ast.Expr) -> Value:
         """`xs[k]:=v`: replaces element k, or appends when k is one past the end (emulator
         check 6, G7); further on is a Dimension error. A new name starts as an empty list."""
-        if not isinstance(target.base, ast.Name) or len(target.subscripts) != 1:
+        if not isinstance(target.base, ast.Name) or len(target.subscripts) > 2:  # noqa: PLR2004
             raise _unsupported("indexed assignment to this")
         name = self._variable_name(target.base)
         if name in self._scope.read_only:
             raise TIError(errors.INVALID_INPUT)  # check run 2, G14: `sq[1]:=3`
+        if len(target.subscripts) == 2:  # noqa: PLR2004
+            return self._assign_cell(name, target, body)
         stored = self._scope.get(name)
         if stored is not None and not isinstance(stored, ListValue):
             raise TIError(errors.DIMENSION)  # `k:=5` then `k[1]:=2` (emulator check 6, S13)
@@ -896,7 +1006,11 @@ class Evaluator:
             power = ast.Binary("^", last[1], node.right)
             return self.expr(ast.Binary("*", last[0], power))
         left, right = self.expr(node.left), self.expr(node.right)
+        if node.op in _ELEMENTWISE and any(isinstance(v, MatrixValue) for v in (left, right)):
+            return _cell_by_cell(_ELEMENTWISE[node.op], left, right)
         op = _ELEMENTWISE.get(node.op, node.op)
+        if op in ("+", "-") and self._syntax.number_added_to_diagonal:
+            left, right = _on_diagonal(left, right), _on_diagonal(right, left)
         if op == "^" and isinstance(left, Expr) and isinstance(right, Expr):
             return Expr(self._power(left.raw, right.raw))
         if (
@@ -935,6 +1049,14 @@ class Evaluator:
 
     def _compare(self, node: ast.Compare) -> Value:
         terms = [self.expr(node.first)] + [self.expr(term) for _, term in node.rest]
+        if any(isinstance(term, ListValue | MatrixValue) for term in terms) or all(
+            isinstance(term, Str) for term in terms
+        ):
+            links = zip(node.rest, pairwise(terms), strict=True)
+            return reduce(
+                lambda met, link: _logic("and", met, link),
+                [_compare_values(op, a, b) for (op, _), (a, b) in links],
+            )
         relations = [
             cas.relation(op, as_expr(a).raw, as_expr(b).raw)
             for (op, _), (a, b) in zip(node.rest, pairwise(terms), strict=True)

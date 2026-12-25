@@ -79,6 +79,9 @@ class Syntax:
     sum_argument_factored: bool = False
     # A stored value is worked out again with the values its variables have now: `a:=x+1`,
     # `x:=2`, then a is 3 (the Nspire, check 6)
+    # `m+3` adds 3 to the diagonal of a square matrix (the TI-Nspire's Reference Guide, + and -);
+    # `m.+3` adds it to every entry
+    number_added_to_diagonal: bool = False
     stored_values_follow: bool = False
     _compiled: dict[str, re.Pattern[str]] = field(
         default_factory=dict, init=False, repr=False, compare=False

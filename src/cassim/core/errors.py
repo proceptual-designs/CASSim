@@ -62,6 +62,7 @@ NUMERIC_SOLUTION = "Solved numerically: there may be other solutions"
 # a simplification that cancels a factor in a variable; solve returning an equation it could not
 # solve; and a `|` condition that is not a variable compared with a constant.
 DOMAIN_WIDER = "The result may be defined for values where the input is not"
+OLD_DATES = "dbd is an old name: dbd_MDY (month first) and dbd_DMY (day first) replace it"
 MORE_SOLUTIONS = "Not solved: there may be solutions; try a guess or bounds"
 # CASSim's own wording: fMin found its answer where an exponential shrinks to nothing, and the
 # device warns that a value too small for it was taken as zero (emulator run 9, R9-A4).
