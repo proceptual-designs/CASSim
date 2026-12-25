@@ -57,7 +57,9 @@ Ctrl+Alt+I may conflict with typing.
 |---|---|
 | Ctrl+T | Show a table of the functions' values beside the graph, or put it away. If the browser opens a new tab instead, use **Menu ▸ Table ▸ Split-screen table** |
 | Up, Down | In the table, move through the rows; Up from the first row goes on to the rows before it |
-| Left, Right | In the table, move between columns; Right from the last column asks which function to add |
+| Left, Right | In the table, move between columns; Right from the last column asks which function to add. In Trace, move along the graph: hold the key down and it speeds up |
+| Tab | Open the entry line on an empty entry of the kind you last used: after `rel1` comes `rel2`, after `f1` comes `f2`. For another kind, use **Menu ▸ Graph entry/edit** |
+| Ctrl+G | Open the entry line on the next empty entry of the kind last used, as Tab does |
 
 Tap the graph to give it the keys again, or tap the table to give them back. With the table selected, **Menu** has the table's own menu, with **Edit table settings…** for the first value and the step.
 

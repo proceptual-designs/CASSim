@@ -155,7 +155,7 @@ def test_the_classpads_distributions_and_statistics(line: str, value: float) -> 
         ("[[1][1]]", "[[1][1]]"),
         ("[2,5]", "[2,5]"),  # one row
         ("angle([1,0],[1,√3])", "π/3"),
-        ("toPol([1,1])", "[√2 ∠π/4]"),
+        ("toPol([1,1])", "[√2 ∠(π/4)]"),
         ("arg(-1+√3*@i)", "2*π/3"),
         ("toFrac(0.375)", "3/8"),
         ("a*x+b|{a=2,b=5}", "2*x+5"),  # a list of conditions after |
@@ -166,6 +166,15 @@ def test_more_of_the_classpads_catalogue_and_forms(line: str, shown: str) -> Non
     """Slice 8d: the ClassPad's arbitrary constants, prime notation, matrices, vectors and
     recurrences (digest 3.3, 3.4 and 5)."""
     assert classpad().eval(line).text == shown
+
+
+def test_sum_takes_frequencies() -> None:
+    """Check 6 AP32 (FR-CPD-003): 1·5+2·4+3·6 is 31. A number is still the item to start
+    from."""
+    assert classpad().eval("sum({1,2,3})").text == "6"
+    assert classpad().eval("sum({1,2,3},{5,4,6})").text == "31"
+    assert classpad().eval("sum({1,2,3},{5,4})").error is not None
+    assert classpad().eval("sum({1,2,3},2)").text == "5"
 
 
 def test_solve_reads_a_stored_equation_and_drops_where_a_root_is_real() -> None:

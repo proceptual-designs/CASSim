@@ -37,7 +37,10 @@ FIELDS = {*VIEW_FIELDS, "Start", "End", "Step"}
 # The other applications' toolbar buttons and own buttons a lesson taps, and a wizard's Next >>
 OTHER_TAPS = {"Draw stat graph", "Set StatGraphs", "Next >>", "Solve", "Recursive", "Explicit"}
 OTHER_TAPS |= {"Ordered pair table", "Sequence Table Input", "Connect graph", "Plot graph"}
-OTHER_TAPS |= {"Zoom Auto", "View Window", "Main", "OK"}
+OTHER_TAPS |= {"Zoom Auto", "View Window", "Main", "OK", "Cobweb diagram"}
+OTHER_TAPS |= {"Execute", "u=", "a=", "Draw", "IC", "Conics Form", "Fit into form"}
+OTHER_TAPS |= {"Change to a text row", "Close the strip"}
+TAPS |= {"Dynamic Graph", *(f"{name} {arrow}" for name in "ahk" for arrow in "◀▶")}
 
 
 def opened(lesson: L.Lesson, mode: Mode = Mode.GUIDE, *, line: bool = False) -> ClassPadApp:
@@ -93,16 +96,18 @@ def test_every_act_resolves_and_every_challenge_can_be_passed(lesson: L.Lesson) 
                 assert find_key(app, name) is not None
             case L.Soft(tab, label):
                 assert any(k.label == label for row in kb.keyboard(tab).rows for k in row)
-            case Menu(path) if path[0] == C.ANALYSIS:
-                assert C.gsolve_path(C.graph_action(path)) == path
             case Menu(path) if other is not None and path[0] != C.ACTION:
                 assert menus.action_at(C.other_menus(other), path)
+            case Menu(C.MODIFY_PATH):
+                pass
+            case Menu(path) if path[0] == C.ANALYSIS:
+                assert C.gsolve_path(C.graph_action(path)) == path
             case Menu(path):
                 assert menus.enabled(C.menu_item(path))
             case L.Tap(name):
                 assert name in _taps(other)
             case L.Fill(name, _):
-                assert other is not None or name in FIELDS  # another's: its run proves it
+                assert other is not None or name in FIELDS | {"Lower", "Upper"}
             case _:
                 assert isinstance(act, Type)
     assert not run_of(app).session.check()  # not passed by doing nothing
@@ -476,6 +481,121 @@ def test_show_me_plays_a_graph_lesson_to_the_end(
     assert run.session.finished
     assert run.session.mode is Mode.SHOW
     assert app.tutorials.shown.feedback.startswith("That is the whole lesson")
+
+
+# Every lesson that starts outside Main, where the most is left over from the step before
+ELSEWHERE = tuple(lesson for lesson in C.LESSONS if set(lesson.start.pages) - {"calculator"})
+
+
+def live(app: ClassPadApp) -> None:
+    """The page runs its tasks as a browser does: at once, beside what is running."""
+    page: Any = app.page
+
+    def run_task(handler: Any, *args: object) -> None:
+        try:
+            asyncio.get_running_loop().create_task(handler(*args))
+        except RuntimeError:  # no loop yet: the test runs it
+            page.tasks.append(handler(*args))
+
+    page.run_task = run_task
+
+
+@pytest.mark.parametrize("lesson", ELSEWHERE, ids=lambda x: x.id)
+def test_show_me_then_back_work_outside_main(
+    lesson: L.Lesson, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FR-TUT-003: Show me plays to the end with no dialog left open, and Back from the last
+    step builds the steps before it again."""
+    monkeypatch.setattr("cassim.devices.classpad.ui.tutorials.STEP_SECONDS", 0.0)
+    app = started(line=True)
+    page: Any = app.page
+    live(app)
+    app.tutorials.toggle()
+    app.tutorials.set_mode(Mode.SHOW)
+
+    async def played() -> None:
+        await app.tutorials._start(lesson)
+        assert run_of(app).session.finished
+        assert not page.dialogs
+        app.tutorials.shown.progress.mode = Mode.GUIDE
+        await app.tutorials._open(lesson)
+        session = run_of(app).session
+        session.step = len(lesson.steps) - 1  # as if the student were on the last step
+        await app.tutorials._back()
+        run = run_of(app)
+        assert run.session.step == len(lesson.steps) - 2
+        for step in lesson.steps[run.session.step :]:
+            for act in step.do:
+                run.perform(act)
+                for _ in range(5):
+                    await asyncio.sleep(0.01)
+                app.refresh()
+        assert run.session.finished, run.session.hint
+
+    asyncio.run(played())
+
+
+GRAPHING = tuple(lesson for lesson in C.LESSONS if C.GRAPH_PAGE in lesson.start.pages)
+
+
+@pytest.mark.parametrize("mode", [Mode.GUIDE, Mode.TEST], ids=["guide", "test"])
+@pytest.mark.parametrize("lesson", GRAPHING, ids=lambda x: x.id)
+def test_a_graph_lesson_opens_in_the_window_its_first_act_uses(
+    lesson: L.Lesson, mode: Mode
+) -> None:
+    """The first step's menu or button (the challenge's, in Test me) is on the screen, at the
+    start and after Restart."""
+    app = opened(lesson, mode)
+    first = (lesson.challenge.answer if mode is Mode.TEST else lesson.steps[0].do)[0]
+    for _ in range(2):
+        if isinstance(first, Menu):
+            assert app.active_window == menus.GRAPH_WINDOW
+        elif isinstance(first, L.Tap):
+            shown = {tool.tip for page in app._graph_tools() for tool in page}
+            assert first.target in shown
+        else:
+            assert app.active_window == menus.EDITOR_WINDOW
+        asyncio.run(app.tutorials._open(lesson))
+
+
+def test_a_slider_may_be_dragged_or_tapped_in_a_lesson() -> None:
+    """A step reads where the bar stops, so any way there will do, past it and back too."""
+    app = opened(next(each for each in C.LESSONS if each.id == "explore-a-graph-with-sliders"))
+    page: Any = app.page
+    do(app, L.Tap("Dynamic Graph"))
+    assert run_of(app).session.step == 1
+    for value in (6.0, 2.0, 3.0):
+        app.move_slider("h", value)
+        page.run_tasks()
+    assert run_of(app).session.step == 2
+
+
+def test_a_digit_replaces_the_0_a_box_starts_with() -> None:
+    app = opened(next(e for e in C.LESSONS if e.id == "solve-numerically-with-numsolve"), Mode.TEST)
+    page: Any = app.page
+    do(app, Type("v^2=u^2+2a*s"))
+    do(app, Key("EXE"))
+    for label in ("2", "0"):
+        pressed = find_key(app, label)
+        assert pressed is not None
+        app.press(pressed)
+        page.run_tasks()
+    assert run_of(app).holds("box=v=20")
+    assert app.num.boxes["=v"].value == "20"
+
+
+@pytest.mark.parametrize(
+    ("check", "problem"),
+    [
+        ("verify=2", "takes a name"),
+        ("slider=a", "takes a name"),
+        ("row=4=7", ""),
+        ("modify=x^2", ""),
+    ],
+)
+def test_the_checker_reads_the_newer_checks(check: str, problem: str) -> None:
+    assert problem in C._check_problem(check)
+    assert bool(problem) == bool(C._check_problem(check))
 
 
 # ---- closing Tutorials gives the calculator back (Simon, 2026-12-05) ---------------------------

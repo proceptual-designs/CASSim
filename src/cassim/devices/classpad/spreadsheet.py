@@ -24,11 +24,14 @@ imports Flet or SymPy.
 
 from __future__ import annotations
 
-import contextlib
+import math
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from decimal import Decimal
+from fractions import Fraction
 
+from cassim.devices.classpad import statistics as stats
 from cassim.graph.scene import Align, Box, Fill, Label, Layer, Point, Scene, Segments, Shape, Stroke
 
 COLUMNS = 64  # A to BL (UG p. 219)
@@ -41,8 +44,9 @@ _REF = r"(\$?)([A-Z]{1,2})(\$?)([1-9][0-9]{0,2})"
 REFERENCE = re.compile(rf"(?<![A-Za-z0-9_]){_REF}(?![A-Za-z0-9_(])")
 RANGE = re.compile(rf"(?<![A-Za-z0-9_]){_REF}:{_REF}(?![A-Za-z0-9_(])")
 _NUMBER = re.compile(r"[+\-−]?(?:\d+\.?\d*|\.\d+)(?:ᴇ[+\-−]?\d+)?")
-# A reference pasted off the sheet: its column or row is `?` (check 5 AL5: `=?8`, `=?$1`)
-LOST = re.compile(r"(?<![A-Za-z0-9_\"])(?:\$?\?\$?[1-9][0-9]{0,2}|\$?[A-Z]{1,2}\$?\?)")
+# A reference pasted off the sheet: its column or row is `?` (check 5 AL5: `=?8`, `=?$1`);
+# one to a cell taken out is `??` (check 6 AX1)
+LOST = re.compile(r"(?<![A-Za-z0-9_\"])(?:\$?\?\$?[1-9][0-9]{0,2}|\$?[A-Z]{1,2}\$?\?|\?\?)")
 _STRING = re.compile(r'"[^"]*"')  # a quoted string: its `?` is text, not a lost reference
 
 
@@ -98,12 +102,17 @@ def cells_in(start: Key, end: Key) -> list[Key]:
 class Cell:
     """What was typed into a cell and its data type (`calc`: calculation, else text); `shown`
     and `value` are what the last recalculation made of it: the text drawn and the engine's
-    form for a formula that uses the cell (None for an empty or text cell)."""
+    form for a formula that uses the cell (None for an empty or text cell). `text` is what was
+    worked out, before it is shown in the column's width and the cell's Number Format (`style`)
+    or as a `fraction`."""
 
     entry: str = ""
     calc: bool = False
     shown: str = ""
     value: str | None = None
+    text: str = ""
+    style: str = ""  # Format ▸ Number Format, "" for System
+    fraction: bool = False  # the toolbar's fraction and decimal switch (check 6 AX3)
 
     @property
     def worked_out(self) -> bool:
@@ -113,22 +122,43 @@ class Cell:
     def settle(self) -> None:
         """A cell the engine does not work out: a number is a constant, the rest text."""
         entry = self.entry.strip()
-        self.shown = entry
-        self.value = entry.replace("−", "-") if _NUMBER.fullmatch(entry) else None
-        if self.value is not None and len(entry) > NUMBER_ROOM:  # 2.3ᴇ+10 (check 5 AL6)
-            with contextlib.suppress(ValueError):
-                self.shown = decimal(float(self.value.replace("ᴇ", "e").replace("−", "-")))
+        self.give(entry, entry.replace("−", "-") if _NUMBER.fullmatch(entry) else None)
+
+    def give(self, text: str, value: str | None, width: float | None = None) -> None:
+        """What the cell came to, shown in a column `width` wide (the default if None)."""
+        self.text, self.value = text, value
+        self.present(COLUMN_W if width is None else width)
+
+    def present(self, width: float) -> None:
+        room = number_room(width)
+        text = self.text
+        self.shown = (
+            text if self.value is None else styled(text, room, self.style, fraction=self.fraction)
+        )
 
     def to_dict(self) -> dict[str, object]:
         found: dict[str, object] = {"entry": self.entry}
         if self.calc:
             found["calc"] = True
+        if self.style:
+            found["format"] = self.style
+        if self.fraction:
+            found["fraction"] = True
         return found
 
 
 @dataclass
 class Spreadsheet:
     cells: dict[Key, Cell] = field(default_factory=dict)
+    widths: dict[int, float] = field(default_factory=dict)  # a column's, if not the default
+
+    def width(self, column: int) -> float:
+        return self.widths.get(column, COLUMN_W)
+
+    def present(self) -> None:
+        """Every cell shown again, after a width or a format changed."""
+        for (column, _), cell in self.cells.items():
+            cell.present(self.width(column))
 
     def cell(self, key: Key) -> Cell:
         return self.cells.get(key) or Cell()
@@ -139,7 +169,7 @@ class Spreadsheet:
         cell.entry = entry
         if calc is not None:
             cell.calc = calc
-        if not entry and not cell.calc:
+        if not entry and not cell.calc and not cell.style:
             self.cells.pop(key, None)
             return
         self.cells[key] = cell
@@ -228,9 +258,12 @@ class Spreadsheet:
         return "{" + ",".join(items) + "}"
 
     def to_dict(self) -> dict[str, object]:
-        return {
+        kept: dict[str, object] = {
             "cells": {cell_name(key): cell.to_dict() for key, cell in sorted(self.cells.items())}
         }
+        if self.widths:
+            kept["widths"] = {column_name(c): width for c, width in sorted(self.widths.items())}
+        return kept
 
     @classmethod
     def from_dict(cls, raw: object) -> Spreadsheet:
@@ -244,6 +277,21 @@ class Spreadsheet:
                 continue
             entry = kept.get("entry", "")
             sheet.put(key, str(entry), calc=bool(kept.get("calc", False)))
+            style = kept.get("format")
+            style = str(style) if style in NUMBER_FORMATS else ""
+            cell = sheet.cells.get(key)
+            if cell is None and (
+                style or kept.get("fraction") is True
+            ):  # an empty cell keeps the format given to it
+                cell = sheet.cells[key] = Cell()
+            if cell is not None:
+                cell.style = style
+                cell.fraction = kept.get("fraction") is True
+        widths = raw.get("widths") if isinstance(raw, dict) else None
+        for name, width in widths.items() if isinstance(widths, dict) else ():
+            column = column_index(str(name))
+            if column is not None and isinstance(width, (int, float)) and wide_enough(width):
+                sheet.widths[column] = float(width)
         return sheet
 
 
@@ -394,7 +442,13 @@ def iter_rows(sheet: Spreadsheet, column: int) -> Iterator[Cell]:
 
 ROW_H = 18.0  # px a row at a scale of 1
 COLUMN_W = 80.0  # px a column: the device's default Column Width (ClassPad check 5 AL6)
-NUMBER_ROOM = 7  # characters a number takes in a column 80 wide (0.33333, 2.3ᴇ+10; AL6)
+LEAST_W, MOST_W = 20.0, 400.0  # Column Width's limits (a guess: BB6)
+FIGURES = 10  # the most significant figures shown, in a wide column (check 6 AP9)
+SYSTEM, NORMAL_1, NORMAL_2 = "System", "Normal 1", "Normal 2"
+NUMBER_FORMATS = (  # Format ▸ Number Format's list (check 6 AX3)
+    SYSTEM, NORMAL_1, NORMAL_2,
+    *(f"Fix {n}" for n in range(10)), *(f"Sci {n}" for n in range(10)),
+)  # fmt: skip
 HEAD_W = 30.0  # px the row numbers' column
 
 
@@ -430,8 +484,10 @@ class SheetCursor:
         self.column = max(0, min(COLUMNS - 1, key[0]))
         self.row = max(0, min(ROWS - 1, key[1]))
 
-    def keep_in_view(self, columns: int, rows: int) -> None:
-        self.left = min(max(self.left, self.column - columns + 1), self.column)
+    def keep_in_view(self, sheet: Spreadsheet, width: float, rows: int, scale: float) -> None:
+        self.left = min(self.left, self.column)
+        while self.left + len(edges(sheet, self.left, width, scale)) - 1 <= self.column:
+            self.left += 1
         self.top = min(max(self.top, self.row - rows + 1), self.row)
 
     def selection_name(self) -> str:
@@ -439,41 +495,112 @@ class SheetCursor:
         return cell_name(start) if start == end else f"{cell_name(start)}:{cell_name(end)}"
 
 
-def shown_size(width: float, height: float, scale: float = 1.0) -> tuple[int, int]:
-    """How many whole columns and rows fit beside and under the heads."""
-    columns = max(1, int((width - HEAD_W * scale) // (COLUMN_W * scale)))
-    rows = max(1, int(height // (ROW_H * scale)) - 1)
-    return columns, rows
+def edges(sheet: Spreadsheet, left: int, width: float, scale: float = 1.0) -> list[float]:
+    """The left edges of the whole columns that fit beside the row numbers, from column `left`
+    (at least one), and the last one's right edge."""
+    found = [HEAD_W * scale]
+    for column in range(left, COLUMNS):
+        right = found[-1] + sheet.width(column) * scale
+        if right > width and len(found) > 1:
+            break
+        found.append(right)
+    return found
 
 
-def cell_at(cursor: SheetCursor, x: float, y: float, scale: float = 1.0) -> Key | None:
+def cell_at(
+    sheet: Spreadsheet, cursor: SheetCursor, x: float, y: float, scale: float = 1.0
+) -> Key | None:
     """The cell under a point of the grid, or None on the heads."""
-    column = int((x - HEAD_W * scale) // (COLUMN_W * scale))
     row = int(y // (ROW_H * scale)) - 1
     if x < HEAD_W * scale or row < 0:
         return None
-    key = (cursor.left + column, cursor.top + row)
+    column, right = cursor.left, (HEAD_W + sheet.width(cursor.left)) * scale
+    while x >= right and column < COLUMNS:
+        column += 1
+        right += sheet.width(column) * scale
+    key = (column, cursor.top + row)
     return key if key[0] < COLUMNS and key[1] < ROWS else None
 
 
-def decimal(value: float, room: int = NUMBER_ROOM) -> str:
+def wide_enough(width: float) -> bool:
+    return LEAST_W <= width <= MOST_W
+
+
+def number_room(width: float) -> int:
+    """The characters a number takes in a column: 7 in one 80 wide, 4 in one of 50 and 12 or
+    more in one of 140 (check 5 AL6; check 6 AP9)."""
+    return max(1, int((width - 8) // 10))
+
+
+def size_of(value: Fraction | float | None) -> float | Decimal | None:
+    """A number to be written: a Decimal for one past a float's range (`200!`), and None for
+    one that is not finite."""
+    if value is None:
+        return None
+    try:
+        return float(value) if math.isfinite(value) else None
+    except OverflowError:
+        exact = Fraction(value)
+        return Decimal(exact.numerator) / Decimal(exact.denominator)
+
+
+def styled(text: str, room: int, style: str = "", *, fraction: bool = False) -> str:
+    """A result as its cell shows it: a number that is not whole as a decimal (`7/3` as
+    2.33333) unless the cell shows fractions, a whole one too long for the column with `ᴇ`
+    (2.3ᴇ+10, check 5 AL6), one with a Number Format in it (Fix 2: 0.33, check 6 AX3) if it
+    fits, and anything else as it is. The cell keeps the exact value for its formulas."""
+    value = stats.number(text)
+    size = size_of(value)
+    if value is None or size is None or (fraction and "/" in text):
+        return text
+    kind, _, digits = style.partition(" ")
+    if kind == "Fix" and len(found := f"{size:.{digits}f}") <= room:
+        return found
+    if kind == "Sci" and len(found := _powered(size, int(digits) or FIGURES)) <= room:
+        return found
+    if style == NORMAL_1 and 0 < abs(value) < 0.01:  # noqa: PLR2004 (as Basic Format's)
+        return _with_power(size, room)
+    if value == int(value) and len(text) <= room and "ᴇ" not in text:
+        return text
+    return decimal(size, room)
+
+
+def needed(cell: Cell) -> float:
+    """The width that shows a cell whole: a number to `FIGURES` figures, or its text."""
+    if cell.value is None:
+        return max(LEAST_W, len(cell.text) * 8.0 + 6)
+    text = styled(cell.text, FIGURES + 4, cell.style, fraction=cell.fraction)
+    return max(LEAST_W, len(text) * 10.0 + 8)
+
+
+def decimal(value: float | Decimal, room: int = 7) -> str:
     """A worked-out number as a cell shows it: as many significant figures as fit in `room`
     characters (ClassPad check 5: `=mean(B1:B3)` of 2, 4, 1 shows 2.33333, a sum 10.3333 and
     `=1/3` 0.33333, AL6), else `ᴇ` with fewer (23456789012 shows 2.3ᴇ+10; the form of a
     negative power is [TBC])."""
-    for figures in range(6, 0, -1):
+    for figures in range(FIGURES, 0, -1):
         text = f"{value:.{figures}g}"
-        if "e" not in text and len(text) <= room:
+        if "e" not in text.lower() and len(text) <= room:
             return text
-    for figures in range(6, 0, -1):
-        mantissa, _, power = f"{value:.{figures - 1}e}".partition("e")
+    return _with_power(value, room)
+
+
+def _with_power(value: float | Decimal, room: int) -> str:
+    """As many figures as fit before a power of ten, with no 0s at the end."""
+    text = ""
+    for figures in range(FIGURES, 0, -1):
+        mantissa, _, power = _powered(value, figures).partition("ᴇ")
         if "." in mantissa:
             mantissa = mantissa.rstrip("0").rstrip(".")
-        exponent = int(power)
-        text = f"{mantissa}ᴇ{'+' if exponent >= 0 else '-'}{abs(exponent)}"
+        text = f"{mantissa}ᴇ{power}"
         if len(text) <= room:
             return text
     return text
+
+
+def _powered(value: float | Decimal, figures: int) -> str:
+    mantissa, _, power = f"{value:.{figures - 1}e}".lower().partition("e")
+    return f"{mantissa}ᴇ{int(power):+d}"
 
 
 def fitted(text: str, room: int) -> str:
@@ -485,17 +612,25 @@ def sheet_scene(sheet: Spreadsheet, cursor: SheetCursor, width: float, height: f
                 scale: float = 1.0) -> Scene:  # fmt: skip
     """The grid: the column letters and row numbers, the cells shown (text to the left, numbers
     to the right: UG p. 220), and the selection. Layers `grid`, `cells` and `cursor`."""
-    row_h, column_w, head_w = ROW_H * scale, COLUMN_W * scale, HEAD_W * scale
+    row_h, head_w = ROW_H * scale, HEAD_W * scale
     size = 12 * scale
-    columns, rows = shown_size(width, height, scale)
-    cursor.keep_in_view(columns, rows)
+    rows = max(1, int(height // row_h) - 1)
+    cursor.keep_in_view(sheet, width, rows, scale)
+    across = edges(sheet, cursor.left, width, scale)
+    columns = len(across) - 1
+
+    def edge(column: int) -> float:
+        """A column's left edge; past those shown, the grid's side it is on."""
+        at = column - cursor.left
+        return head_w if at < 0 else across[at] if at <= columns else width
+
     lines: list[Point] = [(0, row_h), (width, row_h), (head_w, 0), (head_w, height)]
     heads: list[Shape] = []
     for at in range(columns):
-        right = head_w + (at + 1) * column_w
+        right = across[at + 1]
         lines.extend([(right, 0), (right, height)])
         name = column_name(cursor.left + at) if cursor.left + at < COLUMNS else ""
-        heads.append(Label(right - column_w / 2, 2 * scale, name, size, "ink", Align.CENTRE))
+        heads.append(Label((across[at] + right) / 2, 2 * scale, name, size, "ink", Align.CENTRE))
     for at in range(rows):
         bottom = (at + 2) * row_h
         lines.extend([(0, bottom), (width, bottom)])
@@ -503,24 +638,24 @@ def sheet_scene(sheet: Spreadsheet, cursor: SheetCursor, width: float, height: f
         if number <= ROWS:
             heads.append(Label(head_w - 3 * scale, (at + 1) * row_h + 2 * scale, str(number),
                                size, "ink", Align.RIGHT))  # fmt: skip
-    room = max(1, int(column_w // (8 * scale)))  # 10 letters in 80 (check 5 AL6)
     cells: list[Shape] = []
     for (column, row), cell in sheet.cells.items():
         at_c, at_r = column - cursor.left, row - cursor.top
         if not (0 <= at_c < columns and 0 <= at_r < rows) or not cell.shown:
             continue
-        left = head_w + at_c * column_w
+        left, right = across[at_c], across[at_c + 1]
+        room = max(1, int(sheet.width(column) // 8))  # 10 letters in 80 (check 5 AL6)
         y = (at_r + 1) * row_h + 2 * scale
         text = fitted(cell.shown, room)
         if cell.value is not None or cell.shown in FAILED:
-            cells.append(Label(left + column_w - 3 * scale, y, text, size, "ink", Align.RIGHT))
+            cells.append(Label(right - 3 * scale, y, text, size, "ink", Align.RIGHT))
         else:
             cells.append(Label(left + 3 * scale, y, text, size, "ink"))
     marks: list[Shape] = []
     start, end = cursor.selection()
-    x0 = head_w + (start[0] - cursor.left) * column_w
+    x0 = edge(start[0])
     y0 = (start[1] - cursor.top + 1) * row_h
-    x1 = head_w + (end[0] - cursor.left + 1) * column_w
+    x1 = edge(end[0] + 1)
     y1 = (end[1] - cursor.top + 2) * row_h
     x0, y0 = max(x0, head_w), max(y0, row_h)
     x1, y1 = min(x1, width), min(y1, height)

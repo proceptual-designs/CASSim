@@ -388,7 +388,8 @@ def test_each_graph_kind_draws_from_its_series() -> None:
 def test_every_graph_has_one_number_on_each_axis() -> None:
     """ClassPad check 5 AM1: every graph type (Pie has no axes) writes one number on each
     axis: for A1:B4 = 1…4 and 2, 4, 7, 8, x 4 and y 5 (Line, Column, Scatter), y 4 and x 5
-    (Bar), x 4 and y 1 (Histogram); Box Whisker has its x number only."""
+    (Bar), y 1 (Histogram; its x is 6, not the device's 4, as our bars are wider: Simon's
+    choice, check 6 AP14); Box Whisker has its x number only."""
     data = [charts.Series("A", (1.0, 2.0, 3.0, 4.0)), charts.Series("B", (2.0, 4.0, 7.0, 8.0))]
     for kind in charts.KINDS:
         scene = charts.numbered(charts.plot(kind, data), 300, 200)
@@ -400,9 +401,13 @@ def test_every_graph_has_one_number_on_each_axis() -> None:
         labels = [s for s in numbers.shapes if isinstance(s, Label)]
         assert len(labels) == (1 if kind == charts.BOX else 2), kind  # boxes: x only
         texts = [s.text for s in labels]
-        seen = {charts.BAR: ["5", "4"], charts.HISTOGRAM: ["4", "1"]}.get(kind, ["4", "5"])
-        if kind != charts.BOX:  # the device's 8 on Box Whisker's x axis is not matched [TBC]
+        seen = {charts.BAR: ["5", "4"], charts.HISTOGRAM: ["6", "1"]}.get(kind, ["4", "5"])
+        if kind != charts.BOX:
             assert texts == seen, kind
+    eight = [charts.Series("A", tuple(float(n) for n in range(1, 9)))]
+    numbers = charts.numbered(charts.plot(charts.BOX, eight), 300, 200).layer("numbers")
+    assert numbers is not None
+    assert [s.text for s in numbers.shapes if isinstance(s, Label)] == ["8"]  # check 6 AP30
 
 
 def test_calc_works_on_the_selected_columns() -> None:
@@ -540,9 +545,8 @@ def test_a_tap_then_a_drag_in_a_formula_types_one_range() -> None:
     assert view.line.value == "=sum(A1:A3"
 
 
-def test_the_graph_menu_greys_the_stacked_forms() -> None:
-    """pp. 232-234: Line, Column and Bar each have Clustered, Stacked and 100% Stacked; the
-    stacked forms are not built, so greyed rather than hidden (SDD-15)."""
+def test_the_graph_menu_has_the_stacked_forms() -> None:
+    """pp. 232-234: Line, Column and Bar each have Clustered, Stacked and 100% Stacked."""
     from cassim.devices.classpad.ui.spreadsheet_view import MENUS  # noqa: PLC0415
 
     graph = dict(MENUS)["Graph"]
@@ -552,14 +556,14 @@ def test_the_graph_menu_greys_the_stacked_forms() -> None:
     ]  # fmt: skip
     for choice in graph[:3]:
         assert [(c.label, bool(c.action)) for c in choice.items] == [
-            ("Clustered", True), ("Stacked", False), ("100% Stacked", False),
+            ("Clustered", True), ("Stacked", True), ("100% Stacked", True),
         ]  # fmt: skip
 
 
 def test_the_list_commands_the_dialect_lacks_are_greyed() -> None:
     """SDD-15 (Simon, 2026-12-15: commands not built are greyed, not hidden). Calc ▸
     List-Statistics and List-Calculation type a command only when the ClassPad dialect has it,
-    as Main's Action menu does: Q1 typed `Q1(`, which came back unevaluated. The sheet's own
+    as Main's Action menu does. Quartile 1 is `Q₁(`, as on the device (check 6 AU6). The sheet's own
     Cell-Calculation functions all type."""
     from cassim.devices.classpad.menus import READY  # noqa: PLC0415
     from cassim.devices.classpad.ui.spreadsheet_view import MENUS  # noqa: PLC0415
@@ -571,9 +575,10 @@ def test_the_list_commands_the_dialect_lacks_are_greyed() -> None:
     ]  # fmt: skip
     for name in ("List-Statistics", "List-Calculation"):
         for item in calc[name]:
-            assert item.action == (f"insert:{item.label}(" if item.label in READY else "")
+            built = item.label in READY or item.label == "⊿list"
+            assert item.action == (f"insert:{item.label}(" if built else "")
     actions = {c.label: c.action for c in calc["List-Statistics"]}
-    assert (actions["mean"], actions["Q1"]) == ("insert:mean(", "")
+    assert (actions["mean"], actions["Q₁"]) == ("insert:mean(", "insert:Q₁(")
 
 
 def test_a_key_typed_on_a_selected_cell_replaces_its_entry() -> None:

@@ -129,7 +129,7 @@ def test_the_readout_and_trace() -> None:
 def test_the_menu_follows_the_guide_and_the_module_loads_no_sympy() -> None:
     assert [label for _, label, _ in gsolve.ITEMS] == [
         "Root", "Max", "Min", "fMax", "fMin", "y-Intercept", "Intersection", "y-Cal",
-        "x-Cal", "Inflection", "∫dx",
+        "x-Cal", "Inflection", "∫dx", "∫dx Root", "∫dx Intersection", "Distance", "π∫f(x)²dx",
     ]  # fmt: skip
     check = "import sys, cassim.devices.classpad.gsolve; print('sympy' in sys.modules)"
     done = subprocess.run([sys.executable, "-c", check], capture_output=True, text=True, check=True)

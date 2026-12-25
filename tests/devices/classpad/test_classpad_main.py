@@ -216,8 +216,10 @@ class FakeShell:
     def engine(self) -> None:
         return None  # the desktop: the engine runs in this process
 
-    def notice(self, title: str, message: str) -> None:
+    def notice(self, title: str, message: str, closed: Callable[[], None] | None = None) -> None:
         self.notices.append((title, message))
+        if closed is not None:  # one the app closes itself (`dialog_ok`)
+            self.page.show_dialog(ft.AlertDialog(on_dismiss=lambda _: closed()))
 
     def copy(self, text: str) -> None:
         self.clipboard = text
@@ -699,7 +701,7 @@ def test_action_inserts_a_command_at_the_caret() -> None:
     page: Any = app.page
     page.run_tasks()
     assert (app.entry.value, app.selection) == ("factor(x^2-1", (7, 7))
-    assert menu_item(app.action_menu, "Advanced", "laplace").disabled  # not built yet
+    assert menu_item(app.action_menu, "Command", "DispStat").disabled  # not built yet
 
 
 def test_placed_replaces_the_selection_or_goes_in_at_the_caret() -> None:
@@ -1481,7 +1483,7 @@ def test_the_analysis_menu_has_trace_and_g_solves_items() -> None:
     app = started()
     items: Any = app.analysis_menu.controls
     assert [item.content for item in items] == ["Trace", "Sketch", "G-Solve", "Modify"]
-    assert [bool(item.disabled) for item in items] == [False, False, False, True]
+    assert [bool(item.disabled) for item in items] == [False] * 4
     solve: Any = items[2]
     labels = [item.content for item in solve.controls]
     assert labels == [  # the emulator's order (check 2, row I1)
@@ -1492,8 +1494,8 @@ def test_the_analysis_menu_has_trace_and_g_solves_items() -> None:
     assert [item.content for item in cal.controls] == ["x-Cal", "y-Cal"]
     integral: Any = solve.controls[labels.index("Integral")]
     assert [item.content for item in integral.controls] == ["∫dx", "∫dx Root", "∫dx Intersection"]
-    assert [bool(item.disabled) for item in integral.controls] == [False, True, True]
-    assert solve.controls[labels.index("Distance")].disabled  # not built yet
+    assert [bool(item.disabled) for item in integral.controls] == [False, False, True]
+    assert not solve.controls[labels.index("Distance")].disabled
 
 
 def test_g_solve_root_shows_each_root_in_turn_and_esc_stops() -> None:

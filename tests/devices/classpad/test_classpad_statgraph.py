@@ -138,7 +138,7 @@ def test_a_histogram_counts_each_interval_from_hstart() -> None:
     graph = graphs.StatGraph(draw=True, kind=graphs.HISTOGRAM)
     drawn = graphs.gather([graph], data)
     interval = graphs.Interval(0, 2)
-    assert graphs._bins(drawn[0].xs, interval) == [(0, 2, 1), (2, 4, 3), (4, 6, 0), (6, 8, 1)]
+    assert graphs.bar_bins(drawn[0].xs, interval) == [(0, 2, 1), (2, 4, 3), (4, 6, 0), (6, 8, 1)]
     plot = graphs.Plot(drawn, {1: interval})
     found = shapes(plot.scene(300, 200))
     bars = [s for s in found if isinstance(s, Fill)]
@@ -148,15 +148,44 @@ def test_a_histogram_counts_each_interval_from_hstart() -> None:
     assert plot.window.y_min < 0 < plot.window.y_max
 
 
-def test_the_default_interval_starts_at_the_least_value() -> None:
-    """Check 5 AH4: Set Interval for list1 = 1…20 offers HStart 1 and HStep 2.12, which makes
-    nine bars of 3, 2, 2, 2, 2, 2, 2, 2, 3 (FR-STAT-005)."""
-    values = [float(v) for v in range(1, 21)]
+@pytest.mark.parametrize(
+    ("low", "high", "start", "step", "bars"),
+    [
+        (1, 10, 1, 1, 10),
+        (1, 20, 0, 2, 11),
+        (50, 79, 50, 5, 6),
+        (45, 96, 40, 10, 6),
+        (0, 1000, 0, 100, 11),
+    ],
+)
+def test_the_default_interval_is_a_round_step(
+    low: int, high: int, start: float, step: float, bars: int
+) -> None:
+    """CASSim's own rule, not the device's (Simon, 2026-12-25; check 6 AP14; FR-STAT-005)."""
+    values = [float(v) for v in range(low, high + 1)]
     interval = graphs.default_interval(values)
-    assert interval == graphs.Interval(1, 2.12)
-    assert [count for *_, count in graphs._bins(values, interval)] == [3, 2, 2, 2, 2, 2, 2, 2, 3]
-    assert graphs.default_interval([5.0]).step == 1.0
-    assert graphs.default_interval([1.0, 2.0, 2.0, 4.0]) == graphs.Interval(1, 0.75)
+    assert interval == graphs.Interval(start, step)
+    found = graphs.bar_bins(values, interval)
+    assert len(found) == bars
+    assert sum(count for *_, count in found) == len(values)
+
+
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        ([5.0], (5, 1)),
+        ([0.0, 3.0], (0, 1)),  # whole numbers: never less than 1
+        ([0.1, 0.4, 1.1], (0.1, 0.1)),  # a tenth of the range exactly, with no float slip
+        ([0.3, 2.3], (0.2, 0.2)),
+        ([-7.5, 42.5], (-10, 5)),
+        ([0.0001, 0.0002], (0.0001, 0.00001)),
+    ],
+)
+def test_the_default_interval_of_decimals(
+    values: list[float], expected: tuple[float, float]
+) -> None:
+    interval = graphs.default_interval(values)
+    assert (interval.start, interval.step) == pytest.approx(expected, rel=1e-12)
 
 
 def test_a_med_box_uses_the_school_quartiles_and_can_show_outliers() -> None:
@@ -399,11 +428,14 @@ def test_previous_reg_draws_the_last_regressions_curve_with_the_statgraphs() -> 
     assert plot.curve is not None
     assert plot.curve(10) == pytest.approx(21)
     assert plot.drawn[0].graph.kind == graphs.N_DIST
+    plot.scene(300, 200)
     app.stat.menu("graph_toggle:1")  # every StatGraph off: the curve alone
     app.stat.draw_graphs()
     assert isinstance(app.stat.plot, graphs.Plot)
     assert app.stat.plot.drawn == []
     assert app.stat.plot.curve is not None
+    assert plot.window is not None  # the N-dist graph's, kept (check 6 AP19)
+    assert app.stat.plot.window == plot.window
     app.stat.menu("previous_reg")
     labels = [getattr(c, "content", "") for c in app.stat.setgraph_menu.controls]
     assert "☐ Previous Reg" in labels

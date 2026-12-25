@@ -4,7 +4,7 @@ The editor's tabs, Recursive and Explicit, each have three lines: a tick box, th
 (`aₙ₊₁:` while empty, `aₙ₊₁=` once stored: check 4, P10) and its formula, and on Recursive
 the first terms under it (`a₀=0`). EXE stores the line the cursor is in and moves to the
 next box; a stored formula is ticked. The toolbar makes the table under the editor (the kind
-chosen in ◆, CASSim's stand-in for the toolbar button's ▾), opens Sequence Table Input, and
+chosen from the ▼ beside its button; check 6 AP43), opens Sequence Table Input, and
 draws the ticked lines' terms joined (Connect) or as points (G-Plot) where the editor was,
 in the View Window as it stands;
 Esc (or Computer view's Close graph) brings the editor back. The RUN window is Main, where
@@ -23,7 +23,7 @@ from cassim.app.scene_canvas import layer_shapes
 from cassim.core.compat.math_source import compile_many_source
 from cassim.device import engine
 from cassim.device.wizard import Field
-from cassim.devices.classpad import gsolve, number_table
+from cassim.devices.classpad import cobweb, gsolve, number_table
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import sequence_editor as model
 from cassim.devices.classpad.graph_table import Scales
@@ -55,10 +55,6 @@ def menu_bar(kind: model.Kind) -> tuple[tuple[str, tuple[Choice, ...]], ...]:
             term = f"{name}ₙ₊{'₁' if ahead == 1 else '₂'}"
             terms.append(Choice(term, f"insert:{term}" if usable else "", rule=name == "a"))
     terms.append(Choice("Explicit", items=tuple(Choice(f"{n}ₙE") for n in model.NAMES)))
-    tables = tuple(
-        Choice(label, f"table:{key}", rule=key == model.ARITHMETIC)
-        for key, label in model.TABLE_KINDS.items()
-    )
     return (
         ("Edit", (Choice("Clear All", "clear_all"),)),
         ("Type", tuple(Choice(k.label, f"kind:{at}") for at, k in enumerate(model.KINDS))),
@@ -66,15 +62,13 @@ def menu_bar(kind: model.Kind) -> tuple[tuple[str, tuple[Choice, ...]], ...]:
         (
             "◆",
             (
-                *tables,
                 Choice(
                     "Σdisplay",
-                    rule=True,
                     items=(Choice("On", "sigma:on"), Choice("Off", "sigma:off")),
                 ),
                 Choice("Set Sequence"),
                 Choice("Clear Sheet", "clear_sheet"),
-                Choice("Table to List", rule=True),
+                Choice("Table to List", "table_to_list", rule=True),
                 Choice("ReTable", "retable"),
                 Choice("Delete Table", "delete_table"),
                 Choice("Link"),
@@ -92,6 +86,7 @@ class SequenceView:
         self.editor = model.SequenceEditor()
         self.graph = model.SequenceGraph()
         self.graph_on = False  # the graph in place of the editor
+        self.cobweb: cobweb.Cobweb | None = None  # the graph is this cobweb diagram
         self.table_on = False  # the table made, under the editor
         self.table_active = False  # the table has the cursor keys (a tap on it)
         self.cursor = number_table.TableCursor()
@@ -173,11 +168,14 @@ class SequenceView:
             Tool(model.TABLE_INPUT, self.open_table_input, ft.Icons.TABLE_CHART),
             Tool("Connect graph", lambda: self.draw_graph(model.CONNECT), ft.Icons.SHOW_CHART),
             Tool("Plot graph", lambda: self.draw_graph(model.PLOT), ft.Icons.SCATTER_PLOT),
+            Tool("Cobweb diagram", self.draw_cobweb, ft.Icons.STAIRS),
             Tool(VIEW_WINDOW, self.open_view_window, ft.Icons.CROP_FREE),
             Tool("Main", lambda: self.host.show_app("main"), text="√α"),
         ]
         if self.graph_on:
             found.insert(5, Tool("Zoom Auto", self.zoom_auto, ft.Icons.FIT_SCREEN))
+            if self.cobweb is not None:  # as EXE, for a computer or a finger
+                found.insert(0, Tool("Next step", self.next_stroke, text="Step"))
             if not self.host.device:
                 found.append(Tool("Close graph", self.close_graph, ft.Icons.CLOSE))
         return found
@@ -265,7 +263,9 @@ class SequenceView:
             ]
         width, height = host.graph_size()
         if self.graph_on:
-            self._draw_graph(width, height)
+            # with no table under it, a graph on the device has the table's half too
+            alone = host.device and not self.table_on
+            self._draw_graph(width, height * (1.9 if alone else 1.0))
             self.upper.content = self.graph_stack
         else:
             self.upper.content = ft.Column([self.tabs, self.lines], spacing=0, expand=True)
@@ -304,8 +304,12 @@ class SequenceView:
 
     def _draw_graph(self, width: float, height: float) -> None:
         size = self.host.plan.px(12) if self.host.device else 13
-        points = self.editor.points(sigma=self.graph_sigma)
-        scene = self.graph.scene(points, width, height, label_size=size)
+        if self.cobweb is not None:
+            window, scales = self.graph.window, self.graph.scales
+            scene = self.cobweb.scene(window, scales, width, height, size)
+        else:
+            points = self.editor.points(sigma=self.graph_sigma)
+            scene = self.graph.scene(points, width, height, label_size=size)
         colours = self.host.graph_colours()
         self.graph_stack.controls = [
             cv.Canvas(shapes=layer_shapes(layer, colours), width=width, height=height)
@@ -420,6 +424,9 @@ class SequenceView:
         if action == kb.ESC and self.graph_on:
             self.close_graph()
             return True
+        if action == kb.EXE and self.graph_on and self.cobweb is not None:
+            self.next_stroke()
+            return True
         steps = {kb.UP: (-1, 0), kb.DOWN: (1, 0), kb.LEFT: (0, -1), kb.RIGHT: (0, 1)}
         if action in steps and self.table_on and self.table_active:
             down, across = steps[action]
@@ -466,6 +473,9 @@ class SequenceView:
         if name == "Escape" and self.graph_on:
             self.close_graph()
             return True
+        if name in {"Enter", "Numpad Enter"} and self.graph_on and self.cobweb is not None:
+            self.next_stroke()
+            return True
         steps = {
             "Arrow Up": (-1, 0),
             "Arrow Down": (1, 0),
@@ -490,6 +500,9 @@ class SequenceView:
             editor.kind = model.KINDS[int(rest)]
             editor.tab = model.RECURSIVE
             self._remake_menus()
+        elif action == "table_to_list":
+            self.table_to_list()
+            return
         elif verb == "table":
             editor.table = rest
             self.make_table()
@@ -515,6 +528,7 @@ class SequenceView:
                 if box_tab == tab:
                     box.value = "" if part == FORMULA else "0"
         self.table_on = self.graph_on = False
+        self.cobweb = None
 
     def _remake_menus(self) -> None:
         for menu, (_, choices) in zip(self.menus, menu_bar(self.editor.kind), strict=True):
@@ -539,6 +553,13 @@ class SequenceView:
         self.table_on, self.table_active = True, True
         self.cursor = number_table.TableCursor()
         self.host.refresh()
+
+    def table_to_list(self) -> object:
+        """◆ ▸ Table to List: the column the cursor is in, stored as a list (check 6 AX9)."""
+        table = self.editor.columns() if self.table_on else []
+        if self.cursor.column >= len(table):
+            return None
+        return self.host.open_save_list(table[self.cursor.column].values)
 
     def move_cursor(self, *, down: int = 0, across: int = 0) -> None:
         table = self.editor.columns()
@@ -618,13 +639,29 @@ class SequenceView:
         return computer_dialog(self.host, GRAPH_TYPE, fields, check)
 
     def _show_graph(self, style: str, *, sigma: bool) -> None:
-        self.graph.style, self.graph_sigma = style, sigma
+        self.graph.style, self.graph_sigma, self.cobweb = style, sigma, None
         self.graph_on = True
         self.table_on = True  # the graph is drawn from the table, which stays under it
         self.host.refresh()
 
+    def draw_cobweb(self) -> None:
+        """The cobweb diagram of the first ticked line, at its first term: each EXE draws a
+        stroke (check 6 AX8)."""
+        try:
+            self.cobweb = cobweb.cobweb_of(self.editor)
+        except ValueError as error:
+            self.host.shell.notice(gsolve.ERROR_TITLE, str(error))
+            return
+        self.graph_on = True
+        self.host.refresh()
+
+    def next_stroke(self) -> None:
+        if self.cobweb is not None:
+            self.cobweb.advance()
+            self.host.refresh()
+
     def close_graph(self) -> None:
-        self.graph_on = False
+        self.graph_on, self.cobweb = False, None
         self.host.refresh()
 
     def close_window(self) -> bool:
@@ -636,7 +673,10 @@ class SequenceView:
         return True
 
     def zoom_auto(self) -> None:
-        self.graph.fit(self.editor.points(sigma=self.graph_sigma))
+        if self.cobweb is not None:
+            self.graph.fit([(1, self.cobweb.to_fit())])
+        else:
+            self.graph.fit(self.editor.points(sigma=self.graph_sigma))
         self.host.refresh()
 
     def open_view_window(self) -> object:
@@ -693,6 +733,8 @@ class SequenceView:
         """A document's sequences: each formula compiled again, each first term worked out."""
         self.editor = editor = model.SequenceEditor.from_dict(raw)
         self.table_on = self.graph_on = self.table_active = False
+        self.cobweb = None
+        self.focus, self.fresh = (0, FORMULA), False  # Back in a lesson starts it here again
         self._remake_menus()
         for tab in model.TABS:
             for at, line in enumerate(editor.lines(tab)):

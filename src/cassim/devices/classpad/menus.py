@@ -19,7 +19,7 @@ An item whose command the ClassPad dialect does not know yet is greyed, keeping 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from cassim.device.wizard import Field, Wizard
 
@@ -53,7 +53,7 @@ class Item:
 
 # Labels that differ from the command typed: the product is drawn ∏ (book p. 18); the
 # quartiles and the list differences as the emulator writes them (check 2, G7e)
-_LABELS = {"Π": "∏", "Q1": "Q₁", "Q3": "Q₃", "ΔList": "⊿list"}
+_LABELS = {"Π": "∏", "ΔList": "⊿list"}
 
 
 def _c(name: str, text: str = "") -> Item:
@@ -94,7 +94,7 @@ _LIST = _menu(
         "Create",
         *_commands("seq augment fill subList shift rotate sortA sortD listToMat matToList"),
     ),
-    _menu("Statistics", *_commands("min max mean median mode Q1 Q3 percentile stdDev variance")),
+    _menu("Statistics", *_commands("min max mean median mode Q₁ Q₃ percentile stdDev variance")),
     _menu("Calculation", *_commands("dim sum prod cuml ΔList percent polyEval sequence sumSeq")),
 )
 _MATRIX = _menu(
@@ -204,6 +204,10 @@ READY = frozenset(
         "priceSell",  # the Financial app's formulas (2026-12-15; UG 11-4)
         "priceMargin",  # the Financial app's formulas (2026-12-15; UG 11-4)
         "dayCount",  # the Financial app's formulas (2026-12-15; UG 11-4)
+        "bondPriceDate",  # the Financial app's formulas (UG 11-4)
+        "bondYieldDate",  # the Financial app's formulas (UG 11-4)
+        "bondPriceTerm",  # the Financial app's formulas (UG 11-4)
+        "bondYieldTerm",  # the Financial app's formulas (UG 11-4)
         "ΔList",  # the Nspire's, filed under its own name since run 12 (AN8)
         "colDim",  # shared with the Nspire (2026-12-14; UG p. 74-75)
         "colNorm",  # shared with the Nspire (2026-12-14; UG p. 74-75)
@@ -288,6 +292,67 @@ READY = frozenset(
         "Π",
         "Σ",
         "∫",
+        # `dialect.action`, from ClassPad check 6 (2026-12-25)
+        *[
+            "rFactor",
+            "factorOut",
+            "collect",
+            "expToTrig",
+            "trigToExp",
+            "toDMS",
+            "laplace",
+            "invLaplace",
+            "invFourier",
+            "FFT",
+            "IFFT",
+            "rangeAppoint",
+            "denominator",
+            "numerator",
+            "compToRect",
+            "fill",
+            "subList",
+            "shift",
+            "rotate",
+            "listToMat",
+            "matToList",
+            "mode",
+            "Q₁",
+            "Q₃",
+            "percentile",
+            "prod",
+            "cuml",
+            "percent",
+            "sequence",
+            "ident",
+            "rank",
+            "LU",
+            "QR",
+            "swap",
+            "toRect",
+            "toSph",
+            "toCyl",
+            "rewrite",
+            "exchange",
+            "eliminate",
+            "andConnect",
+            "getRight",
+            "getLeft",
+            "arrange",
+            "replace",
+            "invert",
+            "chiPDf",
+            "chiCDf",
+            "geoPDf",
+            "geoCDf",
+            "hypergeoPDf",
+            "hypergeoCDf",
+            "invTCDf",
+            "invChiCDf",
+            "invFCDf",
+            "invBinomialCDf",
+            "invGeoCDf",
+            "invHypergeoCDf",
+        ],
     ]
 )
 
@@ -392,7 +457,7 @@ ANALYSIS = (  # Sketch and G-Solve open their items (`sketch.MENU`, `gsolve.MENU
     Choice("Trace", "trace"),
     Choice("Sketch", "sketch"),
     Choice("G-Solve", "gsolve"),
-    Choice("Modify"),
+    Choice("Modify", "modify"),
 )
 
 # Graph & Table's menu bar is that of its active window, after ⚙ (the user's guide, "Graph &
@@ -404,12 +469,14 @@ MORE = "◆"  # the menu at the end of the bar
 CLEAR_ALL = "Clear All"  # Edit's last item, and the title of the question it asks
 EDITOR_WINDOW, GRAPH_WINDOW, TABLE_WINDOW = "editor", "graph", "table"
 _INEQUALITIES = tuple(
-    Choice(f"{side}{sign}Type") for side in ("y", "x") for sign in (">", "<", "≥", "≤")
+    Choice(f"{side}{sign}Type", f"type:{side}{sign}")
+    for side in ("y", "x")
+    for sign in (">", "<", "≥", "≤")
 )
 # The Graph Editor's ▼ beside `y=`: a palette of the line types, three to a row, in the device's
-# order (check 3, O7). CASSim draws every type but `y◆`, which is greyed (check 4, P12)
+# order (check 3, O7); `y◆` shades between two functions (`shade`; check 6, AV8)
 GRAPH_TYPES = ("y=", "y>", "x>", "xt=", "y<", "x<", "r=", "y≥", "x≥", "x=", "y≤", "x≤", "y◆")
-BUILT_TYPES = frozenset(GRAPH_TYPES) - {"y◆"}
+BUILT_TYPES = frozenset(GRAPH_TYPES)
 GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
     EDITOR_WINDOW: (
         ("File", (Choice("Open Graph Memory"), Choice("Save Graph Memory"))),
@@ -426,19 +493,19 @@ GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
         (
             "Type",
             (
-                Choice("y=Type", "y_type"),
-                Choice("r=Type"),
-                Choice("ParamType"),
-                Choice("x=Type"),
+                Choice("y=Type", "type:y="),
+                Choice("r=Type", "type:r="),
+                Choice("ParamType", "type:xt="),
+                Choice("x=Type", "type:x="),
                 Choice("Inequality", items=_INEQUALITIES),
-                Choice("ShadeType"),
+                Choice("ShadeType", "type:y◆"),
             ),
         ),
         (
             MORE,
             (
-                Choice("Dynamic Graph"),
-                Choice("Draw Shade"),
+                Choice("Dynamic Graph", "dynamic"),
+                Choice("Draw Shade", "draw_shade"),
                 Choice("Built-In"),
                 Choice(
                     "Sheet", items=(Choice("Clear Sheet", "clear_editor"), Choice("Default Name"))
@@ -466,8 +533,8 @@ GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
                 Choice("Save Picture"),
                 Choice("Clear Picture"),
                 Choice("Fade I/O"),
-                Choice("Dynamic Graph"),
-                Choice("Draw Shade"),
+                Choice("Dynamic Graph", "dynamic"),
+                Choice("Draw Shade", "draw_shade"),
                 Choice("ReDraw", "redraw"),
             ),
         ),
@@ -488,7 +555,7 @@ GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
         (
             MORE,
             (
-                Choice("Table to List"),
+                Choice("Table to List", "table_to_list"),
                 Choice("ReTable", "retable"),
                 Choice("Delete Table", "delete_table"),
                 Choice("Link"),
@@ -808,6 +875,54 @@ _DIALOGS: dict[str, Wizard] = {
     "invPoissonCDf": _wizard(
         "invPoissonCDf", _numbers(("area", "prob", ""), _RATE), required=("area", "rate")
     ),
+}
+
+
+def _boxes(command: str, *labels: str, first: str = "Expression") -> Wizard:
+    """A dialog for a command whose arguments are all needed: `first`, which takes the
+    Interactive expression, then a box for each label. `Variable` starts as x."""
+    rest = tuple(Field(f"box{at}", label, "") for at, label in enumerate(labels, start=1))
+    rest = tuple(replace(f, default="x") if f.label == "Variable" else f for f in rest)
+    fields = (replace(_EXPRESSION, label=first), *rest)
+    return _wizard(command, fields, required=tuple(f.name for f in fields))
+
+
+def _chances(command: str, *labels: str) -> Wizard:
+    """A distribution's dialog: numbers only, all needed."""
+    fields = tuple(Field(f"box{at}", label, "") for at, label in enumerate(labels, start=1))
+    return _wizard(command, fields, required=tuple(f.name for f in fields))
+
+
+# The commands of check 6 that need more than an expression. rangeAppoint's boxes are the
+# device's (AU5); the other labels are ours, in the order of the arguments [TBC].
+_DIALOGS |= {
+    "rangeAppoint": _boxes("rangeAppoint", "Start", "End"),
+    "factorOut": _boxes("factorOut", "Factor"),
+    "collect": _boxes("collect", "Variable"),
+    "fourier": _boxes("fourier", "Variable", "Parameter"),
+    "laplace": _boxes("laplace", "Variable", "Parameter"),
+    "invLaplace": _boxes("invLaplace", "Variable", "Parameter"),
+    "invFourier": _boxes("invFourier", "Variable", "Parameter"),
+    "fill": _boxes("fill", "Number", first="Value"),
+    "matToList": _boxes("matToList", "Column", first="Matrix"),
+    "percentile": _boxes("percentile", "Percent", first="List"),
+    "swap": _boxes("swap", "Row 1", "Row 2", first="Matrix"),
+    "LU": _boxes("LU", "Lower", "Upper", first="Matrix"),
+    "QR": _boxes("QR", "Orthogonal", "Upper", first="Matrix"),
+    "eliminate": _boxes("eliminate", "Variable", "Equation 2", first="Equation 1"),
+    "andConnect": _boxes("andConnect", "Inequality 2", first="Inequality 1"),
+    "chiPDf": _chances("chiPDf", "x", "df"),
+    "chiCDf": _chances("chiCDf", "Lower", "Upper", "df"),
+    "geoPDf": _chances("geoPDf", "x", "pos"),
+    "geoCDf": _chances("geoCDf", "Lower", "Upper", "pos"),
+    "hypergeoPDf": _chances("hypergeoPDf", "x", "n", "M", "N"),
+    "hypergeoCDf": _chances("hypergeoCDf", "Lower", "Upper", "n", "M", "N"),
+    "invTCDf": _chances("invTCDf", "prob", "df"),
+    "invChiCDf": _chances("invChiCDf", "prob", "df"),
+    "invFCDf": _chances("invFCDf", "prob", "n:df", "d:df"),
+    "invBinomialCDf": _chances("invBinomialCDf", "prob", "Numtrial", "pos"),
+    "invGeoCDf": _chances("invGeoCDf", "prob", "pos"),
+    "invHypergeoCDf": _chances("invHypergeoCDf", "prob", "n", "M", "N"),
 }
 # The fields that take the Interactive expression: the dialogs with none (the distributions)
 # ignore it.

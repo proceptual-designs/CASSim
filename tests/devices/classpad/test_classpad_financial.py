@@ -272,9 +272,16 @@ def test_the_main_commands(line: str, value: float) -> None:
 
 
 def test_the_main_commands_are_ready_on_the_menu() -> None:
-    for name in ("simpInt", "cmpdN", "cashIRR", "amortSumPrn", "convNom", "dayCount"):
+    for name in (
+        "simpInt",
+        "cmpdN",
+        "cashIRR",
+        "amortSumPrn",
+        "convNom",
+        "dayCount",
+        "bondPriceDate",
+    ):
         assert name in READY
-    assert "bondPriceDate" not in READY
 
 
 def test_a_bad_argument_gives_an_error() -> None:

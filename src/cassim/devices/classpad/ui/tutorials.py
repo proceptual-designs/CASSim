@@ -48,18 +48,17 @@ from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
 from cassim.devices.classpad.entry import TEMPLATES
+from cassim.devices.classpad.statistics import box_text
+from cassim.devices.classpad.ui.box_view import BoxView
+from cassim.devices.classpad.ui.eactivity_view import EActivityView
+from cassim.devices.classpad.ui.verify_view import VerifyView
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from cassim.devices.classpad import menus
-    from cassim.devices.classpad.ui.app import ClassPadApp
-    from cassim.devices.classpad.ui.financial_view import FinancialView
-    from cassim.devices.classpad.ui.sequence_view import SequenceView
-    from cassim.devices.classpad.ui.spreadsheet_view import SpreadsheetView
-    from cassim.devices.classpad.ui.statistics_view import StatisticsView
-
-    type OtherView = StatisticsView | SequenceView | SpreadsheetView | FinancialView
+    from cassim.devices.classpad.ui.app import ClassPadApp, OtherView
+    from cassim.devices.classpad.ui.eactivity_view import NotesView
 
 PROGRESS_KEY = "tutorials"  # under the ClassPad's own storage prefix
 BESIDE_MIN = 760  # px of window width from which the panel sits beside the device
@@ -151,7 +150,19 @@ def typing_key(  # noqa: PLR0913 (what the screen shows, all of it)
 # The applications, by `ClassPadApp.app_name` (`ui.app.MAIN_APP`, `GRAPH_APP`), and those
 # with a view of their own (`ClassPadApp._other_view`), as `Start.pages` names them
 MAIN, GRAPH = "main", "graph"
-OTHERS = frozenset({"statistics", "financial", "sequence", "spreadsheet"})
+OTHERS = frozenset(
+    {
+        "statistics",
+        "financial",
+        "sequence",
+        "spreadsheet",
+        "numsolve",
+        "diffeq",
+        "verify",
+        "conics",
+        "eactivity",
+    }
+)
 # The icon panel's keys that leave another application: refused unless the step wants them
 _LEAVES = frozenset({kb.MENU, kb.MAIN, kb.SETTINGS})
 # A dialog's buttons that go ahead as OK does (a wizard's Next >>)
@@ -520,6 +531,10 @@ class LessonRun:
             "box": self._box,
             "term": self._term,
             "sheet": self._sheet,
+            "slider": self._slider,
+            "modify": self._modified,
+            "verify": self._verified,
+            "row": self._row,
         }
         if name in others:
             return others[name](value)
@@ -532,6 +547,43 @@ class LessonRun:
 
     def _view(self) -> OtherView | None:
         return self.app._other_view()
+
+    def _inner(self) -> OtherView | NotesView | None:
+        """The application showing, or the one in the strip open on an eActivity page."""
+        view = self._view()
+        if isinstance(view, EActivityView) and view.strip is not None:
+            return view.strip
+        return view
+
+    def _slider(self, value: str) -> bool:
+        """`a=2`: Dynamic Graph's bar for a is at 2."""
+        name, _, wanted = value.partition("=")
+        found = next((s for s in self.app.sliders if s.name == name.strip()), None)
+        return found is not None and to_places(repr(found.value), wanted)
+
+    def _modified(self, value: str) -> bool:
+        """`x^2-3`: the formula as Modify has changed it."""
+        analysis = self.app.analysis
+        edit = analysis.edit if analysis is not None else None
+        return edit is not None and same_entry(edit.text, value)
+
+    def _verified(self, value: str) -> bool:
+        """`2=right`: Verify's mark on its line 2 (`right`, `wrong` or `unsure`)."""
+        line, _, mark = value.partition("=")
+        view = self._inner()
+        if not isinstance(view, VerifyView) or not line.strip().isdecimal():
+            return False
+        found = view.verdicts.get(int(line) - 1)
+        return found is not None and found.mark == mark.strip()
+
+    def _row(self, value: str) -> bool:
+        """`3=7`: the result of row 3 on the eActivity page, or its error."""
+        at, _, wanted = value.partition("=")
+        rows = self.app.eact.page.rows
+        if self.app.app_name != "eactivity" or not at.strip().isdecimal():
+            return False
+        result = rows[int(at) - 1].result if 1 <= int(at) <= len(rows) else None
+        return result is not None and self.same_value(result.error or result.text, wanted)
 
     def _list(self, name: str) -> str:
         """A Stat Editor list's items as `{1,2,3}`, as the engine keeps them."""
@@ -558,14 +610,22 @@ class LessonRun:
             drawn = getattr(plot, "drawn", None) or []
             return any(item.graph.kind == wanted for item in drawn)
         if app.app_name == "sequence":
+            if app.seq.cobweb is not None:
+                return app.seq.graph_on and wanted == "cobweb"
             return app.seq.graph_on and app.seq.graph.style == wanted
         if app.app_name == "spreadsheet":
             return app.sheet.plot is not None and app.sheet.kind == wanted
-        return False
+        view = self._inner()
+        return isinstance(view, BoxView) and view.lesson_plot() == wanted
 
     def _box(self, value: str) -> bool:
-        """`PMT=-1876.04`: a box on the Financial page showing, to the places written."""
+        """`PMT=-1876.04`: a box on the Financial page showing, or of an application of boxes
+        (NumSolve's `x=16.8`), to the places written."""
         name, _, wanted = value.partition("=")
+        view = self._inner()
+        if isinstance(view, BoxView):
+            boxes = {view.label(each): box.value or "" for each, box in view.boxes.items()}
+            return to_places(boxes.get(name.strip(), ""), wanted)
         page = self.app.fin.book.page
         return page is not None and to_places(page.values.get(name.strip(), ""), wanted)
 
@@ -604,7 +664,14 @@ class LessonRun:
         return number_table.full_text(values[cursor.row]) if cursor.row < len(values) else ""
 
     def _readout(self) -> str:
-        """The line under the graph while G-Solve shows an answer ("" when none shows)."""
+        """The line under the graph while G-Solve shows an answer ("" when none shows), Conics'
+        and DiffEq-Graph's own, or the cobweb diagram's pointer."""
+        view = self._inner()
+        if isinstance(view, BoxView):
+            return view.lesson_readout()
+        if self.app.app_name == "sequence" and self.app.seq.cobweb is not None:
+            x, y = self.app.seq.cobweb.path()[-1]
+            return f"xc={box_text(x)} yc={box_text(y)}"
         analysis = self.app.analysis
         if analysis is None or not analysis.found:
             return ""
@@ -636,10 +703,12 @@ class LessonRun:
                     msg = f"no key labelled {label!r} on {tab}"
                     raise LookupError(msg)
                 app.press(key)
+            case Menu(path) if app.app_name in OTHERS:  # Conics has an Analysis of its own
+                app.choose_other(path)
+            case Menu(lessons.MODIFY_PATH):
+                app.choose_modify()
             case Menu(path) if path[:1] == (lessons.ANALYSIS,):
                 app.choose_gsolve(lessons.graph_action(path))
-            case Menu(path) if app.app_name in OTHERS:
-                app.choose_other(path)
             case Menu(path):
                 app.insert_command(lessons.menu_item(path))
             case Type(text) if (view := self._view()) is not None:
@@ -791,7 +860,8 @@ class Tutorials:
             case Soft(tab, label):
                 return f"{tab} ▸ {label}"
             case Fill(name, text):
-                return f"{field_name(name)}: {text}"
+                # a Conics form is cut short: the step says all of it
+                return panel.short_label(f"{field_name(name)}: {text}")
             case _:
                 return str(target.act)
 
@@ -939,6 +1009,15 @@ class Tutorials:
         stat.regression = stat.previous_reg = False
         sheet.report, sheet.plot, sheet.kind = None, None, ""
         app.show_app(_first_app(lesson.start.pages))
+        # The window the first act is in (the challenge's, in Test me): its menus and buttons
+        # show. Set here, since Back and Restart open Graph & Table over itself, which would
+        # leave the last step's
+        first = lesson.steps[0].do[0]
+        if self.shown.progress.mode is Mode.TEST and lesson.challenge.answer:
+            first = lesson.challenge.answer[0]
+        app.editor_focused = app.app_name == GRAPH and not (
+            graphs and isinstance(first, Menu | Tap)
+        )
         self.run = LessonRun(app, lesson, self.shown.progress.mode)
         self.shown.session = self.run.session
         self.run.session.on_act = self._acted
@@ -1025,14 +1104,24 @@ class Tutorials:
         new = self.run
         assert new is not None
         app.gate = None  # the replay is not the student's: nothing is judged
+        await self._settled()  # the application reads its lists as it opens
         for act in todo:
-            if act == Key(lessons.EXE) and app.app_name not in OTHERS:
+            asks = app.app_name == GRAPH and app.analysis is not None  # G-Solve's EXE
+            if act == Key(lessons.EXE) and app.app_name not in OTHERS and not asks:
                 await app.exe_now()
             else:  # another application's EXE is its own (it stores a cell, a box, a rule)
                 new.perform(act)
+                await self._settled()
         app.gate = new
         new.session.step, new.session.done_acts, new.session.hint = step, 0, ""
         app.refresh()
+
+    async def _settled(self) -> None:
+        """What the last act started (a cell stored, a graph drawn) begins, and is waited for."""
+        app = self.app
+        await asyncio.sleep(0.02)
+        while app.busy or app.calculator.busy:
+            await asyncio.sleep(0.02)
 
     def restart(self) -> None:
         run = self.run

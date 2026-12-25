@@ -277,6 +277,16 @@ Where a route is CASSim's reading and not yet the emulator's: Solve simultaneous
 
 Where a route is CASSim's reading and not yet the emulator's: the Main key does nothing while Stat Calculation's results show (CASSim's Stat Editor takes every key then), so the least-squares lesson closes them with EXE first; the Financial menu window's list and a page's buttons are judged; Amortization's boxes start empty [TBC]; dates are typed month first, the Financial Format's default; the Sequence sums use the a₁ type, as Σ on the Explicit tab starts at n = 0 in CASSim [TBC]; a Spreadsheet cell's check is the cell as shown, to six figures. The routes are rows CT53 to CT64 of `classpad-tutorials-check.md`.
 
+**Built (2026-12-25), twelve lessons for what emulator check 6 brought,** 66 in all: NumSolve (a starting speed from v² = u² + 2as), Verify (a sign mistake found and put right), Dynamic Graph's sliders, Modify, Conics (a circle's centre and radius; a hyperbola's vertices and asymptotes), G-Solve's area between two graphs and volume of revolution, DiffEq-Graph (a logistic slope field and one solution), a residual plot in Statistics, the cobweb diagram in Sequence, and an eActivity page. Not given a lesson: bonds, ANOVA and the χ² tests, which are outside the VCE courses, and CSV files, which a lesson cannot pick.
+
+- **Start** may name `numsolve`, `diffeq`, `verify`, `conics` or `eactivity`. A graph lesson opens with the window active that its first step uses, so that its menu or button is on the screen.
+- **Boxes** of these applications are filled by the letter in front of them (`Fill("u", "10")`), as a Financial page's are (`BoxView.label`). An answer in a dialog of its own (NumSolve's Result) is closed by `Tap("OK")`.
+- **Sliders** are free, as typing is: a step reads the value the bar stops at. `Tap("a ▶")` is one step of a bar.
+- **Checks:** `slider=a=2`, `modify=x^2-3`, `verify=2=right`, `row=3=7`; `box`, `plot` and `readout` read these applications too, and the strip open on an eActivity page.
+- **Back** now waits for each act's work before the next, and for the application to finish opening; it used to lose the first cell of a Statistics lesson, leave Sequence's cursor in the last box used, and pan the graph where ▼ should have changed line. `test_show_me_then_back_work_outside_main` plays every lesson outside Main this way.
+
+The routes have not been played on the emulator (rows CT65 to CT76 of `classpad-tutorials-check.md`).
+
 ### 8.2a Pseudocode & Python (Simon, 2026-12-18)
 
 **Built (2026-12-19), a first slice:** two Getting started lessons (`devices/pseudocode/lessons.py`): Trace a loop (load an example, run it, step through the trace and back, and see it in the horizontal layout) and Write an algorithm, then see it in Python (type five lines, run them, translate to Python and back). The run and panel are `devices/pseudocode/ui/tutorials.py`, on the shared model and panel unchanged.

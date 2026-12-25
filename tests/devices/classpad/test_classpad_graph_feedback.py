@@ -114,7 +114,7 @@ def test_each_graph_and_table_window_has_its_own_menus_and_buttons() -> None:
     assert app.active_window == "graph"
     assert menu_labels(app, device_bar(app)[1:]) == ["Edit", "Zoom", "Analysis", "◆"]
     tools = device_tools(app)
-    assert tools[:4] == ["Graph Editor", "Dynamic Graph (not built yet)", "Table", "View Window"]
+    assert tools[:4] == ["Graph Editor", "Dynamic Graph", "Table", "View Window"]
     assert tools[-1] == "More buttons"  # ▶: the second page
     app._turn_toolbar()
     assert device_tools(app)[:7] == [
@@ -133,13 +133,16 @@ def test_each_graph_and_table_window_has_its_own_menus_and_buttons() -> None:
     assert menu_labels(app, bar[3:]) == ["File", "Edit", "Type", "◆"]
 
 
-def test_the_graph_editors_type_menu_greys_what_is_not_built() -> None:
+def test_the_graph_editors_type_menu_changes_the_line_type() -> None:
     app = started()
     app.show_app("graph")
     type_menu: Any = app.window_menus["editor"][2]
     items = {item.content: item for item in type_menu.controls}
     assert not items["y=Type"].disabled
-    assert items["r=Type"].disabled
+    assert not items["r=Type"].disabled
+    items["r=Type"].on_click(None)
+    assert app.graph_kind == "r="
+    assert not items["ShadeType"].disabled
     inequality = items["Inequality"]
     assert [i.content for i in inequality.controls][:4] == ["y>Type", "y<Type", "y≥Type", "y≤Type"]
 

@@ -242,6 +242,7 @@ class App:
     draining = False  # running the keys typed while the engine worked
     landscape: bool | None = None  # the window's shape at the last resize
     key_last: tuple[str | None, float] = (None, 0.0)  # the last key the page reported, and when
+    key_since = 0.0  # when the first of its repeats came
     settle_at = 0.0  # graphs are drawn rough until this time (`rough_for_now`)
 
     def __init__(self, shell: Shell, state: AppState, runner: Runner | None = None) -> None:
@@ -851,7 +852,9 @@ class App:
         started = time.monotonic()
         await asyncio.sleep(REPEAT_DELAY)
         while self.pad_hold == name and self.pad_hold_generation == generation and not self.busy:
+            self.state.held = time.monotonic() - started
             self.press(name)
+            self.state.held = 0.0
             await asyncio.sleep(repeat_interval(time.monotonic() - started))
 
     def press_cassim(self) -> None:
@@ -994,7 +997,9 @@ class App:
             self.releases_unheard = True
         while self.arrow_event is event:
             if not self.busy:  # a held arrow does not pile up keys while the engine works
+                self.state.held = time.monotonic() - started
                 await self._handle_key(event)
+                self.state.held = 0.0
             await asyncio.sleep(repeat_interval(time.monotonic() - started))
 
     def show_wizard(self, wizard: Wizard) -> None:
@@ -1007,6 +1012,8 @@ class App:
         (last, at), now = self.key_last, time.monotonic()
         self.key_last = (key, now)
         repeated = last == key and now - at < NATIVE_REPEAT
+        if not repeated:
+            self.key_since = now
         if key in ARROW_KEYS and self.releases_unheard and self.busy and repeated:
             return  # the keyboard's own repeats do not pile up while the engine works
         if key in ARROW_KEYS and not self.releases_unheard:
@@ -1015,7 +1022,9 @@ class App:
             self.arrow_event = e
         elif self.arrow_event is not None:
             self.arrow_event = None
+        self.state.held = now - self.key_since  # the keyboard's own repeats
         await self._handle_key(e)
+        self.state.held = 0.0
         if self.arrow_event is e:
             self.page.run_task(self.repeat_arrow, e)
 

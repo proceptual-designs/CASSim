@@ -170,6 +170,22 @@ class StatEditor:
         return None
 
 
+def is_name(name: str) -> bool:
+    """Whether a list may have this name."""
+    return _NAME.match(name) is not None
+
+
+def number_texts(values: Sequence[float]) -> list[str]:
+    """Worked-out numbers as entries that keep every digit: `3`, `0.1`, `1.5ᴇ-7`."""
+    found = []
+    for value in values:
+        whole = value == int(value) and abs(value) < 1e15  # noqa: PLR2004
+        mantissa, _, power = repr(float(value)).partition("e")
+        text = f"{mantissa}ᴇ{int(power)}" if power else mantissa
+        found.append(str(int(value)) if whole else text)
+    return found
+
+
 def list_text(items: Sequence[str]) -> str:
     """A column as a list for the engine: `{1,1/3,5/2}`. A decimal typed in a cell stays a
     decimal even in Standard, where Main makes `1.5` 3/2 (check 5 AG6), so it is stored as
@@ -299,7 +315,18 @@ class Report:
     curve: Callable[[float], float] | None = field(default=None, compare=False)  # drawn
 
 
+_COEFFICIENT = re.compile(r"(?<![^\W_])[a-h](?![^\W_])")  # a letter on its own: not ln's or sin's
+
+
+def fitted(report: Report) -> str:
+    """A regression's model with its values, as Trace shows it: `y=0.6·x+2.2` (check 6 AW5)."""
+    values = dict(report.rows)
+    written = _COEFFICIENT.sub(lambda m: values.get(m[0], m[0]), report.formula)
+    return written.replace("+-", "-")
+
+
 ONE_VARIABLE, TWO_VARIABLE = "One-Variable", "Two-Variable"
+RESIDUAL = "residual"  # the list Copy Residual's On keeps
 # Calc ▸ Regression, in the device's order (How Do I p. 144; UG p. 133): the command, the
 # model shown, the coefficient letters, whether r is shown, and whether r² is
 _Model = tuple[str, str, bool, bool]
@@ -587,7 +614,9 @@ def calc_fields(editor: StatEditor, command: str) -> tuple[Field, ...]:
     if command in REGRESSIONS:
         lines = tuple((f"y{n}", f"y{n}") for n in range(1, 21))
         found.append(Field("copy", "Copy Formula", "Off", choices=(("Off", "Off"), *lines)))
-        found.append(Field("residual", "Copy Residual", "Off", choices=(("Off", "Off"),)))
+        kept = tuple((name, name) for name in LISTS[2:])  # On, then list3 on (check 6 AW6)
+        choices = (("Off", "Off"), ("On", "On"), *kept)
+        found.append(Field("residual", "Copy Residual", "Off", choices=choices))
     return tuple(found)
 
 
@@ -597,6 +626,8 @@ def calculate(editor: StatEditor, command: str, values: dict[str, str]) -> Repor
     xs = _column(editor, values["xlist"])
     frequency = values.get("freq", FREQ_ONE)
     weights = None if frequency == FREQ_ONE else _column(editor, frequency)
+    if values.get("residual", "Off") in (values["xlist"], values.get("ylist"), frequency):
+        raise ValueError("Copy Residual: choose a list the data are not in")
     if command == ONE_VARIABLE:
         report = one_variable(expanded(xs, weights))
     else:
@@ -612,6 +643,21 @@ def calculate(editor: StatEditor, command: str, values: dict[str, str]) -> Repor
             report = regression(command, xs, ys, values.get("form", ""))
     editor.last = report
     return report
+
+
+def residuals(
+    editor: StatEditor, report: Report, values: dict[str, str]
+) -> tuple[str, list[str]] | None:
+    """Copy Residual: the list to keep them in, and each y less the fitted one (check 6 AW6);
+    None with the box Off. On keeps them as `residual`, which no column shows (a guess)."""
+    target = values.get("residual", "Off")
+    if report.curve is None or target == "Off":
+        return None
+    xs, ys = (list(map(float, _column(editor, values[key]))) for key in ("xlist", "ylist"))
+    # a fit is good to about 15 digits, so what is past the 12th of the greatest y is dropped
+    places = 11 - math.floor(math.log10(max(map(abs, ys)) or 1))
+    left = [round(y - report.curve(x), places) or 0.0 for x, y in zip(xs, ys, strict=True)]
+    return RESIDUAL if target == "On" else target, [f"{Decimal(repr(v)):f}" for v in left]
 
 
 def _column(editor: StatEditor, name: str) -> list[Fraction]:

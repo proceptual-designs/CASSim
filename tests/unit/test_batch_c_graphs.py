@@ -2,6 +2,7 @@
 FR-GRAPH-003, FR-GRAPH-005, FR-GRAPH-008)."""
 
 import json
+from collections.abc import Callable
 
 import pytest
 
@@ -163,6 +164,60 @@ def test_a_sheets_table_has_functions_still_being_compiled() -> None:
     assert table.table is not None
     assert table.table.columns == ["f1"]
     assert compiled is not None
+
+
+def _plotting(kind: str, *typed: str) -> tuple[Graphs, Callable[[], None]]:
+    """A page whose graph the engine has not answered about yet, and what brings the answer."""
+    remote, engine = RemoteSession(0), EngineCore()
+    graphs = Graphs(remote)
+    if kind != "function":
+        graphs.open_kind(kind)
+    graphs.submit(graphs.active_index, *typed)
+
+    def answer() -> None:
+        sent = remote.take()
+        remote.accept(sent, engine.apply(0, json.loads(json.dumps(sent))))
+        graphs.update()
+
+    return graphs, answer
+
+
+@pytest.mark.parametrize(
+    ("kind", "typed"), [("function", ("x^2",)), ("polar", ("2",)), ("relation", ("x^2+y^2=4",))]
+)
+def test_a_trace_chosen_while_the_graph_is_plotted_starts_when_it_is_there(
+    kind: str, typed: tuple[str, ...]
+) -> None:
+    """FR-GRAPH-002: on a slow computer the menu is quicker than the engine (Simon, 2026-12-25)."""
+    graphs, answer = _plotting(kind, *typed)
+    graph_tools.perform(graphs, "tool:trace")
+    graphs.update()  # no answer yet
+    assert graphs.tools.tool is None
+    assert graph_tools.key(graphs, Binding("right"))  # not the entry line's
+    answer()
+    assert graphs.tools.tool is graph_tools.Tool.TRACE
+    assert graphs.tools.trace_at is not None
+    assert graphs.tools.waiting is None
+
+
+@pytest.mark.parametrize("key", [Binding("escape"), Binding("insert", "2")], ids=lambda x: x.action)
+def test_a_waiting_trace_is_given_up_for_another_key(key: Binding) -> None:
+    graphs, answer = _plotting("function", "x^2")
+    graph_tools.perform(graphs, "tool:trace")
+    assert graph_tools.key(graphs, key) == (key.action == "escape")
+    answer()
+    assert graphs.tools.tool is None
+
+
+def test_a_trace_does_not_wait_for_a_graph_that_fails_or_for_none() -> None:
+    graphs, answer = _plotting("function", "[1,2]")
+    graph_tools.perform(graphs, "tool:trace")
+    answer()
+    assert graphs.functions[0].compiled is None
+    assert graphs.tools.waiting is None  # and does not start by itself later
+    empty = Graphs(RemoteSession(0))
+    graph_tools.perform(empty, "tool:trace")
+    assert empty.tools.waiting is None
 
 
 def test_a_page_not_shown_takes_its_functions() -> None:

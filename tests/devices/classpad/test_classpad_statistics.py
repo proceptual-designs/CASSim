@@ -634,8 +634,9 @@ def test_insert_cell_delete_column_and_close_list() -> None:
     assert app.area.pairs[-1].text == "{1,Undefined,2,3}"  # the variable is kept
     app.show_app(STAT_APP)
     run(app)
-    app.stat.tap(0, 0)
-    type_cell(app, "7")  # nothing to type into
+    app.stat.tap(0, 0)  # a closed column has no cells: the name box (check 6 AP12)
+    assert app.stat.editor.row == NAME
+    type_cell(app, "7")  # not a name
     assert app.stat.editor.names[0] == ""
     app.stat.tap(0, NAME)
     type_cell(app, "list1")

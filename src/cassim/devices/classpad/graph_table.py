@@ -16,7 +16,8 @@ A line's type (the ▼ beside `y=`; check 4, P12) changes its label and what it 
 polar graph in θ from tθ min to tθ max, `xt=` a parametric one (with its `yt` in `expression2`)
 over the same range, `x=` x as a function of y, and `y>` `y<` `y≥` `y≤` the region above or below
 y = f(x), shaded pale in the line's colour with the boundary dotted for a strict one. Still to
-come: the other sheets and `y◆`. The x inequalities shade right or left of x = f(y).
+come: the other sheets. `y◆` shades between two functions (`shade`).
+The x inequalities shade right or left of x = f(y).
 Nothing here imports Flet.
 """
 
@@ -104,10 +105,14 @@ GRID_OFF, GRID_DOTS, GRID_LINE = "off", "on", "line"
 # Graph Format's Inequality Plot: Union shades each inequality's region (the device's start,
 # check 3, O13); Intersection shades only where every drawn inequality holds (user's guide p. 99)
 UNION, INTERSECTION = "union", "intersection"
-# Numbers on an axis before only the end ones are written: at x −20…20 (scale 1) the device
-# writes −18 and 18 only, two marks in from each end (check 5 P26; the limit is a guess)
+# Numbers on an axis before only the end ones are written, at x −10…10 for one (check 6 AP39;
+# the limit between that and the default window's 14 is a guess)
 _MOST_NUMBERS = 16
-_END_NUMBER = 2  # marks in from the axis's end
+# The end ones are the outermost with room on the screen: how far in from the axis's low and
+# high ends they must be, as parts of its length. They fit every window seen: x ±10 writes −9
+# and 9, ±20 −18 and 18, ±30 −27 and 28, and y ±20 −18 and 19 (check 5 P26, check 6 AP39)
+_ROOM_ACROSS = (0.04, 0.03)
+_ROOM_UP = (0.04, 0.02)
 _GRID_WIDTH = 2.0  # px: a grid line's width and a grid dot's side, about 2 dots (check 4, P13)
 GRID_COLOUR = "graph_grid"  # the scene colour of the grid: cyan, as the device draws it (P13)
 
@@ -124,7 +129,7 @@ class GraphFormat:
 
 
 START_FORMAT = GraphFormat()  # as the device starts
-_PLAIN = GraphFormat(labels=False, axes=AXES_ON, grid=GRID_OFF)  # axes and their marks only
+PLAIN_FORMAT = GraphFormat(labels=False, axes=AXES_ON, grid=GRID_OFF)  # axes and their marks only
 
 
 @dataclass(frozen=True)
@@ -147,16 +152,22 @@ DEFAULT_SCALES = Scales()
 # inequality (check 4, P12)
 Y_TYPE, POLAR, PARAMETRIC, X_TYPE = "y=", "r=", "xt=", "x="
 INEQUALITIES = ("y>", "y<", "y≥", "y≤", "x>", "x<", "x≥", "x≤")
+SHADE = "y◆"  # the region between two functions (`shade`)
 _STRICT = ("y>", "y<", "x>", "x<")
 _TYPES: dict[str, tuple[str, str]] = {
     Y_TYPE: ("y", "x"),
     POLAR: ("r", "θ"),
     PARAMETRIC: ("xt", "t"),
     X_TYPE: ("x", "y"),
+    SHADE: ("y", "x"),
     **{kind: (kind[0], "x" if kind[0] == "y" else "y") for kind in INEQUALITIES},
 }
 TYPES = tuple(_TYPES)
 _SHADE = 0.25  # an inequality's shading: the line's colour, pale
+
+
+type Bounds = tuple[float, float]
+EVERYWHERE: Bounds = (-math.inf, math.inf)
 
 
 @dataclass
@@ -176,6 +187,12 @@ class GraphFunction:
     expression2: str = ""  # a parametric line's yt
     source2: str | None = None
     compiled2: CompiledFunction | None = field(default=None, repr=False, compare=False)
+    bounds: Bounds = EVERYWHERE  # a `y◆` line's x from and to
+
+    @property
+    def second_needed(self) -> bool:
+        """A line of two functions: xt and yt, or a shaded region's lower and upper."""
+        return self.kind in (PARAMETRIC, SHADE)
 
     @property
     def number(self) -> str:
@@ -198,7 +215,7 @@ class GraphFunction:
 
     @property
     def of_x(self) -> bool:
-        """A `y=` line: Trace, G-Solve and the table work on these."""
+        """A `y=` line: most of G-Solve and Sketch work on these only (`traced`)."""
         return self.kind == Y_TYPE
 
     def define(self, source: str | None, error: str | None) -> None:
@@ -220,11 +237,12 @@ class GraphFunction:
     @property
     def ready(self) -> bool:
         """Defined well enough to draw: a parametric line needs both its parts."""
-        return self.compiled is not None and (self.kind != PARAMETRIC or self.compiled2 is not None)
+        return self.compiled is not None and (not self.second_needed or self.compiled2 is not None)
 
     def clear(self) -> None:
         self.expression, self.source, self.error, self.compiled = "", None, "", None
         self.expression2, self.source2, self.compiled2 = "", None, None
+        self.bounds = EVERYWHERE
 
     def stroke(self, colour: str) -> Stroke:
         """How the line is drawn in its style, in the scene colour `colour`; a strict
@@ -252,6 +270,7 @@ class GraphTable:
     picture2: dict[str, tuple[str, CompiledFunction | None]] = field(
         default_factory=dict, repr=False, compare=False
     )  # each graph's type and a parametric one's yt, as last drawn
+    picture_bounds: dict[str, Bounds] = field(default_factory=dict, repr=False, compare=False)
 
     def named(self, name: str) -> GraphFunction:
         found = next((f for f in self.functions if f.name == name), None)
@@ -262,7 +281,7 @@ class GraphTable:
 
     def drawn(self) -> list[tuple[int, GraphFunction]]:
         """The `y=` entries drawn, with their place in the editor (which picks the colour):
-        those Trace, G-Solve and the table work on."""
+        those most of G-Solve and Sketch work on."""
         return [(index, f) for index, f in self.plotted() if f.of_x]
 
     def plotted(self) -> list[tuple[int, GraphFunction]]:
@@ -273,6 +292,7 @@ class GraphTable:
         """Draw the graphs as the Graph Editor has them now (the draw button)."""
         self.picture = {f.name: f.compiled for _, f in self.plotted() if f.compiled is not None}
         self.picture2 = {f.name: (f.kind, f.compiled2) for _, f in self.plotted()}
+        self.picture_bounds = {f.name: f.bounds for _, f in self.plotted()}
 
     def shown(self) -> list[tuple[str, CompiledFunction]]:
         """The graphs on the screen, in the editor's order: the picture last drawn."""
@@ -340,6 +360,10 @@ class GraphTable:
                 curves.extend(_polar(compiled, viewport, self.theta, stroke, angle))
             elif kind == PARAMETRIC and second is not None:
                 curves.extend(_parametric(compiled, second, viewport, self.theta, stroke))
+            elif kind == SHADE and second is not None:
+                kept = self.picture_bounds if self.picture is not None else {}
+                bounds = kept.get(name, function.bounds)
+                curves.extend(_between(compiled, second, bounds, viewport, colour))
             elif kind == X_TYPE:
                 curves.extend(_of_y(compiled, viewport, stroke))
             elif kind in INEQUALITIES and kind[0] == "x":
@@ -404,6 +428,44 @@ def _shaded(function: CompiledFunction, viewport: Viewport, kind: str, colour: s
     to the screen, so a column whose boundary is far off screen is all shaded or not at all:
     y1<x² is shaded right across the default window (batch review)."""
     return _column_fills(function, viewport, above=kind in ("y>", "y≥"), colour=colour)
+
+
+def _between(
+    lower: CompiledFunction,
+    upper: CompiledFunction,
+    bounds: Bounds,
+    viewport: Viewport,
+    colour: str,
+) -> list[Fill]:
+    """A `y◆` line: the region between two functions over its bounds, pale and with no outline
+    (check 6, AV8); where either is undefined it breaks."""
+    window, width, height = viewport.window, viewport.width, viewport.height
+    low, high = max(bounds[0], window.x_min), min(bounds[1], window.x_max)
+    if low >= high:
+        return []
+    fills: list[Fill] = []
+    run: list[tuple[tuple[float, float], tuple[float, float]]] = []
+
+    def close() -> None:
+        if len(run) >= 2:  # noqa: PLR2004 (a region needs two columns)
+            edge = [first for first, _ in run] + [last for _, last in reversed(run)]
+            fills.append(Fill(tuple(edge), colour, _SHADE))
+        run.clear()
+
+    columns = max(2, math.ceil(width * (high - low) / (window.x_max - window.x_min)))
+    for column in range(columns + 1):
+        x = low + (high - low) * column / columns
+        ends = _value(lower, x), _value(upper, x)
+        if not all(math.isfinite(y) for y in ends):
+            close()
+            continue
+        first, last = (
+            window.to_screen(x, min(max(y, window.y_min), window.y_max), width, height)
+            for y in ends
+        )
+        run.append((first, last))
+    close()
+    return fills
 
 
 def _shaded_across(
@@ -538,7 +600,7 @@ def axes(
     viewport: Viewport,
     scales: Scales = DEFAULT_SCALES,
     *,
-    look: GraphFormat = _PLAIN,
+    look: GraphFormat = PLAIN_FORMAT,
     label_size: float = 12.0,
 ) -> Layer:
     """The x and y axes where they are in the window, each with a mark at every scale step;
@@ -614,11 +676,13 @@ def _axis_numbers(viewport: Viewport, scales: Scales, size: float) -> list[Shape
     origin_x, origin_y = window.to_screen(0, 0, width, height)
     shapes: list[Shape] = []
     if window.y_min <= 0 <= window.y_max:
-        for t in _numbered(_units(window.x_min, window.x_max, scales.x), scales.x):
+        marks = _units(window.x_min, window.x_max, scales.x)
+        for t in _numbered(marks, scales.x, (window.x_min, window.x_max), _ROOM_ACROSS):
             x = window.to_screen(t, 0, width, height)[0]
             shapes.append(Label(x, origin_y + _TICK + 1, _number(t), size, "axis", Align.CENTRE))
     if window.x_min <= 0 <= window.x_max:
-        for t in _numbered(_units(window.y_min, window.y_max, scales.y), scales.y):
+        marks = _units(window.y_min, window.y_max, scales.y)
+        for t in _numbered(marks, scales.y, (window.y_min, window.y_max), _ROOM_UP):
             y = window.to_screen(0, t, width, height)[1]
             label = Label(
                 origin_x - _TICK - 1, y - size * 0.6, _number(t), size, "axis", Align.RIGHT
@@ -627,14 +691,18 @@ def _axis_numbers(viewport: Viewport, scales: Scales, size: float) -> list[Shape
     return shapes
 
 
-def _numbered(marks: list[float], scale: float) -> list[float]:
+def _numbered(
+    marks: list[float], scale: float, ends: tuple[float, float], room: tuple[float, float]
+) -> list[float]:
     """The marks that get a number: all but the one a scale step below 0; with more than
-    `_MOST_NUMBERS`, only the two `_END_NUMBER` numbered marks in from the ends (check 5 P26;
-    [TBC] which ones when −1 is among them: here never −1, batch review)."""
+    `_MOST_NUMBERS`, only the first and last with `room` before the axis's `ends`."""
     values = [t for t in marks if not math.isclose(t, -scale)]
     if len(values) <= _MOST_NUMBERS:
         return values
-    return [values[_END_NUMBER], values[-1 - _END_NUMBER]]
+    low, high = ends
+    first, last = low + room[0] * (high - low), high - room[1] * (high - low)
+    inside = [t for t in values if first <= t <= last]
+    return [inside[0], inside[-1]] if len(inside) > 1 else inside
 
 
 def _number(value: float) -> str:

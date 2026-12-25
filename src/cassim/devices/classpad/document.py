@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from cassim import devices
-from cassim.devices.classpad import menus
+from cassim.devices.classpad import dynamic, menus
 from cassim.devices.classpad.dialect import settings as basic_format
 from cassim.devices.classpad.graph_table import (
     COLOURS,
@@ -62,6 +62,14 @@ class Saved:
     sequence: dict[str, Any] = field(default_factory=dict)  # the Sequence Editor's lines
     spreadsheet: dict[str, Any] = field(default_factory=dict)  # the Spreadsheet's cells
     financial: dict[str, Any] = field(default_factory=dict)  # the Financial app's pages
+
+    sliders: tuple[tuple[str, float], ...] = ()  # Dynamic Graph's bars: a letter and its value
+    variables: dict[str, str] = field(default_factory=dict)  # those no entry in Main makes
+    numsolve: dict[str, Any] = field(default_factory=dict)  # the Numeric Solver's window
+    diffeq: dict[str, Any] = field(default_factory=dict)  # DiffEq-Graph's editor
+    verify: dict[str, Any] = field(default_factory=dict)  # Verify's lines
+    conics: dict[str, Any] = field(default_factory=dict)  # the Conics editor
+    eactivity: dict[str, Any] = field(default_factory=dict)  # eActivity's rows
 
     @property
     def labels(self) -> bool:
@@ -110,10 +118,17 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     scales: tuple[float, float] | None = None,
     graph_format: GraphFormat = START_FORMAT,
     theta: tuple[float, float, float] | None = None,
+    sliders: Iterable[tuple[str, float]] = (),
+    variables: dict[str, str] | None = None,
     statistics: dict[str, Any] | None = None,
     sequence: dict[str, Any] | None = None,
     spreadsheet: dict[str, Any] | None = None,
     financial: dict[str, Any] | None = None,
+    numsolve: dict[str, Any] | None = None,
+    diffeq: dict[str, Any] | None = None,
+    verify: dict[str, Any] | None = None,
+    conics: dict[str, Any] | None = None,
+    eactivity: dict[str, Any] | None = None,
     compact: bool = False,
 ) -> str:
     document: dict[str, Any] = {
@@ -132,6 +147,8 @@ def dumps(  # noqa: PLR0913  (each part of the document)
         graph_table["scales"] = list(scales)
     if theta is not None:  # polar and parametric lines' range (batch review)
         graph_table["theta"] = list(theta)
+    if bars := [list(bar) for bar in sliders]:  # Dynamic Graph's
+        graph_table["sliders"] = bars
     kept = {
         key: value
         for key, value in dataclasses.asdict(graph_format).items()
@@ -140,14 +157,19 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     if kept:  # only what differs from the device's start
         graph_table["graph_format"] = kept
     document["graph_table"] = graph_table
-    if statistics:  # the Statistics application's lists, columns and Cal formulas
-        document["statistics"] = statistics
-    if sequence:  # the Sequence application's lines, type and Table Input
-        document["sequence"] = sequence
-    if spreadsheet:  # the Spreadsheet application's cells
-        document["spreadsheet"] = spreadsheet
-    if financial:  # the Financial application's pages and Financial Format
-        document["financial"] = financial
+    applications = {
+        "variables": variables,  # stored by an application, not by an entry
+        "statistics": statistics,  # its lists, columns and Cal formulas
+        "sequence": sequence,  # its lines, type and Table Input
+        "spreadsheet": spreadsheet,  # its cells
+        "financial": financial,  # its pages and Financial Format
+        "numsolve": numsolve,  # the Numeric Solver's equation and values
+        "diffeq": diffeq,  # DiffEq-Graph's equations, conditions and window
+        "verify": verify,  # Verify's lines
+        "conics": conics,  # the Conics equation, its letters and window
+        "eactivity": eactivity,  # its rows, with each strip's work
+    }
+    document |= {name: kept for name, kept in applications.items() if kept}
     if compact:
         return json.dumps(document, ensure_ascii=False, separators=(",", ":"))
     return json.dumps(document, ensure_ascii=False, indent=1)
@@ -204,6 +226,13 @@ def loads(text: str) -> Saved:
         _statistics(data.get("sequence")),
         _statistics(data.get("spreadsheet")),
         _statistics(data.get("financial")),
+        tuple((bar.name, bar.value) for bar in dynamic.load(part.get("sliders"))),
+        _variables(data.get("variables")),
+        _statistics(data.get("numsolve")),
+        _statistics(data.get("diffeq")),
+        _statistics(data.get("verify")),
+        _statistics(data.get("conics")),
+        _statistics(data.get("eactivity")),
     )
 
 
@@ -212,6 +241,16 @@ def _statistics(part: object) -> dict[str, Any]:
     it is loaded: `StatisticsView.load` takes only names and text, and `SequenceEditor` only
     what it knows)."""
     return dict(part) if isinstance(part, dict) else {}
+
+
+def _variables(part: object) -> dict[str, str]:
+    """The variables an application stored: a name and its value; what is not one is left out."""
+    items = part.items() if isinstance(part, dict) else ()
+    return {
+        name: text
+        for name, text in items
+        if isinstance(text, str) and text.strip() and name.isidentifier()
+    }
 
 
 def _theta(part: object) -> tuple[float, float, float] | None:

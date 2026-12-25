@@ -54,7 +54,7 @@ from cassim.graph.sampling import (
     sample_function,
     sample_traced,
 )
-from cassim.graph.scene import Box, Dots, Label, Layer, Scene, Segments, Stroke
+from cassim.graph.scene import Box, Dots, Label, Layer, Polyline, Scene, Segments, Stroke
 from cassim.graph.zoom import parse_window_value, window_text
 from cassim.stats.data import as_numbers, parse_items
 
@@ -177,6 +177,28 @@ def label_latex(root: Row, is_defined: Callable[[str], bool]) -> str:
     return shown.replace(rf", & {EMPTY_SLOT}\end{{cases}}", r", & \mathrm{Else}\end{cases}")
 
 
+def curve_latex(entry: FunctionEntry, is_defined: Callable[[str], bool]) -> str:
+    """The label of a graph that is not a function: a relation as entered, with no name
+    (`x²+y²=1`); a parametric graph's two lines; `r1(θ)=…`; a scatter plot's `(xs,ys)`, or
+    `s2:user-defined` for lists typed in; a differential equation's `y1_1` (emulator run 13,
+    R13-AT2 to AT8). A sequence's is its rule, which `graph_actions.label_latex` names."""
+    bodies = [row_latex(part.editor.root, is_defined) for part in entry.parts]
+    if entry.kind == DIFFEQ:
+        return rf"\mathbf{{y{graph_curves.number_of(entry)}\_1}}"
+    if entry.kind == SCATTER:
+        if all(text.strip().isidentifier() for text in entry.texts):
+            return f"({bodies[0]},{bodies[1]})"
+        return rf"\mathbf{{{entry.name}}}\text{{:user-defined}}"
+    if entry.kind in (RELATION, SEQUENCE):
+        return label_latex(entry.parts[0].editor.root, is_defined)
+    variable = r"\theta" if entry.kind == POLAR else entry.variable
+    named = [
+        rf"\mathbf{{{name}}}({variable})={body}"
+        for name, body in zip(entry.names, bodies, strict=True)
+    ]
+    return named[0] if len(named) == 1 else rf"\begin{{cases}}{r' \\ '.join(named)}\end{{cases}}"
+
+
 PLOTTING = "Plotting…"  # in place of an error while the engine compiles a function
 AXIS_REACH = 6.0  # pixels from an axis at which a drag takes the axis, not the plane
 AXIS_ORIGIN_GAP = 10.0  # pixels round the origin where a drag stays a pan
@@ -278,13 +300,14 @@ class FunctionEntry:
     @property
     def prompts(self) -> tuple[str, ...]:
         """What the entry line shows before each line: `f1(x) =`; `x1(t) =` and `y1(t) =`; a
-        scatter plot's `s1  x←` and `y←` (emulator-graphs2 results)."""
+        scatter plot's `s1  x←` and `y←` (emulator-graphs2 results); `rel1(x,y):`, where the
+        device has a line to itself for the name and CASSim puts the relation beside it."""
         if self.kind in graph_curves.KINDS:
             return graph_curves.prompts(self)
         if self.kind == SCATTER:
             return f"{self.name}  x←", "y←"
         if self.kind == RELATION:
-            return (f"{self.name}(x,y)",)  # emulator-graphs2 D15
+            return (f"{self.name}(x,y):",)  # emulator-graphs2 D15
         return tuple(f"{name}({self.variable}) =" for name in self.names)
 
     @property
@@ -315,6 +338,19 @@ class FunctionEntry:
         if self.kind in (RELATION, DIFFEQ, SEQUENCE):
             return self.relation is not None
         return len(self.traced) == len(self.names) and all(part is not None for part in self.traced)
+
+
+def list_text(entry: FunctionEntry) -> str:
+    """An entry as the Graph functions list shows it, named as on its entry line:
+    `f1(x) = x^2`, `rel1(x,y): x^2+y^2=9`, `x1(t) = …` with nothing entered."""
+    typed = [
+        text or part.editor.linear() for text, part in zip(entry.texts, entry.parts, strict=True)
+    ]
+    return ", ".join(
+        f"{prompt} {text or '…'}"
+        for n, (prompt, text) in enumerate(zip(entry.prompts, typed, strict=True))
+        if text or n == 0
+    )
 
 
 def entry_text(entry: FunctionEntry) -> str:
@@ -505,6 +541,12 @@ class Graphs:
             self.functions[index].part = 0
             self.active_index = index
         self.entry_shown = True
+
+    def open_recent_kind(self) -> None:
+        """Tab and ctrl+G: an empty entry of the kind last used, so that after a relation comes
+        the next relation, not the next fN (Simon, 2026-12-25; R13-AS33, AB6)."""
+        if self.functions:
+            self.open_kind(self.functions[self.active_index].kind)
 
     def next_part(self) -> bool:
         """Enter or Tab goes on to an entry's next box: a parametric graph's yN(t), a scatter
@@ -757,6 +799,7 @@ class Graphs:
         entry.expression = texts[0]
         entry.expression2 = texts[1] if len(texts) > 1 else ""
         entry.error = ""
+        entry.latex = curve_latex(entry, self.session.is_defined)
         entry.traced = [None] * len(texts)
         if entry.kind == RELATION:
             found = split_relation(texts[0])
@@ -779,7 +822,7 @@ class Graphs:
         if entry.error:
             return
         entry.expression, entry.expression2, entry.expression3 = (*texts, "")[:3]
-        entry.latex = label_latex(entry.parts[0].editor.root, self.session.is_defined)
+        entry.latex = curve_latex(entry, self.session.is_defined)
         entry.relation, entry.traced = None, [None]
         if self._compile_curve(entry, [graph_curves.compiled_as(entry)[0]]):
             self._add_next_curve(entry)
@@ -886,6 +929,7 @@ class Graphs:
                 if entry.kind == SEQUENCE or (page is self and entry.kind != FUNCTION):
                     page._take_curve_replies(entry, self.session)
         self.take_functions()
+        graph_tools.start_waiting(self)
 
     def take_functions(self) -> None:
         """The engine's compiled functions, alone: a sheet's function table shows those of
@@ -1142,11 +1186,13 @@ class Graphs:
         """How a graph other than a function is drawn: its colour, and its attributes' weight
         and style."""
         found = self.attributes.get(entry.name) or graph_actions.Attributes()
+        strict = entry.kind == RELATION and entry.symbol in ("<", ">")
         return Stroke(
             self._shown_colour(entry),
             graph_actions.WEIGHT_PIXELS[found.weight],
             dashed=found.style == 2,  # noqa: PLR2004 (Dashed)
-            dotted=found.style == 1,
+            # the edge of a strict inequality is not in its region (R13-AD1)
+            dotted=found.style == 1 or (strict and found.style == 0),
         )
 
     def curve_point(self, entry: FunctionEntry, t: float) -> tuple[float, float] | None:
@@ -1181,7 +1227,20 @@ class Graphs:
         fills = (
             () if holds is None else implicit.region(relation, viewport, holds, colour, cell=cell)
         )
-        return (*fills, *implicit.curve(relation, viewport, stroke, cell=cell))
+        drawn = implicit.curve(relation, viewport, stroke, cell=cell)
+        if rough or not (stroke.dotted or stroke.dashed):
+            return (*fills, *drawn)
+        # Dots start again in every piece, and each is shorter than its first dot and gap, so
+        # the pieces are put end to end first
+        joined = graph_curves.lines(self, entry)
+        size = viewport.width, viewport.height
+        return (
+            *fills,
+            *(
+                Polyline(tuple(self.window.to_screen(*point, *size) for point in line), stroke)
+                for line in joined
+            ),
+        )
 
     def _traced_shapes(self, entry: FunctionEntry, viewport: Viewport) -> tuple[Shape, ...]:
         """A parametric or polar graph: its points for t or θ from min to max in its steps.
@@ -1417,7 +1476,7 @@ class Graphs:
         self.texts.clear()
         self.objects.clear()
         self.selected.clear()
-        self.tools.tool = None
+        self.tools.tool = self.tools.waiting = None
         self._new_empty_entry(frozenset(names))
         graph_curves.define_sequences(self)  # another page's may have used one of them
 

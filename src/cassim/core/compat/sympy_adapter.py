@@ -500,6 +500,10 @@ def is_symbolic(raw: Raw) -> bool:
     return bool(raw.free_symbols or raw.atoms(AppliedUndef))
 
 
+def undef() -> Raw:
+    return sp.nan
+
+
 def is_undefined(raw: Raw) -> bool:
     """Whether `raw` is `undef`, as from 1/0 (a spreadsheet cell shows #UNDEF)."""
     return raw is sp.nan
@@ -1214,7 +1218,8 @@ class _Printer:
 
     def _call(self, raw: Raw) -> ast.Expr:
         name = str(raw.func)
-        args = tuple(self.node(arg) for arg in raw.args)
+        given = raw.args[:1] if raw.func is sp.Heaviside else raw.args  # its second is H(0)
+        args = tuple(self.node(arg) for arg in given)
         return ast.Call(self._conventions.function_names.get(name, name), args)
 
 
@@ -3678,6 +3683,10 @@ def cylindrical(x: Raw, y: Raw) -> tuple[Raw, Raw]:
     return sp.sqrt(x**2 + y**2), _azimuth(x, y)
 
 
+def polar_point(length: Raw, turn: Raw) -> tuple[Raw, Raw]:
+    return length * sp.cos(turn), length * sp.sin(turn)
+
+
 def spherical(x: Raw, y: Raw, z: Raw) -> tuple[Raw, Raw, Raw]:
     radius = sp.sqrt(x**2 + y**2 + z**2)
     return radius, _azimuth(x, y), sp.Integer(0) if radius.is_zero else sp.acos(z / radius)
@@ -4105,3 +4114,202 @@ def _leading_positive_denominator(raw: Raw, kept: Callable[..., Raw]) -> Raw:
 
 def magnitude(raw: Raw) -> Raw:
     return sp.Abs(raw)
+
+
+# The ClassPad's Action menu: factors over the reals, forms, transforms and matrix parts
+
+
+def factor_over_reals(raw: Raw) -> Raw:
+    """`factor`, then each quadratic in one variable with real roots split at them, with surds
+    (`rFactor(x^2-3)` is `(x+√3)·(x-√3)`)."""
+    factored = sp.factor(raw)
+    parts: list[Raw] = []
+    for part in sp.Mul.make_args(factored):
+        base, power = part.as_base_exp()
+        parts.extend(sp.Pow(piece, power) for piece in _real_linear_factors(base))
+    return sp.Mul(*parts) if len(parts) > 1 else factored
+
+
+def _real_linear_factors(base: Raw) -> list[Raw]:
+    symbols = list(getattr(base, "free_symbols", ()))
+    if len(symbols) != 1 or not base.is_polynomial(symbols[0]):
+        return [base]
+    quadratic = sp.Poly(base, symbols[0])
+    if quadratic.degree() != 2:  # noqa: PLR2004
+        return [base]
+    a, b, c = quadratic.all_coeffs()
+    discriminant = b**2 - 4 * a * c
+    if not discriminant.is_positive:
+        return [base]
+    root = sp.sqrt(discriminant)
+    pair = [symbols[0] - (-b + sign * root) / (2 * a) for sign in (-1, 1)]
+    return [*([a] if a != 1 else []), *pair]
+
+
+def factored_out(raw: Raw, divisor: Raw) -> Raw:
+    """`raw` as `divisor` times the rest, the rest expanded: `2·x·(3·x+2)`."""
+    rest = sp.expand(sp.cancel(raw / divisor))
+    if rest == 1:
+        return divisor
+    return sp.Mul(*sp.Mul.make_args(divisor), rest, evaluate=False)
+
+
+def collected(raw: Raw, variable: Raw) -> Raw:
+    return sp.collect(sp.expand(raw), variable)
+
+
+def exponentials_as_trig(raw: Raw) -> Raw:
+    return sp.expand(raw.rewrite(sp.cos))
+
+
+def trig_as_exponentials(raw: Raw) -> Raw:
+    return sp.factor_terms(sp.expand(raw.rewrite(sp.exp)))
+
+
+def relation_sides(raw: Raw) -> tuple[Raw, Raw] | None:
+    """The two sides of an equation or an inequality, or None."""
+    return (raw.lhs, raw.rhs) if isinstance(raw, sp.core.relational.Relational) else None
+
+
+def with_sides(relation: Raw, left: Raw, right: Raw) -> Raw:
+    """The same relation between two other sides, left as written."""
+    return relation.func(left, right, evaluate=False)
+
+
+def on_each_side(function: Callable[[Raw], Raw], raw: Raw) -> Raw:
+    """`function` of an expression, or of each side of an equation or an inequality."""
+    sides = relation_sides(raw)
+    if sides is None:
+        return function(raw)
+    return with_sides(raw, function(sides[0]), function(sides[1]))
+
+
+def exchanged(relation: Raw) -> Raw:
+    """A relation read the other way: `3>5·x-2` is `5·x-2<3`."""
+    return relation.reversed
+
+
+def heaviside(raw: Raw) -> Raw:
+    """0 below 0, 1 above it and 1/2 at 0."""
+    return sp.Heaviside(raw)
+
+
+def dirac_delta(raw: Raw) -> Raw:
+    return sp.DiracDelta(raw)
+
+
+def laplace(expression: Raw, variable: Raw, parameter: Raw) -> Raw | None:
+    """The Laplace transform; None when SymPy cannot do it."""
+    if not isinstance(variable, sp.Symbol):
+        return None
+    time = sp.Dummy("t", positive=True)
+    found = sp.laplace_transform(expression.subs(variable, time), time, parameter, noconds=True)
+    if found.has(sp.LaplaceTransform, time):
+        return None
+    return sp.simplify(found)
+
+
+def inverse_laplace(expression: Raw, variable: Raw, parameter: Raw) -> Raw | None:
+    """The inverse Laplace transform for a positive `parameter`; None when SymPy cannot do
+    it."""
+    if not isinstance(variable, sp.Symbol):
+        return None
+    time = sp.Dummy("t", positive=True)
+    found = sp.inverse_laplace_transform(expression, variable, time)
+    if found.has(sp.InverseLaplaceTransform, variable):
+        return None
+    return sp.simplify(found).subs(time, parameter)
+
+
+def inverse_fourier(expression: Raw, variable: Raw, parameter: Raw, n: int) -> Raw | None:
+    """The function whose `fourier` transform with the same `n` is `expression`."""
+    constants = _FOURIER.get(n)
+    if constants is None or not isinstance(variable, sp.Symbol):
+        return None
+    a, b = constants
+    scale = sp.sqrt(sp.Abs(b) / (2 * sp.pi) ** (1 - a))
+    wave = sp.exp(-sp.I * b * variable * parameter)
+    outside = sp.Abs(b) / (2 * sp.pi * scale)
+    spikes, rest = sp.Integer(0), sp.Integer(0)
+    for term in sp.Add.make_args(sp.expand(expression)):
+        if term.has(sp.DiracDelta):
+            spikes += sp.integrate(term * wave, (variable, -sp.oo, sp.oo))
+        else:
+            rest += term
+    if spikes.has(sp.Integral, sp.DiracDelta):
+        return None
+    if rest == 0:
+        return sp.simplify(outside * spikes)
+    # ∫F(w)·ⅇ^(-ⅈ·b·w·x)dw is the pure mathematics transform (n = 1) of F at b·x
+    found = fourier(rest, variable, b * parameter, 1)
+    return None if found is None else sp.simplify(outside * (spikes + found))
+
+
+def discrete_fourier(items: list[Raw], *, inverse: bool = False) -> list[Raw]:
+    """The discrete Fourier transform, Σxₖ·ⅇ^(-2π·ⅈ·j·k/n), or its inverse (over n)."""
+    size = len(items)
+    turn = (2 if inverse else -2) * sp.pi * sp.I / size
+    return [
+        sp.expand(
+            sum(item * sp.exp(turn * (j * k % size)) for k, item in enumerate(items))
+            / (size if inverse else 1),
+            complex=True,
+        )
+        for j in range(size)
+    ]
+
+
+def sequence_formula(xs: list[Raw], ys: list[Raw], variable: Raw) -> Raw:
+    """The polynomial of least degree through the points."""
+    return sp.expand(sp.interpolate(list(zip(xs, ys, strict=True)), variable))
+
+
+def summed_from_one(formula: Raw, variable: Raw) -> Raw:
+    """The sum of `formula` at 1, 2, … up to `variable`, expanded."""
+    k = sp.Dummy("k", integer=True)
+    return sp.expand(sp.summation(formula.subs(variable, k), (k, 1, variable)))
+
+
+def matrix_rank(rows: list[list[Raw]]) -> int:
+    return int(sp.Matrix(rows).rank())
+
+
+def lu_parts(rows: list[list[Raw]]) -> tuple[list[list[Raw]], list[list[Raw]]] | None:
+    """L, with ones on its diagonal, and U, with no row swapped; None for a matrix that needs
+    a swap."""
+    matrix = sp.Matrix(rows)
+    lower, upper, swaps = matrix.LUdecomposition()
+    return None if swaps else (lower.tolist(), upper.tolist())
+
+
+def qr_parts(rows: list[list[Raw]]) -> tuple[list[list[Raw]], list[list[Raw]]]:
+    """Q, with columns of length 1 at right angles, and R, exact."""
+    q, r = sp.Matrix(rows).QRdecomposition()
+    return sp.simplify(q).tolist(), sp.simplify(r).tolist()
+
+
+def swapped(raw: Raw, first: Raw, second: Raw) -> Raw:
+    """`raw` with two variables in each other's places, an equation's sides left as they are."""
+    both = {first: second, second: first}
+    if isinstance(raw, sp.core.relational.Relational):
+        sides = (side.subs(both, simultaneous=True) for side in (raw.lhs, raw.rhs))
+        return raw.func(*sides, evaluate=False)
+    return raw.subs(both, simultaneous=True)
+
+
+def least_trials(area: float, chance: float) -> int:
+    """The least k ≥ 1 with 1-(1-chance)^k at least `area`."""
+    if chance >= 1 or area <= chance:
+        return 1
+    guess = max(1, math.floor(math.log1p(-area) / math.log1p(-chance)) - 1)
+    while -math.expm1(guess * math.log1p(-chance)) < area - 1e-12:
+        guess += 1
+    return guess
+
+
+def hypergeometric_term(k: int, drawn: int, marked: int, size: int) -> Raw:
+    """The chance of k marked in `drawn` taken without replacement from `size`, exact."""
+    if k > marked or drawn - k > size - marked or k > drawn:
+        return sp.Integer(0)
+    ways = math.comb(marked, k) * math.comb(size - marked, drawn - k)
+    return sp.Rational(ways, math.comb(size, drawn))

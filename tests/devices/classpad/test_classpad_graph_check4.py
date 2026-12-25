@@ -60,7 +60,7 @@ def test_broken_thick_and_dot_plot_type_dash_as_the_device() -> None:
     stroke = function.stroke("curve1")
     assert (stroke.width, stroke.pattern) == (3.0, (3.0, 3.0))
     drawn = scene_canvas.shape(Segments(((0, 0), (9, 9)), stroke))
-    assert isinstance(drawn, cv.Points)
+    assert isinstance(drawn, cv.Path)  # `Points` would be drawn solid
     paint = drawn.paint
     assert paint is not None
     assert paint.stroke_dash_pattern == [3.0, 3.0]
@@ -88,7 +88,7 @@ def drawn_curves(app: ClassPadApp) -> tuple[Any, ...]:
 def test_a_line_type_changes_the_label_and_carries_to_the_next_empty_line() -> None:
     """Check 4, P12 (FR-GRAPH-002): r= on the empty y6 line makes it r6; the toolbar's type
     button shows r=; EXE stores it and the next empty line reads r7; Clear All puts every line
-    back to y=. Only y◆ is greyed."""
+    back to y=."""
     app = started()
     app.show_app("graph")
     app._graph_focus("y6")
@@ -105,8 +105,8 @@ def test_a_line_type_changes_the_label_and_carries_to_the_next_empty_line() -> N
     app.clear_graph_editor()
     assert {f.kind for f in app.graph.functions} == {"y="}
     assert app.graph_kind == "y="
-    app.choose_graph_type("y◆")
-    assert app.graph_kind == "y="
+    app.choose_graph_type("y◆")  # check 6, AV8
+    assert app.graph_labels["y1"].value == "y1◆"
 
 
 def test_polar_x_equals_and_parametric_lines_draw() -> None:
@@ -440,8 +440,24 @@ def test_a_wide_window_never_numbers_the_mark_below_the_origin() -> None:
     window = Window(-3, 20, -4.6, 4.6)
     layer = axes(Viewport(window, 308, 184), look=GraphFormat(grid=GRID_OFF))
     texts = [s.text for s in layer.shapes if isinstance(s, Label) and s.size < 12]
-    assert texts[:2] == ["1", "18"]
+    assert texts[:2] == ["−2", "19"]
     assert "−1" not in texts
+
+
+@pytest.mark.parametrize(
+    ("reach", "across", "up"),
+    [(10, ["−9", "9"], ["−9", "9"]), (20, ["−18", "18"], ["−18", "19"]), (30, ["−27", "28"], None)],
+)
+def test_a_wide_window_numbers_the_outermost_marks_that_fit(
+    reach: int, across: list[str], up: list[str] | None
+) -> None:
+    """Check 6 AP39 (FR-CPD-003); y ±10 is not from the device."""
+    window = Window(-reach, reach, -reach, reach)
+    layer = axes(Viewport(window, 308, 184), look=GraphFormat(grid=GRID_OFF))
+    texts = [s.text for s in layer.shapes if isinstance(s, Label) and s.size < 12]
+    assert texts[:2] == across
+    if up is not None:
+        assert texts[2:] == up
 
 
 def test_a_wide_window_draws_no_grid() -> None:

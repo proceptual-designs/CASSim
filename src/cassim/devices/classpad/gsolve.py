@@ -6,7 +6,9 @@ right, the first is shown, and ▶ and ◀ step to the next and the one before (
 Graph & Table chapter; emulator check 2, rows I2-I7). y-Intercept and y-Cal have one answer;
 fMax and fMin ask nothing: they find the greatest or least value across the window's x range,
 and are labelled Max and Min (row I5). ∫dx is the integral between two x values chosen with the
-pointer or typed. The answers come from `cassim.graph.analysis`, each found near a sign change
+pointer or typed; ∫dx Root and ∫dx Intersection choose among the roots or intersections, and
+give the area too; π∫f(x)²dx is a volume of revolution (check 6, AV6 and AV7).
+The answers come from `cassim.graph.analysis`, each found near a sign change
 or a turning point seen by sampling the window.
 
 The readout under the graph is `xc=… yc=…` with eight significant digits, seven for a negative
@@ -56,7 +58,14 @@ ITEMS: tuple[tuple[str, str, str], ...] = (
     ("x_cal", "x-Cal", "y"),
     ("inflection", "Inflection", ""),
     ("integral", "∫dx", "range"),
+    ("integral_root", "∫dx Root", "range"),
+    ("integral_meet", "∫dx Intersection", "two"),
+    ("distance", "Distance", "taps"),
+    ("volume", "π∫f(x)²dx", "range"),
 )
+INTEGRALS = frozenset({"integral", "integral_root", "integral_meet", "volume"})  # Lower, Upper
+BETWEEN = {"integral_root": "root", "integral_meet": "intersection"}  # its bounds are these
+MEETS = frozenset({"intersection", "integral_meet"})  # the items for two graphs
 NEEDS = {action: needs for action, _, needs in ITEMS}
 LABELS = {action: label for action, label, _ in ITEMS}
 
@@ -75,10 +84,13 @@ MENU: tuple[MenuItem, ...] = (
     ("fmax", "fMax"),
     ("y_intercept", "y-Intercept"),
     ("intersection", "Intersection"),
-    ("Integral", (("integral", "∫dx"), ("", "∫dx Root"), ("", "∫dx Intersection"))),
+    (
+        "Integral",
+        (("integral", "∫dx"), ("integral_root", "∫dx Root"), ("integral_meet", "∫dx Intersection")),
+    ),
     ("inflection", "Inflection"),
-    ("", "Distance"),
-    ("", "π∫f(x)²dx"),
+    ("distance", "Distance"),
+    ("volume", "π∫f(x)²dx"),
 )
 # The device's words on its dialogs and prompts (check 2, rows I4, I5, I6 and I9): short
 # functional labels, kept in the device's case
@@ -87,6 +99,7 @@ X_VALUE, Y_VALUE = "x-value", "y-value"
 LOWER, UPPER = "Lower", "Upper"  # ∫dx's prompts and fields
 ERROR_TITLE, NOT_FOUND = "ERROR!", "Not Found"  # no root, no y-intercept, …
 READOUT_DIGITS = 8  # significant digits in `xc=` and `yc=`; one fewer for a negative number
+INTEGRAL_DIGITS = 9  # these integrals show one more (`∫dx=-11.682133`, `53.6165146`; AV6)
 TRACE_DOTS = 2  # Trace's step: two of the window's dots a press (row I9)
 
 
@@ -96,9 +109,11 @@ class Found:
 
     x: float
     y: float
-    value: float | None = None  # ∫dx
+    value: float | None = None  # ∫dx, or π∫f(x)²dx
+    area: float | None = None  # ∫dx Root and ∫dx Intersection: the area shaded
     lower: float | None = None  # ∫dx, fMax, fMin: the bounds given
     upper: float | None = None
+    text: str = ""  # its readout when it is not `xc=… yc=…` (a polar or parametric line)
 
 
 def solve(
@@ -124,6 +139,9 @@ def solve(
         "fmax": lambda: _extreme(function, low, high, maximum=True),
         "fmin": lambda: _extreme(function, low, high, maximum=False),
         "integral": lambda: _integral(function, *_ordered(given)),
+        "integral_root": lambda: _region(function, None, *_ordered(given)),
+        "integral_meet": lambda: _region(function, other, *_ordered(given)),
+        "volume": lambda: _volume(function, *_ordered(given)),
     }
     if action not in finders:
         msg = f"unknown G-Solve item {action!r}"
@@ -148,10 +166,16 @@ def trace_point(function: Function, x: float) -> Found | None:
 def readout(action: str, found: Found) -> str:
     """The line under the graph for an answer: `xc=… yc=…`; for ∫dx two lines, the bounds and
     then `∫dx=…` (row I5)."""
-    if action == "integral" and found.value is not None:
+    if action in INTEGRALS and found.value is not None:
         bounds = f"Lower={number(found.lower or 0.0)}   Upper={number(found.upper or 0.0)}"
-        return f"{bounds}\n∫dx={number(found.value)}"
-    return f"xc={number(found.x)}   yc={number(found.y)}"
+        if action == "integral":
+            return f"{bounds}\n∫dx={number(found.value)}"
+        value = number(found.value, INTEGRAL_DIGITS)
+        if action == "volume":
+            return f"{bounds}\nπ∫f(x)²dx={value}"
+        area = number(found.area or 0.0, INTEGRAL_DIGITS)
+        return f"{bounds}\n∫dx={value}   Area={area}"
+    return found.text or f"xc={number(found.x)}   yc={number(found.y)}"
 
 
 def point_label(found: Found) -> str:
@@ -159,13 +183,13 @@ def point_label(found: Found) -> str:
     return f"({number(found.x)},{number(found.y)})"
 
 
-def number(value: float) -> str:
+def number(value: float, most: int = READOUT_DIGITS) -> str:
     """A coordinate as the readout writes it: eight significant digits, seven for a negative
     number (the sign takes a place), in Normal 1's form: `ᴇ` below 10⁻² and from 10¹⁰ [TBC:
     the emulator showed digits only between 0.1 and 1000]."""
     if abs(value) < _SHOW_AS_ZERO:
         return "0"
-    digits = READOUT_DIGITS - (value < 0)
+    digits = most - (value < 0)
     text = decimal_text(Decimal(repr(abs(value))), f"float{digits}")
     return f"-{text}" if value < 0 else text
 
@@ -352,5 +376,29 @@ def _extreme(function: Function, lower: float, upper: float, *, maximum: bool) -
 
 def _integral(function: Function, lower: float, upper: float) -> list[Found]:
     value = integral(function, lower, upper)
+    y = _value(function, upper)
+    return [Found(upper, 0.0 if y is None else y, value=value, lower=lower, upper=upper)]
+
+
+def _region(function: Function, other: Function | None, lower: float, upper: float) -> list[Found]:
+    """∫dx Root and ∫dx Intersection: the integral of f, or of f - g, between two of its zeros,
+    and the area between the curves, each part between zeros counted as positive."""
+
+    def gap(x: float) -> float:
+        return function(x) - (0.0 if other is None else other(x))
+
+    middle = (
+        [f.x for f in _roots(gap, lower, upper) if lower < f.x < upper] if lower < upper else []
+    )
+    parts = [integral(gap, a, b) for a, b in itertools.pairwise([lower, *middle, upper])]
+    y = _value(function, upper)
+    area = math.fsum(abs(part) for part in parts)
+    at = 0.0 if y is None else y
+    return [Found(upper, at, value=math.fsum(parts), area=area, lower=lower, upper=upper)]
+
+
+def _volume(function: Function, lower: float, upper: float) -> list[Found]:
+    """π∫f(x)²dx: the volume when the graph turns about the x-axis."""
+    value = math.pi * integral(lambda x: function(x) ** 2, lower, upper)
     y = _value(function, upper)
     return [Found(upper, 0.0 if y is None else y, value=value, lower=lower, upper=upper)]

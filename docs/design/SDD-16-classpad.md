@@ -78,6 +78,8 @@ devices/classpad/
   keyboards.py     soft keyboard sets (data): Math1-3, Trig, Var, abc, Catalog, Advance, Number
   catalog_list.py  the Catalog keyboard's list: names, Forms and letter jumps (data)
   graph_table.py   y1.. editor sheets, View Window, table settings, G-Solve (over cassim.graph)
+  numsolve.py, diffeq_graph.py, conics.py, verify.py, eactivity.py
+                   the applications of section 6.1: their models, with no Flet
   document.py      ClassPad document: apps' state; saved through cassim.app.saved
   ui/              Flet views: work area, soft keyboard, menu bar and toolbar, status bar, dialogs, skin
 ```
@@ -200,7 +202,23 @@ Emulator check 4 (`classpad-check4-results.md`, Part P, in the evidence reposito
 - **Sequence:** a(n+1), a(n+2) and explicit forms, the table, the graph and the cobweb, and `rSolve`.
 - **Financial:** the calculation pages (simple and compound interest, amortisation, and others) and the `cmpd…` functions; sign conventions [TBC].
 
-Later Coulds, not planned yet: Program (ClassPad Basic, as a separate dialect on the runtime interface), eActivity, Differential Equation Graph, Numeric Solver, Conics, Assistant mode, Verify, Probability and Python (SRS Q22, if the current OS has it). Geometry is out of scope.
+Later Coulds, not planned yet: Program (ClassPad Basic, as a separate dialect on the runtime interface), Assistant mode, Probability and Python (SRS Q22, if the current OS has it). Geometry is out of scope.
+
+### 6.1 NumSolve, DiffEq-Graph, Conics, Verify and eActivity (built 2026-12-25)
+
+From emulator check 6 (rows AY1 to AY6, in the evidence repository). Each has a model with no Flet (`<name>.py`) and a view (`ui/<name>_view.py`). `ui/box_view.py` (`BoxView`) holds what the ones made of text boxes share: the boxes by name, the device's keys typed into the one with the cursor, the Edit menu, and a lesson's hooks. Verify has a view of its own. Each is part of the document (`document.py`), and adding another means an entry in `ui/app.py`'s application table, `document.dumps`, `ui/tutorials.OTHERS` and `lessons.OTHER_APPS`.
+
+| Application | How it works | Limits, and choices of CASSim's |
+|---|---|---|
+| **NumSolve** | The equation's letters each get a box. Left − Right is compiled once as a function of the chosen letter; Newton's method starts from the value in its box; where it fails, the nearest change of sign inside Lower and Upper is bisected | The answer stays in the window: Main's variables are not changed. Clear a-z is greyed |
+| **DiffEq-Graph** | 1st order (slope field), 2nd (phase plane) and Nth order systems. Solutions are Runge-Kutta 4 with step halving, both ways from each start point, and are worked out again as a start point is dragged | At most 60,000 slopes each way a curve, so a rule such as `sin(100000x)` cannot hold the page up; 40 field steps and 12 conditions |
+| **Conics** | The six coefficients are found from the equation's values, as fractions where they are exact; the kind, axes and G-Solve's answers come from them, and the curve is drawn from its own parameter | The first window shows the whole curve; each letter of a form has a box. Sketch is not built |
+| **Verify** | Each line is compared with the one above: the engine simplifies the difference, and if that does not settle it the two are compared at fixed points | Marks ✓, ✗ or ? (not certain), and gives values where two lines differ. A letter before a bracket is a function (decision 0007), and the note under the line says so. The engine cancels first, so (x²−1)/(x−1) → x+1 gives no warning about x = 1 |
+| **eActivity** | A page of rows: text, calculation or strip. EXE works out a row and every calculation below it; `ans` is the calculation above. A strip holds its application's saved work and opens it in a copy of the view | Built strips: Notes, Conics, DiffEq-Graph, NumSolve, Verify. An open strip fills the page (the device uses the lower half) because half a phone's screen is too small. Main's `ans` is put back after a page is worked out; variables are shared |
+
+The guesses still to check on the emulator are rows BE to BI of `simulator-todo.md`.
+
+Also built from check 6, in the applications there before: Dynamic Graph's sliders (`dynamic.py`), Modify (`modify.py`), shading between two graphs, areas between roots and intersections, volume and Distance (`gsolve.py`, `sketch.py`), Trace and the table on polar, parametric and `x=` lines (`traced.py`), 58 more Main commands, ANOVA, the χ² tests and residuals in Statistics, the Spreadsheet's rows and columns, formats, stacked graphs, tests and CSV, bonds in Financial, and the cobweb diagram (`cobweb.py`) and Table to List in Sequence. The help page [Cauchy](../wiki/Cauchy.md) says what each does.
 
 ## 7. Milestone slices
 
@@ -247,4 +265,4 @@ Where the emulator disagrees with the guide, the emulator wins, and the case's p
 - **The dialect split is the largest single step**, and it touches `device/`, `doc/`, `sheet/` and `tools/replay.py` as well as `core/`. Staging it with the Nspire corpus as the gate limits the risk, and release 1 needs only stages 1 to 3.
 - **The output form is guessed** until the emulator check: about 40% of the seed cases have medium or low confidence in their form. Exact text is never required before then (the comparison is canonical).
 - **Touch-first UI cost.** The history cascade, Interactive dialogs and soft keyboard are new UI work with no Nspire equivalent. The open touch and focus questions from the phone run (Tab focus, the hidden text box) apply here as well.
-- **The activity books use Geometry and eActivity heavily in Units 1&2.** Those parts of the books will not be reproducible in CASSim.
+- **The activity books use Geometry and eActivity heavily in Units 1&2.** The Geometry parts of the books will not be reproducible in CASSim, nor will an eActivity that uses a strip not built yet (section 6.1).

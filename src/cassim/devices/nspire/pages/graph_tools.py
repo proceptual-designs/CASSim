@@ -74,6 +74,7 @@ TRACE_TOOLS = (Tool.TRACE, Tool.TRACE_ALL)
 # Window / Zoom items that set the window at once, by their menu argument
 _PRESETS = {"standard": STANDARD, "quadrant1": QUADRANT_1, "trig": TRIG, "decimal": DECIMAL}
 _POINTER_STEPS = 160  # an arrow moves the zoom pointer 1/160 of the plot, 2 handheld px (R6-A6)
+_TRACE_SPEEDS = ((2.5, 5), (1.2, 2))  # an arrow held this many seconds: steps a repeat
 _TRACE_STEP = 0.01  # automatic trace step: 1% of the width (decision 0034, item 7)
 _TRACE_MARGIN = 0.1  # a traced point off the top or bottom is brought 10% inside (R5-D11)
 _TYPED = frozenset("0123456789.-−")
@@ -109,6 +110,7 @@ class ToolState:
     pointer: tuple[float, float] | None = None  # the zoom pointer, in screen pixels
     corner: tuple[float, float] | None = None  # Zoom - Box's first corner, in graph units
     trace_index: int = 0  # which function the trace is on
+    waiting: Tool | None = None  # a trace chosen before its graph was plotted (`start_waiting`)
     trace_at: tuple[float, float] | None = None  # where the last traced point was
     trace_x: float | None = None  # the traced x; a new trace starts where the last one left
     trace_step: float | None = None  # None is Automatic
@@ -250,8 +252,23 @@ def zoom(graphs: Graphs, kind: str) -> None:
         start(graphs, Tool(kind))
 
 
+def _plotting(graphs: Graphs) -> bool:
+    from cassim.devices.nspire.pages.graphs import PLOTTING  # noqa: PLC0415
+
+    return any(entry.visible and entry.error == PLOTTING for entry in graphs.functions)
+
+
+def start_waiting(graphs: Graphs) -> None:
+    """The engine has answered: a trace chosen while the first graph was being plotted starts
+    now (Simon, 2026-12-25; it used to do nothing), or is dropped if there is nothing to trace."""
+    tool = graphs.tools.waiting
+    if tool is not None and (traceable(graphs) or not _plotting(graphs)):
+        start(graphs, tool)
+
+
 def start(graphs: Graphs, tool: Tool) -> None:
     state = graphs.tools
+    state.waiting = None
     state.typed = ""
     state.corner = None
     state.message = ""
@@ -261,6 +278,7 @@ def start(graphs: Graphs, tool: Tool) -> None:
         indices = traceable(graphs)
         if not indices:
             state.tool = None
+            state.waiting = tool if _plotting(graphs) else None
             return
         if state.tool not in TRACE_TOOLS:
             state.trace_index = (
@@ -283,7 +301,7 @@ def start(graphs: Graphs, tool: Tool) -> None:
 
 def leave(graphs: Graphs) -> None:
     state = graphs.tools
-    state.tool = None
+    state.tool = state.waiting = None
     state.corner = None
     state.typed = ""
     state.analysis = ""
@@ -352,17 +370,29 @@ def _trace_on(graphs: Graphs) -> None:
     _trace_to(graphs, state.trace_x or 0.0)
 
 
-def key(graphs: Graphs, binding: Binding) -> bool:
-    """A key while a tool is on. False leaves it to the page (the entry line, menus)."""
+def trace_speed(held: float) -> int:
+    """How many steps a held arrow's repeat moves the trace: one at first, then more, so that a
+    long way does not take long (Simon, 2026-12-25). A tap is always one step."""
+    return next((steps for after, steps in _TRACE_SPEEDS if held >= after), 1)
+
+
+def key(graphs: Graphs, binding: Binding, held: float = 0.0) -> bool:
+    """A key while a tool is on; `held` is how long an arrow has been down, in seconds. False
+    leaves it to the page (the entry line, menus)."""
     state = graphs.tools
+    if state.waiting is not None:
+        if binding.action in ("left", "right", "up", "down"):
+            return True  # meant for the trace that is about to start
+        state.waiting = None  # Esc, or something else is being done
+        return binding.action == "escape"
     if state.tool is None or state.tool is Tool.ANALYZE:
         return False
     if state.tool in TRACE_TOOLS:
-        return _trace_key(graphs, binding)
+        return _trace_key(graphs, binding, held)
     return _zoom_key(graphs, binding)
 
 
-def _trace_key(graphs: Graphs, binding: Binding) -> bool:
+def _trace_key(graphs: Graphs, binding: Binding, held: float) -> bool:
     state = graphs.tools
     action = binding.action
     if state.trace_index not in traceable(graphs):  # deleted or hidden meanwhile
@@ -371,12 +401,14 @@ def _trace_key(graphs: Graphs, binding: Binding) -> bool:
     if action in ("left", "right"):
         state.typed = ""
         points = trace_points(graphs, state.trace_index)
+        # a sequence's terms are far apart and few: none is passed over
+        sequence = graphs.functions[state.trace_index].kind == "sequence"
+        move = (1 if action == "right" else -1) * (1 if sequence else trace_speed(held))
         if points:
-            at = _here(graphs, state.trace_index, points) + (1 if action == "right" else -1)
+            at = _here(graphs, state.trace_index, points) + move
             _trace_to(graphs, points[min(max(at, 0), len(points) - 1)][0])
         else:
-            step = trace_step(graphs)
-            _trace_to(graphs, (state.trace_x or 0.0) + (step if action == "right" else -step))
+            _trace_to(graphs, (state.trace_x or 0.0) + move * trace_step(graphs))
     elif action in ("up", "down"):
         # Up goes to the previous graph, wrapping (G-D11d: Up from f1 went to f3)
         _switch_graph(graphs, -1 if action == "up" else 1)
