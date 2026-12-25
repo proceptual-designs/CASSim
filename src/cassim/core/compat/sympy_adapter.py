@@ -599,6 +599,11 @@ def is_symbolic(raw: Raw) -> bool:
     return bool(raw.free_symbols or raw.atoms(AppliedUndef))
 
 
+def is_symbol(raw: Raw) -> bool:
+    """Whether `raw` is just a variable with no value. SymPy counts one as a condition too."""
+    return bool(raw.is_Symbol)
+
+
 def undef() -> Raw:
     return sp.nan
 

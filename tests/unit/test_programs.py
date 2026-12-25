@@ -4,11 +4,16 @@ Behaviour follows the Reference Guide; the wording of the errors is CASSim's own
 check on the emulator are in the evidence repository's list.
 """
 
+import math
+from collections.abc import Callable
+
 import pytest
 
 from cassim.core import errors, programs
+from cassim.core.compat.math_source import compile_math_source
 from cassim.core.dialect import default_dialect
 from cassim.core.session import Session
+from cassim.device.engine import compile_graph
 
 
 def _run(*lines: str) -> Session:
@@ -289,3 +294,59 @@ def test_a_program_cannot_ask_where_no_one_can_answer() -> None:
     assert session.eval("area()").error == _error(errors.CANNOT_ASK)
     function = _run('Define f()=Func:Request "x:",x:Return x:EndFunc')
     assert function.eval("f()", answers=()).error == _error(errors.INVALID_IN_FUNCTION)
+
+
+def _graphed(body: str, *more: str) -> tuple[Callable[[float], float], str | None]:
+    session = Session()
+    for line in (*more, f"g(x):={body}"):
+        assert session.eval(line).error is None
+    reply = compile_graph(session, "f1", "g(x)")
+    if reply["source"] is None:
+        return lambda _: 0.0, reply["error"]
+    return compile_math_source(reply["source"]), None
+
+
+@pytest.mark.parametrize(
+    ("body", "values"),
+    [
+        ("Func:If x<0 Then:Return -x:Else:Return x^2:EndIf:EndFunc", {-3: 3, 0: 0, 4: 16}),
+        (
+            "Func:If x<0:Return 0:If x≥0 and x<2 Then:Return 1:ElseIf x<5 Then:Return 2:EndIf:"
+            "Return 3:EndFunc",
+            {-1: 0, 1: 1, 3: 2, 9: 3},
+        ),
+        # the same test again goes the same way, and so does its opposite
+        (
+            "Func:Local t:0→t:If x>1:t+1→t:If x>1:t+1→t:If x≤1:t+5→t:Return t:EndFunc",
+            {0: 5, 2: 2},
+        ),
+        ("Func:Local s,k:0→s:For k,1,3:s+x^k→s:EndFor:If s>10:Return 10:s:EndFunc", {1: 3, 4: 10}),
+        ("Func:If x<18200:Return 0:Return 0.16*(x-18200):EndFunc", {100: 0, 20000: 288}),
+    ],
+)
+def test_a_function_with_a_test_can_be_graphed(body: str, values: dict[float, float]) -> None:
+    """FR-PROG-001, FR-GRAPH-001: worked out once for each way its tests can go."""
+    drawn, error = _graphed(body)
+    assert error is None
+    assert {at: drawn(at) for at in values} == pytest.approx(values)
+
+
+def test_a_way_that_ends_in_an_error_is_not_drawn() -> None:
+    drawn, error = _graphed('Func:If x>0:Return ln(x):Return "no":EndFunc')
+    assert error is None
+    assert drawn(1) == 0
+    assert math.isnan(drawn(-1))
+
+
+def test_a_function_that_cannot_be_split_into_ways_says_so() -> None:
+    _, error = _graphed("Func:While x>1:x-1→x:EndWhile:x:EndFunc")
+    assert error == _error(errors.UNDECIDED_TEST)  # a loop on x has no end of ways
+    _, error = _graphed("Func:If a:Return 1:2:EndFunc")
+    assert error == _error(errors.UNDECIDED_TEST)
+
+
+def test_a_test_on_a_symbol_is_still_an_error_on_a_calculator_page() -> None:
+    session = Session()
+    session.eval("g(x):=Func:If x<0:Return 1:2:EndFunc")
+    assert session.eval("g(a)").error is not None
+    assert session.eval("g(3)").text == "2"

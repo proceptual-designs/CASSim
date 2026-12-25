@@ -30,7 +30,8 @@ One entry may run 100,000 statements (`MOST_STEPS`), calls included; Esc ends th
 ## 5. Differences and gaps
 
 - Two or more things in a `Disp` have a space between them, and are text, not drawn as maths.
-- A function with `If` cannot be graphed, differentiated or integrated by the CAS, since its condition is neither true nor false for a symbol. The piecewise template can.
+- A function with `If` cannot be differentiated or integrated by the CAS, since its condition is neither true nor false for a symbol. The piecewise template can.
+- A graph of one is worked out in pieces (`Session.each_way`): each time a test cannot be decided for the graph's variable, the function is run again for each way it can go, and the answers become one piecewise expression, which the graph draws like any other. A test met again, or its opposite, goes the way already taken. More than 200 runs (a loop whose end depends on the variable) is the undecided-test error. The device works out each point instead; the graph is the same.
 - Not built: `LibPub` and `LibPriv`, `DispAt`, `getKey`, `Wait`, `Get`, `Send`, `warnCodes`.
 
 ## 6. The Program Editor page

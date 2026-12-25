@@ -644,7 +644,7 @@ def compile_graph(
     parameter = "cassim_graph_parameter"
     while session.is_defined(parameter):
         parameter += "_"
-    expanded = session.preview(f"{name}({parameter})")
+    expanded = session.each_way(f"{name}({parameter})")
     variable = session.preview(parameter)
     if expanded.error is not None or not isinstance(expanded.value, Expr):
         return {

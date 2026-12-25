@@ -7,10 +7,11 @@ from cassim.core import ast, errors
 from cassim.core.catalog.conversions import as_set
 from cassim.core.catalog.random_numbers import random_state, restore_random
 from cassim.core.compat import sympy_adapter as cas
+from cassim.core.compat.sympy_adapter import Raw
 from cassim.core.dialect import Dialect, default_dialect
 from cassim.core.errors import TIError
 from cassim.core.evaluator import Evaluator
-from cassim.core.programs import Dialogue, NeedAnswer
+from cassim.core.programs import MOST_WAYS, Dialogue, NeedAnswer, Signal, Undecided
 from cassim.core.results import Result, VariableInfo
 from cassim.core.scope import Function, Scope
 from cassim.core.settings import Ascii, Calc, Case, Logic, Settings, updated, variable_key
@@ -72,7 +73,9 @@ class Session:
             return self._evaluate(line, approximate=approximate, remember=True)
         before, random = self.scope.snapshot(), random_state()
         try:
-            return self._evaluate(line, approximate=approximate, remember=True, answers=answers)
+            return self._evaluate(
+                line, approximate=approximate, remember=True, dialogue=Dialogue(answers)
+            )
         except NeedAnswer as asked:
             self.scope.restore(before)
             restore_random(random)
@@ -84,6 +87,38 @@ class Session:
         shows whole numbers in the document's Base, for a result that is read by a person."""
         return self._evaluate(line, approximate=approximate, remember=False, based=based)
 
+    def each_way(self, line: str) -> Result:
+        """`preview`, for a graph: a `Func` that tests a variable with no value (`If x<0`) is
+        worked out once for each way the test can go, and the answer is the pieces together. A
+        way that ends in an error, such as a function with no Return there, is undefined."""
+        errors_met: list[Result] = []
+        ways = 0
+
+        def worked(choices: dict[Raw, bool]) -> Raw:
+            nonlocal ways
+            ways += 1
+            if ways > MOST_WAYS:
+                raise TIError(errors.UNDECIDED_TEST)
+            try:
+                taken = Dialogue(choices=choices)
+                found = self._evaluate(line, approximate=False, remember=False, dialogue=taken)
+            except Undecided as test:
+                holds = worked({**choices, test.condition: True})
+                return cas.when(test.condition, holds, worked({**choices, test.condition: False}))
+            if isinstance(found.value, Expr):
+                return found.value.raw
+            errors_met.append(found)
+            return cas.undef()
+
+        try:
+            raw = worked({})
+        except TIError as error:
+            message = error.message_in(self.dialect)
+            return Result(message, "", None, message)
+        if errors_met and cas.is_undefined(raw):
+            return errors_met[0]
+        return Result("", "", Expr(raw), None)
+
     def _evaluate(
         self,
         line: str,
@@ -91,7 +126,7 @@ class Session:
         approximate: bool,
         remember: bool,
         based: bool = True,
-        answers: Sequence[str | None] | None = None,
+        dialogue: Dialogue | None = None,
     ) -> Result:
         if approximate and not line.strip():
             if self._ans is None:
@@ -100,7 +135,7 @@ class Session:
         fresh = self.dialect.syntax.constants_restart  # the ClassPad (check 2, H4a, H4e)
         counters = cas.ArbitraryConstants() if fresh else replace(self._arbitrary)
         unread = True
-        dialogue = Dialogue(answers)
+        dialogue = Dialogue() if dialogue is None else dialogue
         try:
             tree: ast.Line = self.dialect.parse(line)
             unread = False
@@ -135,7 +170,7 @@ class Session:
             unread = unread or error.code == errors.TOO_FEW_ARGUMENTS  # `sin()`
             hint, shown = error.hint, tuple(dialogue.printed)
             return Result(message, "", None, message, hint=hint, unread=unread, printed=shown)
-        except NeedAnswer:
+        except Signal:
             raise
         except RecursionError:
             # A result with thousands of terms nests deeper than Python's stack allows.

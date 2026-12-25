@@ -138,7 +138,7 @@ A function that needs a decision or a loop is written between `Func` and `EndFun
 | Ask for something (programs only) | `Request "Radius:",r`; `RequestStr` keeps the answer as text |
 | Change a mode until the end | `setMode(2,1)`, from **Functions & programs ▸ Mode** |
 
-A function without `Return` gives the last value it worked out. It can use the Problem's variables but not change them, so make its own with `Local`; a program can change them. A condition must be true or false: `tax(a)` is an error if `a` has no value. For a function of two or three pieces that you want to graph or differentiate, use the piecewise template instead. Esc stops a program that runs on, and one that takes more than 100,000 steps is stopped.
+A function without `Return` gives the last value it worked out. It can use the Problem's variables but not change them, so make its own with `Local`; a program can change them. A condition must be true or false: `tax(a)` is an error if `a` has no value. A function written with `If` can be graphed (`f1(x)=tax(x)`), unless it has a loop whose number of passes depends on `x`. To differentiate or integrate it, use the piecewise template instead. Esc stops a program that runs on, and one that takes more than 100,000 steps is stopped.
 
 #### The Program Editor
 

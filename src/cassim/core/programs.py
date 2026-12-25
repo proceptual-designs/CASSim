@@ -12,7 +12,7 @@ change them; a program can. `activation` is what one call has of its own.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -21,9 +21,11 @@ from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
 from cassim.core.parser import parse
 from cassim.core.results import Question
+from cassim.core.valueops import raw_of
 from cassim.core.values import Bool, Expr, Str, Value, Void
 
 if TYPE_CHECKING:
+    from cassim.core.compat.sympy_adapter import Raw
     from cassim.core.evaluator import Evaluator
     from cassim.core.scope import Function
 
@@ -31,6 +33,8 @@ if TYPE_CHECKING:
 # is no worker to end (in the browser, On or Esc ends the engine's worker: FR-EVAL-006)
 MOST_STEPS = 100_000
 ERROR_VARIABLE = "errcode"
+# The ways through its tests that a graphed function may have: each is a run of its own
+MOST_WAYS = 200
 
 
 @dataclass
@@ -136,9 +140,15 @@ class Runner:
 
     def _holds(self, condition: ast.Expr) -> bool:
         value = self._evaluator.condition(condition)
-        if not isinstance(value, Bool):
+        if isinstance(value, Bool):
+            return value.value
+        choices, raw = self._evaluator.dialogue.choices, raw_of(value)
+        opposite = None if choices is None or cas.is_symbol(raw) else cas.logical_not(raw)
+        if choices is None or opposite is None:
             raise TIError(errors.UNDECIDED_TEST, hint=str(condition))
-        return value.value
+        if raw in choices or opposite in choices:
+            return choices[raw] if raw in choices else not choices[opposite]
+        raise Undecided(raw)
 
     def _if(self, statement: ast.If) -> Left | None:
         for condition, body in statement.branches:
@@ -237,12 +247,26 @@ class NeedAnswer(Signal):
         self.question = question
 
 
+class Undecided(Signal):
+    """A test on a symbol, in an entry that is worked out once for each way it can go."""
+
+    def __init__(self, condition: Raw) -> None:
+        super().__init__(str(condition))
+        self.condition = condition
+
+
 class Dialogue:
     """What an entry's programs and the person say to each other: `printed` is what they have
     shown, a line each, and `answers` what was typed in their dialogs, in the order they ask.
-    None for `answers` is an entry that cannot ask; None for one is a dialog cancelled."""
+    None for `answers` is an entry that cannot ask; None for one is a dialog cancelled.
+    `choices` are the ways that undecided tests are taken to go (`Session.each_way`)."""
 
-    def __init__(self, answers: Sequence[str | None] | None = None) -> None:
+    def __init__(
+        self,
+        answers: Sequence[str | None] | None = None,
+        choices: Mapping[Raw, bool] | None = None,
+    ) -> None:
+        self.choices = choices
         self._answers = None if answers is None else list(answers)
         self.printed: list[str] = []
 
