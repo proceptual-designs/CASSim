@@ -9,7 +9,7 @@ from functools import reduce
 from itertools import pairwise
 from typing import Any
 
-from cassim.core import angles, ast, builtin_names, catalog, errors
+from cassim.core import angles, ast, builtin_names, catalog, errors, units
 from cassim.core.catalog.conversions import is_turned, polar_form, rectangular_parts
 from cassim.core.catalog.matrices import matrix_power
 from cassim.core.catalog.matrix_functions import exponential
@@ -17,7 +17,7 @@ from cassim.core.compat import sympy_adapter as cas
 from cassim.core.dialect import Dialect, default_dialect
 from cassim.core.errors import TIError
 from cassim.core.scope import Function, Scope
-from cassim.core.settings import Angle, CasMode, Domain, Settings, variable_key
+from cassim.core.settings import Angle, Calc, CasMode, Domain, Settings, variable_key
 from cassim.core.syntax import Syntax
 from cassim.core.valueops import as_expr, cell_of, map_value, parts_of, raw_of, raw_rows
 from cassim.core.values import (
@@ -75,6 +75,9 @@ _MAX_CALL_DEPTH = 255
 _CALL_FRAMES = 30_000
 # Commands whose second argument names the variables they solve for (`|` leaves those alone)
 _SOLVERS = frozenset({"solve", "csolve", "zeros", "czeros", "nsolve", "linsolve"})
+
+
+_TEMPERATURE_HINT = "For temperatures use tmpCnv, or ΔtmpCnv for a difference"
 
 
 def _unsupported(what: str) -> TIError:
@@ -463,7 +466,8 @@ class Evaluator:
             # The handheld reads a function's name as the start of a call: `count:={5,3,1,1}`
             # gives "Missing (" (emulator check 6), for functions CASSim has not built too.
             raise TIError(errors.MISSING_OPEN_PAREN)
-        if function or folded in _RESERVED or self._constant(text) is not None:
+        unit = self._syntax.units and (text in units.UNITS or text in units.TEMPERATURES)
+        if function or unit or folded in _RESERVED or self._constant(text) is not None:
             raise TIError(errors.RESERVED_NAME)
         return self._key(text)
 
@@ -567,7 +571,9 @@ class Evaluator:
             # `(x²-1)/(x-1)` is `x+1`, with the domain warning (emulator run 5, H9h)
             self.warn(errors.DOMAIN_WIDER)
             value = Expr(cancelled)
-        if self._settings.cas_mode != CasMode.ON and cas.is_symbolic(value.raw):
+        if not cas.units_agree(value.raw):
+            raise TIError(errors.INCONSISTENT_UNITS)
+        if self._settings.cas_mode != CasMode.ON and cas.is_symbolic(cas.without_units(value.raw)):
             raise TIError(errors.CAS_RESTRICTED)
         joined = cas.squares_joined(value.raw) if self._syntax.squares_make_one else value.raw
         finished = Expr(cas.finish(joined, self._settings))
@@ -612,6 +618,9 @@ class Evaluator:
         if constant is not None:
             return Expr(cas.constant(constant))
         name = self._key(node.text)
+        unit = self._unit(node.text)
+        if unit is not None:
+            return unit
         bound = self.lookup(name)
         if bound is not None:
             return bound if self._in_frame(name) else self._substituted(self._now(name, bound))
@@ -622,10 +631,19 @@ class Evaluator:
     def _unknown(self, text: str, name: str) -> Value:
         """A name with no value: a symbol, or on the ClassPad single-letter variables, `ab` as
         `a·b`."""
+        if self._syntax.units and text.startswith("_"):
+            return Expr(cas.unit_symbol(text))  # a unit of the user's own, or a temperature's
         if self._split is None or not self._splits(text):
             return Expr(cas.symbol(name))
         factors = [self._name(ast.Name(letter)) for letter in text]
         return reduce(lambda left, right: _combine("*", left, right), factors)
+
+    def _unit(self, text: str) -> Value | None:
+        """A built-in unit or constant (`_cm`, `_c`) in base units, or None for another name."""
+        unit = units.UNITS.get(text) if self._syntax.units else None
+        if unit is None:
+            return None
+        return Expr(cas.quantity(*unit, exact=self._settings.calc == Calc.EXACT))
 
     def _last_letter(self, node: ast.Expr) -> tuple[ast.Name, ast.Name] | None:
         """A name that will be single-letter variables, as (its other letters, its last)."""
@@ -1120,12 +1138,35 @@ class Evaluator:
 
     def _convert(self, node: ast.Convert) -> Value:
         target = node.target
+        if not isinstance(target, ast.Name | ast.Call) or (
+            self._syntax.units and str(target).startswith("_")
+        ):
+            return self._in_units(self.expr(node.value), target)
         name = target.text if isinstance(target, ast.Name) else target.func
         run = self._catalog.lookup_conversion(name)
         if run is None:
             raise _unsupported(f"▶{target}")
         args = [] if isinstance(target, ast.Name) else self._arguments(target)
         return run(self, self.expr(node.value), args)
+
+    def _in_units(self, value: Value, target: ast.Expr) -> Value:
+        """`2_km▶_mi`: only the display changes; what is kept is in base units."""
+        unit = raw_of(self.expr(target))
+
+        def convert(item: Value) -> Value:
+            number = cas.finish(cas.quotient(raw_of(item), unit), self._settings)
+            if cas.has_units(number) or not cas.units_agree(raw_of(item)):
+                named = cas.names_in(raw_of(item)) | cas.names_in(unit)
+                hint = _TEMPERATURE_HINT if named & units.TEMPERATURES.keys() else ""
+                raise TIError(errors.INCONSISTENT_UNITS, hint=hint)
+            text = self.text(Expr(number))
+            written = f"({text})*{target}" if cas.is_sum(number) else f"{text}*{target}"
+            return Shown(item, written, decimal=(written, ""))
+
+        if isinstance(value, MatrixValue):
+            rows = [",".join(self.text(convert(cell)) for cell in row) for row in value.rows]
+            return Shown(value, f"[{';'.join(rows)}]")
+        return map_value(convert, value)
 
 
 def _called(node: object) -> list[str]:

@@ -58,5 +58,6 @@ SYNTAX = Syntax(
     functions_of_matrices=True,
     number_added_to_diagonal=True,
     squares_make_one=True,
+    units=True,  # `3_m`, `2_km▶_m`, `tmpCnv(100_°C,_°F)` (Catalog run 9, part F)
     stored_values_follow=True,  # `a:=x+1`, `x:=2`: a is 3 (check 6)
 )

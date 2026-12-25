@@ -37,7 +37,7 @@ A menu item that asks for values (Normal Cdf…, Derivative at a point…, Windo
 
 **CASSim ▸ Tutorials** puts a lesson beside the handheld, which is the view it uses while it is on. **Guide me** takes one step at a time, with a ring round the key to press next; **Show me** plays the keys for you; **Test me** sets a problem and checks your answer. Your own document is put aside when a lesson starts and comes back when you press **End**. The keys a step names are drawn like keys, and the screen it expects is drawn as the handheld draws it. The lesson sits right beside the handheld and keeps its size as you go, with its buttons at the bottom; drag the grip in its bottom-right corner to make it wider, narrower, taller or shorter. On a phone or in a narrow window the handheld keeps its full size and the lesson slides in over its screen from the right, leaving the keys free: tap **❯** in the lesson's title to slide it away, and the tab left at the right edge shows the step and the next key; tap the tab to bring the lesson back. During a lesson it slides away by itself as soon as you press a key (but not **ctrl** or **shift** on their own), so you can see what the key did, and it stays away until you tap the tab. The tab says when a step is done (**Step 2 done · tap for step 3**) or the whole lesson is (**Lesson done · tap to see**), and after a key the step does not want it names the key to try for a moment (**Not that key: try** …). **Show me** slides it away as it starts pressing keys. With no lesson running it steps aside while a menu or dialog is open and comes back when it closes. Closing the lesson (its ✕, or **CASSim ▸ Tutorials**, which the CASSim key opens even during a lesson) brings back your own document and the view you were in.
 
-There are 48 lessons, by topic. Each lesson is listed with its topic, such as **Algebra: Solve an equation**, and your own lessons with theirs under My tutorials. The topic choice above the list (it starts at **All topics**) lists one topic's lessons only, and is remembered for next time.
+There are 49 lessons, by topic. Each lesson is listed with its topic, such as **Algebra: Solve an equation**, and your own lessons with theirs under My tutorials. The topic choice above the list (it starts at **All topics**) lists one topic's lessons only, and is remembered for next time.
 
 - **Getting started:** set up for your course, a first calculation, fix a mistake, use the last answer, store and use a value, find a command in the menu.
 - **Algebra:** solve an equation (and restrict its domain), define a function and use it, expand and factorise, solve simultaneous equations, solve an exponential equation.
@@ -97,6 +97,18 @@ Greyed menu items are on the handheld but not in CASSim yet. [[What works and wh
 Type a vector as `[length,∠angle]` and CASSim gives its parts: `[2,∠π/3]` is `[1  √3]`, so you can add it to another vector or use it in `dotP(`. In three dimensions, `[r,∠θ,z]` and `[r,∠θ,∠φ]` work too, with φ measured from the z axis. The angle is in the document's angle unit, and `°` after it means degrees whatever the unit. `∠` is in the **π** key's list; on a computer, type `@<`.
 
 To see a vector's length and direction, put `▶Polar` after it (typed `@>Polar`): `[1,1]▶Polar` is `[√2 ∠π/4]`. Only the display changes, so `ans` is still `[1  1]`.
+
+### Units
+
+A name that starts with an underscore is a unit: `3_m`, `60_km/_hr`, `5_kg`. On the keypad `_` is on the **?!▸** key, and the Catalog's **Units** tab (3) lists the units by kind, with physical constants such as `_c` (the speed of light) and `_g` (acceleration due to gravity). Capital letters matter: `_mm` is a millimetre and `_Mm` is not a unit.
+
+Quantities are worked out in SI units, as decimals: `5_cm+1_in` is `0.0754·_m`, and `70_kg*_g` is `686.4655·_N`. Adding things that are not alike, such as `3_m+2_s`, gives "Inconsistent units".
+
+To change a unit, put `▶` and the new one last (`▶` is on the **π** key's list; on a computer, type `@>`): `60_mph▶_km/_hr` is `96.56064·_km/_hr`. Temperatures have their own functions, because their scales start in different places: `tmpCnv(100_°C,_°F)` is `212.·_°F`, and `ΔtmpCnv(` converts a rise or fall in temperature. Type `@d` for `°`.
+
+To make a unit of your own, store it: `_lap:=400_m`, and then `12_lap▶_km`.
+
+CASSim shows results in SI units only: the Eng/US unit system is not built.
 
 ### Notes and Math Boxes
 

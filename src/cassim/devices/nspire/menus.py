@@ -14,6 +14,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 
 from cassim.core.compat import finance as fin
+from cassim.core.units import CONSTANT_NAMES, KINDS
 from cassim.device.editor import COMMENT, MARK
 from cassim.device.keys import Action, Binding
 from cassim.device.menu import MenuItem
@@ -1064,6 +1065,7 @@ SYMBOLS = MenuItem(
         ("ᵍ", "ᵍ"),
         ("'", "'"),
         ("∠", "∠"),
+        ("▶", "▶"),
     ),
 )
 
@@ -1155,6 +1157,23 @@ def _catalog_list() -> MenuItem:
     return MenuItem("Catalog", key="1", jump=True, items=tuple(item for _, item in entries))
 
 
+def _unit_items() -> tuple[MenuItem, ...]:
+    """Tab 3: the conversion sign, the constants, and the units of each kind of quantity."""
+    constants = (
+        MenuItem(f"{name}  {of}", "insert", name, hint=of) for name, of in CONSTANT_NAMES.items()
+    )
+    kinds = (
+        MenuItem(kind, items=tuple(MenuItem(name, "insert", name, hint=kind) for name in names))
+        for kind, names in KINDS.items()
+    )
+    return (
+        todo("Conversion assistant"),
+        MenuItem("▶ convert to a unit", "insert", "▶", hint="2_km▶_mi"),
+        MenuItem("Constants", items=tuple(constants)),
+        *kinds,
+    )
+
+
 def _tab(item: MenuItem) -> MenuItem:
     """A Catalog tab: no keys of its own, so a digit switches tab as on the device."""
     return MenuItem(item.label, key=item.key, items=item.items, jump=True)
@@ -1167,7 +1186,7 @@ CATALOG = MenuItem(
     items=(
         _catalog_list(),
         _tab(todo_sub("Math functions", "2", "Number", "Angle", "List", "Matrix", "Vector")),
-        _tab(todo_sub("Units", "3", "Conversion assistant", "Constants", "Length", "Area")),
+        _tab(MenuItem("Units", key="3", items=_unit_items())),
         CATALOG_SYMBOLS,
         MenuItem("Math expression templates", key="5", columns=11, items=TEMPLATES.items),
         _tab(todo_sub("Library", "6", "Current problem")),

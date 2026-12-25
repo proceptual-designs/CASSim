@@ -400,7 +400,7 @@ class SequenceView:
         if source is None:
             # A variable the formula does not have (`x`): the device stores the line, ticked,
             # and the table gives Invalid Data Type (ClassPad check 5 AK9)
-            if not error or "_cassim" in error or error == engine.UNDEFINED_NAME:
+            if not error or "cassim_" in error or error == engine.UNDEFINED_NAME:
                 line.formula, line.compiled, line.error = text, None, model.BAD_TERM
                 return True
             self.host.shell.notice(gsolve.ERROR_TITLE, error)

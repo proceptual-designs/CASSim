@@ -47,6 +47,7 @@ cassim/
       lexer.py parser.py ast.py     TI grammar -> AST (Pratt parser)
       syntax.py                     the shape of a dialect's spellings for the lexer and parser (stage 2b)
       conventions.py                the shape of a dialect's output habits, read by the adapter's printers (stage 4)
+      units.py                      units of measurement and physical constants, in base units
       writer.py pretty.py           a value as linear text, a 2D drawing or LaTeX, with a dialect's conventions and numbers
       values.py                     typed Value union: Number, Expr, List, Matrix, Str, Bool, Eq, Void, Unit
       settings.py                   angle, calc mode (Auto/Exact/Approx), Real/Rect/Polar, float digits, base

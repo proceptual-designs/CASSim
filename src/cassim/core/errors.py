@@ -51,6 +51,8 @@ CIRCULAR = -14
 IMPLIED_MULTIPLY = -15
 LOCKED = 980  # the guide's "Variable is protected"
 NOT_DIAGONALIZABLE = 665
+INCONSISTENT_UNITS = 345
+INVALID_UNITS = 650  # not a temperature, in tmpCnv
 NON_REAL = 800  # TI's number for a non-real result in Real mode
 ARGUMENT = 40  # TI's number: nfMax with a variable that has no value (emulator run 11, U3)
 

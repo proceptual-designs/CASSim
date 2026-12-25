@@ -626,7 +626,7 @@ _NSPIRE_ONLY = """
     countIf cPolyRoots dbd dbd_DMY dbd_MDY dominantTerm exp▶list format freqTable▶list frequency
     getLangInfo getLockInfo getPlatform getType getVarInfo ifFn inString intDiv interpolate irr
     mirr newList npv ord P▶Rx P▶Ry R▶Pr R▶Pθ R▶Ptheta randMat randPoly randSamp rk23 rotate
-    seqn series shift sumIf system
+    deltaTmpCnv seqn series shift sumIf system tmpCnv ΔtmpCnv
 """
 for _nspire_only in _NSPIRE_ONLY.split():
     CATALOG.hide(_nspire_only)

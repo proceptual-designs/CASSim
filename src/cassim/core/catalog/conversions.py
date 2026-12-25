@@ -4,8 +4,8 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 
-from cassim.core import angles, ast, errors
-from cassim.core.catalog.registry import Host, conversion, eager
+from cassim.core import angles, ast, errors, units
+from cassim.core.catalog.registry import Host, conversion, eager, lazy
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
 from cassim.core.parser import parse
@@ -266,9 +266,49 @@ def to_rectangular(host: Host, value: Value, args: list[Value]) -> Value:
 def as_set(host: Host, line: ast.Line, value: Value, *, based: bool) -> Value:
     """`line`'s result as the document's Vector format and, when `based`, its Base show it."""
     conversion = _last_conversion(line)
+    if host.syntax.units:
+        value = map_value(_in_named_unit, value)
     if conversion != "rect":
         value = _in_vector_format(host, value)
     return _in_base(host, value) if based and conversion != "base10" else value
+
+
+def _in_named_unit(value: Value) -> Value:
+    if not isinstance(value, Expr) or not cas.has_units(value.raw):
+        return value
+    return Expr(cas.in_named_unit(value.raw))
+
+
+def _converted_temperature(host: Host, args: tuple[ast.Expr, ...], *, difference: bool) -> Value:
+    """`tmpCnv(100_°C,_°F)` is `212.·_°F` (Catalog run 9, part F)."""
+    value, target = args
+    end = target.text if isinstance(target, ast.Name) else ""
+    quantity = raw_of(host.expr(value))
+    start = next((name for name in units.TEMPERATURES if name in cas.names_in(quantity)), "")
+    if not start or end not in units.TEMPERATURES:
+        raise TIError(errors.INVALID_UNITS)
+    number = cas.exact_fraction(cas.quotient(quantity, cas.unit_symbol(start)))
+    if number is None:
+        raise TIError(errors.INVALID_UNITS)
+    answer = units.converted_temperature(number, start, end, difference=difference)
+    exact = host.settings.calc == Calc.EXACT
+    return Expr(cas.quantity(answer, (0,) * len(units.BASE), exact=exact) * cas.unit_symbol(end))
+
+
+@lazy("tmpCnv", 2)
+def temperature(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    return _converted_temperature(host, args, difference=False)
+
+
+@lazy("ΔtmpCnv", 2)
+def temperature_difference(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    return _converted_temperature(host, args, difference=True)
+
+
+@lazy("deltaTmpCnv", 2)
+def temperature_difference_typed(host: Host, args: tuple[ast.Expr, ...]) -> Value:
+    """The keyboard's spelling of ΔtmpCnv."""
+    return _converted_temperature(host, args, difference=True)
 
 
 def _last_conversion(line: ast.Line) -> str:

@@ -890,7 +890,7 @@ class Graphs:
         if definition.error is not None:
             entry.error = definition.error
             return
-        parameter = "_cassim_graph_parameter"
+        parameter = "cassim_graph_parameter"
         while session.is_defined(parameter):
             parameter += "_"
         expanded = session.preview(f"{entry.name}({parameter})")

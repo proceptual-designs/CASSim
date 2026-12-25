@@ -52,8 +52,13 @@ def _is_name_char(ch: str, prev: str, dotted: bool, syntax: Syntax) -> bool:
     return ch.isalnum()
 
 
+_TEMPERATURE = re.compile("_(?:°|@d)[CFKR](?![0-9A-Za-z_])")
+
+
 def _name_end(src: str, start: int, syntax: Syntax) -> int:
     """Return the end of the name at `start`, including `lib\\fn` and `stat.x` parts."""
+    if syntax.units and (temperature := _TEMPERATURE.match(src, start)):
+        return temperature.end()
     i = start + 1
     dotted = False
     while i < len(src):
@@ -77,6 +82,8 @@ def _scan_string(src: str, start: int, space: bool) -> tuple[Token, int]:
 def _scan_name(src: str, start: int, space: bool, syntax: Syntax) -> tuple[Token, int]:
     end = _name_end(src, start, syntax)
     text = src[start:end]
+    if text.startswith("_@d"):  # `_@dC` typed for `_°C`
+        text = "_°" + text[3:]
     kind = Kind.OP if text.casefold() in syntax.word_operators else Kind.NAME
     if kind is Kind.NAME and syntax.primed_names:
         while end < len(src) and src[end] == "'":

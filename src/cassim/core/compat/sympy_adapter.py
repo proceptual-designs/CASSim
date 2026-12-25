@@ -20,7 +20,7 @@ from sympy.logic.boolalg import And, Boolean, Not, Or
 from sympy.printing.latex import LatexPrinter
 from sympy.simplify.fu import TR8
 
-from cassim.core import ast
+from cassim.core import ast, units
 from cassim.core.compat.math_source import ARGUMENTS, check_math_source
 from cassim.core.conventions import Conventions
 from cassim.core.settings import CasMode, Settings
@@ -3717,6 +3717,76 @@ def polar_number(modulus: Raw, argument: Raw) -> Raw:
     """`(r∠θ)`, θ in radians: exact as a+bⅈ where the angle is a known one, else `r·ⅇ^(ⅈ·θ)`."""
     turned = sp.exp(sp.I * argument)
     return modulus * turned if turned.has(sp.exp) else sp.expand(modulus * turned)
+
+
+# ---- units (`core/units.py`) ------------------------------------------------------------------
+
+
+def unit_symbol(name: str) -> Raw:
+    return sp.Symbol(name, positive=True)
+
+
+def quantity(size: Fraction, powers: Sequence[int], *, exact: bool) -> Raw:
+    """`size` base units to `powers`: a decimal unless `exact`, as on the device, where `3_m` is
+    `3.·_m` (emulator check 5, D32)."""
+    number = sp.Rational(size.numerator, size.denominator)
+    names = zip(units.BASE, powers, strict=True)
+    product = sp.Mul(*(unit_symbol(name) ** power for name, power in names if power))
+    return (number if exact else sp.Float(number, 15)) * product
+
+
+def _units_in(raw: Raw) -> set[Raw]:
+    return {s for s in getattr(raw, "free_symbols", ()) if s.name.startswith("_")}
+
+
+def has_units(raw: Raw) -> bool:
+    return bool(_units_in(raw))
+
+
+def without_units(raw: Raw) -> Raw:
+    """`raw` with each unit taken as 1, to see what else is in it."""
+    return raw.subs(dict.fromkeys(_units_in(raw), 1))
+
+
+def units_agree(raw: Raw) -> bool:
+    """Whether every sum in `raw` adds like quantities; a variable may stand for anything."""
+    for total in raw.atoms(sp.Add) if has_units(raw) else ():
+        kinds = {
+            term.as_independent(*_units_in(total), as_Add=False)[1]
+            for term in total.args
+            if not (term.free_symbols - _units_in(total))
+        }
+        if len(kinds) > 1:
+            return False
+    return True
+
+
+def in_named_unit(raw: Raw) -> Raw:
+    """A quantity in the one named unit that fits it exactly: `_kg·_m/_s²` is `_N`."""
+    if not isinstance(raw, sp.Mul):
+        return raw
+    size, unit = raw.as_independent(*_units_in(raw), as_Add=False)
+    powers = unit.as_powers_dict()
+    name = units.NAMED.get(tuple(powers.get(unit_symbol(base), 0) for base in units.BASE))
+    if name is None or len(powers) != sum(unit_symbol(base) in powers for base in units.BASE):
+        return raw
+    return size * unit_symbol(name)
+
+
+def quotient(left: Raw, right: Raw) -> Raw:
+    return left / right
+
+
+def is_sum(raw: Raw) -> bool:
+    return raw.is_Add
+
+
+def exact_fraction(raw: Raw) -> Fraction | None:
+    """A real number as a fraction (a decimal's own value), or None."""
+    number = raw if raw.is_Rational else raw.evalf(15)
+    if not number.is_Float and not number.is_Rational:
+        return None
+    return Fraction(str(number)) if number.is_finite else None
 
 
 def names_in(raw: Raw) -> set[str]:

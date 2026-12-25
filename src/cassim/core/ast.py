@@ -251,7 +251,7 @@ class Convert(Node):
     """A conversion such as `x▶Polar` or `0.3▶approxFraction(0.001)`."""
 
     value: Expr
-    target: Name | Call
+    target: Expr  # a Name or a Call; or a unit, which may be a product: `▶_km/_hr`
 
     @property
     def prec(self) -> int:

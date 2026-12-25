@@ -602,7 +602,7 @@ def compile_graph(
     definition is only a step, under an internal name that is deleted again: a relation
     defines nothing, and a variable of the user's called rel1 is left alone (review)."""
     if second:
-        step = "_cassim_graph_relation"
+        step = "cassim_graph_relation"
         while session.is_defined(step):
             step += "_"
         reply = _compile_relation(session, step, expression, of, second)
@@ -612,7 +612,7 @@ def compile_graph(
     if definition.error is not None:
         return {"name": name, "source": None, "error": definition.error}
 
-    parameter = "_cassim_graph_parameter"
+    parameter = "cassim_graph_parameter"
     while session.is_defined(parameter):
         parameter += "_"
     expanded = session.preview(f"{name}({parameter})")
@@ -662,7 +662,7 @@ def _compile_relation(
     if definition.error is not None:
         return {"name": name, "source": None, "error": definition.error}
     parameters = []
-    for base in ["_cassim_graph_parameter", *(f"_cassim_graph_{n}" for n in second.split(","))]:
+    for base in ["cassim_graph_parameter", *(f"cassim_graph_{n}" for n in second.split(","))]:
         parameter = base
         while session.is_defined(parameter):
             parameter += "_"

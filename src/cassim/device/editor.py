@@ -1467,6 +1467,10 @@ def name_styles(row: Row, is_defined: Callable[[str], bool]) -> dict[int, Style]
             if isinstance(node, str) and node.isalpha():
                 styles[index] = Style.ROMAN
             continue
+        in_unit = bool(run) and row[run[0]] == "_" and isinstance(node, str)
+        if in_unit and (node.isalnum() or (node == "°" and len(run) == 1)):
+            run.append(index)  # `_μm`, `_inH2O`, `_°C`
+            continue
         if isinstance(node, str) and node.isascii() and (node.isalpha() or node == "_"):
             run.append(index)
             continue
@@ -1476,10 +1480,14 @@ def name_styles(row: Row, is_defined: Callable[[str], bool]) -> dict[int, Style]
         if run:
             name = "".join(str(row[i]) for i in run)
             style = (
-                Style.BOLD if is_defined(name) else Style.ROMAN if is_catalog_name(name) else None
+                Style.BOLD
+                if is_defined(name)
+                else Style.ROMAN
+                if is_catalog_name(name) or (name[0] == "_" and len(name) > 1)
+                else None
             )
             if style is not None:
-                styles.update(dict.fromkeys(run, style))
+                styles.update({i: style for i in run if name[0] != "_" or str(row[i]).isalnum()})
         run = []
     return styles
 

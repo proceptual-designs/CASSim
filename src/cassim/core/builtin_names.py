@@ -94,6 +94,7 @@ SPELLINGS: dict[str, str] = {
     "dbd": "dbd",
     "dbd_dmy": "dbd_DMY",
     "dbd_mdy": "dbd_MDY",
+    "deltatmpcnv": "deltaTmpCnv",
     "delvoid": "delVoid",
     "derivative": "derivative",
     "desolve": "deSolve",
@@ -253,6 +254,7 @@ SPELLINGS: dict[str, str] = {
     "tcdf": "tCdf",
     "tcollect": "tCollect",
     "texpand": "tExpand",
+    "tmpcnv": "tmpCnv",
     "tpdf": "tPdf",
     "trace": "trace",
     "tvmfv": "tvmFV",
@@ -267,6 +269,7 @@ SPELLINGS: dict[str, str] = {
     "zeroes": "zeroes",
     "zeros": "zeros",
     "δlist": "ΔList",
+    "δtmpcnv": "ΔtmpCnv",
     "π": "Π",
     "σ": "Σ",
     "σint": "ΣInt",
@@ -286,7 +289,6 @@ PLANNED = frozenset(
         "gprn",
         "libshortcut",
         "setmode",
-        "tmpcnv",
         "warncodes",
     }
 )

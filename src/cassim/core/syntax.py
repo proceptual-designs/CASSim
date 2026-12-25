@@ -84,6 +84,8 @@ class Syntax:
     # `m+3` adds 3 to the diagonal of a square matrix (the TI-Nspire's Reference Guide, + and -);
     # `m.+3` adds it to every entry
     number_added_to_diagonal: bool = False
+    # a name that starts with `_` is a unit, `3_m`, and `▶_cm` converts to one (`core/units.py`)
+    units: bool = False
     # `sin(x)^2+cos(x)^2` is 1 without being asked (the Nspire; the ClassPad's needs `simplify`)
     squares_make_one: bool = False
     stored_values_follow: bool = False

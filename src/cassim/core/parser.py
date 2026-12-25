@@ -76,6 +76,7 @@ class _Parser:
         syntax = syntax if syntax is not None else default_dialect().syntax
         self._commands = syntax.commands
         self._prefix_roots = syntax.prefix_roots
+        self._units = syntax.units
         self._adjacent_rows = syntax.adjacent_matrix_rows
         self._listed_conditions = syntax.listed_conditions
         self._matrices = 0  # how many matrix literals the parser is inside
@@ -284,9 +285,13 @@ class _Parser:
         self._advance()
         if self._tok.kind is not Kind.NAME:
             raise self._syntax_error()
-        name = self._advance().text
-        target: Expr = Name(name)
-        if self._accept("("):
+        unit = self._units and self._tok.text.startswith("_")
+        if unit:
+            target = self._expr(Prec.MUL)  # `▶_km/_hr`
+        else:
+            name = self._advance().text
+            target = Name(name)
+        if not unit and self._accept("("):
             target = Call(name, self._items(")", MISSING_CLOSE_PAREN))
         # A conversion ends the entry: `2+3▶Rad+4` is a syntax error (emulator check 6, A9).
         token = self._tok

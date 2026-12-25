@@ -318,7 +318,7 @@ tangentLine(),131,,3,1,0,0,core,yes,done
 taylor(),132,,1,0,0,0,core,yes,done
 tCollect(),133,,6,0,0,0,core,yes,done
 tExpand(),133,,1,0,2,0,core,yes,done
-tmpCnv(),135,,0,1,1,1,later,,todo
+tmpCnv(),135,,0,1,1,1,later,,done
 zeros(),143,,3,9,2,0,core,yes,done
 GInt(),160,,0,0,0,0,later,,todo
 GPrn(),160,,0,0,0,0,later,,todo
