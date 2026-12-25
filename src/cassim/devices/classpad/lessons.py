@@ -16,6 +16,7 @@ The lessons are data in `lessons.json` beside this module, in the tutorial file 
   `y1=x^2-4`: y1's expression;
 - `window=xmin,xmax,ymin,ymax`: the View Window; `table=start,end,step`: Table Input, with the
   table showing; `cell=0`: the table's selected value, as its foot line shows it;
+  `summary=y1`: the Summary Table of y1 shows, and `cell` is then its foot line;
 - `readout=xc=1 yc=-4`: the line under the graph while G-Solve shows an answer.
 
 In the other applications (a lesson whose `Start.pages` names one, as `OTHER_APPS`
@@ -177,6 +178,7 @@ SPREADSHEET = _BY_ID["spreadsheet-formulas-and-a-graph"]
 CHECKS = ("ans", "history", "status", "line", "drawn", "window", "table", "cell", "readout")
 CHECKS += ("stat", "plot", "box", "term", "sheet")  # the other applications'
 CHECKS += ("slider", "modify", "verify", "row")  # Dynamic Graph, Modify, Verify and eActivity
+CHECKS += ("summary",)  # the Summary Table
 CHECK_JOIN = ";"
 _LINE = re.compile(r"y([1-9]|1[0-9]|20)")  # the Graph Editor's lines, y1 to y20
 LIST = re.compile(r"list[1-6]")  # the Stat Editor's lists

@@ -271,6 +271,10 @@ class GraphTable:
         default_factory=dict, repr=False, compare=False
     )  # each graph's type and a parametric one's yt, as last drawn
     picture_bounds: dict[str, Bounds] = field(default_factory=dict, repr=False, compare=False)
+    # G-Plot's: a table's rows as points for each graph, shown till the graphs are drawn again
+    points: dict[str, list[tuple[float, float]]] | None = field(
+        default=None, repr=False, compare=False
+    )
 
     def named(self, name: str) -> GraphFunction:
         found = next((f for f in self.functions if f.name == name), None)
@@ -290,6 +294,7 @@ class GraphTable:
 
     def draw(self) -> None:
         """Draw the graphs as the Graph Editor has them now (the draw button)."""
+        self.points = None
         self.picture = {f.name: f.compiled for _, f in self.plotted() if f.compiled is not None}
         self.picture2 = {f.name: (f.kind, f.compiled2) for _, f in self.plotted()}
         self.picture_bounds = {f.name: f.bounds for _, f in self.plotted()}
@@ -378,6 +383,12 @@ class GraphTable:
                 curves.extend(lines)
             else:
                 curves.extend(sample_function(compiled, viewport, stroke=stroke))
+        if self.points is not None:
+            curves = [
+                Dots(tuple(self.window.to_screen(x, y, width, height) for x, y in points),
+                     self.colour(name), 7.0, Marker.SQUARE)
+                for name, points in self.points.items()
+            ]  # fmt: skip
         axes_layer = axes(viewport, self.scales, look=look, label_size=label_size)
         layers = (axes_layer, Layer("curves", tuple(curves)))
         return Scene(width, height, layers)
