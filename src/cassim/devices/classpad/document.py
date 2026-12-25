@@ -64,6 +64,7 @@ class Saved:
     financial: dict[str, Any] = field(default_factory=dict)  # the Financial app's pages
 
     sliders: tuple[tuple[str, float], ...] = ()  # Dynamic Graph's bars: a letter and its value
+    numsolve: dict[str, Any] = field(default_factory=dict)  # the Numeric Solver's window
 
     @property
     def labels(self) -> bool:
@@ -117,6 +118,7 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     sequence: dict[str, Any] | None = None,
     spreadsheet: dict[str, Any] | None = None,
     financial: dict[str, Any] | None = None,
+    numsolve: dict[str, Any] | None = None,
     compact: bool = False,
 ) -> str:
     document: dict[str, Any] = {
@@ -153,6 +155,8 @@ def dumps(  # noqa: PLR0913  (each part of the document)
         document["spreadsheet"] = spreadsheet
     if financial:  # the Financial application's pages and Financial Format
         document["financial"] = financial
+    if numsolve:  # the Numeric Solver's equation and values
+        document["numsolve"] = numsolve
     if compact:
         return json.dumps(document, ensure_ascii=False, separators=(",", ":"))
     return json.dumps(document, ensure_ascii=False, indent=1)
@@ -210,6 +214,7 @@ def loads(text: str) -> Saved:
         _statistics(data.get("spreadsheet")),
         _statistics(data.get("financial")),
         tuple((bar.name, bar.value) for bar in dynamic.load(part.get("sliders"))),
+        _statistics(data.get("numsolve")),
     )
 
 

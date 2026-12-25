@@ -127,6 +127,7 @@ from cassim.devices.classpad.main import ENTRY, RESULT, Calculator, MainArea, Pa
 from cassim.devices.classpad.number_table import TableCursor, TableInput
 from cassim.devices.classpad.ui import skin, tutorials
 from cassim.devices.classpad.ui.financial_view import FinancialView
+from cassim.devices.classpad.ui.numsolve_view import NumSolveView
 from cassim.devices.classpad.ui.sequence_view import SequenceView
 from cassim.devices.classpad.ui.spreadsheet_view import SpreadsheetView
 from cassim.devices.classpad.ui.statistics_view import StatisticsView, computer_dialog
@@ -162,6 +163,7 @@ HANDHELD_WIDTH = 480  # px: the widest the Handheld view's device is drawn
 KEYS_WIDTH = 440  # px: the icon panel, hard keys and keypad
 MAIN_APP, GRAPH_APP, MENU_APP, STAT_APP = "main", "graph", "menu", "statistics"
 SEQ_APP, SHEET_APP, FIN_APP = "sequence", "spreadsheet", "financial"
+NUM_APP = "numsolve"
 CONVERT = "0.5⇄½"  # the toolbar's button that shows the selected result the other way (CT25)
 # The device's application menu, page one then page two, in its order (emulator screenshot
 # `classpad-shots/skin-app-menu.png`; user's guide pp. 12-13). Main, Statistics and Graph &
@@ -194,6 +196,7 @@ APP_LABELS = {
     SEQ_APP: "Sequence",
     SHEET_APP: "Spreadsheet",
     FIN_APP: "Financial",
+    NUM_APP: "NumSolve",
 }
 GRAPH_HEIGHT = 240  # px: the graph window under the Graph Editor
 HANDHELD_SCREEN = 560  # px: the Handheld view's screen, above the icon panel and keys
@@ -324,10 +327,15 @@ class ClassPadApp:
             said=lambda text: shell.notice("Saved", text),
         )
         self._build()
+        self._make_views()
+
+    def _make_views(self) -> None:
+        """The applications with a view of their own."""
         self.stat = StatisticsView(self)  # the Statistics application
         self.seq = SequenceView(self)  # the Sequence application
         self.sheet = SpreadsheetView(self)  # the Spreadsheet application
         self.fin = FinancialView(self)  # the Financial application
+        self.num = NumSolveView(self)  # the Numeric Solver
 
     def _init_graph_state(self) -> None:
         """Graph & Table's state: the graphs, the window, the table, the zooms and sketches."""
@@ -1823,6 +1831,7 @@ class ClassPadApp:
         parts = {GRAPH_APP: self.graph_part, MENU_APP: self.app_menu_part}
         parts[STAT_APP], parts[SEQ_APP] = self.stat.part, self.seq.part
         parts[SHEET_APP], parts[FIN_APP] = self.sheet.part, self.fin.part
+        parts[NUM_APP] = self.num.part
         self.body.content = parts.get(name, self.main_part)
         self.refresh()
         if name == STAT_APP and not self.busy:  # Main may have changed a list
@@ -1832,14 +1841,18 @@ class ClassPadApp:
 
     def _other_view(
         self,
-    ) -> StatisticsView | SequenceView | SpreadsheetView | FinancialView | None:
+    ) -> StatisticsView | SequenceView | SpreadsheetView | FinancialView | NumSolveView | None:
         """The application on the screen when it has a view of its own (Statistics,
         Sequence), else None (Main, Graph & Table and the menu are the app's own)."""
-        views: dict[str, StatisticsView | SequenceView | SpreadsheetView | FinancialView] = {
+        views: dict[
+            str,
+            StatisticsView | SequenceView | SpreadsheetView | FinancialView | NumSolveView,
+        ] = {
             STAT_APP: self.stat,
             SEQ_APP: self.seq,
             SHEET_APP: self.sheet,
             FIN_APP: self.fin,
+            NUM_APP: self.num,
         }
         return views.get(self.app_name)
 
@@ -6527,6 +6540,7 @@ class ClassPadApp:
             sequence=self.seq.dump(),
             spreadsheet=self.sheet.dump(),
             financial=self.fin.dump(),
+            numsolve=self.num.dump(),
             compact=compact,
         )  # fmt: skip
 
@@ -6609,6 +6623,7 @@ class ClassPadApp:
             # after the entries, so a formula or a cell can use a variable they define
             await self.seq.load(kept.sequence)
             await self.sheet.load(kept.spreadsheet)
+            await self.num.load(kept.numsolve)
         finally:
             self.busy = False
             self.refresh()

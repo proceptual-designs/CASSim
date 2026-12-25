@@ -55,11 +55,12 @@ if TYPE_CHECKING:
     from cassim.devices.classpad import menus
     from cassim.devices.classpad.ui.app import ClassPadApp
     from cassim.devices.classpad.ui.financial_view import FinancialView
+    from cassim.devices.classpad.ui.numsolve_view import NumSolveView
     from cassim.devices.classpad.ui.sequence_view import SequenceView
     from cassim.devices.classpad.ui.spreadsheet_view import SpreadsheetView
     from cassim.devices.classpad.ui.statistics_view import StatisticsView
 
-    type OtherView = StatisticsView | SequenceView | SpreadsheetView | FinancialView
+    type OtherView = StatisticsView | SequenceView | SpreadsheetView | FinancialView | NumSolveView
 
 PROGRESS_KEY = "tutorials"  # under the ClassPad's own storage prefix
 BESIDE_MIN = 760  # px of window width from which the panel sits beside the device
@@ -151,7 +152,7 @@ def typing_key(  # noqa: PLR0913 (what the screen shows, all of it)
 # The applications, by `ClassPadApp.app_name` (`ui.app.MAIN_APP`, `GRAPH_APP`), and those
 # with a view of their own (`ClassPadApp._other_view`), as `Start.pages` names them
 MAIN, GRAPH = "main", "graph"
-OTHERS = frozenset({"statistics", "financial", "sequence", "spreadsheet"})
+OTHERS = frozenset({"statistics", "financial", "sequence", "spreadsheet", "numsolve"})
 # The icon panel's keys that leave another application: refused unless the step wants them
 _LEAVES = frozenset({kb.MENU, kb.MAIN, kb.SETTINGS})
 # A dialog's buttons that go ahead as OK does (a wizard's Next >>)
