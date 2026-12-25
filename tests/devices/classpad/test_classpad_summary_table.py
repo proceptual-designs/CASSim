@@ -8,6 +8,7 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
+from tests.devices.classpad.test_classpad_2d import key, last
 from tests.devices.classpad.test_classpad_dynamic import settle
 from tests.devices.classpad.test_classpad_traced import app_with
 
@@ -277,3 +278,32 @@ def test_link_with_the_summary_table_and_with_no_graph() -> None:
     empty.graph_menu_action("link")
     shell: Any = empty.shell
     assert shell.notices[-1][0] == "Link"
+
+
+def test_a_vertical_tangent_where_the_graph_bends_over_has_no_gradient() -> None:
+    """PR 40's review: the cube root at 0 gave a number that was only the step's."""
+    root = model.summary(lambda x: math.copysign(abs(x) ** (1 / 3), x), WINDOW)
+    assert next(place for place in root.places if place.x == 0).cells[1] is None
+    smooth: tuple[Callable[[float], float], ...] = (lambda x: x**5, math.sin, math.exp, math.tan)
+    for function in smooth:
+        for x in (-1.5, 0.0, 0.3, 1.5):
+            assert model._derivatives(function, x, 15.4)[0] is not None
+
+
+def test_mains_keys_work_after_a_table_was_shown() -> None:
+    """PR 40's review: Enter and the arrows went to the hidden table."""
+    app = app_with(CUBIC)
+    app.line_input = False
+    app.show_table()
+    app.editor_focused = False
+    app.show_app("main")
+    key(app, "1", "2", "Enter")
+    assert last(app) == ("12", "12")
+
+
+def test_clear_all_takes_g_plots_points_too() -> None:
+    app = app_with(CUBIC)
+    app.show_table()
+    app.graph_menu_action("g_plot")
+    app.clear_graph()
+    assert app.graph.points is None

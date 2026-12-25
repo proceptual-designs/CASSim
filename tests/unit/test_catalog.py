@@ -354,6 +354,8 @@ def test_a_factored_number_is_still_the_number() -> None:
 def test_factor_of_a_number_in_approximate_mode_has_decimal_primes() -> None:
     """Emulator run 13, AP45."""
     assert text("factor(360)", settings=Settings(calc=Calc.APPROXIMATE)) == "(2.)^3*(3.)^2*5."
+    # a fraction stays a decimal, as with ctrl+Enter (PR 40's review)
+    assert text("factor(60/7)", settings=Settings(calc=Calc.APPROXIMATE)) == "8.5714286"
 
 
 def test_a_number_too_hard_to_factor_stays_as_it_is() -> None:

@@ -926,6 +926,7 @@ class Graphs:
         inbox[:] = [reply for reply in inbox if reply["index"] not in taken]
         self.calculating -= taken
         self._take_lists(lists)
+        graph_sliders.take_numbers(self)
         for reply in calculated:
             graph_actions.place_calculation(self, reply["index"], reply["text"])
         for page in self.pages():
@@ -1324,11 +1325,12 @@ class Graphs:
             for n, value in graph_curves.sequence_terms(self, entry)
         ]
 
-    def list_values(self, text: str) -> tuple[float | None, ...]:
+    def list_values(self, text: str, *, ask: bool = False) -> tuple[float | None, ...]:
         """The numbers of a list typed in a scatter plot's box: a list's name (`xs`), a typed
-        list (`{1,2,3}`), or an expression that gives one (`2*xs`), once it is worked out."""
+        list (`{1,2,3}`), or an expression that gives one (`2*xs`), once it is worked out.
+        `ask`: always worked out by the engine."""
         text = text.strip()
-        if _is_expression(text):
+        if ask or _is_expression(text):
             return self._worked_out(text)
         if text.startswith("{") and text.endswith("}"):
             return as_numbers(parse_items(tuple(_top_level_items(text[1:-1]))))

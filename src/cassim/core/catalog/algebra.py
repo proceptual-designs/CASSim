@@ -79,9 +79,11 @@ def factor(host: Host, args: list[Value]) -> Value:
         raw = raw_of(value)
         approximate = host.settings.calc is Calc.APPROXIMATE
         shown = _factored_number(cas.as_whole(raw) if approximate else raw)
-        if shown is not None:
-            return Shown(value, *shown.decimal) if approximate and shown.decimal else shown
-        return Expr(cas.factor(raw))
+        if shown is not None and not approximate:
+            return shown
+        if shown is not None and shown.decimal is not None:
+            return Shown(value, *shown.decimal)
+        return Expr(cas.factor(raw))  # a fraction in Approximate mode too: a decimal
 
     return map_value(each, args[0])
 

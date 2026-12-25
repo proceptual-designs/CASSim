@@ -1654,7 +1654,7 @@ class ClassPadApp:
         go, blank till the next draw; the Graph Editor keeps its lines (check 3, O11)."""
         self.analysis, self.shaded = None, []
         self.clear_sketches()
-        self.graph.picture = {}
+        self.graph.picture, self.graph.points = {}, None
         self.refresh()
 
     # ---- ◆ ▸ Dynamic Graph (`dynamic`): a bar for each letter ------------------------------------
@@ -2213,6 +2213,8 @@ class ClassPadApp:
     def show_sheet(self, sheet: int) -> None:
         """The Graph Editor's sheet `sheet` to the front, and its ticked lines drawn [TBC: the
         device may wait for the draw button]."""
+        if self._line_typed:  # and not entered: kept, as when another line is tapped
+            self._store_selected()
         self.sliders = []  # the letters of the sheet before
         self.lower, self.table_active, self.editor_focused = "graph", False, True
         self.graph.sheet = sheet
@@ -4987,7 +4989,12 @@ class ClassPadApp:
         # stops it having them): a text field the focus came back to does not
         if action and on_graph:
             self._analysis_key(action)
-        elif action and self.lower != "graph" and not self.editor_focused:
+        elif (
+            action
+            and self.app_name == GRAPH_APP
+            and self.lower != "graph"
+            and not self.editor_focused
+        ):
             self._lower_key(action)
         elif action and not self.editor_focused and self._graph_has_arrows(action):
             pass  # the arrows pan the graph (check 3, O19)
@@ -5716,6 +5723,23 @@ class ClassPadApp:
             self.define_graph2(self.graph_line, self._graph_text(), only_changed=True)
         else:
             self.define_graph(self.graph_line, self._graph_text(), only_changed=True)
+
+    @property
+    def _line_typed(self) -> bool:
+        """Whether the 2D line has been changed since it was loaded. (A text field is stored as
+        it loses the focus.)"""
+        return not self.line_input and self.graph_2d.text() != self.graph_loaded[1]
+
+    def keep_typed_line(self) -> None:
+        """The selected row has what is typed in it, at once and not defined: for work about to
+        leave the screen, whose lines are defined when it is back."""
+        if not self._line_typed:
+            return
+        function, text = self.graph.named(self.graph_line), self._graph_text().strip()
+        if self.graph_part2:
+            function.expression2 = text
+        else:
+            function.expression = text
 
     def _graph_focus(self, name: str, *, second: bool | None = None) -> None:
         """A Graph Editor line was tapped: the keys type into it and the editor is the active
@@ -6483,7 +6507,8 @@ class ClassPadApp:
         elif action == "graph_format":
             self.open_graph_format()
         elif action == "financial_format":
-            self.fin.open_format()
+            strip = self.eact.strip if self.app_name == EACT_APP else None
+            (strip if isinstance(strip, FinancialView) else self.fin).open_format()
 
     def open_graph_format(
         self, values: dict[str, str] | None = None
