@@ -336,7 +336,7 @@ def auto_window(drawn: Sequence[Drawn], intervals: dict[int, Interval]) -> tuple
         if low >= 0 and all(i.graph.kind in BINNED | {N_DIST} for i in drawn):
             y_min = -(high - low) * _Y_MARGIN or -1.0  # the bars stand on the x axis
     else:
-        y_min, y_max = -0.15, 1.0  # the boxes stand above the x axis and its numbers (AW3)
+        y_min, y_max = -0.22, 1.0  # the boxes stand above the x axis and its numbers (AW3)
     window = Window(x_min, x_max, y_min, y_max)
     return window, Scales(_scale(x_min, x_max), _scale(y_min, y_max))
 

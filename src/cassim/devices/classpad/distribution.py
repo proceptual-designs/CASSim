@@ -490,10 +490,11 @@ class Graph:
                 x_min, x_max = min(x_min, bound - 0.5), max(x_max, bound + 0.5)
         tallest = self._tallest(x_min, x_max)
         y_max = tallest * 1.25 or 1.0
-        foot = 0.2 if region.discrete is not None and region.point is not None else 0.12
+        foot = 0.2 if region.discrete is not None and region.point is not None else 0.18
         window = Window(x_min, x_max, -y_max * foot, y_max)  # a trace's readout under the axis
         viewport = Viewport(window, width, height)
-        scales = Scales(automatic_tick_step(x_min, x_max), automatic_tick_step(0, y_max))
+        # no mark up the y axis, so Graph Format's grid is upright lines only (check 6 AW1)
+        scales = Scales(automatic_tick_step(x_min, x_max), 2 * y_max)
         shapes = (
             self._discrete(viewport, label_size) if region.discrete else self._density(viewport)
         )
