@@ -136,6 +136,7 @@ from cassim.devices.classpad.ui.numsolve_view import NumSolveView
 from cassim.devices.classpad.ui.sequence_view import SequenceView
 from cassim.devices.classpad.ui.spreadsheet_view import SpreadsheetView
 from cassim.devices.classpad.ui.statistics_view import StatisticsView, computer_dialog
+from cassim.devices.classpad.ui.summary_view import SummaryView
 from cassim.devices.classpad.ui.verify_view import VerifyView
 from cassim.doc.library import CURRENT_KEY
 from cassim.doc.serialize import OPEN_EXTENSIONS, DocumentFileError
@@ -179,6 +180,7 @@ type OtherView = (
 AUTOSAVE_KEY = "autosave"  # the open document, kept through a reload
 HANDHELD_WIDTH = 480  # px: the widest the Handheld view's device is drawn
 KEYS_WIDTH = 440  # px: the icon panel, hard keys and keypad
+SUMMARY = "Summary table"  # its toolbar button's name
 DYNAMIC = "Dynamic Graph"  # the toolbar button's name, and the ◆ menu's item
 MAIN_APP, GRAPH_APP, MENU_APP, STAT_APP = "main", "graph", "menu", "statistics"
 SEQ_APP, SHEET_APP, FIN_APP = "sequence", "spreadsheet", "financial"
@@ -372,7 +374,9 @@ class ClassPadApp:
         """Graph & Table's state: the graphs, the window, the table, the zooms and sketches."""
         self.graph = GraphTable(picture={})  # nothing drawn till the draw button
         self.table_input = TableInput()  # 1, 5 and 1 (check 2, row I13)
-        self.table_typed: dict[int, float] = {}  # x values typed over the table's rows
+        # the table's x values once a row was typed over, put in or taken out
+        self.table_rows: list[float] | None = None
+        self.summary = SummaryView(self)  # the Summary Table, in the lower half
         self.table_cursor = TableCursor()
         self.lower = "graph"  # what Graph & Table's lower half shows: "graph" or "table"
         self.table_active = False  # the table, not the Graph Editor, has the cursor keys
@@ -1378,6 +1382,8 @@ class ClassPadApp:
         the cursor keys, the Graph Editor when one of its lines has them, else the graph."""
         if self.lower == "table" and self.table_active:
             return menus.TABLE_WINDOW
+        if self.lower == "summary" and self.table_active:
+            return menus.SUMMARY_WINDOW
         if self.editor_focused:
             return menus.EDITOR_WINDOW
         return menus.GRAPH_WINDOW
@@ -1404,7 +1410,7 @@ class ClassPadApp:
         view = Tool("View Window", lambda: self.tap_tool("View Window"), ft.Icons.TUNE)
         table_input = Tool("Table input", lambda: self.tap_tool("Table input"), ft.Icons.EDIT_NOTE)
         editor = Tool("Graph Editor", lambda: self.tap_tool("Graph Editor"), ft.Icons.LIST_ALT)
-        summary = Tool("Summary table", None, ft.Icons.SUMMARIZE)
+        summary = Tool(SUMMARY, lambda: self.tap_tool(SUMMARY), ft.Icons.SUMMARIZE)
         window = self.active_window
         if window == menus.EDITOR_WINDOW:
             draw = Tool("Draw", lambda: self.tap_tool("Draw"), ft.Icons.SHOW_CHART)
@@ -1428,8 +1434,11 @@ class ClassPadApp:
             ]
         if window == menus.TABLE_WINDOW:
             graph = Tool("Graph", lambda: self.tap_tool("Graph"), ft.Icons.SHOW_CHART)
-            plot = Tool("G-Plot", None, ft.Icons.SCATTER_PLOT)
+            plot = Tool("G-Plot", self.plot_table, ft.Icons.SCATTER_PLOT)
             return [[graph, plot, editor, view, table_input]]
+        if window == menus.SUMMARY_WINDOW:
+            graph = Tool("Graph", lambda: self.tap_tool("Graph"), ft.Icons.SHOW_CHART)
+            return [[graph, editor, view, table_input]]
         return [
             [
                 editor,
@@ -1458,33 +1467,46 @@ class ClassPadApp:
 
     def graph_menu_action(self, action: str) -> None:
         """An item of a Graph & Table window's own menus (File, Edit, Type, T-Fact, Graph, ◆)."""
-        if action in {"undo", "cut", "copy", "paste", "select_all", "delete"}:
-            self.edit_action(action)
-        elif action == "clear_editor":
-            self.confirm(
-                menus.CLEAR_ALL,
-                "Clear every line of the Graph Editor?",
-                self.clear_graph_editor,
-            )
-        elif action == "clear_graph":
-            self.confirm(menus.CLEAR_ALL, "Are you sure?", self.clear_graph)
-        elif action == "redraw":
-            self.draw_graphs()
-        elif action == "dynamic":
-            self.tap_tool(DYNAMIC)
-        elif action == "draw_shade":
-            self.open_draw_shade()
-        elif action.startswith("type:"):
-            self.choose_graph_type(action.removeprefix("type:"))
-        elif action in {"delete_table", "g_connect"}:
-            self.show_graph()
-        elif action == "table_to_list":
-            table, column = self._table_columns(), self.table_cursor.column
-            if column < len(table):
-                self.open_save_list(table[column].values)
-        elif action == "retable":
-            self.table_typed, self.table_kept = {}, None
-            self.refresh()
+        name, _, what = action.partition(":")
+        actions: dict[str, Callable[[], object]] = {
+            **{
+                each: lambda: self.edit_action(action)
+                for each in ("undo", "cut", "copy", "paste", "select_all", "delete")
+            },
+            "clear_editor": lambda: self.confirm(
+                menus.CLEAR_ALL, "Clear every line of the Graph Editor?", self.clear_graph_editor
+            ),
+            "clear_graph": lambda: self.confirm(menus.CLEAR_ALL, "Are you sure?", self.clear_graph),
+            "redraw": self.draw_graphs,
+            "dynamic": lambda: self.tap_tool(DYNAMIC),
+            "draw_shade": self.open_draw_shade,
+            "type": lambda: self.choose_graph_type(what),
+            "built_in": lambda: self.press(kb.Key(what, what)),
+            "g_connect": self.show_graph,
+            "g_plot": self.plot_table,
+            "row": lambda: self.change_rows(what),
+            "delete_table": lambda: self.confirm(
+                menus.DELETE_TABLE, "Are you sure?", self.show_graph
+            ),
+            "table_to_list": self.save_table_column,
+            "retable": self.remake_table,
+        }
+        if name in actions:
+            actions[name]()
+
+    def save_table_column(self) -> None:
+        """Table to List, for the cursor's column."""
+        table, column = self._table_columns(), self.table_cursor.column
+        if column < len(table):
+            self.open_save_list(table[column].values)
+
+    def remake_table(self) -> None:
+        """ReTable: the table from Table Input again, or the Summary Table worked out again."""
+        if self.lower == "summary":
+            self.summary.remake()
+            return
+        self.table_rows, self.table_kept = None, None
+        self.refresh()
 
     def open_save_list(self, values: Sequence[float | None]) -> object:
         """Table to List's Save Data dialog: a table's column stored as a list, for Main and
@@ -1749,6 +1771,32 @@ class ClassPadApp:
         self.lower, self.table_active, self.editor_focused = "table", True, False
         self.refresh()
 
+    def show_summary(self) -> None:
+        """The Summary Table in the lower half, as the active window (check 6 AV14)."""
+        self.end_sketch_tool()
+        if not self.summary.show():
+            return
+        self.box_zoom, self.box_from, self.analysis = False, None, None
+        self.lower, self.table_active, self.editor_focused = "summary", True, False
+        self.refresh()
+
+    def plot_table(self) -> None:
+        """G-Plot: the graph window with the table's rows as points, till the graphs are drawn
+        again (check 6 AV15: square points)."""
+        table = self._table_columns()
+        found: dict[str, list[tuple[float, float]]] = {}
+        for _, function in self.graph.plotted():
+            curve = self._curve(function.name)
+            rows = next(
+                (c.values for c in table if not c.graph and c.name == function.variable), ()
+            )
+            if curve is not None:
+                at = (curve.point(value) for value in rows if value is not None)
+                found[function.name] = [(place.x, place.y) for place in at if place is not None]
+        self.show_graph()
+        self.graph.points = found
+        self.refresh()
+
     def activate_editor(self) -> None:
         """The Graph Editor as the active window (its toolbar button, or a tap on a line)."""
         self._graph_focus(self.graph_line)
@@ -1894,7 +1942,7 @@ class ClassPadApp:
             self.keyboard_panel.visible = self.keyboard_before
         if name == GRAPH_APP and self.app_name != GRAPH_APP and self.analysis is None:
             # Graph & Table opens with the Graph Editor active, as on the device
-            self.editor_focused = not (self.lower == "table" and self.table_active)
+            self.editor_focused = not (self.lower != "graph" and self.table_active)
         self.app_name = name
         if name == STAT_APP:  # not the columns a Spreadsheet wizard left
             self.stat.own_lists()
@@ -2087,6 +2135,10 @@ class ClassPadApp:
             ]
         self.graph_editor.padding = px(2) if self.device else 4
         self.graph_editor.spacing = 0 if self.device else 2
+        self._draw_lower(theme)
+
+    def _draw_lower(self, theme: Theme) -> None:
+        """The lower half: the graph, the table or the Summary Table."""
         height = self._graph_height()
         self.graph_canvas.height = height
         self.graph_canvas.border_radius = 0 if self.device else 6
@@ -2095,6 +2147,9 @@ class ClassPadApp:
         if self.app_name == GRAPH_APP and self.lower == "table":
             self._draw_table(self._graph_width(), height)
             self.graph_canvas.content = self.table_gestures
+        elif self.app_name == GRAPH_APP and self.lower == "summary":
+            self.summary.draw(self._graph_width(), height)
+            self.graph_canvas.content = self.summary.control
         elif self.app_name == GRAPH_APP:
             self._draw_graph_layers(self._graph_width(), height)
             if self.box_zoom:
@@ -2310,7 +2365,9 @@ class ClassPadApp:
                 return
             if new is not None:
                 self.lower, self.table_active = "graph", False
+                points = self.graph.points
                 self.graph.draw()  # a zoom is the graph window's: it draws the graphs
+                self.graph.points = points  # G-Plot's, still its points
                 self.set_window(*new)
 
     def _zoomed(self, action: str) -> tuple[Window, Scales | None] | None:
@@ -2902,8 +2959,29 @@ class ClassPadApp:
 
     def _table_x(self, given: tuple[float, ...]) -> None:
         """A typed x replaces the selected row's x (row I14)."""
-        self.table_typed[self.table_cursor.row] = given[0]
-        self.table_kept = None
+        rows = self._rows()
+        if self.table_cursor.row < len(rows):
+            rows[self.table_cursor.row] = given[0]
+        self.refresh()
+
+    def _rows(self) -> list[float]:
+        """The table's x values, to be changed."""
+        if self.table_rows is None:
+            self.table_rows = self.table_input.xs()
+        return self.table_rows
+
+    def change_rows(self, action: str) -> None:
+        """T-Fact ▸ Delete, Insert and Add, on the cursor's row: Insert puts a copy of it above
+        and Add one below, to type over (check 6 AV15)."""
+        rows, at = self._rows(), self.table_cursor.row
+        if not at < len(rows):
+            return
+        if action == "delete":
+            del rows[at]
+        elif len(rows) < number_table.MOST_ROWS:
+            rows.insert(at, rows[at])
+            if action == "add":
+                self.table_cursor.row += 1
         self.refresh()
 
     # ---- the graphs Trace and G-Solve work on ----------------------------------------------
@@ -2945,7 +3023,7 @@ class ClassPadApp:
         expression = _BRACKETED_POWER.sub(r"^\1", expression)  # the 2D line's `x^(3)`: `x^3`
         return _NUMBER_THEN_NAME.sub("·", expression.replace("*", "·"))
 
-    def _line_shown(self, name: str) -> str:
+    def line_shown(self, name: str) -> str:
         """A graph's whole line over the graph and the table: `y1=x^2-4`, `r2=2·θ`, and a
         parametric one's two parts."""
         function = self.graph.named(name)
@@ -3375,7 +3453,7 @@ class ClassPadApp:
         if analysis.other:
             top.append(analysis.other)
         for line, name in enumerate(top):
-            text = self._line_shown(name)
+            text = self.line_shown(name)
             offered = analysis.action == "pick" and name == analysis.name
             colour = "chosen" if offered else colours[name]
             shapes.append(Label(4, 2 + line * size * 1.3, text, size=size, colour=colour))
@@ -3663,6 +3741,7 @@ class ClassPadApp:
             "View Window": self.open_view_window,
             "Table input": self.open_table_input,
             "Table": self.show_table,
+            SUMMARY: self.show_summary,
             "Graph": self.show_graph,
             "Graph Editor": self.activate_editor,
             "Draw": self.draw_graphs,
@@ -3969,6 +4048,13 @@ class ClassPadApp:
     def _on_table(self) -> bool:
         return self.app_name == GRAPH_APP and self.lower == "table" and self.table_active
 
+    def _lower_key(self, action: str) -> bool:
+        """The cursor keys, in the table or the Summary Table when it is the active window."""
+        if self._on_table():
+            return self._table_key(action)
+        on_summary = self.app_name == GRAPH_APP and self.lower == "summary"
+        return on_summary and self.table_active and self.summary.key(action)
+
     def toggle_table(self) -> None:
         """The table in the lower half in place of the graph, or the graph again. Showing the
         table gives it the cursor keys."""
@@ -3981,9 +4067,9 @@ class ClassPadApp:
         """The table's columns, kept till Table Input or the graphs drawn change: a cursor
         move does not work every cell out again."""
         drawn = [f for _, f in self.graph.plotted()]
-        typed = tuple(sorted(self.table_typed.items()))
+        rows = None if self.table_rows is None else tuple(self.table_rows)
         lines = tuple((f.name, f.kind, f.source, f.source2) for f in drawn)
-        key = (self.table_input, typed, lines)
+        key = (self.table_input, rows, lines)
         if self.table_kept is None or self.table_kept[0] != key:
             columns: list[number_table.Column] = []
             for variable, functions in traced.table_groups(drawn) or [("x", [])]:
@@ -3996,26 +4082,26 @@ class ClassPadApp:
                 columns += number_table.columns(
                     self.table_input,
                     [(label, compiled) for label, compiled, _ in parts],
-                    self.table_typed,
+                    rows,
                     variable=variable,
                     lines=[name for *_, name in parts],
                 )
             self.table_kept = (key, columns)
         return self.table_kept[1]
 
-    def _table_scale(self) -> float:
+    def table_scale(self) -> float:
         return self.plan.scale if self.device else self.cs(1.0)
 
     def _draw_table(self, width: float, height: float, layers: tuple[str, ...] = ()) -> None:
         """The table into its kept canvases; `layers` names the ones to redraw (all if none)."""
         table = self._table_columns()
-        scale = self._table_scale()
+        scale = self.table_scale()
         function = ("", "ink")
         column = self.table_cursor.column
         # a graph's cell: its function over the heads (row I14)
         name = table[column].graph if column < len(table) else ""
         if name:
-            function = (self._line_shown(name), self.graph.colour(name))
+            function = (self.line_shown(name), self.graph.colour(name))
         scene = number_table.table_scene(
             table, self.table_cursor, width, height, scale, function=function
         )
@@ -4052,7 +4138,7 @@ class ClassPadApp:
         top = self.table_cursor.top
         self.table_cursor.move(rows, len(table), down=down, across=across)
         height = self.table_stack.height or self._graph_height()
-        self.table_cursor.keep_in_view(number_table.shown_rows(height, self._table_scale()))
+        self.table_cursor.keep_in_view(number_table.shown_rows(height, self.table_scale()))
         self._redraw_table(scrolled=self.table_cursor.top != top)
 
     def _table_key(self, action: str) -> bool:
@@ -4074,9 +4160,9 @@ class ClassPadApp:
         table = self._table_columns()
         rows = len(table[0].values) if table else 0
         width = self.table_stack.width or self._graph_width()
-        row_h = number_table.ROW_H * self._table_scale()
+        row_h = number_table.ROW_H * self.table_scale()
         height = self.table_stack.height or self._graph_height()
-        shown = number_table.shown_rows(height, self._table_scale())
+        shown = number_table.shown_rows(height, self.table_scale())
         line = int(at_y // row_h) - 1  # the heads are line -1
         row = line + self.table_cursor.top
         column = int(at_x // (width / max(1, len(table))))
@@ -4097,7 +4183,7 @@ class ClassPadApp:
             ft.context.disable_auto_update()
             return
         height = self.table_stack.height or self._graph_height()
-        shown = number_table.shown_rows(height, self._table_scale())
+        shown = number_table.shown_rows(height, self.table_scale())
         top = self.table_cursor.top
         self.table_cursor.scroll(1 if delta > 0 else -1, shown, len(table[0].values))
         if self.table_cursor.top != top:
@@ -4166,7 +4252,7 @@ class ClassPadApp:
         """Table Input's OK: the new range, for the table. It does not show the table: the
         Table button does (tutorials check CT20); a table showing is made again."""
         self.table_input, self.table_cursor = table_input, TableCursor()
-        self.table_typed = {}  # a new range: the typed x values go
+        self.table_rows = None  # a new range: the rows changed by hand go
         if self.app_name != GRAPH_APP:
             self.show_app(GRAPH_APP)
         else:
@@ -4747,8 +4833,8 @@ class ClassPadApp:
         # stops it having them): a text field the focus came back to does not
         if action and on_graph:
             self._analysis_key(action)
-        elif action and self._on_table() and not self.editor_focused:
-            self._table_key(action)
+        elif action and self.lower != "graph" and not self.editor_focused:
+            self._lower_key(action)
         elif action and not self.editor_focused and self._graph_has_arrows(action):
             pass  # the arrows pan the graph (check 3, O19)
         elif self.two_d and not self.menus_open and self._typing_line():
@@ -5938,7 +6024,7 @@ class ClassPadApp:
         analysing = self.analysis is not None and self.analysis.active
         if analysing and self.app_name == GRAPH_APP and self._analysis_key(action):
             return True
-        if (self._on_table() and self._table_key(action)) or self._graph_has_arrows(action):
+        if self._lower_key(action) or self._graph_has_arrows(action):
             return True
         if self.box_zoom and action in (kb.ESC, kb.CLEAR):
             self.end_box_zoom()
@@ -6727,7 +6813,7 @@ class ClassPadApp:
             self.graph.theta = theta_in(kept.theta or DEFAULT_THETA, kept.settings.angle)
             self.original_window, self.previous_window = self.graph.window, None
             self.original_scales = self.graph.scales
-            self.table_typed = {}
+            self.table_rows = None
             self.box_zoom = False
             self.table_input = TableInput(*kept.table) if kept.table else TableInput()
             self.table_cursor = TableCursor()

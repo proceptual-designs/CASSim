@@ -19,7 +19,7 @@ here imports Flet or SymPy.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -85,18 +85,15 @@ class Column:
 def columns(
     table_input: TableInput,
     graphs: Sequence[tuple[str, Function]],
-    typed: Mapping[int, float] | None = None,
+    rows: Sequence[float] | None = None,
     *,
     variable: str = "x",
     lines: Sequence[str] = (),
 ) -> list[Column]:
     """The column of `variable` (x, θ, t or y), then one for each graph given (name and
-    function), in order, with the editor's line it is from in `lines`. `typed` holds the
-    values typed over rows (row: x)."""
-    xs = table_input.xs()
-    for row, x in (typed or {}).items():
-        if 0 <= row < len(xs):
-            xs[row] = x
+    function), in order, with the editor's line it is from in `lines`. `rows` holds the
+    variable's values once a row was typed over, put in or taken out."""
+    xs = table_input.xs() if rows is None else rows
     found = [Column(variable, tuple(xs))]
     for at, (name, function) in enumerate(graphs):
         line = lines[at] if at < len(lines) else name

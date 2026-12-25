@@ -468,6 +468,7 @@ ANALYSIS = (  # Sketch and G-Solve open their items (`sketch.MENU`, `gsolve.MENU
 MORE = "◆"  # the menu at the end of the bar
 CLEAR_ALL = "Clear All"  # Edit's last item, and the title of the question it asks
 EDITOR_WINDOW, GRAPH_WINDOW, TABLE_WINDOW = "editor", "graph", "table"
+SUMMARY_WINDOW = "summary"
 _INEQUALITIES = tuple(
     Choice(f"{side}{sign}Type", f"type:{side}{sign}")
     for side in ("y", "x")
@@ -477,6 +478,17 @@ _INEQUALITIES = tuple(
 # order (check 3, O7); `y◆` shades between two functions (`shade`; check 6, AV8)
 GRAPH_TYPES = ("y=", "y>", "x>", "xt=", "y<", "x<", "r=", "y≥", "x≥", "x=", "y≤", "x≤", "y◆")
 BUILT_TYPES = frozenset(GRAPH_TYPES)
+# ◆ ▸ Built-In types one of these at the cursor, for Dynamic Graph and Modify (check 6 AV12)
+BUILT_IN = (
+    "a·x+b",
+    "a·x^2+b·x+c",
+    "a·x^3+b·x^2+c·x+d",
+    *(f"a·{name}(b·x+c)+d" for name in ("sin", "cos", "tan", "log", "ln", "ⅇ^")),
+    "a^(b·x+c)+d",
+    "a/(b·x+c)+d",
+)
+_BUILT_IN = tuple(Choice(f"y={form}", f"built_in:{form}") for form in BUILT_IN)
+DELETE_TABLE = "Delete Table"  # an item, and the title of its question
 GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
     EDITOR_WINDOW: (
         ("File", (Choice("Open Graph Memory"), Choice("Save Graph Memory"))),
@@ -506,7 +518,7 @@ GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
             (
                 Choice("Dynamic Graph", "dynamic"),
                 Choice("Draw Shade", "draw_shade"),
-                Choice("Built-In"),
+                Choice("Built-In", items=_BUILT_IN),
                 Choice(
                     "Sheet", items=(Choice("Clear Sheet", "clear_editor"), Choice("Default Name"))
                 ),
@@ -550,14 +562,42 @@ GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
                 Choice("Clear All", "delete_table", rule=True),
             ),
         ),
-        ("T-Fact", (Choice("Delete"), Choice("Insert"), Choice("Add"))),
-        ("Graph", (Choice("G-Connect", "g_connect"), Choice("G-Plot"))),
+        (
+            "T-Fact",
+            (
+                Choice("Delete", "row:delete"),
+                Choice("Insert", "row:insert"),
+                Choice("Add", "row:add"),
+            ),
+        ),
+        ("Graph", (Choice("G-Connect", "g_connect"), Choice("G-Plot", "g_plot"))),
         (
             MORE,
             (
                 Choice("Table to List", "table_to_list"),
                 Choice("ReTable", "retable"),
-                Choice("Delete Table", "delete_table"),
+                Choice(DELETE_TABLE, "delete_table"),
+                Choice("Link"),
+            ),
+        ),
+    ),
+    SUMMARY_WINDOW: (
+        (
+            "Edit",
+            (
+                Choice("Cut"),
+                Choice("Copy"),
+                Choice("Paste"),
+                Choice("Select All"),
+                Choice("Clear All", "delete_table", rule=True),
+            ),
+        ),
+        ("Graph", (Choice("G-Connect", "g_connect"), Choice("G-Plot"))),
+        (
+            MORE,
+            (
+                Choice("ReTable", "retable"),
+                Choice(DELETE_TABLE, "delete_table"),
                 Choice("Link"),
             ),
         ),

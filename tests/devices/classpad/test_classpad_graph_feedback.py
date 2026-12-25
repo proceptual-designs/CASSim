@@ -102,7 +102,7 @@ def test_each_graph_and_table_window_has_its_own_menus_and_buttons() -> None:
     assert menu_labels(app, device_bar(app)[1:]) == ["File", "Edit", "Type", "◆"]
     assert device_tools(app) == [
         "Draw",
-        "Summary table (not built yet)",
+        "Summary table",
         "Table",
         "y=Type",
         "Graph types",  # the ▼ beside y= (check 3, O7)
@@ -118,7 +118,7 @@ def test_each_graph_and_table_window_has_its_own_menus_and_buttons() -> None:
     assert tools[-1] == "More buttons"  # ▶: the second page
     app._turn_toolbar()
     assert device_tools(app)[:7] == [
-        "Root", "Max", "Min", "Table input", "Summary table (not built yet)", "Zoom in",
+        "Root", "Max", "Min", "Table input", "Summary table", "Zoom in",
         "Zoom out",
     ]  # check 3, O6  # fmt: skip
     app._turn_toolbar()
