@@ -1088,9 +1088,19 @@
         }
       ],
       "challenge": {
-        "problem": "Move to the part of the table where y1 is increasing and concave up. For which x is that?",
+        "problem": "In y1's Summary Table, move to the part where y1 is increasing and concave up. For which x is that?",
         "check": "cell=f is increasing, concave up",
-        "answer": [{"key": "▶"}, {"key": "▶"}, {"key": "▶"}],
+        "answer": [
+          {"tap": "Summary table"},
+          {"key": "▶"},
+          {"key": "▶"},
+          {"key": "▶"},
+          {"key": "▶"},
+          {"key": "▶"},
+          {"key": "▶"},
+          {"key": "▶"},
+          {"key": "▶"}
+        ],
         "hint": "Both signs are + there: it is the last part, x > 1."
       }
     },
