@@ -1629,7 +1629,7 @@
       "start": {"course": "specialist"},
       "steps": [
         {
-          "say": "Type 60_km/_hr and press [enter]. The underscore is on the [?!▸] key.",
+          "say": "Type 60_km/_hr and press [enter]. For the underscore, press [ctrl] then the space key.",
           "do": [{"type": "60_km/_hr"}, {"key": "enter"}],
           "done": {"result": "16.666667*_m/_s"},
           "why": "A name that starts with an underscore is a unit. Answers are in SI units: 60 km/h is about 16.7 m/s.",

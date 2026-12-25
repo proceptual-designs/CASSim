@@ -1185,10 +1185,10 @@ def _unit_items() -> tuple[MenuItem, ...]:
         for kind, names in KINDS.items()
     )
     return (
-        todo("Conversion assistant"),
-        MenuItem("▶ convert to a unit", "insert", "▶", hint="2_km▶_mi"),
+        MenuItem("Convert to a unit (▶)", "insert", "▶", hint="2_km▶_mi"),
         MenuItem("Constants", items=tuple(constants)),
         *kinds,
+        todo("Conversion assistant"),
     )
 
 

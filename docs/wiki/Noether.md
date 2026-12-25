@@ -100,7 +100,7 @@ To see a vector's length and direction, put `▶Polar` after it (typed `@>Polar`
 
 ### Units
 
-A name that starts with an underscore is a unit: `3_m`, `60_km/_hr`, `5_kg`. On the keypad `_` is on the **?!▸** key, and the Catalog's **Units** tab (3) lists the units by kind, with physical constants such as `_c` (the speed of light) and `_g` (acceleration due to gravity). Capital letters matter: `_mm` is a millimetre and `_Mm` is not a unit.
+A name that starts with an underscore is a unit: `3_m`, `60_km/_hr`, `5_kg`. On the keypad `_` is **ctrl** then the space key, and the Catalog's **Units** tab (3) lists the units by kind, with physical constants such as `_c` (the speed of light) and `_g` (acceleration due to gravity). Capital letters matter: `_mm` is a millimetre and `_Mm` is not a unit.
 
 Quantities are worked out in SI units, as decimals: `5_cm+1_in` is `0.0754·_m`, and `70_kg*_g` is `686.4655·_N`. Adding things that are not alike, such as `3_m+2_s`, gives "Inconsistent units".
 
