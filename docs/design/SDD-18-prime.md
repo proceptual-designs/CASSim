@@ -23,14 +23,17 @@ What one check cannot tell: how the apps other than Function behave in depth, an
 
 ## 3. Where a student is caught out
 
-Each of these gives a believable wrong mark in an exam, so none should be smoothed over in silence. The proposal is to **copy the device's answer and say what happened**, in a line of CASSim's own under the result, as Noether's warning triangle does.
+Each of these gives a believable wrong mark in an exam, so none should be smoothed over in silence. **Copy the device's answer and say what happened** (Simon, 2026-12-26):
 
-| Entry | The device | Proposal |
+- where the device gives an error, the error, with a message in CASSim's own words that says what to type instead;
+- where it gives an answer that is easily misread, the same answer with a warning flag beside it, as Noether's warning triangle (FR-CALC-007), that opens the explanation.
+
+| Entry | The device | Pascal |
 |---|---|---|
 | `2(3+4)`, `x(x+1)`, `(x+1)(x-1)`, `1/2x` in CAS | A syntax error; Home accepts `2(3+4)` (HP10, HP11) | The error, with our words: a `*` is needed there |
 | `ab` in CAS | One name, not a × b | The same; the note says so when `a` and `b` both have values |
-| `stddev`, `stddevp` | `stddev` is the population value and `stddevp` the sample value, against what the names suggest (HP20) | The same values, with a note saying which |
-| `quartiles` in CAS | Picks data values: 4 and 36 for the squares from 1 to 64, where Statistics 1Var has 6.5 and 42.5 (HP20, HP37) | The same, with a note naming the app that uses the school's rule |
+| `stddev`, `stddevp` | `stddev` is the population value and `stddevp` the sample value, against what the names suggest (HP20) | The same values, with the warning flag, saying which is which |
+| `quartiles` in CAS | Picks data values: 4 and 36 for the squares from 1 to 64, where Statistics 1Var has 6.5 and 42.5 (HP20, HP37) | The same, with the warning flag, naming the app that uses the school's rule |
 | `x^2+3` typed | x to the power 2+3 until → is pressed (HP2) | The same: the 2D line shows it |
 | `binomial(n,k,p)`, `binomial_cdf(n,p,k)` | The order changes between the two (HP23) | The same, and the order shown while typing (the device shows none) |
 | `solve` with no real solution | An empty bracket, even with Complex on; Use 𝑖 is the setting that matters (HP14) | The same, with a note |
@@ -70,7 +73,7 @@ The keys are three blocks (HP3): app keys around a wheel, three rows of six, fou
 | # | Question | Recommended |
 |---|---|---|
 | P1 | Go or no-go (FR-HPP-001): do any of the students or teachers it is for use a Prime? | Hold until Cauchy matches Noether and a stable release is out |
-| P2 | The entries in section 3: copy and explain, or correct them? | Copy and explain |
+| P2 | The entries in section 3: copy and explain, or correct them? | **Decided 2026-12-26: copy and explain** (section 3) |
 | P3 | Advanced Graphing shades `y>x` and `y≥x` alike, with no boundary line (HP40). Courses draw a dashed or a solid line. | Draw the line, as an affordance, and list it in `deliberate-differences.md` |
 | P4 | A graph has no label on it (HP32). Noether labels every graph from entry. | Label them, as in Noether |
 | P5 | The default theme: the device's is light, CASSim's dark | CASSim's |
