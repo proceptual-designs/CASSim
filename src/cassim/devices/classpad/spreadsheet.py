@@ -435,7 +435,7 @@ def iter_rows(sheet: Spreadsheet, column: int) -> Iterator[Cell]:
 
 ROW_H = 18.0  # px a row at a scale of 1
 COLUMN_W = 80.0  # px a column: the device's default Column Width (ClassPad check 5 AL6)
-LEAST_W, MOST_W = 20.0, 400.0  # Column Width's limits (a guess: BC1)
+LEAST_W, MOST_W = 20.0, 400.0  # Column Width's limits (a guess: BB6)
 FIGURES = 10  # the most significant figures shown, in a wide column (check 6 AP9)
 SYSTEM, NORMAL_1, NORMAL_2 = "System", "Normal 1", "Normal 2"
 NUMBER_FORMATS = (  # Format ▸ Number Format's list (check 6 AX3)
