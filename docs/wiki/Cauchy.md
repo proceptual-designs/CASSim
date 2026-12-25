@@ -71,7 +71,10 @@ Open it from **Menu ▸ Sequence**. The **Sequence Editor** has two tabs.
 - **Edit ▸ Clear All** empties both tabs; **◆ ▸ Clear Sheet** empties the tab shown. The lines are kept in the document.
 - The Sequence RUN window is Main: `rSolve(aₙ₊₁=aₙ+2,a₁=1)` and `Σ(n^2+2n-1,n,2,10)` work there.
 
-Not built yet: the cobweb diagram, Set Sequence, Table to List and Link Trace.
+- **The cobweb diagram.** The staircase button draws the first ticked line as y = f(x) with the line y = x, and a pointer on the x-axis at the first term. Each **EXE** (or the toolbar's **Step**) draws the next stroke, to the curve and then across to y = x; the pointer's coordinates are at the foot. It needs an `aₙ₊₁` formula in `aₙ` alone, such as `0.5aₙ+2`. **Zoom Auto** fits the window to the steps.
+- **◆ ▸ Table to List** stores the table column the cursor is in as a list, under a name you give, for Main or Statistics.
+
+Not built yet: Set Sequence and Link Trace.
 
 ## Spreadsheet
 

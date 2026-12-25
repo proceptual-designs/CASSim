@@ -555,7 +555,7 @@ GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
         (
             MORE,
             (
-                Choice("Table to List"),
+                Choice("Table to List", "table_to_list"),
                 Choice("ReTable", "retable"),
                 Choice("Delete Table", "delete_table"),
                 Choice("Link"),
