@@ -52,6 +52,10 @@ from cassim.devices.nspire.ui.template_icons import WIDTH as ICON_W
 SYMBOL_FONT = "Symbols"
 SYMBOL_FONT_FILE = "fonts/NotoSansSymbols2-Regular.ttf"
 SYMBOLS = frozenset("◀▶▲▼␣●⏎▸□▮▦✓")  # ✓ too: Android's own fallback drew it as a box
+MATH_FONT = "Math"
+MATH_FONT_FILE = "fonts/NotoSansMath-Regular.ttf"
+FONTS = {SYMBOL_FONT: SYMBOL_FONT_FILE, MATH_FONT: MATH_FONT_FILE}
+_FONT_OF = dict.fromkeys(SYMBOLS, SYMBOL_FONT) | dict.fromkeys("∠⇒⇔", MATH_FONT)
 
 
 MULTI_CLICK = 0.45  # seconds between the clicks of a double or triple click
@@ -143,13 +147,13 @@ def mark_width(size: float) -> float:
 
 
 def label_text(text: str, **style: object) -> ft.Text:
-    """Text whose arrow glyphs use the vendored symbols font; `style` is `ft.Text` keywords."""
-    if not SYMBOLS.intersection(text):
+    """Text whose arrows and symbols use the vendored fonts; `style` is `ft.Text` keywords."""
+    if not _FONT_OF.keys() & set(text):
         return ft.Text(text, **style)  # ty: ignore[invalid-argument-type]
     spans: list[ft.TextSpan] = []
     run = ""
     for ch in text:
-        if (ch in SYMBOLS) == (run[:1] in SYMBOLS) or not run:
+        if not run or _FONT_OF.get(ch) == _FONT_OF.get(run[0]):
             run += ch
             continue
         spans.append(_span(run))
@@ -159,7 +163,8 @@ def label_text(text: str, **style: object) -> ft.Text:
 
 
 def _span(run: str) -> ft.TextSpan:
-    style = ft.TextStyle(font_family=SYMBOL_FONT) if run[0] in SYMBOLS else None
+    font = _FONT_OF.get(run[0])
+    style = None if font is None else ft.TextStyle(font_family=font)
     return ft.TextSpan(run, style=style)
 
 
