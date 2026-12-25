@@ -114,7 +114,7 @@ def test_each_graph_and_table_window_has_its_own_menus_and_buttons() -> None:
     assert app.active_window == "graph"
     assert menu_labels(app, device_bar(app)[1:]) == ["Edit", "Zoom", "Analysis", "◆"]
     tools = device_tools(app)
-    assert tools[:4] == ["Graph Editor", "Dynamic Graph (not built yet)", "Table", "View Window"]
+    assert tools[:4] == ["Graph Editor", "Dynamic Graph", "Table", "View Window"]
     assert tools[-1] == "More buttons"  # ▶: the second page
     app._turn_toolbar()
     assert device_tools(app)[:7] == [

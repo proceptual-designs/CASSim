@@ -87,6 +87,7 @@ from cassim.devices.classpad import (
     HELP_PAGE,
     catalog_list,
     document,
+    dynamic,
     gsolve,
     menus,
     number_table,
@@ -1385,7 +1386,7 @@ class ClassPadApp:
         return [
             [
                 editor,
-                Tool("Dynamic Graph", None, ft.Icons.ANIMATION),
+                Tool("Dynamic Graph", self.open_dynamic, ft.Icons.ANIMATION),
                 table,
                 view,
                 Tool("Box", lambda: self.zoom_action("box"), ft.Icons.HIGHLIGHT_ALT),
@@ -1422,6 +1423,8 @@ class ClassPadApp:
             self.confirm(menus.CLEAR_ALL, "Are you sure?", self.clear_graph)
         elif action == "redraw":
             self.draw_graphs()
+        elif action == "dynamic":
+            self.open_dynamic()
         elif action == "draw_shade":
             self.open_draw_shade()
         elif action.startswith("type:"):
@@ -1440,9 +1443,150 @@ class ClassPadApp:
         self.graph.picture = {}
         self.refresh()
 
+    # ---- ◆ ▸ Dynamic Graph (`dynamic`): a bar for each letter ------------------------------------
+
+    def open_dynamic(self) -> None:
+        """Dynamic Graph: a bar for each letter in the lines ticked, all at 1, and the graphs
+        drawn with them; with no letter, it says what is needed (check 6, AV10)."""
+        lines = [f for f in self.graph.functions if f.checked and f.expression]
+        found = dynamic.sliders(
+            text for f in lines for text in (f.expression, f.expression2) if text
+        )
+        if not found:
+            self.shell.notice(dynamic.TITLE, dynamic.NONE_FOUND)
+            return
+        self.sliders = found
+        self.analysis, self.lower, self.table_active = None, "graph", False
+        self.refresh()
+        self._slid(*(slider.name for slider in found))
+
+    def close_dynamic(self) -> None:
+        """✕: the bars go; the graphs stay, and the letters keep their values."""
+        self.sliders = []
+        self.refresh()
+
+    def move_slider(self, name: str, value: float) -> None:
+        """A bar moved by its knob, its track or its arrows: the graphs follow."""
+        slider = next((each for each in self.sliders if each.name == name), None)
+        if slider is None or not slider.to(value):
+            return
+        text, bar = self.slider_bars[name]
+        text.value, bar.value = _slider_text(slider), slider.value
+        _safe_update(self.slider_box)
+        self._slid(name)
+
+    def _slid(self, *names: str) -> None:
+        """Draw the graphs again with these letters' new values. Moves made meanwhile are
+        drawn together after, so a drag never leaves a queue of graphs to draw."""
+        self.sliders_moved.update(names)
+        if not self.sliding:
+            self.sliding = True
+            self.page.run_task(self._follow_sliders)
+
+    async def _follow_sliders(self) -> None:
+        try:
+            while self.sliders_moved:
+                moved = set(self.sliders_moved)
+                self.sliders_moved.clear()
+                self._store_sliders()
+                for function in self.graph.functions:
+                    texts = (function.expression, function.expression2)
+                    if any(moved & set(dynamic.letters(text)) for text in texts if text):
+                        await self._define_line(function)
+                self.graph.draw()
+                self.analysis, self.shaded = None, []  # answers of the graph before
+                self.clear_sketches()
+                self.refresh()
+                if self.debug:
+                    values = " ".join(f"{s.name}={s.text}" for s in self.sliders)
+                    print(f"CASSIM: SLIDERS {values}", flush=True)
+        finally:
+            self.sliding = False
+
+    def _store_sliders(self) -> None:
+        """The letters' values, sent to the engine with the next entry."""
+        if self.sliders:
+            self.calculator.session.store_numbers({s.name: s.value for s in self.sliders})
+
+    def _draw_sliders(self) -> None:
+        """The bars: a letter and its value, ◀, the track from -10 to 10, ▶; the first line has
+        ✕. More than fit the editor scroll."""
+        self.slider_box.visible = bool(self.sliders)
+        if not self.sliders:
+            self.slider_box.content, self.slider_bars = None, {}
+            return
+        px, theme = self.plan.px if self.device else self.cs, self.theme
+        built = (tuple(s.name for s in self.sliders), px(100), theme.screen, theme.screen_text)
+        if self.slider_bars and built == self.sliders_built:
+            for slider in self.sliders:  # the same controls: a drag under way goes on
+                text, bar = self.slider_bars[slider.name]
+                text.value, bar.value = _slider_text(slider), slider.value
+            return
+        self.sliders_built = built
+        size, tall = px(12), px(28)
+        colour = theme.screen_text
+
+        def small(text: str, tip: str, press: Callable[[], None]) -> ft.Control:
+            key = ft.Container(
+                ft.Text(text, size=size, color=colour),
+                width=px(24),
+                height=tall,
+                alignment=ft.Alignment.CENTER,
+                tooltip=tip,
+                on_click=lambda _: press(),
+                ink=True,
+            )
+            return ft.Semantics(content=key, button=True, label=tip)  # a screen reader's button
+
+        def row(slider: dynamic.Slider) -> ft.Control:
+            name = slider.name
+
+            def by(way: int) -> Callable[[], None]:
+                return lambda: self.move_slider(name, slider.value + way * dynamic.STEP)
+
+            text = ft.Text(_slider_text(slider), size=size, color=colour, width=px(48))
+            bar = ft.Slider(
+                value=slider.value,
+                min=dynamic.LOW,
+                max=dynamic.HIGH,
+                divisions=round((dynamic.HIGH - dynamic.LOW) / dynamic.STEP),
+                on_change=lambda event: self.move_slider(name, float(event.control.value or 0)),
+                width=px(96),
+                height=tall,
+                padding=0,
+            )
+            self.slider_bars[name] = text, bar
+            ends = [
+                ft.Text(f"{end:g}", size=px(9), color=colour) for end in (dynamic.LOW, dynamic.HIGH)
+            ]
+            controls = [text, small("◀", f"{name} down by 1", by(-1)), ends[0], bar, ends[1]]
+            return ft.Row([*controls, small("▶", f"{name} up by 1", by(1))], spacing=0, tight=True)
+
+        self.slider_bars = {}
+        rows = [row(slider) for slider in self.sliders]
+        shut = small("✕", "Close the sliders", self.close_dynamic)
+        many = len(rows) > _SLIDERS_SHOWN
+        bars = ft.Column(
+            rows,
+            spacing=0,
+            tight=True,
+            height=tall * _SLIDERS_SHOWN if many else None,
+            scroll=ft.ScrollMode.AUTO if many else None,
+        )
+        self.slider_box.content = ft.Row(
+            [bars, shut],
+            spacing=0,
+            tight=True,
+            vertical_alignment=ft.CrossAxisAlignment.START,
+        )
+        self.slider_box.bgcolor = theme.screen
+        self.slider_box.border = ft.Border.all(1, theme.menu_disabled)
+        self.slider_box.border_radius = 4
+
     def clear_graph_editor(self) -> None:
         """Edit ▸ Clear All (and ◆ ▸ Sheet ▸ Clear Sheet): every line emptied and undefined,
         and its type back to `y=` (check 4, P13)."""
+        self.sliders = []
         for function in self.graph.functions:
             if function.expression:
                 self.define_graph(function.name, "")
@@ -1612,9 +1756,15 @@ class ClassPadApp:
         # Computer view's toolbar: the active window's buttons, both pages (`_graph_tools`); its
         # menus are on the menu bar above, as the device's are
         self.graph_toolbar = toolbar = ft.Row(spacing=6, wrap=True)
-        self.graph_part = ft.Column(
-            [toolbar, self.graph_editor, self.graph_canvas], spacing=6, expand=True
-        )
+        # Dynamic Graph's bars, over the lower right of the editor (check 6, AV10)
+        self.sliders: list[dynamic.Slider] = []
+        self.slider_bars: dict[str, tuple[ft.Text, ft.Slider]] = {}
+        self.sliders_built: tuple[object, ...] = ()  # what the bars were built for
+        self.sliders_moved: set[str] = set()  # letters moved while the graphs are drawn
+        self.sliding = False
+        self.slider_box = ft.Container(right=0, bottom=0, visible=False)
+        editor = ft.Stack([self.graph_editor, self.slider_box], expand=True)
+        self.graph_part = ft.Column([toolbar, editor, self.graph_canvas], spacing=6, expand=True)
 
     def show_app(self, name: str) -> None:
         """Main or Graph & Table on the screen (the icon panel's Menu and Main keys), or the
@@ -1789,6 +1939,7 @@ class ClassPadApp:
             field.color = field.cursor_color = theme.screen_text if self.device else None
             self._draw_graph_line(function.name)
             self._draw_style(index, colours)
+        self._draw_sliders()
         self._grey_intersection()
         self.graph_toolbar.visible = not self.device  # the device's toolbar has these
         if not self.device:
@@ -1988,13 +2139,17 @@ class ClassPadApp:
     async def _define_graphs(self) -> None:
         """Define every Graph Editor entry that holds an expression (an opened document)."""
         for function in self.graph.functions:
-            if function.expression:
-                await self._compile_line(function)
-            if function.expression2:
-                source, error = await self.calculator.define_graph(
-                    function.label2, function.expression2, function.variable
-                )
-                function.define2(source, error)
+            await self._define_line(function)
+
+    async def _define_line(self, function: GraphFunction) -> None:
+        """A line that holds something, both its rows."""
+        if function.expression:
+            await self._compile_line(function)
+        if function.expression2:
+            source, error = await self.calculator.define_graph(
+                function.label2, function.expression2, function.variable
+            )
+            function.define2(source, error)
 
     def _zoom_items(self) -> list[ft.Control]:
         """The Zoom menu in the device's order, the Quick zooms in their own submenu (check 2,
@@ -6178,6 +6333,7 @@ class ClassPadApp:
             ),
             graph_format=self.graph_format,
             theta=None if self.graph.theta == DEFAULT_THETA else self.graph.theta,
+            sliders=[(slider.name, slider.value) for slider in self.sliders],
             statistics=self.stat.dump(),
             sequence=self.seq.dump(),
             spreadsheet=self.sheet.dump(),
@@ -6247,11 +6403,17 @@ class ClassPadApp:
                 function.kind, function.expression2 = saved.kind, saved.expression2
             self.graph_format = kept.graph_format
             self._fill_graph_fields()
+            self.sliders = [dynamic.Slider(*bar) for bar in kept.sliders]
+            self._store_sliders()
             await self._define_graphs()
             self.graph.draw()  # an opened document's graphs are drawn
             await self.stat.load(kept.statistics)  # Main's entries may use the lists
             await self.fin.load(kept.financial)
             await self.area.replay(kept.entries, self.calculator, lambda _at: self.refresh())
+            if self.sliders:  # an entry may have stored to a letter: the bars' values stand
+                self._store_sliders()
+                await self._define_graphs()
+                self.graph.draw()
             # the lists as they were when it was saved, over what the entries made of them
             await self.stat.store_lists(kept.statistics)
             await self.stat.reload()
@@ -6402,6 +6564,13 @@ class ClassPadApp:
 # The ClassPad's graph colours in order: y1 blue, y2 red, y3 green, y4 magenta, y5 black, then
 # blue again (emulator screenshot `classpad-shots/skin-graph-table.png`)
 _CURVES = ("graph_blue", "graph_red", "graph_green", "graph_magenta", "screen_text")
+
+
+_SLIDERS_SHOWN = 3  # Dynamic Graph's bars before they scroll: more would hide the lines
+
+
+def _slider_text(slider: dynamic.Slider) -> str:
+    return f"{slider.name}={slider.text}"
 
 
 @dataclasses.dataclass(frozen=True)

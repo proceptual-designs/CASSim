@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from cassim import devices
-from cassim.devices.classpad import menus
+from cassim.devices.classpad import dynamic, menus
 from cassim.devices.classpad.dialect import settings as basic_format
 from cassim.devices.classpad.graph_table import (
     COLOURS,
@@ -62,6 +62,8 @@ class Saved:
     sequence: dict[str, Any] = field(default_factory=dict)  # the Sequence Editor's lines
     spreadsheet: dict[str, Any] = field(default_factory=dict)  # the Spreadsheet's cells
     financial: dict[str, Any] = field(default_factory=dict)  # the Financial app's pages
+
+    sliders: tuple[tuple[str, float], ...] = ()  # Dynamic Graph's bars: a letter and its value
 
     @property
     def labels(self) -> bool:
@@ -110,6 +112,7 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     scales: tuple[float, float] | None = None,
     graph_format: GraphFormat = START_FORMAT,
     theta: tuple[float, float, float] | None = None,
+    sliders: Iterable[tuple[str, float]] = (),
     statistics: dict[str, Any] | None = None,
     sequence: dict[str, Any] | None = None,
     spreadsheet: dict[str, Any] | None = None,
@@ -132,6 +135,8 @@ def dumps(  # noqa: PLR0913  (each part of the document)
         graph_table["scales"] = list(scales)
     if theta is not None:  # polar and parametric lines' range (batch review)
         graph_table["theta"] = list(theta)
+    if bars := [list(bar) for bar in sliders]:  # Dynamic Graph's
+        graph_table["sliders"] = bars
     kept = {
         key: value
         for key, value in dataclasses.asdict(graph_format).items()
@@ -204,6 +209,7 @@ def loads(text: str) -> Saved:
         _statistics(data.get("sequence")),
         _statistics(data.get("spreadsheet")),
         _statistics(data.get("financial")),
+        tuple((bar.name, bar.value) for bar in dynamic.load(part.get("sliders"))),
     )
 
 
