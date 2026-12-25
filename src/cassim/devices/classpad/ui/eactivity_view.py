@@ -181,7 +181,6 @@ class EActivityView(BoxView):
         self.page = model.Page()
         self.focus = "0"
         self.working = False
-        self.views: dict[str, StripView] = {}  # made when a strip first needs one
         self.strip: StripView | None = None  # the application open
         self.strip_row: model.Row | None = None  # and the row it was opened from
         self.sheet = ft.Column([self.toolbar, self.body], spacing=4, expand=True)
@@ -330,9 +329,7 @@ class EActivityView(BoxView):
             self.focus = str(at)
             await self.host.graph_strip.open(row)
             return
-        if row.app not in self.views:
-            self.views[row.app] = VIEWS[row.app](self.host)
-        view = self.views[row.app]
+        view = VIEWS[row.app](self.host)  # a new one: nothing of the last strip's shows in it
         await view.load(row.data)
         self.focus = str(at)
         self.strip, self.strip_row = view, row

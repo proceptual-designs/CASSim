@@ -74,6 +74,7 @@ class Slider:
     # the variable's value as the Problem last wrote it, and under which settings: another page
     # changed it when this does. None after the slider's own change, whose text is to come.
     known: tuple[str, object] | None = None
+    asked: str = ""  # an exact value, `√(2)`, whose number the engine is asked for
 
     @property
     def inside(self) -> bool:
@@ -171,7 +172,7 @@ def set_value(graphs: Graphs, variable: str, value: float) -> None:
     if slider is None:
         return
     slider.value = slider.snapped(value)
-    slider.unset, slider.known = False, None
+    slider.unset, slider.known, slider.asked = False, None, ""
     graphs.session.store_numbers({variable: slider.value})
     graphs.redraw_using(variable)
 
@@ -198,9 +199,22 @@ def follow(graphs: Graphs) -> None:
             continue
         slider.unset = False
         value = _numeric(row.text)
+        slider.asked = row.text if value is None else ""
         if value is not None:
             slider.value = round(value, 12)
         graphs.redraw_using(slider.variable)
+    take_numbers(graphs)
+
+
+def take_numbers(graphs: Graphs) -> None:
+    """A slider whose variable has an exact value the text alone does not give (`√(2)`, `ln(2)`)
+    takes its number once the engine has worked it out; a value with no number leaves it."""
+    for slider in graphs.sliders:
+        if not slider.asked:
+            continue
+        numbers = graphs.list_values(f"{{{slider.asked}}}", ask=True)
+        if len(numbers) == 1 and numbers[0] is not None:
+            slider.value, slider.asked = round(numbers[0], 12), ""
 
 
 def _numeric(text: str) -> float | None:
@@ -430,7 +444,7 @@ def _settle(graphs: Graphs, variable: str, values: dict[str, Any]) -> None:
     # a value outside the range is kept, and the range too: a warning says the slider cannot
     # show it, and it has no knob (emulator run 12, AE2)
     slider.value = round(_typed(values["value"]), 12)
-    slider.unset, slider.known = False, None
+    slider.unset, slider.known, slider.asked = False, None, ""
     graphs.slider_warning = not slider.inside
     if new:
         add(graphs, slider)
@@ -476,17 +490,20 @@ def load(graphs: Graphs, saved: object) -> None:
                 add(graphs, slider)
             continue
         slider.unset = False
-        known = _problem_value(graphs, slider.variable)
+        text = _problem_text(graphs, slider.variable)
+        known = None if text is None else _numeric(text)
         if known is not None:
             slider.value = round(known, 12)  # outside the range: no knob (run 12 AE2)
+        else:
+            slider.asked = text or ""
         graphs.sliders.append(slider)
 
 
-def _problem_value(graphs: Graphs, variable: str) -> float | None:
-    """The variable's value in the Problem, if it is a number."""
+def _problem_text(graphs: Graphs, variable: str) -> str | None:
+    """The variable's value in the Problem, as it is written."""
     key = variable_key(graphs.session.settings, variable)
     row = next((row for row in graphs.session.variables() if row.name == key), None)
-    return None if row is None else _numeric(row.text)
+    return None if row is None else row.text
 
 
 def _loaded(item: object) -> Slider | None:

@@ -8,9 +8,11 @@ has both. The two strips keep the same work and differ in the window they open w
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Any
 
 from cassim.devices.classpad import document
+from cassim.doc.serialize import DocumentFileError
 
 if TYPE_CHECKING:
     from cassim.devices.classpad.eactivity import Row
@@ -28,17 +30,29 @@ class GraphStrip:
         self.own: dict[str, Any] | None = None  # the application's work, till it is back
         self._changing = False  # whose work is on the screen is being changed
         self._drawn = False  # whether the application had graphs drawn
+        self._rows: list[float] | None = None  # and its number table's rows, if changed by hand
+        self._turn = asyncio.Lock()  # one change of whose work is on the screen at a time
 
     async def open(self, row: Row) -> None:
         """The strip's work on the Graph & Table screen, in the application's place."""
         host = self.host
         if host.busy or self.row is not None:
             return
+        try:
+            kept = document.saved_graphs(row.data, host.calculator.settings)
+        except DocumentFileError as error:  # its work stays as it is, not read
+            host.shell.notice("Strip", f"This strip cannot be opened: {error}")
+            return
         if self.own is None:  # else the last strip closed has not given the screen back yet
+            host.keep_typed_line()
             self.own, self._drawn = host.graph_fields(), bool(host.graph.picture)
+            self._rows = host.table_rows
         self.row = row
         # Before the screen shows, so the application's own graphs are not seen first
-        await self._show(row.data, draw=True)
+        async with self._turn:
+            await self._show(kept, draw=True)
+        if self.row is not row:  # another application was chosen meanwhile
+            return
         host.show_graph_app()
         host.editor_focused = row.app == GRAPH_EDITOR
         host.refresh()
@@ -53,27 +67,34 @@ class GraphStrip:
         back."""
         if self.row is None:
             return
+        if not self._changing:
+            self.host.keep_typed_line()
         self.keep()
         self.row = None
         self.host.page.run_task(self.give_back)
 
     async def give_back(self) -> None:
-        if self.own is None or self.row is not None:  # back already, or another strip has it
-            return
-        await self._show(document.graph_part(self.own), draw=self._drawn)
-        self.own = None
+        async with self._turn:
+            if self.own is None or self.row is not None:  # back already, or another strip has it
+                return
+            own = document.graph_part(self.own)
+            await self._show(
+                document.saved_graphs(own, self.host.calculator.settings), draw=self._drawn
+            )
+            self.host.table_rows, self._rows = self._rows, None
+            self.own = None
         self.host.refresh()
 
     def drop(self) -> None:
         """Another document is being opened: neither is wanted."""
-        self.row = self.own = None
+        self.row = self.own = self._rows = None
 
-    async def _show(self, part: dict[str, Any], *, draw: bool) -> None:
+    async def _show(self, kept: document.Saved, *, draw: bool) -> None:
         host = self.host
         host.busy = self._changing = True
         host.refresh()
         try:
-            await host.replace_graphs(document.saved_graphs(part, host.calculator.settings))
+            await host.replace_graphs(kept)
             if draw:
                 host.graph.draw()
         finally:

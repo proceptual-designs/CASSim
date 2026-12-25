@@ -1,5 +1,6 @@
 """Sliders on a Noether Graphs page (FR-GRAPH-005; emulator-graphs2 and graphs3, D16)."""
 
+import math
 from collections.abc import Callable
 from typing import cast
 
@@ -491,3 +492,43 @@ def test_an_offered_slider_stays_clear_of_the_entry_opener_on_a_short_plot() -> 
         if isinstance(control, ft.Container) and isinstance(control.content, ft.GestureDetector)
     )
     assert placed.top == graph_sliders.SPOTS["offer"][1] * view._plot_height
+
+
+def test_a_slider_follows_an_exact_value_given_elsewhere() -> None:
+    """PR 40's review: `a:=√(2)` moved the graph and not the slider."""
+    state, graphs = _graphs_page()
+    graphs.submit(0, "a*x", offer=True)
+    graph_sliders.perform(graphs, "sliders_create:0:a")
+    graphs.update()
+    graphs.session.eval("a:=√(2)")
+    graphs.update()
+    slider = graphs.sliders[0]
+    assert slider.value == round(2**0.5, 12)
+    graphs.session.eval("a:=q")  # no number: left as it is
+    graphs.update()
+    assert slider.value == round(2**0.5, 12)
+    state.document.go(0, 0)
+    _type(state, "a:=ln(2)")
+    state.key_event("Enter")
+    page = graphs_of(loads(dumps(state.document)).problems[0].pages[1])
+    assert page is not None
+    page.update()
+    assert page.sliders[0].value == round(math.log(2), 12)
+
+
+def test_in_the_browser_the_engine_gives_the_sliders_number() -> None:
+    remote, core = RemoteSession(0), EngineCore()
+    graphs = Graphs(remote)
+
+    def answered() -> None:
+        graphs.update()
+        sent = remote.take()
+        remote.accept(sent, core.apply(0, sent))
+        graphs.update()
+
+    graph_sliders.add(graphs, Slider("a"))
+    answered()
+    remote.outbox.append(eval_op("a:=√(2)", approximate=False))
+    answered()
+    answered()
+    assert graphs.sliders[0].value == round(2**0.5, 12)

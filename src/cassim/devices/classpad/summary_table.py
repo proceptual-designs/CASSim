@@ -28,6 +28,7 @@ ROWS = ("x", "f'(x)", "f''(x)", "f(x)")
 _STEP = 3e-4  # the derivatives' step, as a share of the window's width
 _ROUNDING = 1e-9  # a derivative this small beside the function's own size is 0
 _CORNER = 1e-6  # and a second derivative this small does not make a corner
+_STEEPER = 1.02  # f' this much larger at half the step has no limit
 _SAME = 1e-6  # places closer than this share of the width are one
 _HUGE = 1e6  # a value this large beside an asymptote is the asymptote's
 _TURN, _BEND, _GAP = "turn", "bend", "gap"
@@ -158,9 +159,11 @@ def _derivatives(function: Function, x: float, width: float) -> tuple[float | No
     close = _five_points(function, x, _STEP * width / 2)
     if wide is None or close is None:
         return None, None
-    (slope, bend), (_, again) = wide, close
+    (slope, bend), (nearer, again) = wide, close
     if abs(again) * near * near > _CORNER * size and abs(again) > 1.5 * abs(bend):
         return None, None  # f'' grows as the step shrinks: a corner, or a vertical tangent
+    if abs(nearer) * near > _CORNER * size and abs(nearer) > _STEEPER * abs(slope):
+        return None, None  # f' does: a vertical tangent where the graph bends over, as ∛x at 0
     return (
         0.0 if abs(slope) * near <= _ROUNDING * size else _figures(slope),
         0.0 if abs(bend) * near * near <= _ROUNDING * size else _figures(bend),

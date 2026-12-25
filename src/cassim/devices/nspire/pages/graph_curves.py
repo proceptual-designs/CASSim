@@ -35,6 +35,7 @@ SEQUENCE_SPAN = (1.0, 99.0, 1.0)  # 1≤n≤99 nstep=1 (R12-AF1)
 _LABEL_NEAR = 0.08  # of the window: how near a label the graph is looked for
 _LABEL_X, _LABEL_Y = 0.75, 0.9  # the part of the window a label is best started in
 _MOST_DENOMINATOR = 10_000  # of a sequence's term written as a fraction
+_MOST_PRODUCT = 10**10  # of its numerator and denominator
 _TRACE_STRIDE, _TRACE_PLACES = 0.1, 1000  # of t or θ
 _NOWHERE = 1e-6  # pixels
 _NEEDS_IT = "uses it."  # how the message for a missing sequence ends
@@ -194,7 +195,9 @@ def _term_text(value: float, *, exact: bool) -> str:
     if value == int(value) and abs(value) < 1e15:  # noqa: PLR2004 (exact)
         return str(int(value))
     near = Fraction(value).limit_denominator(_MOST_DENOMINATOR)
-    if exact and math.isclose(float(near), value, rel_tol=1e-14):
+    # a large number is this close to some such fraction by chance (review: √(2)*10^7)
+    simple = abs(near.numerator) * near.denominator <= _MOST_PRODUCT
+    if exact and simple and math.isclose(float(near), value, rel_tol=1e-14):
         return f"{near.numerator}/{near.denominator}"
     return repr(value).replace("e", "ᴇ")
 
