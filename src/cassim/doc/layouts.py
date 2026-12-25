@@ -78,6 +78,16 @@ def without(layout: int, place: int) -> int:
     return _WITHOUT[layout][place]
 
 
+def with_another(layout: int, count: int) -> tuple[int, Sequence[int], int]:
+    """The layout with room for one more than the `count` applications of a page, which panes
+    those take and which the new one: at the right of one, under the second of two, and at the
+    bottom left of three, so that each keeps its side (emulator run 5, R5-I2)."""
+    if layout == 7:  # noqa: PLR2004 (a layout number)
+        return 8, (0, 1, 3), 2
+    found = {1: 2, 2: 7, 3: 4}.get(layout, 8)
+    return found, range(count), count
+
+
 def for_count(count: int) -> int:
     return _FOR[count]
 

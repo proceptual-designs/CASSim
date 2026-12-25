@@ -332,6 +332,30 @@ class Document:
         self._arrange(whole.layout, panes, page, whole.split)
         return page
 
+    def add_application(self, kind: str, model: object, *, remember: bool = True) -> Page:
+        """Put an application on the page beside those there, in an empty pane if it has one, and
+        use it; a full page is left as it is and the application has a page of its own."""
+        if remember:
+            self._remember()
+        whole = self.whole
+        apps = whole.apps
+        page = Page(self.types[kind], model)
+        if len(apps) >= layouts.MOST:
+            self.problems[self.problem].pages.insert(self.page + 1, page)
+            self.page += 1
+            return page
+        if len(apps) < len(whole.panes):
+            empty = next(n for n, pane in enumerate(whole.panes) if pane.type is EMPTY)
+            panes = [page if n == empty else pane for n, pane in enumerate(whole.panes)]
+            layout = whole.layout
+        else:
+            layout, places, place = layouts.with_another(whole.layout, len(apps))
+            panes = [Page(EMPTY) for _ in range(layouts.SIZES[layout])]
+            for at, app in zip((*places, place), (*apps, page), strict=True):
+                panes[at] = app
+        self._arrange(layout, panes, page, whole.split)
+        return page
+
     def focus_pane(self, place: int) -> None:
         """Use another pane. (Not an undo step.)"""
         if 0 <= place < len(self.whole.panes):

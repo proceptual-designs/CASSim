@@ -152,9 +152,9 @@ def test_four_panes_make_a_two_by_two_page_and_clicks_find_their_pane():
     assert sheet.session.eval("xs:={1,2,3}").error is None
     sheet.go((0, NAME_ROW))
     sheet.menu_action("link:xs")
-    sheet.menu_action("quick_graph")
-    sheet.add_pane(ShadePane("t", 2, PValuePlot(1.4661, 0.0930, 2, "t", 7)), undoable=False)
-    sheet.add_pane(AreaPane(AreaPlot(float("-inf"), 1)), undoable=False)
+    sheet.add_pane(ShadePane("z", 2, PValuePlot(1.4661, 0.0930, 2, "z", None)))
+    sheet.add_pane(ShadePane("t", 2, PValuePlot(1.4661, 0.0930, 2, "t", 7)))
+    sheet.add_pane(AreaPane(AreaPlot(float("-inf"), 1)))
     view.refresh()
     boxes = [(c.left, c.top, c.width, c.height) for c in placed(view)]
     assert boxes == [(0, 0, 160, 110), (160, 0, 160, 110), (0, 110, 160, 110), (160, 110, 160, 110)]
@@ -164,7 +164,8 @@ def test_four_panes_make_a_two_by_two_page_and_clicks_find_their_pane():
     assert view.click_at(200, 160)
 
 
-def test_sheet_plots_share_a_statistics_pane():
+def test_a_sheets_plots_are_applications_of_a_split_page():
+    """FR-DOC-009 (R5-I2, R11-R2): the sheet keeps the left half, the plots share the right."""
     state = sheet_state()
     view, _ = view_for(state)
     sheet = state.sheet
@@ -176,13 +177,15 @@ def test_sheet_plots_share_a_statistics_pane():
     sheet.menu_action("link:scores")
     sheet.menu_action("quick_graph")
     sheet.menu_action('split_summary:{"x":"labels","summary":"counts"}')
+    state.prepare()
 
     view.refresh()
 
-    sheet_pane, quick, summary = placed(view)
-    assert (sheet_pane.height, quick.left, quick.top, summary.top) == (220, 160, 0, 110)
-    assert quick.content is view.split_statistics_views[0].control
-    assert summary.content is view.split_statistics_views[1].control
+    whole = state.document.whole
+    assert [pane.kind for pane in whole.panes] == ["spreadsheet", "statistics", "statistics"]
+    assert (whole.layout, whole.focus) == (7, 2)
+    assert view.split.boxes == [(0, 0, 160, 220), (160, 0, 160, 110), (160, 110, 160, 110)]
+    assert view.body.controls == [view.statistics_view.control]
 
 
 def test_csv_menu_actions_import_calculate_and_export_values(monkeypatch):

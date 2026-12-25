@@ -579,11 +579,7 @@ class AppState:
     @property
     def statistics(self) -> Statistics | None:
         """The current page's Data & Statistics model, if built."""
-        current = statistics_of(self.document.current)
-        if current is not None:
-            return current
-        sheet = self.sheet
-        return sheet.split_statistics[-1] if sheet is not None and sheet.split_statistics else None
+        return statistics_of(self.document.current)
 
     @property
     def graphs(self) -> Graphs | None:
@@ -613,6 +609,7 @@ class AppState:
         sheet = self.sheet
         if sheet is not None:
             sheet.update()
+            self._place_plots(sheet)
             self._place_shade_pages(sheet)
             self._open_sheet_wizard(sheet)
             for page in self.document.problems[self.document.problem].apps:
@@ -631,6 +628,18 @@ class AppState:
                 notes.recalculate()  # shown again: the Problem's variables may have changed
             notes.take_replies()
         self._prepared = self.document.current
+
+    def _place_plots(self, sheet: Spreadsheet) -> None:
+        """Quick Graph and Summary Plot split the page: the plot is an application of its own
+        beside the sheet, with its own menus, and is the one in use (R5-Q1, R11-R2 to R4; data 8
+        and 9). One undo step."""
+        document = self.document
+        while sheet.plots:
+            plot, new = sheet.plots.pop(0)
+            place = document.whole.focus
+            document.add_application(PageKind.STATISTICS, plot, remember=new)
+            if not new and document.whole.panes:  # a file's: the sheet stays in use
+                document.focus_pane(place)
 
     def _place_shade_pages(self, sheet: Spreadsheet) -> None:
         """A shaded test with no room left on its page goes on a new Data & Statistics page
@@ -1278,11 +1287,6 @@ class AppState:
         if binding.action == "context_menu":
             self._open_menu(sheet.context_menu())
             return
-        if binding.action == "statistics_point":
-            return
-        if binding.action == "statistics" and sheet.split_statistics:
-            self._statistics_action(sheet.split_statistics[-1], binding.arg)
-            return
         undo = binding.action in ("undo", "redo") and not sheet.dialogs and sheet.mode is None
         if undo and sheet.editing is None:
             can = sheet.can_undo if binding.action == "undo" else sheet.can_redo
@@ -1295,6 +1299,7 @@ class AppState:
             self._drop_shade_pages(sheet)
         if binding.action in ("copy", "cut") and self.clipboard_out is not None:
             self.clipboard_out(self.document.clipboard.text)
+        self._place_plots(sheet)
         self._open_sheet_wizard(sheet)
 
     def _move_first(self, action: str) -> bool:

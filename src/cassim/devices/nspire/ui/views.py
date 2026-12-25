@@ -31,7 +31,7 @@ from cassim.device.menu import MenuView, Panel, Row
 from cassim.device.pointer import Pointer
 from cassim.device.wizard import Field, Wizard
 from cassim.devices.nspire.pages.calculator import calculator_of
-from cassim.devices.nspire.pages.spreadsheet import AreaPane, ShadePane, Spreadsheet, pane_boxes
+from cassim.devices.nspire.pages.spreadsheet import AreaPane, Spreadsheet, pane_boxes
 from cassim.devices.nspire.screen import Line, Screen, Tile
 from cassim.devices.nspire.statistics_plot import area_scene, p_value_scene
 from cassim.devices.nspire.ui import page_layout
@@ -637,7 +637,6 @@ class CalculatorView:
         # `pane_boxes`; `pane_boxes_shown` keeps where each went, for pointer clicks.
         self.sheet_panes = ft.Stack([], expand=True)
         self.pane_boxes_shown: list[tuple[float, float, float, float]] = []
-        self.split_statistics_views: list[StatisticsView] = []
         self.body_size: Callable[[], tuple[float, float]] = lambda: (320.0, 200.0)  # set by the App
         self.split = SplitView(  # a split page: this view draws the pane in use
             self, lambda: CalculatorView(state, theme, on_action, shift)
@@ -841,18 +840,6 @@ class CalculatorView:
         sheet_control = self.sheet_view.control
         sheet_control.left, sheet_control.top, sheet_control.width, sheet_control.height = boxes[0]
         controls: list[ft.Control] = [sheet_control]
-        statistics = sheet.split_statistics
-        self.split_statistics_views = self.split_statistics_views[: len(statistics)]
-        while len(self.split_statistics_views) < len(statistics):
-            self.split_statistics_views.append(
-                StatisticsView(
-                    self.theme,
-                    self._split_statistics_action,
-                    lambda: self.state.scale,
-                    self.plot_text_scale,
-                )
-            )
-        views = iter(self.split_statistics_views)
         colours = {
             "ink": self.theme.screen_text,
             "axis": self.theme.sheet_axis,
@@ -861,20 +848,15 @@ class CalculatorView:
         }
         for pane, box in zip(sheet.panes, boxes[1:], strict=True):
             _, _, pane_width, pane_height = box
-            if isinstance(pane, ShadePane | AreaPane):
-                scene = (
-                    area_scene(pane.plot, pane_width, pane_height)
-                    if isinstance(pane, AreaPane)
-                    else p_value_scene(pane.plot, pane_width, pane_height)
-                    if pane.plot is not None
-                    else None
-                )
-                content = scene_canvas.canvas(scene, colours) if scene is not None else None
-                controls.append(self._placed(ft.Container(content), box, divider=True))
-                continue
-            view = next(views)
-            view.refresh(pane, pane_width, pane_height)
-            controls.append(self._placed(view.control, box, divider=True))
+            scene = (
+                area_scene(pane.plot, pane_width, pane_height)
+                if isinstance(pane, AreaPane)
+                else p_value_scene(pane.plot, pane_width, pane_height)
+                if pane.plot is not None
+                else None
+            )
+            content = scene_canvas.canvas(scene, colours) if scene is not None else None
+            controls.append(self._placed(ft.Container(content), box, divider=True))
         self.sheet_panes.controls = controls
         self.body.controls = [self.sheet_panes]
         self._follow = False
@@ -891,17 +873,6 @@ class CalculatorView:
             height=height,
             border=ft.Border.all(0.5, self.theme.sheet_grid) if divider else None,
         )
-
-    def _split_statistics_action(self, action: Action, arg: str) -> None:
-        if action == "context_menu":
-            self.on_action(
-                "open_menu",
-                arg if arg.startswith("statistics_context_") else "menu_statistics",
-            )
-        elif action == "open_menu" and arg == "menu":
-            self.on_action("open_menu", "menu_statistics")
-        else:
-            self.on_action(action, arg)
 
     def _refresh_status(self, status: str, size: float) -> None:
         words = status.split()
@@ -1055,7 +1026,7 @@ class CalculatorView:
         """A click in the frame of the page, or of a split page's pane in use."""
         sheet = self.state.sheet
         if sheet is not None and self.body.controls == [self.sheet_panes]:
-            return self._pane_click(sheet, x, y)
+            return self._pane_click(x, y)
         if self.body.controls == [self.function_table_view.control]:
             return True  # its cells take their own clicks
         if self.state.statistics is not None and self.body.controls == [
@@ -1066,20 +1037,13 @@ class CalculatorView:
             return self.graphs_view.click_at(x, y, ctrl=ctrl)
         return self.history_click(x, y)
 
-    def _pane_click(self, sheet: Spreadsheet, x: float, y: float) -> bool:
-        """A pointer click on a sheet page: the pane under it takes it."""
+    def _pane_click(self, x: float, y: float) -> bool:
+        """A pointer click on a sheet page: the sheet takes it, or a shaded pane, which does
+        nothing with it."""
         boxes = self.pane_boxes_shown or [(0, 0, *self.page_size())]
-        views = iter(self.split_statistics_views)
-        for index, (left, top, width, height) in enumerate(boxes):
-            pane = sheet.panes[index - 1] if index else None
-            view = (
-                next(views, None) if index and not isinstance(pane, ShadePane | AreaPane) else None
-            )
-            if not (left <= x <= left + width and top <= y <= top + height):
-                continue
-            if index == 0:
-                return self.sheet_view.click_at(x - left, y - top)
-            return view.click_at(x - left, y - top) if view is not None else True
+        left, top, width, height = boxes[0]
+        if left <= x <= left + width and top <= y <= top + height:
+            return self.sheet_view.click_at(x - left, y - top)
         return True
 
     # ---- pointer clicks on the history: sizes reported by Flet while the pointer is in use --

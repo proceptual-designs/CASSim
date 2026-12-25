@@ -1397,10 +1397,20 @@ def test_quick_graph_uses_the_selected_named_list():
     assert sheet.session.eval("scores:={1,2,3}").error is None
     sheet.go((A, NAME_ROW))
     sheet.menu_action("link:scores")
-    sheet.menu_action("quick_graph")
+    state.run(Binding("sheet", "quick_graph"))
 
-    assert len(sheet.split_statistics) == 1
-    assert sheet.split_statistics[0].plot_data().x == (1.0, 2.0, 3.0)
+    (graphed,) = plots(state)
+    assert graphed.plot_data().x == (1.0, 2.0, 3.0)
+    assert state.statistics is graphed  # the plot is in use, with its own Menu (R11-R3)
+    state.run(Binding("open_menu", "menu"))
+    assert state.menu is not None
+    assert state.menu.root.items[0].label == "Plot type"
+    state.menu = None
+    state.run(Binding("page_layout", "next"))
+    assert state.sheet is sheet
+    state.run(Binding("open_menu", "menu"))
+    assert state.menu is not None
+    assert state.menu.root.items[2].label == "Data"
 
 
 def test_summary_plot_can_split_the_page_and_persist_its_plot():
@@ -1414,14 +1424,34 @@ def test_summary_plot_can_split_the_page_and_persist_its_plot():
     state.prepare()
     finish_wizard(state, x="labels", summary="counts", display="split")
 
-    assert len(sheet.split_statistics) == 1
-    plot = sheet.split_statistics[0].plot_data()
+    (summary,) = plots(state)
+    plot = summary.plot_data()
     assert plot.x == ("cat", "dog")
     assert plot.summary == (5.0, 3.0)
     restored_document = loads(dumps(state.document))
-    restored_sheet = spreadsheet_of(restored_document.current)
-    assert restored_sheet is not None
-    assert restored_sheet.split_statistics[0].plot_data().summary == (5.0, 3.0)
+    restored = restored_document.current.model
+    assert isinstance(restored, Statistics)
+    restored.update()
+    assert restored.plot_data().summary == (5.0, 3.0)
+
+
+def test_a_file_that_kept_its_plots_in_the_sheet_opens_as_a_split_page():
+    """FR-DOC-003, FR-DOC-009: before 2026-12-26 a sheet page kept its own plots."""
+    state, _ = lists_sheet()
+    saved = json.loads(dumps(state.document))
+    page = saved["problems"][0]["pages"][-1]
+    assert page["kind"] == "spreadsheet"
+    page["panes"] = [{"kind": "statistics", "x": "xs"}, {"kind": "statistics", "x": "ys"}]
+    document = loads(json.dumps(saved))
+    again = json.loads(dumps(document))  # saved before the page is looked at
+    assert [pane["x"] for pane in again["problems"][0]["pages"][-1]["panes"]] == ["xs", "ys"]
+    state = Recording()
+    state.replace_document(document)
+    state.document.go(0, len(document.problems[0].pages) - 1)
+    state.prepare()
+    assert state.sheet is not None  # still in use
+    assert [plot.x_name for plot in plots(state)] == ["xs", "ys"]
+    assert state.document.whole.layout == 7
 
 
 def test_summary_plot_can_open_a_new_statistics_page():
@@ -1438,7 +1468,7 @@ def test_summary_plot_can_open_a_new_statistics_page():
     statistics = state.statistics
     assert statistics is not None
     assert statistics.plot_data().summary == (5.0, 3.0)
-    assert sheet.split_statistics == []
+    assert not state.document.whole.panes
 
 
 # ----- Statistics from the sheet (slice 3c) -----------------------------------------------------
@@ -1691,9 +1721,9 @@ def test_a_fourth_pane_goes_bottom_left_and_a_fifth_replaces_the_newest():
     sheet = sheet_of(state)
     scatter, t, z, again = (ShadePane(name, 0) for name in ("x", "t", "z", "again"))
     for pane in (scatter, t, z):
-        sheet.add_pane(pane, undoable=False)
+        sheet.add_pane(pane)
     assert sheet.panes == [scatter, z, t]
-    sheet.add_pane(again, undoable=False)
+    sheet.add_pane(again)
     assert sheet.panes == [scatter, again, t]
 
 
@@ -1710,6 +1740,11 @@ def lists_sheet():
         sheet.go((col, NAME_ROW))
         sheet.menu_action(f"link:{name}")
     return state, sheet
+
+
+def plots(state) -> list[Statistics]:
+    """The Data & Statistics applications beside the sheet."""
+    return [pane.model for pane in state.document.whole.panes if pane.kind == "statistics"]
 
 
 def data_menu(state):
@@ -1731,7 +1766,7 @@ def test_quick_graph_is_grey_for_a_block_and_a_cell_with_no_list():
     sheet.go((A, 1))
     assert data_menu(state)["Quick graph"] is True
     state.run(Binding("sheet", "quick_graph"))
-    (plot,) = sheet.split_statistics
+    (plot,) = plots(state)
     assert (plot.x_name, plot.plot_type.value) == ("xs", "Dot Plot")
     keys(state, "undo")
     sheet.go((A, 1))
@@ -1752,13 +1787,14 @@ def test_two_selected_columns_make_a_scatter_plot_and_one_undo_removes_it():
     assert sheet.whole_columns() == (A, B)
     assert data_menu(state)["Quick graph"] is True
     state.run(Binding("sheet", "quick_graph"))
-    (plot,) = sheet.split_statistics
+    (plot,) = plots(state)
     assert (plot.x_name, plot.y_name, plot.plot_type.value) == ("xs", "ys", "Scatter Plot")
     keys(state, "undo")
-    assert sheet.panes == []
+    assert plots(state) == []
+    assert state.sheet is sheet
     assert sheet.whole_columns() == (A, B)
-    keys(state, "redo")
-    assert len(sheet.panes) == 1
+    state.document.redo()
+    assert len(plots(state)) == 1
 
 
 def test_quick_graph_of_one_column_undoes_in_one_step():
@@ -1767,9 +1803,9 @@ def test_quick_graph_of_one_column_undoes_in_one_step():
     sheet.go((B, NAME_ROW))
     keys(state, "up")  # the whole column
     state.run(Binding("sheet", "quick_graph"))
-    assert sheet.split_statistics[0].plot_type.value == "Dot Plot"
+    assert plots(state)[0].plot_type.value == "Dot Plot"
     keys(state, "undo")
-    assert sheet.panes == []
+    assert not state.document.whole.panes
 
 
 # ----- Summary Plot (sheet5, R5-Q2) ---------------------------------------------------------------
@@ -1793,7 +1829,7 @@ def test_summary_plot_takes_a_numeric_x_list_from_the_selected_columns():
     assert wizard.fields[2].choices == (("split", "Split Page"), ("new", "New Page"))
     assert ("xs", "xs") in wizard.fields[0].choices
     finish_wizard(state)
-    (plot,) = sheet.split_statistics
+    (plot,) = plots(state)
     data = plot.plot_data()
     assert (data.plot_type.value, data.x, data.summary) == (
         "Histogram",
@@ -2292,9 +2328,10 @@ def test_save_and_reopen_keep_split_pages_plots_and_axes_but_not_the_selection()
 
     reopened = loads(dumps(state.document))
     problem = reopened.problems[0]
-    restored = spreadsheet_of(problem.pages[2])
+    restored = spreadsheet_of(problem.pages[2].panes[0])
     assert restored is not None
-    (scatter,) = restored.split_statistics
+    scatter = problem.pages[2].panes[1].model
+    assert isinstance(scatter, Statistics)
     assert (scatter.x_name, scatter.y_name, scatter.plot_type.value) == ("xs", "ys", "Scatter Plot")
     assert (restored.cursor, restored.selection()) == ((A, 1), None)
     page = problem.pages[1].model

@@ -172,7 +172,7 @@ class AreaPane:
     plot: AreaPlot
 
 
-type Pane = Statistics | ShadePane | AreaPane
+type Pane = ShadePane | AreaPane
 MAX_PANES = 4  # the sheet and up to three more (decision 0034 item 2); Custom Split stays grey
 
 
@@ -228,7 +228,6 @@ def pane_boxes(count: int, width: float, height: float) -> list[tuple[float, flo
 class Snapshot:
     cells: dict[Key, tuple[str, str]]
     columns: tuple[ColumnPayload, ...]
-    panes: tuple[Pane, ...] | None = None  # set for a step that changed the page's panes
     # set for the step that put a shaded test on a page of its own: undoing it removes that page
     shade_page: PValuePlot | None = None
 
@@ -360,6 +359,10 @@ class Spreadsheet:
         self.view: dict[Key, CellView] = {}
         # The page's other panes, after the sheet (decision 0034 item 2).
         self.panes: list[Pane] = []
+        # Plots to be put beside the sheet, each an application of the page (`AppState` does it):
+        # Quick Graph and Summary Plot make one, and so does a file saved before 2026-12-26,
+        # where a sheet kept its plots itself. The flag: made now, so an undo step.
+        self.plots: list[tuple[Statistics, bool]] = []
         # ctrl+T: the Problem's functions in a table over the sheet (`graph_table.for_sheet`)
         self.function_table: Graphs | None = None
         self._pending_shade: ShadePane | None = None  # waits for its test's results
@@ -438,23 +441,13 @@ class Spreadsheet:
         columns = [list(info) for info in snapshot.columns]
         return self.op("restore", cells=cells, columns=columns)
 
-    def _snapshot(self, *, panes: bool = False) -> Snapshot:
-        return Snapshot(dict(self.cells), tuple(self.columns), tuple(self.panes) if panes else None)
+    def _snapshot(self) -> Snapshot:
+        return Snapshot(dict(self.cells), tuple(self.columns))
 
-    @property
-    def split_statistics(self) -> list[Statistics]:
-        """The Data & Statistics panes, in page order."""
-        return [pane for pane in self.panes if isinstance(pane, Statistics)]
-
-    def add_pane(self, pane: Pane, *, undoable: bool = True) -> None:
-        """Put another app on the page: a second pane on the right, a third under it, a fourth
+    def add_pane(self, pane: Pane) -> None:
+        """Put a shaded pane on the page: a second pane on the right, a third under it, a fourth
         making a 2×2 page whose new pane is bottom left (R5-I2). A full page replaces its newest
-        pane. `undoable`: one ctrl+Z removes it again (R5-Q1: Quick Graph); a shaded pane stays
-        when its cell is undone (R5-H14), so it is not."""
-        if undoable:
-            self._undo.append(self._snapshot(panes=True))
-            del self._undo[:-UNDO_DEPTH]
-            self._redo.clear()
+        pane. It stays when its cell is undone (R5-H14)."""
         if len(self.panes) >= MAX_PANES - 1:
             self.panes[1] = pane
         else:
@@ -476,8 +469,6 @@ class Spreadsheet:
     def update(self) -> None:
         """Take the engine's replies, then ask for the cells on show if they are out of date."""
         self.take_replies()
-        for statistics in self.split_statistics:
-            statistics.update()
         if isinstance(self.session, RemoteSession) and self.session.journal:
             self.session.compact(self.id, self.restore_op())
         span = self._wanted_span()
@@ -555,7 +546,7 @@ class Spreadsheet:
                     marker = Snapshot({}, (), shade_page=pane.plot)
                     self._undo.insert(max(len(self._undo) - 1, 0), marker)
                 else:
-                    self.add_pane(pane, undoable=False)
+                    self.add_pane(pane)
 
     def _failed(self, error: SheetErrorPayload) -> None:
         """A refused action: Data Loss asks first, Conflict Detected asks Cell or Variable for
@@ -1549,7 +1540,7 @@ class Spreadsheet:
             self._redo.append(snapshot)
             self.unplaced_shades.append(snapshot.shade_page)
             return
-        self._redo.append(self._snapshot(panes=snapshot.panes is not None))
+        self._redo.append(self._snapshot())
         self._sendback(snapshot)
 
     def redo(self) -> None:
@@ -1560,14 +1551,10 @@ class Spreadsheet:
             self._undo.append(snapshot)
             self.shade_pages.append(snapshot.shade_page)
             return
-        self._undo.append(self._snapshot(panes=snapshot.panes is not None))
+        self._undo.append(self._snapshot())
         self._sendback(snapshot)
 
     def _sendback(self, snapshot: Snapshot) -> None:
-        if snapshot.panes is not None:
-            self.panes = list(snapshot.panes)
-            if snapshot.cells == self.cells and snapshot.columns == tuple(self.columns):
-                return
         op = self._restore_of(snapshot)
         self.last = op
         self.link.send(op)
@@ -1686,7 +1673,11 @@ class Spreadsheet:
         statistics.perform(f"x:{lists[0]}")
         if len(lists) > 1:
             statistics.perform(f"y:{lists[1]}")
-        self.add_pane(statistics)
+        self._add_plot(statistics)
+
+    def _add_plot(self, statistics: Statistics) -> None:
+        statistics.forget_undo()  # choosing its lists is not a step: ctrl+Z takes it away whole
+        self.plots.append((statistics, True))
 
     def _summary_plot_wizard(self) -> Wizard | None:
         """Summary Plot (R5-Q2): X List is a category or a numeric list, Summary List a numeric
@@ -1749,7 +1740,7 @@ class Spreadsheet:
         statistics = Statistics(self.session)
         statistics.perform(f"x:{values['x']}")
         statistics.perform(f"summary:{values['summary']}")
-        self.add_pane(statistics)
+        self._add_plot(statistics)
 
     def import_rows(self, rows: list[list[FileCell]]) -> None:
         if not rows:
@@ -1893,7 +1884,7 @@ class Spreadsheet:
         if all(number is not None for number in numbers):
             lower, upper, mu, sigma = cast("list[float]", numbers)
             if math.isfinite(mu) and math.isfinite(sigma) and sigma > 0:
-                self.add_pane(AreaPane(AreaPlot(lower, upper, mu, sigma)), undoable=False)
+                self.add_pane(AreaPane(AreaPlot(lower, upper, mu, sigma)))
         column, row = self.cursor[0], max(self.cursor[1], 1)
         self.go((column, row))
         text = "=normCdf(" + ",".join(parts) + ")"
@@ -2216,8 +2207,10 @@ def dump(sheet: Spreadsheet) -> dict[str, Any]:
         "columns": columns,
         "widths": {letter(c): w for c, w in sorted(sheet.widths.items())},
     }
-    if sheet.panes:
-        data["panes"] = [_dump_pane(pane) for pane in sheet.panes]
+    # a file opened and saved with the sheet not yet looked at still has its old plots waiting
+    waiting = [{"kind": "statistics", **dump_statistics(plot)} for plot, _ in sheet.plots]
+    if sheet.panes or waiting:
+        data["panes"] = [*map(_dump_pane, sheet.panes), *waiting]
     entries = [
         [column, row, dump_nodes(nodes)]
         for ((column, row), text), nodes in sheet.entry_nodes.items()
@@ -2230,8 +2223,6 @@ def dump(sheet: Spreadsheet) -> dict[str, Any]:
 
 
 def _dump_pane(pane: Pane) -> dict[str, Any]:
-    if isinstance(pane, Statistics):
-        return {"kind": "statistics", **dump_statistics(pane)}
     if isinstance(pane, ShadePane):
         plot = pane.plot
         return {
@@ -2260,8 +2251,6 @@ def _saved_number(value: object) -> float | None:
 
 def _load_pane(sheet: Spreadsheet, saved: dict[str, Any]) -> Pane:
     kind = saved.get("kind")
-    if kind == "statistics":
-        return load_statistics(Statistics(sheet.session), saved)
     if kind == "shade":
         variable = saved.get("variable") if saved.get("variable") in ("z", "t") else "z"
         alternative = saved.get("alternative")
@@ -2315,7 +2304,11 @@ def load(sheet: Spreadsheet, data: dict[str, Any]) -> Spreadsheet:
     panes = data.get("panes", [])
     if not isinstance(panes, list) or not all(isinstance(saved, dict) for saved in panes):
         raise ValueError("invalid panes")
-    sheet.panes = [_load_pane(sheet, saved) for saved in panes[: MAX_PANES - 1]]
+    for saved in panes[: MAX_PANES - 1]:
+        if saved.get("kind") == "statistics":
+            sheet.plots.append((load_statistics(Statistics(sheet.session), saved), False))
+        else:
+            sheet.panes.append(_load_pane(sheet, saved))
     return sheet
 
 
