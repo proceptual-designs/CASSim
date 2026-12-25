@@ -90,6 +90,7 @@ from cassim.devices.classpad import (
     dynamic,
     gsolve,
     menus,
+    modify,
     number_table,
     shade,
     sketch,
@@ -131,7 +132,7 @@ from cassim.devices.classpad.ui.statistics_view import StatisticsView
 from cassim.doc.library import CURRENT_KEY
 from cassim.doc.serialize import OPEN_EXTENSIONS, DocumentFileError
 from cassim.doc.share import LinkTooLongError, encode_text, unpack
-from cassim.graph.sampling import CompiledFunction, Window
+from cassim.graph.sampling import CompiledFunction, Viewport, Window, sample_function
 from cassim.graph.scene import (
     Align,
     Box,
@@ -1764,7 +1765,11 @@ class ClassPadApp:
         self.sliding = False
         self.slider_box = ft.Container(right=0, bottom=0, visible=False)
         editor = ft.Stack([self.graph_editor, self.slider_box], expand=True)
-        self.graph_part = ft.Column([toolbar, editor, self.graph_canvas], spacing=6, expand=True)
+        self.modify_bar = ft.Container(visible=False)  # Modify's formula (check 6, AV11)
+        self.modifying = self.modify_again = False  # its graph being worked out, and again
+        self.graph_part = ft.Column(
+            [toolbar, editor, self.graph_canvas, self.modify_bar], spacing=6, expand=True
+        )
 
     def show_app(self, name: str) -> None:
         """Main or Graph & Table on the screen (the icon panel's Menu and Main keys), or the
@@ -1940,6 +1945,7 @@ class ClassPadApp:
             self._draw_graph_line(function.name)
             self._draw_style(index, colours)
         self._draw_sliders()
+        self._draw_modify()
         self._grey_intersection()
         self.graph_toolbar.visible = not self.device  # the device's toolbar has these
         if not self.device:
@@ -2384,7 +2390,7 @@ class ClassPadApp:
     # ---- Analysis: Trace and G-Solve (SDD-16 section 5; `gsolve`) -------------------------------
 
     def _analysis_menu(self) -> list[ft.Control]:
-        """Analysis: Trace, Sketch's items, G-Solve's items, Modify (not built)."""
+        """Analysis: Trace, Sketch's items, G-Solve's items, Modify."""
         items: list[ft.Control] = []
         for choice in menus.ANALYSIS:
             if choice.action == "gsolve":
@@ -2398,7 +2404,9 @@ class ClassPadApp:
                     content=choice.label,
                     disabled=not choice.action,
                     tooltip=None if choice.action else "Not in Cauchy yet",
-                    on_click=lambda _: self.start_trace(),
+                    on_click=lambda _, a=choice.action: (
+                        self.start_modify() if a == "modify" else self.start_trace()
+                    ),
                 )
             )
         return items
@@ -2962,8 +2970,147 @@ class ClassPadApp:
         return self.enter_value(labels, lambda given: self.solve_graph(action, name, given=given))
 
     def end_analysis(self) -> None:
+        modified = self.analysis is not None and self.analysis.edit is not None
         self.analysis = None
-        self._draw_analysis()
+        if modified:
+            self.refresh()  # its bar goes too
+        else:
+            self._draw_analysis()
+
+    # ---- Analysis ▸ Modify (`modify`) -----------------------------------------------------------
+
+    def start_modify(self) -> None:
+        """Modify: ◀ and ▶ change a number of the graph's formula, shown under the graph, and
+        the graph follows; the Graph Editor's line is left alone (check 6, AV11)."""
+        name = self._analysed("Modify")
+        if name is not None:
+            self.end_sketch_tool()
+            self._modify(name)
+
+    def _modify(self, name: str) -> None:
+        function = self.graph.named(name)
+        edit = modify.Edit(function.expression)
+        self.analysis = Analysis("modify", name, edit=edit, trial=function.compiled)
+        self.refresh()
+
+    def _modify_by(self, steps: int) -> None:
+        """◀ or ▶: the number changed. Presses made while a graph is worked out are drawn
+        together after it."""
+        edit = self.analysis.edit if self.analysis is not None else None
+        if edit is None or not edit.by(steps):
+            return
+        self._show_modify()
+        self.modify_again = True
+        if not self.modifying:
+            self.modifying = True
+            self.page.run_task(self._follow_modify)
+
+    def _modify_pick(self, at: int) -> None:
+        """A number tapped, or EXE's next one: the one ◀ and ▶ change."""
+        edit = self.analysis.edit if self.analysis is not None else None
+        if edit is not None:
+            edit.pick(at)
+            self._show_modify()
+
+    async def _follow_modify(self) -> None:
+        try:
+            while self.modify_again:
+                self.modify_again = False
+                analysis = self.analysis
+                if analysis is None or analysis.edit is None:
+                    return
+                # with a second name the engine compiles the formula and defines nothing
+                source, _ = await self.calculator.define_graph(
+                    analysis.name, analysis.edit.text, "x", "y"
+                )
+                try:
+                    trial = CompiledFunction(source or "", compile_math_source(source or ""))
+                except SyntaxError, ValueError:
+                    trial = None
+                analysis.trial = trial
+                if self.analysis is analysis:  # not another graph's, nor ended meanwhile
+                    self._draw_analysis()
+                    if self.debug:
+                        print(f"CASSIM: MODIFY {analysis.edit.text}", flush=True)
+        finally:
+            self.modifying = False
+
+    def _show_modify(self) -> None:
+        self._draw_modify()
+        _safe_update(self.modify_bar)
+
+    def _draw_modify(self) -> None:
+        """The bar under the graph: ◀, the formula with its numbers to tap, ▶, and Copy."""
+        analysis = self.analysis
+        edit = analysis.edit if analysis is not None else None
+        self.modify_bar.visible = edit is not None
+        if edit is None or analysis is None:
+            self.modify_bar.content = None
+            return
+        px, theme = self.plan.px if self.device else self.cs, self.theme
+        size, tall = px(13), px(28)
+
+        def button(
+            text: str, tip: str, press: Callable[[], object], *, edge: str | None = None
+        ) -> ft.Control:
+            """`edge` is a number's outline: none for one not chosen, which has it unseen."""
+            key = ft.Container(
+                ft.Text(text, size=size, color=theme.screen_text),
+                height=tall if edge is None else px(22),
+                padding=ft.Padding.symmetric(horizontal=px(7 if edge is None else 2)),
+                alignment=ft.Alignment.CENTER,
+                border=None if edge is None else ft.Border.all(px(1.5), edge),
+                border_radius=3,
+                on_click=lambda _: press(),
+                ink=True,
+            )
+            return ft.Semantics(content=key, button=True, label=tip)
+
+        def piece(text: str, at: int | None) -> ft.Control:
+            shown = text.replace("*", "·")
+            if at is None:
+                return ft.Text(shown, size=size, color=theme.screen_text)
+            chosen = at == edit.at
+            tip = f"{shown}, the number to change" if chosen else f"Change {shown}"
+            edge = theme.panel_accent if chosen else theme.screen
+            return button(shown, tip, lambda: self._modify_pick(at), edge=edge)
+
+        label = self.graph.named(analysis.name).label
+        formula = ft.Row(
+            [
+                ft.Text(f"{label}=", size=size, color=theme.screen_text),
+                *(piece(text, at) for text, at in edit.pieces()),
+            ],
+            spacing=0,
+            scroll=ft.ScrollMode.AUTO,
+            expand=True,
+        )
+        self.modify_bar.content = ft.Row(
+            [
+                button("◀", "Down by 1", lambda: self._modify_by(-1)),
+                formula,
+                button("▶", "Up by 1", lambda: self._modify_by(1)),
+                button("Copy", "Copy the formula", lambda: self.shell.copy(edit.text)),
+            ],
+            spacing=0,
+        )
+        self.modify_bar.bgcolor = theme.screen
+        self.modify_bar.border = ft.Border.all(1, theme.menu_disabled)
+        self.modify_bar.border_radius = 4
+
+    def _waiting(self, analysis: Analysis, width: float, height: float, size: float) -> list[Shape]:
+        """What shows while a command has no answer to give: its name at the right, and the
+        graph Modify is changing, thick."""
+        shapes: list[Shape] = []
+        label = "Modify"
+        if analysis.action == "pick":
+            label = gsolve.SHOWN.get(analysis.then, gsolve.LABELS[analysis.then])
+        elif analysis.trial is not None:
+            view = Viewport(self.graph.window, width, height)
+            stroke = Stroke(self.graph.colour(analysis.name), _MODIFIED_WIDTH)
+            shapes.extend(sample_function(analysis.trial, view, stroke=stroke))
+        shapes.append(Label(width - 4, height - size * 1.6, label, size, "ink", Align.RIGHT))
+        return shapes
 
     def _analysis_key(self, action: str) -> bool:
         """The keys during Trace, G-Solve or a Sketch pointer: ◀ ▶ move along, ▲ ▼ change
@@ -2991,6 +3138,8 @@ class ClassPadApp:
         assert analysis is not None
         if analysis.action == "pick":
             self._pick()
+        elif analysis.edit is not None:  # Modify: the number before, round to the last
+            self._modify_pick(analysis.edit.at - 1)
         elif analysis.action == "trace":
             self._fix_traced(analysis)
         elif analysis.action in sketch.POINTER:
@@ -3017,6 +3166,9 @@ class ClassPadApp:
     def _analysis_step(self, step: int) -> None:
         analysis = self.analysis
         assert analysis is not None
+        if analysis.edit is not None:
+            self._modify_by(step)
+            return
         if analysis.stops and not analysis.found:  # from root to root
             stops = analysis.stops
             at = max(0, min(len(stops) - 1, stops.index(analysis.given[0]) + step))
@@ -3049,6 +3201,9 @@ class ClassPadApp:
             self.refresh()  # the graph offered is drawn in the pick colour
             return
         self.graph_line = name
+        if analysis.edit is not None:
+            self._modify(name)
+            return
         if analysis.action in _POINTER_ACTIONS or not analysis.found:
             before, after = self._curve(analysis.name), self._curve(name)
             if before is not None and after is not None and before.kind != after.kind:
@@ -3085,9 +3240,8 @@ class ClassPadApp:
             offered = analysis.action == "pick" and name == analysis.name
             colour = "chosen" if offered else colours[name]
             shapes.append(Label(4, 2 + line * size * 1.3, text, size=size, colour=colour))
-        if analysis.action == "pick":  # no readout yet: the command waits for its graph
-            label = gsolve.SHOWN.get(analysis.then, gsolve.LABELS[analysis.then])
-            shapes.append(Label(width - 4, height - size * 1.6, label, size, "ink", Align.RIGHT))
+        if analysis.action in {"pick", "modify"}:  # no readout: it waits for its graph, or keys
+            shapes.extend(self._waiting(analysis, width, height, size))
             return scene.replace(Layer("analysis", tuple(shapes)))
         point, text, label = self._pointer(analysis, curve)
         window = self.graph.window
@@ -6566,6 +6720,7 @@ class ClassPadApp:
 _CURVES = ("graph_blue", "graph_red", "graph_green", "graph_magenta", "screen_text")
 
 
+_MODIFIED_WIDTH = 3.0  # Modify's graph is thick, beside the line as it was (check 6, AV11)
 _SLIDERS_SHOWN = 3  # Dynamic Graph's bars before they scroll: more would hide the lines
 
 
@@ -6817,6 +6972,8 @@ class Analysis:
     then: str = ""  # "pick": the G-Solve item waiting for its graphs
     chosen: tuple[str, ...] = ()  # "pick": the graphs picked so far
     lower: float | None = None  # ∫dx: the lower bound fixed with EXE
+    edit: modify.Edit | None = None  # Modify: the formula as changed so far
+    trial: Callable[[float], float] | None = None  # and its graph
     stops: tuple[float, ...] = ()  # ∫dx Root, ∫dx Intersection: where the pointer can go
     typed: bool = False  # the pointer went to a typed x: dashed lines to the axes
 

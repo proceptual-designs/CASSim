@@ -1481,7 +1481,7 @@ def test_the_analysis_menu_has_trace_and_g_solves_items() -> None:
     app = started()
     items: Any = app.analysis_menu.controls
     assert [item.content for item in items] == ["Trace", "Sketch", "G-Solve", "Modify"]
-    assert [bool(item.disabled) for item in items] == [False, False, False, True]
+    assert [bool(item.disabled) for item in items] == [False] * 4
     solve: Any = items[2]
     labels = [item.content for item in solve.controls]
     assert labels == [  # the emulator's order (check 2, row I1)

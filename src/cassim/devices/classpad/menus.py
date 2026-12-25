@@ -453,7 +453,7 @@ ANALYSIS = (  # Sketch and G-Solve open their items (`sketch.MENU`, `gsolve.MENU
     Choice("Trace", "trace"),
     Choice("Sketch", "sketch"),
     Choice("G-Solve", "gsolve"),
-    Choice("Modify"),
+    Choice("Modify", "modify"),
 )
 
 # Graph & Table's menu bar is that of its active window, after ⚙ (the user's guide, "Graph &
