@@ -66,7 +66,7 @@ from cassim.device.lessons import ALL_TOPICS, Mode, in_topic, topics_in
 from cassim.devices.scientific import HELP_PAGE, examples, layouts
 from cassim.devices.scientific import keys as k
 from cassim.devices.scientific.examples import EXAMPLES, load_example
-from cassim.devices.scientific.keylog import KeyLog, face_of
+from cassim.devices.scientific.keylog import KeyLog, Press, face_of, name_of
 from cassim.devices.scientific.layouts import LAYOUTS, LAYOUTS_BY_ID, Cell, Layout, LKey
 from cassim.devices.scientific.state import DEVICE_ID, Display, DocumentFileError, ScientificState
 from cassim.devices.scientific.tutorials import (
@@ -1337,21 +1337,23 @@ class ScientificApp:
                 ),
             )
 
-        def cap(face: str) -> ft.Control:
+        def cap(key: Press) -> ft.Control:
             chip = ft.Container(
-                boxed(face, text, LOG_KEY, theme.key_text) or text(face, LOG_KEY),
+                boxed(key.face, text, LOG_KEY, theme.key_text) or text(key.face, LOG_KEY),
                 padding=ft.Padding.symmetric(horizontal=8, vertical=3),
                 bgcolor=theme.key,
                 border=ft.Border.all(1, theme.chip_edge),
                 border_radius=5,
             )
-            # one node per key, read as its face (a boxed face is drawn in parts)
-            return ft.Semantics(content=chip, label=face, container=True, exclude_semantics=True)
+            # one node per key, read by the key's name as the keypad reads it (Simon, 2026-12-26)
+            return ft.Semantics(
+                content=chip, label=key.name, container=True, exclude_semantics=True
+            )
 
         lines = [line for line in self.keylog.lines if line]
         self.log_lines.controls = [
             ft.Container(
-                ft.Row([cap(face) for face in line], spacing=6, run_spacing=6, wrap=True),
+                ft.Row([cap(key) for key in line], spacing=6, run_spacing=6, wrap=True),
                 padding=ft.Padding.only(bottom=8),  # some space after each =
                 border=ft.Border.only(bottom=ft.BorderSide(1, theme.chip_edge)),
             )
@@ -2082,6 +2084,7 @@ class ScientificApp:
             self.pressed_faces.append(key.face)
         self.keylog.press(
             key.face if key is not None else " ".join(map(face_of, produced)),
+            key.spoken if key is not None else " ".join(map(name_of, produced)),
             ends_line=k.EQ in produced,
         )
         for canonical in produced:
