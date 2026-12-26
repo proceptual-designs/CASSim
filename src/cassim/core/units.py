@@ -4,6 +4,7 @@ A unit is a name that starts with `_`. A quantity is kept in base units as soon 
 so `5_cm+1_in` is a number of metres, and a result is shown in them or in the one named unit that
 fits exactly (`_N` for `_kg·_m/_s²`). The names are the calculator's; the sizes are the
 definitions of the units themselves, and the constants are those its reference guide lists.
+The Eng/US unit system changes only what a result is shown in: feet and pounds.
 Temperatures stay in the unit typed: only `tmpCnv` and `ΔtmpCnv` change them.
 """
 
@@ -151,6 +152,12 @@ _units, _kinds = _table()
 UNITS = MappingProxyType(_units)
 KINDS = MappingProxyType(_kinds)
 NAMED = MappingProxyType({UNITS[name].powers: name for name in _NAMED})
+
+# Eng/US: what stands for an SI unit in a result. Only the ones with a customary unit of their own
+# change; which units the calculator picks is a guess (emulator rows BX1 to BX4).
+US_UNITS = MappingProxyType(
+    {"_m": "_ft", "_kg": "_lb", "_N": "_lbf", "_J": "_Btu", "_W": "_hp", "_Pa": "_psi"}
+)
 
 
 def converted_temperature(value: Fraction, start: str, end: str, *, difference: bool) -> Fraction:

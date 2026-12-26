@@ -3865,6 +3865,19 @@ def in_named_unit(raw: Raw) -> Raw:
     return size * unit_symbol(name)
 
 
+def in_us_units(raw: Raw, *, exact: bool) -> Raw:
+    """A quantity, or anything with quantities in it, in feet and pounds: `_N` is `_lbf`."""
+
+    def replacement(name: str) -> Raw:
+        size = units.UNITS[name].size / units.UNITS[units.US_UNITS[name]].size
+        return quantity(size, (0,) * len(units.BASE), exact=exact) * unit_symbol(
+            units.US_UNITS[name]
+        )
+
+    changes = {unit_symbol(name): replacement(name) for name in units.US_UNITS}
+    return in_named_unit(raw).xreplace(changes)
+
+
 def quotient(left: Raw, right: Raw) -> Raw:
     return left / right
 

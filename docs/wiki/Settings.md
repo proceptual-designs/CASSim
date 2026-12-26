@@ -15,6 +15,7 @@ Noether has two sets of settings: Document settings, which are saved with the do
 | Exponential format | Normal, Scientific or Engineering |
 | Vector format | Rectangular, Cylindrical or Spherical: whether `[1,1]` is shown by its parts or as `[√2 ∠π/4]` |
 | Base | Decimal, Hex or Binary: how whole-number results are shown. 255 is `0hFF` in hexadecimal and `0b11111111` in binary |
+| Unit system | SI (metres and kilograms) or Eng/US (feet and pounds): the units a quantity such as `3_m` is shown in |
 | Letter case | How letters are typed |
 | Results as keyboard text | Show results with plain keyboard spellings |
 | Join conditions with | Write `and` and `or` as words, or as ∧ and ∨ |

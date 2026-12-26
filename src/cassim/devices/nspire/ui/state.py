@@ -251,9 +251,7 @@ SHEET_MENUS = frozenset({"menu_sheet", "sheet_cell", "sheet_block", "sheet_name"
 
 
 def _graphs_actions_menu() -> MenuItem:
-    """Menu > 1 Actions on a Graphs page, numbered as on the device (emulator run 7, R7-B8).
-    Set Conditions and Redefine are live on the device (run 8, R8-B5, R8-FU-3) but not built:
-    CASSim has no conditional attributes or geometry points yet."""
+    """Menu > 1 Actions on a Graphs page, numbered as on the device (emulator run 7, R7-B8)."""
 
     def tool(label: str, name: str, key: str) -> MenuItem:
         return MenuItem(label, "graphs", f"tool:{name}", key=key)
@@ -274,12 +272,12 @@ def _graphs_actions_menu() -> MenuItem:
             ),
             tool("Hide/show", "hide_show", "3"),
             tool("Attributes", "attributes", "4"),
-            todo("Set conditions", "5"),
+            tool("Set conditions", "conditions", "5"),
             MenuItem("Delete all", "graphs", "ask:delete_all", key="6"),
             tool("Text", "text", "7"),
             tool("Coordinates and equations", "coordinates", "8"),
             tool("Calculate", "calculate", "9"),
-            todo("Redefine", "A"),
+            tool("Redefine", "redefine", "A"),
             MenuItem("Insert slider", "graphs", "dialog:slider_insert", key="B"),
             todo("MathDraw", "C"),
         ),
@@ -421,6 +419,7 @@ _SETTINGS = (
     ),
     ("vector", "Vector format", _choices(VectorFormat)),
     ("base", "Base", _choices(Base)),
+    ("unit_system", "Unit system", (("si", "SI"), ("us", "Eng/US"))),
     ("case", "Letter case", _choices(Case)),
     ("ascii", "Results as keyboard text", _choices(Ascii)),
     ("logic", "Join conditions with", (("words", "and, or"), ("symbols", "∧, ∨"))),
@@ -1137,6 +1136,19 @@ class AppState:
                         Binding("graphs", f"attributes:{argument}:{json.dumps(dict(values))}")
                     ],
                     check=graph_actions.attributes_problems,
+                )
+            )
+        elif kind == "conditions":
+            entry = next((f for f in graphs.functions if f.name == argument), None)
+            if entry is None:
+                return
+            found = graphs.attributes.get(argument, graph_actions.Attributes())
+            self.present(
+                replace(
+                    graph_actions.conditions_wizard(entry, found),
+                    steps=lambda values: [
+                        Binding("graphs", f"conditions:{argument}:{json.dumps(dict(values))}")
+                    ],
                 )
             )
         else:
