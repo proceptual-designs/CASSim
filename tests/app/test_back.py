@@ -47,6 +47,7 @@ from cassim.devices.classpad import sequence_editor as sequence_model
 from cassim.devices.classpad import sheet_graph as charts
 from cassim.devices.classpad.ui.app import SEQ_APP
 from cassim.devices.classpad.ui.sequence_view import FORMULA
+from cassim.devices.nspire.pages.calculator import calculator_on
 from cassim.devices.nspire.pages.graph_tools import Tool
 
 PRODUCT = "CASSim"
@@ -1247,3 +1248,19 @@ def test_the_scientifics_first_menu_closed_by_the_bars_takes_the_swipes_back(
     asyncio.run(app.steady.handle(SimpleNamespace(width=412, height=915)))  # bars gone
     assert len(fits) == 1  # the report looked at again now
     page.drop_tasks()
+
+
+def test_the_noether_closes_a_program_trace() -> None:
+    """FR-PROG-003, SDD-15 section 8.5: Back leaves the trace, not the calculator."""
+    app, page = handheld_app()
+    state = app.state
+    calculator = calculator_on(state.document.current)
+    calculator.editor.insert_linear("f(n):=Func\nReturn n+1\nEndFunc")
+    state.key_event("Enter")
+    state.run_action("trace", "run:f(3)")
+    assert calculator.trace is not None
+    assert app.shell.close_topmost()
+    assert calculator.trace is None
+    assert not app.shell.close_topmost()
+    for task in page.tasks:
+        task.close()

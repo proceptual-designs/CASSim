@@ -503,3 +503,36 @@ def test_a_math_box_can_store_a_variable_in_the_browser() -> None:
     _answer(remote, engine)
     notes.take_replies()
     assert notes.blocks[1].result == "Done"
+
+
+def test_pasting_nothing_leaves_the_selection() -> None:
+    state, notes = _notes_page()
+    state.run_action("notes_text", "0:one two")
+    state.run_action("notes_caret", "0:0,7")
+    state.run_action("paste")  # the browser gave no text, and nothing was copied here
+    assert notes.text == "one two"
+    assert notes.selection() == "one two"
+
+
+def test_a_function_of_several_lines_pasted_in_a_math_box_still_runs() -> None:
+    state, notes = _notes_page()
+    state.run_action("notes", "math_box")
+    state.run_action("paste", "f(n):=Func\nLocal v\nv:=n+1\nReturn v\nEndFunc\n")
+    assert notes.block.text == "f(n):=Func:Local v:v:=n+1:Return v:EndFunc"
+    state.run_action("notes", "evaluate")
+    state.run_action("insert", "f(3)")
+    state.run_action("notes", "evaluate")
+    assert [block.result for block in notes.blocks if block.text] == ["Done", "4"]
+
+
+def test_backspace_brings_one_line_up_beside_a_math_box() -> None:
+    state, notes = _notes_page()
+    _worked_out(state)
+    state.run_action("escape")
+    state.run_action("insert", "abc\nd\ne")
+    assert [block.text for block in notes.blocks[2:]] == ["abc", "d\ne"]
+    state.run_action("notes_caret", "3:0,0")
+    state.run_action("backspace")
+    assert [block.text for block in notes.blocks[2:]] == ["abcd", "e"]
+    assert notes.beside(2)
+    assert (notes.current, notes.start) == (2, 3)

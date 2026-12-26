@@ -119,3 +119,15 @@ def test_heights_are_kept_in_a_file() -> None:
     again = spreadsheet_of(loads(dumps(state.document)).current)
     assert again is not None
     assert again.heights == {2: TALL}
+
+
+def test_page_down_moves_past_a_row_that_fills_the_page() -> None:
+    state, sheet = sheet_state()
+    sheet._set_heights({1: MAX_HEIGHT, 2: MAX_HEIGHT})
+    sheet.set_window(1, 4)
+    sheet.go((0, 1))
+    assert sheet.rows_shown == 1
+    state.run_action("page_down")
+    assert sheet.cursor == (0, 2)
+    state.run_action("page_up")
+    assert sheet.cursor == (0, 1)

@@ -214,3 +214,36 @@ def test_a_program_that_asks_is_traced_once_it_is_answered() -> None:
     trace.move("last")
     assert [row.note for row in trace.rows] == ["Radius 3", "9*π"]
     assert trace.value("r") == "3"
+
+
+def test_what_was_being_typed_is_there_after_a_trace() -> None:
+    state = _traced()
+    state.key_event("Escape")
+    for call in ("b(1)", "1+1"):  # one that runs a function, and one that does not
+        _page(state).editor.insert_linear("1+2")
+        state.run(Binding("trace", f"run:{call}"))
+        state.key_event("Escape")
+        assert _page(state).trace is None
+        assert _page(state).editor.linear() == "1+2"
+        state.run_action("clear")
+
+
+def test_undo_has_the_draft_when_the_traced_call_cannot_be_read() -> None:
+    state = _traced()
+    state.key_event("Escape")
+    _page(state).editor.insert_linear("1+2")
+    state.run(Binding("trace", "run:b(1,,"))
+    page = _page(state)
+    assert page.error is not None
+    state.key_event("Escape")
+    assert page.editor.linear() != "1+2"  # the call, to be mended
+    state.run_action("undo")
+    assert page.editor.linear() == "1+2"
+
+
+def test_the_call_being_typed_is_not_put_back_once_traced() -> None:
+    state = _traced()
+    state.key_event("Escape")
+    _page(state).editor.insert_linear("b(1)")
+    state.run(Binding("trace", "run:b(1)"))
+    assert _page(state).editor.linear() == ""

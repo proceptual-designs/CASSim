@@ -126,6 +126,7 @@ class Calculator:
         self.question: Question | None = None
         self._asking: Pending | None = None
         self.trace: ProgramTrace | None = None  # a traced entry's run, shown over the page
+        self._draft: EditorRow = []  # what was being typed when a call was traced
         # While the page is loaded from a file, and what the entry's program had left
         self.opening = False
         self.kept: Kept | None = None
@@ -188,10 +189,22 @@ class Calculator:
         verb, _, line = argument.partition(":")
         if verb == "run":
             self.recall = None
+            self._draft = []
+            if not self.editor.is_empty and self.editor.linear() != line:
+                self.entry.remember()  # undo has it, should the call not run
+                self._draft = copy.deepcopy(self.editor.root)
             self.editor.clear()
             self.editor.insert_linear(line)
             self._enter(approximate=False, traced=True)
         return True
+
+    def _restore_draft(self) -> None:
+        """After a traced call, the entry line has again what was being typed there. A call that
+        could not be read is still on the line, to be mended: then only undo has the draft."""
+        if self._draft and self.editor.is_empty:
+            self.editor.root = self._draft
+            self.editor.path, self.editor.pos = [], len(self._draft)
+        self._draft = []
 
     @property
     def to_trace(self) -> str:
@@ -519,6 +532,7 @@ class Calculator:
             self.question = self._asking = None
             self.finish(result, entry.text, entry.approximate)
             if entry.traced:
+                self._restore_draft()
                 self._show_trace(result, entry.text)
             return
         self.question, self._asking = result.asks, entry
