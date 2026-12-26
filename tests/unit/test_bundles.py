@@ -18,8 +18,8 @@ from tools import publish
 
 from cassim import bundle as repo_bundle
 from cassim.app.about import BETA_MARK
+from cassim.app.code_text import CODE_FONT_FILE, CODE_FONT_SOURCE
 from cassim.app.home import APP_GLYPHS, HOME_FONT
-from cassim.devices.pseudocode.ui.app import CODE_FONT_FILE, CODE_FONT_SOURCE
 
 
 def test_pyodide_download_retries_transient_server_failure() -> None:

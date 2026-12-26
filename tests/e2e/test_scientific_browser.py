@@ -136,9 +136,10 @@ UNUSUAL_KEYS = (
 
 
 def test_the_key_press_history_draws_unusual_keys(browser: Browser, site) -> None:
-    """FR-FX-UI-005: in Computer view each key pressed shows in the key press history with its
-    face, and drawing it fetches no font the site lacks. The fx-82's S⇔D drew as S▯D there: the
-    browser went for a Chinese font, for ⇔, that the site does not ship (Simon, 2026-12-16)."""
+    """FR-FX-UI-005: in Computer view each key pressed shows in the key press history, read by
+    its name (NFR-USE-002), and drawing its face fetches no font the site lacks. The fx-82's S⇔D
+    drew as S▯D there: the browser went for a Chinese font, for ⇔, that the site does not ship
+    (Simon, 2026-12-16)."""
     page = browser.new_page(viewport=VIEWPORT)
     failed: list[str] = []
     page.on(
@@ -146,17 +147,17 @@ def test_the_key_press_history_draws_unusual_keys(browser: Browser, site) -> Non
         lambda r: failed.append(r.url) if r.status >= 400 and "/fonts/" in r.url else None,
     )
 
-    def chips(face: str) -> int:
-        """The texts on the page that read as `face` and are not the keypad's keys (buttons,
-        named otherwise): the history's chips, and any legend that reads the same."""
+    def chips(name: str) -> int:
+        """The things on the page that a screen reader reads as `name` and are not the keypad's
+        keys (buttons): the history's chips."""
         return page.evaluate(
-            """(face) => [...document.querySelectorAll("flt-semantics")].filter(
+            """(name) => [...document.querySelectorAll("flt-semantics")].filter(
                 (n) => n.getAttribute("role") !== "button"
                     && !n.querySelector("flt-semantics")
-                    && ((n.getAttribute("aria-label") || "").trim() === face
-                        || n.textContent.trim() === face)
+                    && ((n.getAttribute("aria-label") || "").trim() === name
+                        || n.textContent.trim() === name)
             ).length""",
-            face,
+            name,
         )
 
     try:
@@ -170,16 +171,18 @@ def test_the_key_press_history_draws_unusual_keys(browser: Browser, site) -> Non
                 item.click()
                 assert app.until("model", layout_id), app.logs
             before = set(failed)  # the start asks for none either (checked at the end)
+            shown = {name: chips(name) for name, _ in keys}
             for name, face in keys:
                 key = page.get_by_role("button", name=re.compile(rf"^{re.escape(name)}\b"))
-                shown = chips(face)
                 key.first.click()
                 page.mouse.move(5, VIEWPORT["height"] - 5)  # away, so its tooltip goes
-                assert app.wait(lambda face=face, shown=shown: chips(face) > shown), (
+                assert app.wait(lambda name=name, shown=shown: chips(name) > shown[name]), (
                     f"{model} {face}: no chip"
                 )
             page.wait_for_timeout(1500)  # a missing glyph's font is fetched after the frame
             assert set(failed) - before == set(), f"{model}: fonts the site lacks"
+            for name, face in keys:  # still there once any tooltip has gone: it was the chip
+                assert chips(name) > shown[name], f"{model} {face}: no chip"
         assert failed == [], "fonts the site lacks, at start"
     finally:
         page.close()

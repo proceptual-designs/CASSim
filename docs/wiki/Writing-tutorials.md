@@ -114,7 +114,7 @@ Save this as `quadratics.c.cassim`:
 |---|---|
 | `id` | Lower-case letters, digits and hyphens, such as `solve-a-quadratic`. Different for each lesson in the file. Importing a lesson with an id you already have asks before replacing it; it never clashes with a built-in lesson. |
 | `title` | Sentence case, as the picker lists it. |
-| `topic` | The topic the lesson is listed under, one of: `Getting started`, `Number`, `Algebra`, `Functions and graphs`, `Trigonometry`, `Calculus`, `Complex numbers`, `Matrices and vectors`, `Sequences`, `Finance`, `Probability`, `Statistics`, `Other`. The Tutorials panel can list one topic's lessons. Optional: without it, a file from before topics has its `category` read as a topic (`Graphs` is Functions and graphs, `Vectors` and `Matrices` are Matrices and vectors, `Recursion and finance` is Finance); otherwise a title written `"Calculus: Find a gradient"` gives the topic before the colon, and a lesson none of these places is under Other. |
+| `topic` | The topic the lesson is listed under, one of: `Getting started`, `Number`, `Algebra`, `Functions and graphs`, `Programs`, `Trigonometry`, `Calculus`, `Complex numbers`, `Matrices and vectors`, `Sequences`, `Finance`, `Probability`, `Statistics`, `Other`. The Tutorials panel can list one topic's lessons. Optional: without it, a file from before topics has its `category` read as a topic (`Graphs` is Functions and graphs, `Vectors` and `Matrices` are Matrices and vectors, `Recursion and finance` is Finance); otherwise a title written `"Calculus: Find a gradient"` gives the topic before the colon, and a lesson none of these places is under Other. |
 | `course` | Any of `"methods"`, `"specialist"`, `"general"`. |
 | `problem` | The task, in a sentence. |
 | `start` | Optional: the document the lesson starts in (below). Without it, Methods settings and an empty Calculator page (Noether) or Main (Cauchy). |
@@ -148,7 +148,7 @@ Save this as `quadratics.c.cassim`:
 | `soft` | Cauchy only: press a key on a soft keyboard, showing its tab first | `{"soft": "√", "tab": "Math1"}` |
 | `menu` | Choose from a menu by its labels; the app finds the numbers | `{"menu": ["Algebra", "Solve"]}` |
 | `type` | Make the entry line read this, by any keys | `{"type": "solve(x+5=2,x)"}` |
-| `tap` | Tap a named place: a dialog's OK, a status word, a toolbar button; on Noether also `Slider ▶` and `Slider ◀`, a step of the Graphs page's slider (dragging it does the same); on Cauchy `a ▶` and `a ◀`, a step of Dynamic Graph's bar for a, and `▶ Verify`, the button of an eActivity strip | `{"tap": "OK"}` |
+| `tap` | Tap a named place: a dialog's OK, a status word, a toolbar button; on Noether also `Slider ▶` and `Slider ◀`, a step of the Graphs page's slider (dragging it does the same), and a program's trace: `First`, `Back`, `Step`, `Last`, `Out` and `Close`; on Cauchy `a ▶` and `a ◀`, a step of Dynamic Graph's bar for a, and `▶ Verify`, the button of an eActivity strip | `{"tap": "OK"}` |
 | `fill` | Put text in a dialog's box, by its label | `{"fill": "XMin", "text": "-4"}` |
 | `point` | Tap the graph at a point (not available yet) | `{"point": [1, 2]}` |
 
@@ -178,6 +178,8 @@ A check is a name, `=` and a value. Several can be joined: with ` & ` on Noether
 | `point=(2,-9)` | Analyze Graph has marked this point |
 | `table=0,1` | the function table shows, starting at 0 in steps of 1 (`table` alone: any table) |
 | `slider:a=2` | the Graphs page's slider for a is at 2 |
+| `trace=4` | a program's trace shows four rows of the call on show (`trace` alone: any trace; `trace=closed`: none) |
+| `trace:v=152.` | the variable v is 152. at that row of the trace |
 | `page=statistics` | this kind of page is showing (`calculator`, `graphs`, `spreadsheet`, `statistics`) |
 | `cell:E3=4.84` | this Lists & Spreadsheet cell shows this |
 | `plot:x=hours` | the Data & Statistics plot has this list on its x-axis (`plot:y` for the y-axis) |

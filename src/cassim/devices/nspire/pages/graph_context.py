@@ -191,16 +191,18 @@ def _text(graphs: Graphs, which: str) -> MenuItem:
     )
 
 
-def _point(which: str) -> MenuItem:
+def _point(graphs: Graphs, which: str) -> MenuItem:
     """A kept point (emulator run 11, L1)."""
     labels = ("Recent", "Label", "Attributes", "Hide")
-    after = ("Redefine", "Coordinates and Equations", "Measurement", "Geometry Trace")
+    after = ("Coordinates and Equations", "Measurement", "Geometry Trace")
+    movable = graph_actions.object_place(graphs, int(which)) is not None  # not a conic's line
     return MenuItem(
         "Point",
         items=(
             *(_grey(label, str(n)) for n, label in enumerate(labels, start=1)),
             MenuItem("Delete", "graphs", f"delete_object:{which}", key="5"),
-            *(_grey(label, str(n)) for n, label in enumerate(after, start=6)),
+            MenuItem("Redefine", "graphs", f"redefine:{which}", key="6", enabled=movable),
+            *(_grey(label, str(n)) for n, label in enumerate(after, start=7)),
             _grey("Pin", "A"),
             _grey("Color", "B"),
             _grey("Conditions…", "C"),
@@ -257,7 +259,7 @@ def _thing(graphs: Graphs, kind: str, which: str) -> MenuItem | None:
     if kind == "text" and which.isdigit() and int(which) < len(graphs.texts):
         return _text(graphs, which)
     if kind in ("point", "pointlabel") and which.isdigit() and int(which) < len(graphs.objects):
-        return _point(which) if kind == "point" else _point_label(which)
+        return _point(graphs, which) if kind == "point" else _point_label(which)
     found = [slider for slider in graphs.sliders if slider.variable == which]
     if kind == "slider" and found:
         return _slider(which, animating=bool(found[0].animating))

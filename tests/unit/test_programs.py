@@ -164,7 +164,7 @@ def test_set_mode_lasts_until_the_program_ends() -> None:
     assert session.eval("setMode(2,1)").error == _error(errors.OUTSIDE_PROGRAM)
 
 
-@pytest.mark.parametrize("pair", ["9,1", "2,4", "8,2", "1,0"])
+@pytest.mark.parametrize("pair", ["9,1", "2,4", "8,3", "1,0"])
 def test_set_mode_refuses_a_setting_there_is_not(pair: str) -> None:
     session = _run(f"Define m()=Prgm:setMode({pair}):EndPrgm")
     assert session.eval("m()").error == _error(errors.DOMAIN)

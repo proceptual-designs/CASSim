@@ -266,7 +266,7 @@ def _drawn_distance(
         found = [[dot] for dot in dots]
     else:
         found = graph_curves.lines(graphs, entry)
-        if entry.kind == "sequence":
+        if entry.kind in ("sequence", "custom"):
             found = [[dot] for line in found for dot in line]
     best: tuple[float, tuple[float, float]] | None = None
     for line in found:
@@ -331,7 +331,7 @@ def candidates(  # noqa: PLR0912
                 found.append(Target(POINT, str(index), distance, (sx, sy), order))
     if CURVE in kinds:
         for index, entry in enumerate(graphs.functions):
-            if not (entry.visible or want.hidden):
+            if not (graphs.on_plot(entry) if want.hidden else graphs.shown(entry)):
                 continue
             if entry.compiled is not None:
                 near = curve_distance(entry.compiled, view, x, y, reach.curve)
@@ -401,7 +401,7 @@ def _handle_under(graphs: Graphs, number: int, point: Target) -> Target | None:
     px, py = point.anchor
     for name in graphs.objects[number].names:
         for index, entry in enumerate(graphs.functions):
-            if entry.name != name or not entry.visible or entry.compiled is None:
+            if entry.name != name or not graphs.shown(entry) or entry.compiled is None:
                 continue
             for hx, hy in graph_drag.handles(graphs, index):
                 if math.hypot(hx - px, hy - py) <= HANDLE_SNAP:

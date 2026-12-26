@@ -18,6 +18,7 @@ from cassim.device.engine import (
     check_op,
     check_reply,
     eval_op,
+    graph_calc_op,
     settings_op,
 )
 from cassim.devices.nspire.runner import Runner
@@ -168,6 +169,17 @@ def test_a_reply_from_the_worker_is_checked() -> None:
     ):
         with pytest.raises(EngineError):
             check_reply(bad)
+
+
+def test_a_box_or_a_program_that_stores_has_its_reply_taken() -> None:
+    """Simon, 2026-12-26: Check syntax & store in the Program Editor, and a Math Box holding
+    `a:=4`, ended in "not graph calculate replies" in the browser."""
+    reply = EngineCore().apply(0, [graph_calc_op(3, "a:=4")])
+    assert reply["graph_calcs"] == [{"index": 3, "text": "4", "stored": True}]
+    assert check_reply(dict(reply)) == reply
+    for bad in ({"index": 3}, {"index": 3, "text": "4", "stored": "yes"}, {"index": 3, "x": 1}):
+        with pytest.raises(EngineError):
+            check_reply({**reply, "graph_calcs": [bad]})
 
 
 def test_list_items_are_formatted_and_survive_the_worker_reply() -> None:

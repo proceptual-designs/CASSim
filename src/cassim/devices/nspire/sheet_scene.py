@@ -11,10 +11,12 @@ rows and columns a view of a given size shows, and `cell_at` turns a tap into a 
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from dataclasses import dataclass
 
 from cassim.device.editor import MARK
 from cassim.devices.nspire.pages.spreadsheet import (
+    DEFAULT_HEIGHT,
     FORMULA_ROW,
     NAME_ROW,
     SheetScreen,
@@ -26,7 +28,7 @@ from cassim.sheet.refs import COLUMNS
 ROW_LABELS = 24  # the row numbers' column
 HEAD = 16  # the column letter and name
 FORMULA = 15  # the formula row ("=")
-ROW = 17  # a data row
+ROW = DEFAULT_HEIGHT  # a data row, unless it was resized
 FONT = 11
 CHAR = 0.62  # a character's width, as a share of the font size (for cutting long text)
 PAD = 3
@@ -49,12 +51,19 @@ class Grid:
         """Where the data rows start."""
         return self.px(HEAD + FORMULA)
 
+    def edges(self, screen: SheetScreen) -> list[float]:
+        """The top of each row on show, and the bottom of the last."""
+        found = [self.top]
+        for row in screen.rows:
+            found.append(found[-1] + self.px(screen.heights.get(row, ROW)))
+        return found
+
 
 def fit(width: float, height: float, sheet: Spreadsheet, scale: float) -> tuple[int, int]:
     """The whole data rows and columns a view `width` by `height` shows, from the sheet's left
     column (one more of each shows in part)."""
     grid = Grid(scale)
-    rows = max(int((height - grid.top) // grid.px(ROW)), 1)
+    rows = sheet.rows_fitting(rows_room(height, scale))
     room = width - grid.px(ROW_LABELS) - (grid.px(SLIVER) if sheet.left > 0 else 0)
     columns = 0
     for column in range(sheet.left, COLUMNS):
@@ -63,6 +72,29 @@ def fit(width: float, height: float, sheet: Spreadsheet, scale: float) -> tuple[
             break
         columns += 1
     return rows, max(columns, 1)
+
+
+def rows_room(height: float, scale: float) -> float:
+    """The height a view has for the data rows, in the handheld's pixels."""
+    return height / scale - HEAD - FORMULA
+
+
+def _row_labels(
+    screen: SheetScreen, grid: Grid, x: float, texts: list[str], align: Align
+) -> list[Label]:
+    """Text down a column, a line to a row at the row's top. One label does for rows of the usual
+    height; a taller row ends its label, since a label's lines are evenly spaced."""
+    edges, found, start = grid.edges(screen), [], 0
+    for n, row in enumerate(screen.rows):
+        last = n + 1 == len(screen.rows)
+        if not last and screen.heights.get(row, ROW) == ROW:
+            continue
+        lines = texts[start : n + 1]
+        if any(lines):
+            at = (x, edges[start] + grid.px(2))
+            found.append(column_label(at, lines, grid.px(ROW), align=align))
+        start = n + 1
+    return found
 
 
 def _clip(text: str, width: float, size: float) -> str:
@@ -107,7 +139,8 @@ def _lines(
     screen: SheetScreen, grid: Grid, xs: list[tuple[int, float, float]], width: float, height: float
 ) -> Layer:
     right = min(xs[-1][1] + xs[-1][2] if xs else width, width)
-    bottom = min(height, grid.top + grid.px(ROW) * len(screen.rows))
+    edges = grid.edges(screen)
+    bottom = min(height, edges[-1])
     head = (
         (0.0, 0.0),
         (right, 0.0),
@@ -124,8 +157,7 @@ def _lines(
     for _, x, _ in xs:
         points += [(x, 0.0), (x, bottom)]
     points += [(right, 0.0), (right, bottom)]
-    for n in range(len(screen.rows) + 1):
-        y = grid.top + grid.px(ROW) * n
+    for y in edges:
         points += [(0.0, y), (right, y)]
     points += [(0.0, grid.px(HEAD)), (right, grid.px(HEAD))]
     return Layer(
@@ -142,6 +174,7 @@ def _lines(
 def _fills(screen: SheetScreen, grid: Grid, xs: list[tuple[int, float, float]]) -> list[Fill]:
     """The cells' colours, pale enough for their text: a rectangle for each run down a column."""
     found = []
+    edges = grid.edges(screen)
     for column, x, w in xs if screen.fills else ():
         run = 0
         tokens = [screen.fills.get((column, row), "") for row in screen.rows]
@@ -149,8 +182,8 @@ def _fills(screen: SheetScreen, grid: Grid, xs: list[tuple[int, float, float]]) 
             if n + 1 < len(tokens) and tokens[n + 1] == token:
                 continue
             if token:
-                y, h = grid.top + grid.px(ROW) * run, grid.px(ROW) * (n + 1 - run)
-                found.append(Fill(_rect(x, y, w, h), token, FILL_OPACITY))
+                y = edges[run]
+                found.append(Fill(_rect(x, y, w, edges[n + 1] - y), token, FILL_OPACITY))
             run = n + 1
     return found
 
@@ -164,14 +197,10 @@ def _heads(screen: SheetScreen, grid: Grid, xs: list[tuple[int, float, float]]) 
         if formula:
             shown = _clip(f"={formula}", w, size)
             shapes.append(Label(x + grid.px(PAD), grid.px(HEAD + 1), shown, size, "axis"))
-    numbers = column_label(
-        (grid.px(ROW_LABELS - PAD), grid.top + grid.px(2)),
-        [str(row) for row in screen.rows],
-        grid.px(ROW),
-        align=Align.RIGHT,
-    )
-    shapes.append(
-        Label(numbers.x, numbers.y, numbers.text, size, "axis", Align.RIGHT, numbers.line_height)
+    numbers = [str(row) for row in screen.rows]
+    shapes += (
+        Label(label.x, label.y, label.text, size, "axis", Align.RIGHT, label.line_height)
+        for label in _row_labels(screen, grid, grid.px(ROW_LABELS - PAD), numbers, Align.RIGHT)
     )
     return Layer("heads", tuple(shapes))
 
@@ -181,7 +210,6 @@ def _cells(screen: SheetScreen, grid: Grid, xs: list[tuple[int, float, float]]) 
     more for each colour of text in it."""
     size = grid.px(FONT)
     shapes: list[Label] = []
-    y = grid.top + grid.px(2)
     for column, x, w in xs:
         texts: dict[tuple[str, bool], list[str]] = {}
         for n, row in enumerate(screen.rows):
@@ -192,8 +220,10 @@ def _cells(screen: SheetScreen, grid: Grid, xs: list[tuple[int, float, float]]) 
         for (ink, right), found in sorted(texts.items()):
             align = Align.RIGHT if right else Align.LEFT
             at = x + w - grid.px(PAD) if right else x + grid.px(PAD)
-            label = column_label((at, y), found, grid.px(ROW), align=align)
-            shapes.append(Label(label.x, label.y, label.text, size, ink, align, label.line_height))
+            shapes += (
+                Label(label.x, label.y, label.text, size, ink, align, label.line_height)
+                for label in _row_labels(screen, grid, at, found, align)
+            )
     return Layer("cells", tuple(shapes))
 
 
@@ -212,7 +242,8 @@ def _cell_box(
         return x, grid.px(HEAD), w, grid.px(FORMULA)
     if row not in screen.rows:
         return None
-    return x, grid.top + grid.px(ROW) * screen.rows.index(row), w, grid.px(ROW)
+    edges, n = grid.edges(screen), screen.rows.index(row)
+    return x, edges[n], w, edges[n + 1] - edges[n]
 
 
 def _rect(left: float, top: float, width: float, height: float) -> tuple[tuple[float, float], ...]:
@@ -232,8 +263,9 @@ def _block(
     if not shown or not rows:
         return None
     x = shown[0][1]
-    y = grid.top + grid.px(ROW) * rows[0]
-    return x, y, shown[-1][1] + shown[-1][2] - x, grid.px(ROW) * len(rows)
+    edges = grid.edges(screen)
+    y = edges[rows[0]]
+    return x, y, shown[-1][1] + shown[-1][2] - x, edges[rows[-1] + 1] - y
 
 
 def _cursor(screen: SheetScreen, grid: Grid, xs: list[tuple[int, float, float]]) -> Layer:
@@ -293,7 +325,7 @@ def cell_at(x: float, y: float, screen: SheetScreen, scale: float) -> tuple[int,
     elif y < grid.top:
         row = FORMULA_ROW
     else:
-        index = int((y - grid.top) // grid.px(ROW))
+        index = bisect_right(grid.edges(screen), y) - 1
         if index >= len(screen.rows):
             return None
         row = screen.rows[index]
@@ -313,7 +345,7 @@ def context_regions(
     columns = _columns_x(screen, grid)
     right = min(width, columns[-1][1] + columns[-1][2] if columns else grid.px(ROW_LABELS))
     top = min(height, grid.top)
-    bottom = min(height, grid.top + grid.px(ROW) * len(screen.rows))
+    bottom = min(height, grid.edges(screen)[-1])
     labels = min(right, grid.px(ROW_LABELS))
     regions = ((labels, 0.0, right - labels, top), (0.0, top, right, bottom - top))
     return tuple(region for region in regions if region[2] > 0 and region[3] > 0)

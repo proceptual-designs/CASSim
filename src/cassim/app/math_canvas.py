@@ -17,6 +17,7 @@ from dataclasses import dataclass
 import flet as ft
 import flet.canvas as cv
 
+from cassim.app.code_text import colour_on_screen
 from cassim.app.theme import Theme
 from cassim.device import math_layout as ml
 from cassim.device.editor import Editor
@@ -59,10 +60,11 @@ def faint(colour: str) -> str:
     return "#66" + colour[-6:]
 
 
-def _glyphs(run: ml.Glyphs, size: float, origin: tuple[float, float], colour: str) -> cv.Text:
+def _glyphs(run: ml.Glyphs, size: float, origin: tuple[float, float], theme: Theme) -> cv.Text:
     """A run of characters, its baseline where the layout put it. A canvas places text by the
     top of its line, which is the font's ascent above the baseline."""
     pixels = run.scale * size
+    colour = colour_on_screen(theme, run.kind)
     family, bold, italic = _FAMILY.get(run.font, ("", False, False))
     ascent = ml.ascent(run.font) if family else _FALLBACK_ASCENT
     style = ft.TextStyle(
@@ -78,15 +80,15 @@ def _glyphs(run: ml.Glyphs, size: float, origin: tuple[float, float], colour: st
 
 
 def content_shapes(
-    layout: ml.Layout, size: float, origin: tuple[float, float], colour: str
+    layout: ml.Layout, size: float, origin: tuple[float, float], theme: Theme
 ) -> list[cv.Shape]:
     """The maths itself: `size` pixels to the em, the root's baseline starting at `origin`."""
     x, y = origin
-    fill = ft.Paint(color=colour, style=ft.PaintingStyle.FILL)
+    fill = ft.Paint(color=theme.screen_text, style=ft.PaintingStyle.FILL)
     shapes: list[cv.Shape] = []
     for item in layout.items:
         if isinstance(item, ml.Glyphs):
-            shapes.append(_glyphs(item, size, origin, colour))
+            shapes.append(_glyphs(item, size, origin, theme))
         elif isinstance(item, ml.Rule):
             shapes.append(
                 cv.Rect(
@@ -94,7 +96,11 @@ def content_shapes(
                     y + item.y * size,
                     item.width * size,
                     max(item.height * size, 1.0),  # a hairline is still a whole pixel
-                    paint=fill,
+                    paint=fill
+                    if not item.kind
+                    else ft.Paint(
+                        color=colour_on_screen(theme, item.kind), style=ft.PaintingStyle.FILL
+                    ),
                 )
             )
         else:
@@ -163,7 +169,6 @@ class MathLine:
         self._origin = (PAD, PAD + up * size)
         self.width = layout.width * size + 2 * PAD
         self.height = (up + down) * size + 2 * PAD
-        colour = self.theme.screen_text
         layers: list[ft.Control] = []
         self._chosen = self._selection(editor) if active else []
         if self._chosen:
@@ -177,7 +182,7 @@ class MathLine:
             )
         layers.append(
             cv.Canvas(
-                content_shapes(layout, size, self._origin, colour),
+                content_shapes(layout, size, self._origin, self.theme),
                 width=self.width,
                 height=self.height,
             )
@@ -201,8 +206,9 @@ class MathLine:
             cells = [self.layout.cell((*above, (index, cell))) for cell in editor.selected_cells()]
             return [self._pixels(cell) for cell in cells]
         low, high = editor.span
-        chosen = self.layout.selection(editor.path, low, high) if high > low else None
-        return [self._pixels(chosen)] if chosen is not None else []
+        if high <= low:
+            return []
+        return [self._pixels(box) for box in self.layout.selections(editor.path, low, high)]
 
     def _cursor(self, editor: Editor) -> cv.Shape:
         x, top, bottom = self.layout.caret(editor.path, editor.pos)
@@ -253,7 +259,7 @@ def draw(row: ml.Row, theme: Theme, size: float) -> ft.Control:
     layout = ml.layout(row)
     up, down = max(layout.height, ml.LINE_ASCENT), max(layout.depth, ml.LINE_DESCENT)
     return cv.Canvas(
-        content_shapes(layout, size, (PAD, PAD + up * size), theme.screen_text),
+        content_shapes(layout, size, (PAD, PAD + up * size), theme),
         width=layout.width * size + 2 * PAD,
         height=(up + down) * size + 2 * PAD,
     )

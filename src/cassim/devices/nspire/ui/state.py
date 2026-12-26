@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
 from enum import StrEnum
@@ -37,6 +38,8 @@ from cassim.devices.nspire.menus import (
     call_paste,
     entry_context,
     history_context,
+    notes_actions,
+    notes_context,
     todo,
 )
 from cassim.devices.nspire.pages import (
@@ -45,6 +48,7 @@ from cassim.devices.nspire.pages import (
     graph_axis,
     graph_context,
     graph_drag,
+    graph_slider_edit,
     graph_sliders,
     graph_table,
     graph_tools,
@@ -66,6 +70,7 @@ from cassim.devices.nspire.pages.program import (
     open_wizard,
     program_menu,
     program_of,
+    trace_wizard,
 )
 from cassim.devices.nspire.pages.spreadsheet import (
     NAME_ROW,
@@ -89,6 +94,7 @@ if TYPE_CHECKING:
 
 _MENU_ONLY = frozenset({"menu_pick", "menu_back", "menu_page", "select"})
 RETURN = Binding("select", "return")  # the keypad's small ⏎ key
+_PROGRAM_BEGUN = re.compile(r"\b(?:Func|Prgm)\b", re.IGNORECASE)
 _GRAPH_GESTURE_FIELDS = 5
 # The physical keyboard's ctrl with Backspace or Delete acts by word while something is being
 # typed, and does nothing otherwise. (ctrl with an arrow always changes page: the keymap.)
@@ -251,9 +257,7 @@ SHEET_MENUS = frozenset({"menu_sheet", "sheet_cell", "sheet_block", "sheet_name"
 
 
 def _graphs_actions_menu() -> MenuItem:
-    """Menu > 1 Actions on a Graphs page, numbered as on the device (emulator run 7, R7-B8).
-    Set Conditions and Redefine are live on the device (run 8, R8-B5, R8-FU-3) but not built:
-    CASSim has no conditional attributes or geometry points yet."""
+    """Menu > 1 Actions on a Graphs page, numbered as on the device (emulator run 7, R7-B8)."""
 
     def tool(label: str, name: str, key: str) -> MenuItem:
         return MenuItem(label, "graphs", f"tool:{name}", key=key)
@@ -274,12 +278,12 @@ def _graphs_actions_menu() -> MenuItem:
             ),
             tool("Hide/show", "hide_show", "3"),
             tool("Attributes", "attributes", "4"),
-            todo("Set conditions", "5"),
+            tool("Set conditions", "conditions", "5"),
             MenuItem("Delete all", "graphs", "ask:delete_all", key="6"),
             tool("Text", "text", "7"),
             tool("Coordinates and equations", "coordinates", "8"),
             tool("Calculate", "calculate", "9"),
-            todo("Redefine", "A"),
+            tool("Redefine", "redefine", "A"),
             MenuItem("Insert slider", "graphs", "dialog:slider_insert", key="B"),
             todo("MathDraw", "C"),
         ),
@@ -308,7 +312,7 @@ EQUATION_TEMPLATES = {
 
 def _graph_entry_menu() -> MenuItem:
     """Menu > 3 Graph entry/edit, numbered as on the device (R7-B9). CASSim plots
-    every type but Custom (one sequence against another), which keeps its place, greyed."""
+    every type."""
 
     def templates(label: str, key: str, *forms: str) -> MenuItem:
         return MenuItem(
@@ -366,7 +370,7 @@ def _graph_entry_menu() -> MenuItem:
                 key="7",
                 items=(
                     MenuItem("Sequence", "graphs", "kind:sequence", key="1"),
-                    MenuItem("Custom", key="2", enabled=False),
+                    MenuItem("Custom", "graphs", "kind:custom", key="2"),
                 ),
             ),
             MenuItem("Diff eq", "graphs", "kind:diffeq", key="8"),
@@ -421,6 +425,7 @@ _SETTINGS = (
     ),
     ("vector", "Vector format", _choices(VectorFormat)),
     ("base", "Base", _choices(Base)),
+    ("unit_system", "Unit system", (("si", "SI"), ("us", "Eng/US"))),
     ("case", "Letter case", _choices(Case)),
     ("ascii", "Results as keyboard text", _choices(Ascii)),
     ("logic", "Join conditions with", (("words", "and, or"), ("symbols", "∧, ∨"))),
@@ -714,7 +719,9 @@ class AppState:
     def _open_question(self, calculator: Calculator) -> None:
         """The dialog of a program that asks (`Request`) or tells (`Text`), once for each."""
         question = calculator.question
-        if question is None or self.form is not None or not self.can_present():
+        if question is None or self.form is not None:
+            return
+        if not self.can_present() and self.gate is None:
             return
         box = (Field("answer", "Answer", optional=True),) if question.wants_answer else ()
         self._show_wizard(
@@ -906,6 +913,7 @@ class AppState:
         ):
             if left is not None and left is not self.graphs:
                 left.axis_edit = None  # an axis value left open on the page that was left
+                left.slider_focus = None
             return
         sheet = self.sheet
         if sheet is not None:
@@ -959,7 +967,8 @@ class AppState:
         graphs.tools.tip = ""  # a tip goes with the next key (R10-N7)
         _let_selection_go(graphs, binding)
         if (
-            graph_drag.refuses(graphs, binding.action)  # an arrow with a curve selected
+            graph_slider_edit.key(graphs, binding)  # a slider that was clicked
+            or graph_drag.refuses(graphs, binding.action)  # an arrow with a curve selected
             or graph_axis.key(graphs, binding)
             or self._graph_table_key(graphs, binding)
             or self._graphs_selection_key(graphs, binding)
@@ -1024,10 +1033,30 @@ class AppState:
             notes.focus(binding.arg)
         elif action == "notes":
             self._notes_action(notes, binding.arg)
+        elif action == "context_menu":
+            if program_of(self.document.current) is None:  # the device's is not recorded
+                notes.point(binding.arg)
+                self._open_menu("notes_context")
+        elif action in ("copy", "cut"):
+            self._notes_copy(notes, cut=action == "cut")
+        elif action == "paste":
+            text = binding.arg or self.document.clipboard.text
+            if text:  # nothing to paste leaves the selection as it is
+                notes.perform(Binding("insert", text))
         elif action in ("undo", "redo"):
             self._page_undo(action)
         else:
             notes.perform(binding)
+
+    def _notes_copy(self, notes: Notes, *, cut: bool) -> None:
+        text = notes.selection()
+        if not text:
+            return
+        self.document.clipboard.nodes = list(text)
+        if self.clipboard_out is not None:
+            self.clipboard_out(text)
+        if cut:
+            notes.perform(Binding("delete"))
 
     def _notes_action(self, notes: Notes, argument: str) -> None:
         """The Notes menu's actions: `math_box`, `evaluate`, `approximate`, `replace`."""
@@ -1139,6 +1168,19 @@ class AppState:
                     check=graph_actions.attributes_problems,
                 )
             )
+        elif kind == "conditions":
+            entry = next((f for f in graphs.functions if f.name == argument), None)
+            if entry is None:
+                return
+            found = graphs.attributes.get(argument, graph_actions.Attributes())
+            self.present(
+                replace(
+                    graph_actions.conditions_wizard(entry, found),
+                    steps=lambda values: [
+                        Binding("graphs", f"conditions:{argument}:{json.dumps(dict(values))}")
+                    ],
+                )
+            )
         else:
             self.present(
                 Wizard(
@@ -1174,6 +1216,7 @@ class AppState:
         if (
             graphs.perform_entry(argument)
             or graph_context.perform(graphs, argument)
+            or graph_slider_edit.perform(graphs, argument)
             or graph_sliders.perform(graphs, argument)
             or graph_axis.perform(graphs, argument)
             or graph_table.perform(graphs, argument)
@@ -1366,15 +1409,16 @@ class AppState:
             and graphs.tools.grab is not None
         ):
             return False  # the centre key lets what the pointer holds go (a label too: TIN-G7)
-        elif binding == RETURN and self._can_add_row():
+        elif binding == RETURN and self.can_add_row():
             self._run(Binding("grid_add", "row"))  # the keypad's return, as alt+Enter
         else:
             return binding.action in _MENU_ONLY  # a menu click with no menu open does nothing
         return True
 
-    def _can_add_row(self) -> bool:
+    def can_add_row(self) -> bool:
         """Whether the entry line being typed in (a Calculator page's, or a Graphs page's
-        while it shows) has its cursor in a matrix, piecewise or system template."""
+        while it shows) has its cursor in a matrix, piecewise or system template, or has a
+        function or program being typed, whose next line it starts."""
         graphs = self.graphs
         if graphs is not None:
             if not graphs.functions or not graphs.entry_visible:
@@ -1385,6 +1429,8 @@ class AppState:
             if calculator is None:
                 return False
             editor = calculator.editor
+        if editor.can_add_line and _PROGRAM_BEGUN.search(editor.linear()):
+            return True
         return editor.can_add_grid_line("row")
 
     def _active_menu_key(self, binding: Binding) -> None:
@@ -1513,6 +1559,7 @@ class AppState:
             "menu_graphs": self._graphs_menu,
             "menu_notes": self._notes_menu,
             "calculator_context": self._calculator_context,
+            "notes_context": self._notes_context,
         }.get(name)
         if name.startswith(graph_context.PREFIX):
             built = self._graphs_context_menu
@@ -1580,6 +1627,18 @@ class AppState:
         listed = variables.items if variables is not None else ()
         return entry_context(selection=bool(calculator.editor.selection()), variables=listed)
 
+    def _notes_context(self) -> MenuItem | None:
+        """The Notes page's context menu, for the Math Box or the text with the cursor (N3)."""
+        notes = self.notes
+        if notes is None:
+            return None
+        variables = self._variables_menu()
+        return notes_context(
+            in_box=notes.block.math,
+            selection=bool(notes.selection()),
+            variables=variables.items if variables is not None else (),
+        )
+
     def _notes_menu(self) -> MenuItem | None:
         """The Notes page's Menu (emulator notes N1, check 6 run 5): what CASSim has, in the
         device's places; the rest greyed."""
@@ -1588,7 +1647,6 @@ class AppState:
             return None
         if program_of(self.document.current) is not None:
             return program_menu()
-        in_box = notes.block.math
 
         def grey(label: str, key: str) -> MenuItem:
             return MenuItem(label, key=key, enabled=False)
@@ -1596,28 +1654,7 @@ class AppState:
         return MenuItem(
             "Menu",
             items=(
-                MenuItem(
-                    "Actions",
-                    key="1",
-                    items=(
-                        MenuItem(
-                            "Evaluate", "notes", "evaluate", key="1", hint="Enter", enabled=in_box
-                        ),
-                        MenuItem(
-                            "Approximate",
-                            "notes",
-                            "approximate",
-                            key="2",
-                            hint="Ctrl+Enter",
-                            enabled=in_box,
-                        ),
-                        MenuItem("Evaluate & replace", "notes", "replace", key="3", enabled=in_box),
-                        grey("Deactivate", "4"),
-                        grey("Deactivate all", "5"),
-                        grey("Activate", "6"),
-                        grey("Activate all", "7"),
-                    ),
-                ),
+                notes_actions("1", in_box=notes.block.math),
                 MenuItem(
                     "Templates",
                     key="2",
@@ -2291,13 +2328,14 @@ class AppState:
         """What esc would close on the current page, for Back (SDD-15 section 8.5): on Lists &
         Spreadsheet a dialog drawn on the sheet, a cell being edited, Fill or Move; on Graphs a
         tool in use (Trace, Zoom, Analyze Graph...) or its typed value, a curve held, an axis
-        value typed over, the entry line; on Data & Statistics Zoom In or Out, an axis value.
-        All false when none is open (a selection is not: esc only lets it go)."""
+        value or a slider's typed over, the entry line; on Data & Statistics Zoom In or Out, an
+        axis value; on a Calculator page a trace, and the call it shows. All false when none is
+        open (a selection is not: esc only lets it go)."""
         sheet, graphs, statistics = self.sheet, self.graphs, self.statistics
         if sheet is not None:  # its keys go to the sheet, even with a plot beside it
             return (len(sheet.dialogs), sheet.editing is not None, sheet.mode)
         if graphs is not None:
-            tools = graphs.tools
+            tools, slider = graphs.tools, graphs.slider_focus
             held = tools.grab is not None
             return (
                 tools.tool,
@@ -2305,11 +2343,14 @@ class AppState:
                 tools.message,
                 held,
                 graphs.axis_edit is not None,
+                slider is not None and bool(slider.part),
                 graphs.entry_visible,
             )
         if statistics is not None:
             return (statistics.zoom_tool, statistics.axis_edit is not None)
-        return ()
+        calculator = calculator_of(self.document.current)
+        trace = calculator.trace if calculator is not None else None
+        return () if trace is None else (True, trace.call)
 
     def selection(self) -> int:
         """How many things are selected on a Graphs page (esc lets them go before a tool)."""
@@ -2464,7 +2505,10 @@ class AppState:
         if not self.menu.open:
             self.menu = None
         if chosen is not None and (self.gate is None or self.gate.choice(chosen)):
-            self.run(chosen)
+            if chosen.action == "paste" and not chosen.arg and self.request_paste is not None:
+                self.request_paste()  # the system clipboard, as ctrl+v pastes
+            else:
+                self.run(chosen)
 
     def _document_action(self, binding: Binding) -> bool:
         document = self.document
@@ -2522,6 +2566,9 @@ class AppState:
             binding = Binding("program", "run")
         if binding.action == "goto" and page is not None:  # and ctrl+G goes to a line
             binding = Binding("program", "line")
+        calculator = calculator_of(document.current)
+        if binding == Binding("graphs", "table") and (page is not None or calculator is not None):
+            binding = Binding("program", "trace")  # ctrl+T
         if binding.action != "program":
             return False
         verb, _, rest = binding.arg.partition(":")
@@ -2537,6 +2584,8 @@ class AppState:
                 page.open(found)
         elif page is not None:
             self._on_program(page, verb, rest)
+        elif verb == "trace" and calculator is not None and calculator.pending is None:
+            self._show_wizard(trace_wizard(calculator.to_trace))
         return True
 
     def _on_program(self, page: ProgramPage, verb: str, rest: str) -> None:
@@ -2551,17 +2600,29 @@ class AppState:
             "find": lambda: page.find(rest),
             "line": lambda: page.go_to_line(int(rest)),
             "run": lambda: self._run_program(page),
+            "trace": lambda: self._trace_program(page),
         }
         if verb in actions:
             actions[verb]()
 
+    def _trace_program(self, page: ProgramPage) -> None:
+        """As Run does, but its name goes in the Trace dialog, for its values to be put in."""
+        if self._to_calculator(page):
+            self._show_wizard(trace_wizard(f"{page.name}()"))
+
     def _run_program(self, page: ProgramPage) -> None:
-        """Store what is written, then type its name on the Problem's first Calculator page, or
-        on a new one, for its values to be put in."""
+        """Store what is written, then type its name on a Calculator page, for its values to be
+        put in."""
+        if self._to_calculator(page):
+            self.run(Binding("insert_linear", f"{page.name}({MARK})"))
+
+    def _to_calculator(self, page: ProgramPage) -> bool:
+        """Store what is written, and go to the Problem's first Calculator page or a new one.
+        False if there is a mistake in it, or no room for a page."""
         if page.mistaken or page.text != page.stored:
             page.check(store=True)
         if page.mistaken:
-            return
+            return False
         document = self.document
         pages = document.problems[document.problem].pages
         found = next((n for n, each in enumerate(pages) if calculator_of(each) is not None), None)
@@ -2570,8 +2631,8 @@ class AppState:
         elif document.can_add_page():
             document.add_page(PageKind.CALCULATOR)
         else:
-            return
-        self.run(Binding("insert_linear", f"{page.name}({MARK})"))
+            return False
+        return True
 
     def _dialog(self, name: str) -> None:
         """A named dialog the GUI draws; Document Settings is also kept as the open `form`."""

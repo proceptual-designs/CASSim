@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 from cassim.core.errors import TIError
 from cassim.core.parser import parse_expression
 from cassim.core.settings import PRESETS
-from cassim.device.editor import MARK, Template, linear_text
+from cassim.device.editor import MARK, NEW_LINE, Editor, Template, linear_text, quoted_at_end
 from cassim.device.editor_ast import normal_form
 from cassim.device.engine import RemoteSession
 from cassim.device.keys import Binding
@@ -54,6 +54,7 @@ from cassim.devices.nspire.menus import FILL_PANE
 from cassim.devices.nspire.pages import (
     PageKind,
     graph_analyze,
+    graph_slider_edit,
     graph_sliders,
     graph_table,
     graph_tools,
@@ -98,6 +99,12 @@ _POINT_TOLERANCE = 1e-3  # a graph's found point, as the screen shows it to 3 fi
 # A slider's step arrows, which a lesson taps (`Tap("Slider ▶")`): the first slider on the
 # Graphs page one step up or down. Dragging its track is another way to the same value.
 SLIDER_TAPS = {"Slider ▶": 1, "Slider ◀": -1}
+# A program's trace: its buttons, by what they do (`ProgramTrace.move`)
+TRACE_TAPS = {
+    "First": "first", "Back": "back", "Step": "step", "Last": "last", "Out": "out",
+    "Close": "close",
+}  # fmt: skip
+PAGE_TAPS = frozenset({*SLIDER_TAPS, *TRACE_TAPS})  # taps on the page, not in a dialog
 # The arrow keys' moves of a spreadsheet's cursor (column, row): a step made of them is also done
 # by a tap on the cell they lead to (Simon's tester, 2026-12-16: a tap on C1 was refused)
 _ARROWS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
@@ -159,6 +166,8 @@ def bindings(act: Act, state: AppState) -> list[Binding]:
             return [menu_leaf(state, path)]
         case Type(text):
             return [Binding("insert_linear", text)]
+        case Tap(target) if target in TRACE_TAPS:
+            return [Binding("trace", TRACE_TAPS[target])]
         case Tap(target) if target in SLIDER_TAPS:
             graphs = state.graphs
             if graphs is None or not graphs.sliders:
@@ -276,8 +285,8 @@ def list_items(state: AppState, key: str) -> tuple[MenuItem, ...]:
 
 def _from_list(state: AppState, rest: str, before: str) -> Press | None:
     """The longest list item that types the start of `rest`, at the start of a word (so the s
-    of `cos` is not taken for a list's)."""
-    if before[-1:].isalpha() and rest[:1].isalnum():
+    of `cos` is not taken for a list's). A symbol such as π is never part of the word before."""
+    if before[-1:].isalpha() and rest[:1].isalnum() and rest[:1].isascii():
         return None
     best: Press | None = None
     longest = 0
@@ -315,6 +324,25 @@ def _key_for(state: AppState, char: str) -> str:
         return f"shift+{char.lower()}"  # shift, then the letter
     name = key_name(Binding("insert", char))
     return name if name.rpartition("+")[2] in names else ""
+
+
+def on_lines(text: str) -> str:
+    """A function or program with a line for each statement, as Show me types it. A lesson
+    writes `:` between statements, as the engine reads it: `:=` and a `:` in quotes are not
+    ends of statements."""
+    return "".join(
+        NEW_LINE
+        if char == ":" and text[at + 1 : at + 2] != "=" and not quoted_at_end(text[:at])
+        else char
+        for at, char in enumerate(text)
+    )
+
+
+def as_typed(text: str) -> str:
+    """What the entry line reads once `text` is typed on it: `x^2` is `x^(2)` there."""
+    editor = Editor()
+    editor.insert_linear(text)
+    return editor.linear()
 
 
 def _list_values(text: str) -> list[str]:
@@ -507,7 +535,7 @@ def _dialog_start(step: Step) -> int:
 
 def _in_dialog(act: Act) -> bool:
     """Whether `act` fills or closes a dialog (a slider's arrows are on the page)."""
-    return isinstance(act, Fill) or (isinstance(act, Tap) and act.target not in SLIDER_TAPS)
+    return isinstance(act, Fill) or (isinstance(act, Tap) and act.target not in PAGE_TAPS)
 
 
 class LessonRun:
@@ -620,6 +648,8 @@ class LessonRun:
         rest = _raw_rest(act.text, have)
         if rest[:1].isspace() and not self._split()[0].endswith(" "):
             return Press("space")  # a space the text needs (`Define f(x)`), which plain drops
+        if on_lines(want)[have : have + 1] == NEW_LINE and self.state.can_add_row():
+            return Press("return")
         return typing_press(self.state, want[have:], want[:have], after)
 
     def choice(self, binding: Binding) -> bool:
@@ -815,16 +845,20 @@ class LessonRun:
             assert isinstance(node, Template)
             target = node.slots[slot]
         target.insert(pos, MARK)
-        before, _, after = linear_text(marked).partition(MARK)
+        before, _, after = linear_text(marked).replace(NEW_LINE, ":").partition(MARK)
         return before, after
 
     def entry(self) -> str:
+        """The field's text, with `:` for a new line: the two are the same to the engine, and a
+        lesson takes either."""
         field = self._field()
-        return linear_text(field[0]) if field is not None else ""
+        return linear_text(field[0]).replace(NEW_LINE, ":") if field is not None else ""
 
     def same_entry(self, got: str, wanted: str) -> bool:
         """The same text, or the same expression once both are read (`2x` and `2*x`)."""
         if same_entry(got, wanted) or without_implied(got) == without_implied(wanted):
+            return True
+        if same_entry(got, as_typed(wanted)):  # a program with a power: it is no expression
             return True
         try:
             return normal_form(parse_expression(plain(got))) == normal_form(
@@ -857,7 +891,7 @@ class LessonRun:
         it is before it is drawn (a Data & Statistics page learns the Problem's lists then)."""
         state = self.state
         state.prepare()
-        if isinstance(act, Fill) or (isinstance(act, Tap) and act.target not in SLIDER_TAPS):
+        if isinstance(act, Fill) or (isinstance(act, Tap) and act.target not in PAGE_TAPS):
             self._perform_dialog(act)
             return
         if isinstance(act, Tap):
@@ -888,7 +922,7 @@ class LessonRun:
             assert editor is not None
             assert field is not None
             if field[0] is editor.root:
-                return [Binding("clear"), Binding("insert_linear", text)]
+                return [Binding("clear"), Binding("insert_linear", on_lines(text))]
             return [Binding("backspace")] * len(field[0]) + [Binding("insert_linear", text)]
         rest = _raw_rest(text, have)
         if before.endswith(" "):
@@ -896,7 +930,8 @@ class LessonRun:
         tail = plain(after)  # a bracket the menu pasted stays: `)` is not typed again
         if tail and plain(rest).endswith(tail):
             rest = _drop_tail(rest, len(tail))
-        return [Binding("insert_linear", rest)] if rest else []
+        whole = on_lines(text[: len(text) - len(rest)] + rest) if text.endswith(rest) else ""
+        return [Binding("insert_linear", whole[-len(rest) :] if whole else rest)] if rest else []
 
     def _perform_dialog(self, act: Fill | Tap) -> None:
         form = self.state.form
@@ -978,9 +1013,25 @@ class LessonRun:
                 return table is not None
             start, step = _numbers(value)
             return _close(table.start, start) and _close(table.step, step)
+        if name.partition(":")[0] == "trace":
+            return self._holds_in_trace(name[6:], value)
         if name in ("window", "point", "table"):
             return False  # not a Graphs page
         return self._holds_on_page(name, value)
+
+    def _holds_in_trace(self, variable: str, value: str) -> bool:
+        """`trace` alone: a trace is open; `trace=closed`: none is. `trace=n`: n of its rows are
+        shown. `trace:v=152.`: v holds that there. A lesson checks where the
+        student is, by whatever button or key."""
+        calculator = self._calculator()
+        trace = None if calculator is None else calculator.trace
+        if trace is None or not (variable or value):
+            return trace is not None or (value == "closed" and not variable)
+        if value == "closed":
+            return False
+        if variable:
+            return self.same_value(trace.value(variable), value)
+        return trace.cursor == int(value)
 
     def _holds_on_page(self, name: str, value: str) -> bool:
         """The checks on sliders, the page on show, a sheet's cells and a statistics plot."""
@@ -1017,6 +1068,7 @@ class LessonRun:
             or self._binding == _CASSIM_MENU  # CASSim's own menu is outside the gate
             or self._bound_tap()
             or self._slider_move()
+            or self._trace_move()
             or self._over_closer()
         )
 
@@ -1032,12 +1084,23 @@ class LessonRun:
         )
 
     def _slider_move(self) -> bool:
-        """A slider dragged or stepped: free, as typing is, since the step's check reads the
-        value it comes to by whatever route."""
-        binding = self._binding
+        """A slider dragged, stepped or typed over: free, as typing is, since the step's check
+        reads the value it comes to by whatever route."""
+        binding, graphs = self._binding, self.state.graphs
+        if graphs is not None and graph_slider_edit.takes(graphs, binding):
+            # but Enter on a slider that is only selected is a key like any other
+            focus = graphs.slider_focus
+            return binding.action != "enter" or (focus is not None and bool(focus.part))
         return binding.action == "graphs" and binding.arg.startswith(
-            ("slider_value:", "slider_step:")
+            ("slider_value:", "slider_step:", "slider_select:")
         )
+
+    def _trace_move(self) -> bool:
+        """Stepping through a trace: free, as a slider is, by its buttons, slider or keys."""
+        calculator = self._calculator()
+        if calculator is None or calculator.trace is None:
+            return False
+        return calculator.traces(self._binding)
 
     def _bound_tap(self) -> bool:
         """A click or tap on the graph while Analyze Graph asks for a bound: another way to
@@ -1057,7 +1120,8 @@ class LessonRun:
         action = self._binding.action
         if action == "undo":
             return bool(self.entry())
-        return action in _TYPING or action == "redo"
+        new_line = self._binding == Binding("select", "return") or action == "grid_add"
+        return action in _TYPING or action == "redo" or new_line
 
 
 # ---- the lessons --------------------------------------------------------------------------------
@@ -1094,8 +1158,8 @@ COMPLEX_SOLUTIONS = _BY_ID["complex-solutions"]
 
 # The named checks `LessonRun.holds` answers: `name=value`, or `setting:field=value` and
 # `graph:f1` with the name after the colon
-CHECKS = ("ans", "history", "form", "window", "point", "table", "page")
-CHECKS_WITH_NAME = ("setting", "graph", "slider", "cell", "plot")
+CHECKS = ("ans", "history", "form", "window", "point", "table", "page", "trace")
+CHECKS_WITH_NAME = ("setting", "graph", "slider", "cell", "plot", "trace")
 CHECK_JOIN = " & "
 
 
@@ -1163,9 +1227,12 @@ def _check_problem(check: str) -> str:
             continue
         if colon and kind == "plot" and detail in _PLOT_PARTS and value:
             continue
-        if not colon and name in CHECKS and (value or name == "table"):
-            if name == "history" and not value.isdigit():
-                return f"'history' takes a whole number of lines, not {value!r}"
+        if colon and kind == "trace" and detail and value:
+            continue
+        if not colon and name in CHECKS and (value or name in ("table", "trace")):
+            counted = value.isdigit() or (name == "trace" and value in ("", "closed"))
+            if name in ("history", "trace") and not counted:
+                return f"{name!r} takes a whole number of lines, not {value!r}"
             problem = _numbers_problem(name, value)
             if problem:
                 return problem
@@ -1218,7 +1285,7 @@ VOCABULARY = Vocabulary(
     menu=_menu_problem,
     check=_check_problem,
     pages=frozenset(kind.value for kind in _LESSON_PAGES),
-    taps=frozenset({"OK", *SLIDER_TAPS}),
+    taps=frozenset({"OK", *PAGE_TAPS}),
     data=_data_problem,
 )
 

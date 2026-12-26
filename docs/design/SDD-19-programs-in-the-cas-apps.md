@@ -1,0 +1,146 @@
+# SDD-19: programs in the CAS apps (Noether, Cauchy and Pascal)
+
+Agreed by Simon, 2026-12-26. Steps 1 and 2, the trace and its tutorials, are built (SDD-09 section 7); the rest is not. Related requirements: FR-PROG-001, FR-PROG-002, FR-PROG-003, FR-PY-001, FR-RUN-010, FR-RUN-011, NFR-SEC-002, NFR-SEC-004.
+
+## What we want
+
+1. Extend the calculator in TI-Basic, pseudocode or Python, whichever suits.
+2. In Noether, pseudocode and Python can do at least what TI-Basic can, **algebra included**: `f(t)` with an unknown `t` gives an expression.
+3. `getKey()` works in all three.
+4. A TI-Basic program can be traced line by line.
+5. Cauchy and Pascal get their own calculators' languages the same way (part 5).
+
+"Python" here means the Python the Code view already runs: a subset, translated to pseudocode and run by CASSim's own interpreter. It is not full Python, and `import numpy` will not work.
+
+## Where we are
+
+| | TI-Basic | Pseudocode and Python |
+|---|---|---|
+| Values | Anything the CAS has | Whole numbers, fractions, decimals, complex numbers, lists, text |
+| Unknown name | A symbol | An error, which helps beginners |
+| Problem variables | Reads them; programs change them | None |
+| Trace | Every step, forwards and backwards (2026-12-26) | The same |
+| Output | Appears when the program ends | Appears when the program ends |
+| `getKey` | Not built | Not built |
+
+The two interpreters share no code. This note keeps them separate and gives them three things in common: algebraic values, live runs and one trace view.
+
+## Part 1. Algebraic values
+
+Pseudocode and Python get one more kind of value, a **CAS expression**. Arithmetic with one goes to the CAS and gives another; arithmetic without one stays as it is now, just as fast. The interpreter does not import the CAS: Noether hands it one through a small interface, so the Code view on its own works as before.
+
+```python
+def tangent(f, x, a):
+    return tangentLine(f, x, a)
+
+
+def turning(f, x):
+    return solve(derivative(f, x) == 0, x)
+```
+
+`tangent(x^2,x,3)` on a Calculator page would give `6*x-9`, and `turning(x^2-4*x,x)` would give `x=2`. A few calculator names cannot be written in Python (`nDerivative(f(x),x=1)`, `▶Decimal`); each needs a plain spelling.
+
+- **A name with no value** is a symbol on a Noether page, as in TI-Basic, and an error in the standalone Pseudocode & Python app. Since a typing mistake then gives no error, the trace lists the names that never had a value.
+- **What code can call:** the calculator's own names in each app. In Noether, `solve`, `factor`, `expand`, `limit`, `exact`, `approx` and the rest of the catalogue.
+- **Text as maths:** `cas("solve(x^2=a,x)")` is read by the calculator's own parser, never by Python (NFR-SEC-004).
+- **Problem variables:** a function reads them, a program can change them, as in TI-Basic.
+- **Tests on symbols:** `if x > 0` with an unknown `x` is an error in all three languages. A graph works out each branch, as it does now for TI-Basic.
+- **`√2`** stays exact on a Noether page. In the Code view it is a decimal, as now.
+
+## Part 2. Live runs, for `getKey`
+
+**The obstacle.** The engine runs in a background worker that hears nothing until the entry it is on has ended, so a key cannot reach a running program.
+
+**The proposal: programs that can pause.** The interpreter hands control back every few hundredths of a second, and whenever it waits. In those gaps the worker takes in keys and sends out what the program has shown.
+
+This gives more than `getKey`:
+
+- `Disp` and `DispAt` show their lines as they happen.
+- `Wait 2` really waits.
+- `Request` carries on from where it stopped, instead of running the entry again from the start.
+- Stop can end a program without restarting the engine. A single long calculation inside one step still needs the restart used now.
+
+**`getKey` itself,** from the Reference Guide: `getKey()` returns at once, with `""` if nothing was pressed, and `getKey(1)` waits. The names are the guide's: `"up"`, `"enter"`, `"esc"`, `"0"`, `"a"`. The on-screen keypad and a computer's keyboard both send them.
+
+**What needs care**
+
+- **Only programs can wait.** A function called from a graph, a cell or the middle of an expression cannot pause, so `getKey` there gives a clear error. Whether the device allows it in a `Func` needs an emulator row.
+- **The 100,000-step limit** would stop a game after a few seconds of `getKey()` in a loop. A live program can be stopped by hand, so it needs no limit; functions keep it.
+- **Reopening and Cancel.** CASSim rebuilds a Problem by repeating its entries. A program that depended on keys cannot be repeated, so its results are kept instead. That already happens for saved documents and must cover Cancel too.
+- **Stopping.** The guide lists `"esc"` as a key a program can read, so On stops a program on the keypad and **Ctrl+C** on a computer, with a Stop button for touch. Ctrl+C still copies when text is selected and no program is running.
+
+**Ways not chosen**
+
+- *Shared memory between the page and the worker:* needs special web headers and rules out hosts that cannot send them (decision 0005).
+- *Running again from the start for each key,* as `Request` does now: slower with every key, and any timing is lost.
+
+**The trial (2026-12-26, on Simon's computer): it works.**
+
+- *Speed, desktop Python.* A copy of the TI-Basic runner that can pause before any statement gave the same answers, between 5% faster and 2% slower than the one built (median of 5 runs, so no real difference), on a counting loop, nested loops with `If`, and a loop of algebra. It paused about every 21 ms, 26 ms at most.
+- *Keys, Edge with a real worker.* With slices of 20 ms, a key sent to a busy worker was taken in after 10 ms (median) and 20 ms at most, with no loss of speed. With no slices, as now, keys waited until the end.
+- *Not measured:* a Chromebook or phone; the two halves together; one long algebra step, which still holds keys up until it ends.
+
+## Part 3. The trace
+
+Built 2026-12-26; how is in SDD-09 section 7.
+
+- TI-Basic records the same kind of step the Code view uses: line, variables changed, a test's result, loop pass, output, value returned.
+- It records only when asked, so normal runs and graphs are not slowed.
+- The trace table moves from the Pseudocode app to the shared code, so both can use it.
+- Values are shown as the CAS writes them, so `√2` and `t^2+1` can be traced.
+- With `getKey` or `Request`, stepping back shows what happened; it does not ask again.
+
+## Part 4. Where it appears
+
+- **Program Editor:** a Trace button. Later, each program's language: TI-Basic, Pseudocode or Python.
+- **Calculator, graphs, cells:** a function is called by name, whichever language it is in.
+- **Marked as CASSim extras:** the trace, algebra in Python, and calling Python from the CAS. The handheld has none of them. One setting turns off the language link, for practice under exam conditions.
+- **Unchanged:** opening a document or share link runs nothing (NFR-SEC-002).
+
+## Part 5. Cauchy and Pascal
+
+Each app gets its own calculator's language first, then the same extras. From the makers' guides:
+
+| | Noether | Cauchy (ClassPad) | Pascal (HP Prime) |
+|---|---|---|---|
+| Language | TI-Basic | ClassPad Basic | HP PPL |
+| Where | Program Editor page | Program application: a loader and an editor | Program Catalog and editor |
+| Blocks | `If … EndIf` | `If … IfEnd`, `While … WhileEnd`, `Do … LpWhile`, `Switch … SwitchEnd` | `BEGIN … END`, `EXPORT` for programs others can call |
+| Output | Under the entry | A Program Output window, `Locate`, graphs | Its own screen, pixels too |
+| Reading a key | `getKey()` gives a name | `GetKey` puts it in a variable | `GETKEY` gives a number, -1 for none; `ISKEYDOWN` |
+| Debugging | None | None seen in the guide | A debugger that steps through a program |
+| Python | On its own page | To check | Not in our guide (2014); to check on the emulator |
+
+**Shared by all three:** the statement tree and the code that runs it, pausing, Stop, the trace, and algebraic values in pseudocode and Python. **Each app's own:** how its language is read, its commands, its screens and its words. No app imports another, so the shared parts go in `core/`.
+
+- **ClassPad Basic is a good fit.** Its loops and tests map onto the statements TI-Basic has. New ones: `Switch`, `Do … LpWhile`, `Skip`, folders. Only `⇒` stores in a program. A user function is a single expression.
+- **HP PPL is further away.** It keeps the CAS apart from Home: capital-letter variables hold numbers, and algebra goes through the CAS. Its debugger means Pascal's trace follows the device and is not an extra.
+- **Extending slightly** means the same in each: the trace, pseudocode and Python functions called from the CAS, both marked as CASSim extras.
+- **Drawing commands** (`DrawGraph`, `PIXON`) come after text output, if wanted.
+- **Not checked:** all of this is from the guides. Each language needs emulator rows before it is built.
+
+## Order
+
+| Step | What | Depends on |
+|---|---|---|
+| 1 | Trace for TI-Basic (built) | Nothing |
+| 2 | TI-Basic tutorials, using the trace (built: three) | 1 |
+| 3 | Live runs and `getKey` in TI-Basic | Nothing |
+| 4 | Algebraic values in pseudocode and Python | Nothing |
+| 5 | Pseudocode and Python programs in a Noether document, called from the CAS | 4 |
+| 6 | `getKey` in pseudocode and Python programs in Noether | 3, 5 |
+| 7 | ClassPad Basic in Cauchy: programs, trace, `GetKey`, then pseudocode and Python | 1, 3, 5 |
+| 8 | HP PPL in Pascal, the same way | Pascal having its CAS and Home screens |
+
+Steps 1, 3 and 4 are built in the shared code from the start, so that Cauchy and Pascal need only their own language on top.
+
+Until step 3, `getKey()` gives the error "Not implemented yet".
+
+## Decided (Simon, 2026-12-26)
+
+1. A name with no value is a symbol in the Nspire app, following TI-Basic, and an error in the standalone Pseudocode & Python app.
+2. Code uses the calculator's names inside the Nspire app. Taken to mean each app's own calculator's names in Cauchy and Pascal.
+3. Ctrl+C stops a running program.
+4. Cauchy and Pascal are in the plan, following what their calculators have and extending it slightly.
+5. No `getKey` in the standalone Pseudocode & Python app for now: neither exam pseudocode nor ordinary Python has one.
+6. The plan and its order are agreed.

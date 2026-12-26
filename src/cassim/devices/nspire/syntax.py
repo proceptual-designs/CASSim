@@ -274,19 +274,19 @@ COMMANDS: dict[str, str] = {
 }
 
 # The statements of a function or program (FR-PROG-001): what the Functions & programs menu
-# types, with the cursor at ▮, and its hint. `:` ends a statement, as a new line does.
+# types, with the cursor at ▮, and its hint. A new line ends a statement, as `:` does.
 PROGRAM: dict[str, tuple[str, str]] = {
-    "Func…EndFunc": ("Func:▮:EndFunc", "Define f(x)=Func:…:Return Expr:EndFunc"),
-    "Prgm…EndPrgm": ("Prgm:▮:EndPrgm", "Define p()=Prgm:…:EndPrgm"),
+    "Func…EndFunc": ("Func\n▮\nEndFunc", "Define f(x)=Func:…:Return Expr:EndFunc"),
+    "Prgm…EndPrgm": ("Prgm\n▮\nEndPrgm", "Define p()=Prgm:…:EndPrgm"),
     "Local": ("Local ▮", "Local Var1, [Var2], …"),
-    "If": ("If ▮:", "If Condition:Statement"),
-    "If…Then…EndIf": ("If ▮ Then::EndIf", "If Condition Then:…:EndIf"),
-    "If…Then…Else…EndIf": ("If ▮ Then::Else::EndIf", "If Condition Then:…:Else:…:EndIf"),
-    "ElseIf…Then": ("ElseIf ▮ Then:", "ElseIf Condition Then:…"),
-    "For…EndFor": ("For ▮,,::EndFor", "For Var,Low,High,[Step]:…:EndFor"),
-    "While…EndWhile": ("While ▮::EndWhile", "While Condition:…:EndWhile"),
-    "Loop…EndLoop": ("Loop:▮:EndLoop", "Loop:…:EndLoop, left with Exit"),
-    "Try…Else…EndTry": ("Try:▮:Else::EndTry", "Try:…:Else:…:EndTry"),
+    "If": ("If ▮\n", "If Condition:Statement"),
+    "If…Then…EndIf": ("If ▮ Then\n\nEndIf", "If Condition Then:…:EndIf"),
+    "If…Then…Else…EndIf": ("If ▮ Then\n\nElse\n\nEndIf", "If Condition Then:…:Else:…:EndIf"),
+    "ElseIf…Then": ("ElseIf ▮ Then\n", "ElseIf Condition Then:…"),
+    "For…EndFor": ("For ▮,,\n\nEndFor", "For Var,Low,High,[Step]:…:EndFor"),
+    "While…EndWhile": ("While ▮\n\nEndWhile", "While Condition:…:EndWhile"),
+    "Loop…EndLoop": ("Loop\n▮\nEndLoop", "Loop:…:EndLoop, left with Exit"),
+    "Try…Else…EndTry": ("Try\n▮\nElse\n\nEndTry", "Try:…:Else:…:EndTry"),
     "ClrErr": ("ClrErr", "ClrErr, in the Else block of a Try"),
     "PassErr": ("PassErr", "PassErr, in the Else block of a Try"),
     "errCode": ("errCode", "errCode, the number of the last error"),
@@ -302,7 +302,7 @@ PROGRAM: dict[str, tuple[str, str]] = {
     "Request": ('Request "▮",', 'Request "prompt", Var, [DispFlag, [statusVar]]'),
     "RequestStr": ('RequestStr "▮",', 'RequestStr "prompt", Var, [DispFlag]'),
     "Text": ('Text "▮"', 'Text "message", [DispFlag]'),
-    "Add new line": (":", "starts the next statement"),
+    "Add new line": ("\n", "starts the next statement"),
 }
 
 # Written after a value: `x^2+1▶Decimal`

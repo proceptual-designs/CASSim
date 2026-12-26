@@ -64,7 +64,11 @@ NARROW = 32  # Minimize Column Width
 WIDE = 280  # Maximize Column Width: about the screen's width (check 6, E13)
 WIDTH_STEP = 12  # Resize Column Width: one arrow press (check 6, E13: about 12 px a press)
 MIN_WIDTH, MAX_WIDTH = 20, WIDE
+DEFAULT_HEIGHT = 17  # a data row's height, and the least: a line of text
+HEIGHT_STEP = 4  # Resize row height: one arrow press (a guess: emulator row BY1)
+MAX_HEIGHT = 121
 UNDO_DEPTH = 50
+ROUNDING = 1e-6  # of a height worked out from the screen's pixels
 
 # Statistics > Stat Calculations on a sheet, after One-Variable (check 4 E15; run 4, S4):
 # (label, command, menu key)
@@ -232,6 +236,7 @@ class Snapshot:
     # set for the step that put a shaded test on a page of its own: undoing it removes that page
     shade_page: PValuePlot | None = None
     colours: SheetColours = field(default_factory=SheetColours)
+    heights: dict[int, int] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -247,7 +252,7 @@ class SheetScreen:
     cursor: Key
     selection: tuple[int, int, int, int] | None  # left, top, right, bottom (a block or more)
     editing: str | None  # the text being typed in the cursor's cell, with the caret marked
-    mode: str | None  # "fill", "move" or "resize" while one of those is going on
+    mode: str | None  # "fill", "move", "resize" or "resize_row" while one of those is going on
     marker: tuple[int, int, int, int] | None  # the Fill range, or the Move Column bar
     address: str  # "A1", "A1:C4", "A" or "1": the bar's left side
     entry: str  # the bar's text: what the cursor's cell holds
@@ -257,6 +262,7 @@ class SheetScreen:
     edit_selection: tuple[int, int] | None = None
     fills: dict[Key, str] = field(default_factory=dict)  # the coloured cells on show
     inks: dict[Key, str] = field(default_factory=dict)  # and those whose text is coloured
+    heights: dict[int, int] = field(default_factory=dict)  # the rows on show that were resized
 
 
 def letter(column: int) -> str:
@@ -359,6 +365,7 @@ class Spreadsheet:
         self.cells: dict[Key, tuple[str, str]] = {}
         self.columns: list[ColumnPayload] = [(None, None, None)] * COLUMNS
         self.widths: dict[int, int] = {}
+        self.heights: dict[int, int] = {}  # of the rows that were resized
         self.colours = SheetColours()
         # The cells on show, from the engine's last view.
         self.view: dict[Key, CellView] = {}
@@ -386,6 +393,7 @@ class Spreadsheet:
         self.whole: Literal["row", "column"] | None = None
         self.top, self.left = 1, 0  # the first data row and column on show
         self.rows_shown, self.columns_shown = 5, 4  # set by the view from its size
+        self.room = 5.0 * DEFAULT_HEIGHT  # and the height it has for the data rows
         # The cell being edited: `editor` is the entry session's editor while a cell is open.
         # The sheet keeps no undo inside a cell, and an operator typed first gets no `Ans`.
         self._entry = EntrySession(clipboard, EntryRules(cells_paste=True, undo=False, nspire=True))
@@ -394,9 +402,10 @@ class Spreadsheet:
         self.selected = False  # the whole of `editing` is selected: a key typed replaces it
         self.reference: ReferenceSelection | None = None
         self.reference_mode: bool | None = None  # None chooses from the formula at the caret
-        self.mode: Literal["fill", "move", "resize"] | None = None
+        self.mode: Literal["fill", "move", "resize", "resize_row"] | None = None
         self._fill_from: tuple[int, int, int, int] | None = None
         self._move_to = 0
+        self._resized = False  # whether this Resize row height has changed it yet
         # Dialogs and the last action, which a Data Loss OK or a Conflict choice sends again.
         self.dialogs: list[Dialog] = []
         self.wizard: Wizard | None = None  # a dialog for the app to open
@@ -450,7 +459,12 @@ class Spreadsheet:
         return self.op("restore", cells=cells, columns=columns)
 
     def _snapshot(self) -> Snapshot:
-        return Snapshot(dict(self.cells), tuple(self.columns), colours=self.colours.copy())
+        return Snapshot(
+            dict(self.cells),
+            tuple(self.columns),
+            colours=self.colours.copy(),
+            heights=dict(self.heights),
+        )
 
     def add_pane(self, pane: Pane) -> None:
         """Put a shaded pane on the page: a second pane on the right, a third under it, a fourth
@@ -599,17 +613,52 @@ class Spreadsheet:
     def width(self, column: int) -> int:
         return self.widths.get(column, DEFAULT_WIDTH)
 
-    def set_window(self, rows: int, columns: int) -> None:
-        """The view's size in data rows and columns. The cursor is kept on show if it was: a
-        sheet scrolled away from its cursor stays where it was scrolled to. (A finger dragged
-        across the sheet changes how many columns fit, by the part column at the edge, and the
-        sheet jumped back to its cursor: it could not be scrolled sideways by touch. Simon,
-        Pixel 6, 2026-11-30.)"""
+    def height(self, row: int) -> int:
+        return self.heights.get(row, DEFAULT_HEIGHT)
+
+    def rows_fitting(self, room: float) -> int:
+        """How many whole rows, from the top one, fit in `room` (at least one)."""
+        found = 0
+        for row in range(self.top, ROWS + 1):
+            room -= self.height(row)
+            if room < -ROUNDING:
+                break
+            found += 1
+        return max(found, 1)
+
+    def _top_showing(self, row: int) -> int:
+        """The first row on show when `row` is the last whole one."""
+        top, room = row, self.room - self.height(row)
+        while top > 1 and (room := room - self.height(top - 1)) >= -ROUNDING:
+            top -= 1
+        return top
+
+    def _set_heights(self, heights: dict[int, int]) -> None:
+        self.heights = heights
+        self.rows_shown = self.rows_fitting(self.room)
+
+    def _shift_heights(self, row: int, by: Literal[1, -1]) -> None:
+        """A row was put in (`by` 1) or taken out (-1): the ones below keep their heights."""
+        self._set_heights(
+            {
+                (at + by if at >= row else at): height
+                for at, height in self.heights.items()
+                if not (by < 0 and at == row) and at + by <= ROWS
+            }
+        )
+
+    def set_window(self, rows: int, columns: int, room: float | None = None) -> None:
+        """The view's size in data rows and columns, and the height it has for the rows. The
+        cursor is kept on show if it was: a sheet scrolled away from its cursor stays where it
+        was scrolled to. (A finger dragged across the sheet changes how many columns fit, by the
+        part column at the edge, and the sheet jumped back to its cursor: it could not be
+        scrolled sideways by touch. Simon, Pixel 6, 2026-11-30.)"""
         column, row = self.cursor
         on_show = self.left <= column < self.left + self.columns_shown and (
             row < 1 or self.top <= row < self.top + self.rows_shown
         )
         self.rows_shown, self.columns_shown = max(rows, 1), max(columns, 1)
+        self.room = room if room is not None else float(self.rows_shown * DEFAULT_HEIGHT)
         if on_show:
             self._follow()
 
@@ -685,6 +734,8 @@ class Spreadsheet:
                 enabled = graph
             elif item.action == "sheet" and item.arg == "insert_cell" and in_results:
                 enabled = False  # grey in a results column (run 6, R6-C8)
+            elif item.action == "sheet" and item.arg == "resize_row":
+                enabled = self.cursor[1] >= 1 and kind in ("cell", "row")
             elif item.action == "sheet_ref_mode":
                 enabled = self._formula_editing() and not (self.editor and self.editor.in_string)
             elif menu and key in MENU_ENABLED_FOR and item is not root:
@@ -785,6 +836,7 @@ class Spreadsheet:
             self._text_selection(),
             fills,
             inks,
+            {row: self.heights[row] for row in rows if row in self.heights},
         )
 
     def _marker(self) -> tuple[int, int, int, int] | None:
@@ -879,8 +931,8 @@ class Spreadsheet:
             "select_left": lambda _: self.move(-1, 0, extend=True),
             "select_right": lambda _: self.move(1, 0, extend=True),
             "select_cells": self._select_cells,
-            "page_up": lambda _: self.move(0, -(self.rows_shown - 1)),
-            "page_down": lambda _: self.move(0, self.rows_shown - 1),
+            "page_up": lambda _: self.move(0, -max(self.rows_shown - 1, 1)),
+            "page_down": lambda _: self.move(0, max(self.rows_shown - 1, 1)),
             "first_line": lambda _: self.go((self.cursor[0], 1)),
             "last_line": lambda _: self.go((self.cursor[0], max(self.last_row(self.cursor[0]), 1))),
             "home_key": lambda _: self.go((0, self.cursor[1])),
@@ -1014,7 +1066,8 @@ class Spreadsheet:
             if row < self.top:
                 self.top = row
             elif row >= self.top + self.rows_shown:
-                self.top = row - self.rows_shown + 1
+                self.top = self._top_showing(row)
+            self.rows_shown = self.rows_fitting(self.room)
         if column < self.left:
             self.left = column
         elif column >= self.left + self.columns_shown:
@@ -1072,7 +1125,8 @@ class Spreadsheet:
     def drag(self, arg: str) -> None:
         """A drag across the grid scrolls it by `columns,rows` (touch: a one-finger drag)."""
         columns, rows = (int(part) for part in arg.split(","))
-        self.top = min(max(self.top + rows, 1), ROWS - self.rows_shown + 1)
+        self.top = min(max(self.top + rows, 1), self._top_showing(ROWS))
+        self.rows_shown = self.rows_fitting(self.room)
         self.left = min(max(self.left + columns, 0), COLUMNS - self.columns_shown)
 
     def _formula_editing(self) -> bool:
@@ -1578,6 +1632,7 @@ class Spreadsheet:
 
     def _sendback(self, snapshot: Snapshot) -> None:
         self.colours = snapshot.colours.copy()
+        self._set_heights(dict(snapshot.heights))
         op = self._restore_of(snapshot)
         self.last = op
         self.link.send(op)
@@ -1621,8 +1676,9 @@ class Spreadsheet:
         elif name == "move_column":
             self.mode = "move"
             self._move_to = column
-        elif name == "resize":
-            self.mode = "resize"
+        elif name == "resize" or (name == "resize_row" and row >= 1):
+            self.mode = "resize" if name == "resize" else "resize_row"
+            self._resized = False
         elif name in ("maximize", "minimize"):
             self.widths[column] = WIDE if name == "maximize" else NARROW
         elif name == "colour":
@@ -1668,6 +1724,8 @@ class Spreadsheet:
             verb, what = name.split("_")
             self._send(verb, what=what, column=column, row=max(row, 1))
             self.colours.shift(what, column, max(row, 1), 1 if verb == "insert" else -1)
+            if what == "row":
+                self._shift_heights(max(row, 1), 1 if verb == "insert" else -1)
         elif name == "insert_cell" and (
             column in self.results_columns() or self.selection() is not None
         ):
@@ -2128,6 +2186,23 @@ class Spreadsheet:
                 self.widths[column] = min(max(self.width(column) + step, MIN_WIDTH), MAX_WIDTH)
             elif action in ("enter", "select"):
                 self.mode = None
+        elif self.mode == "resize_row":
+            self._row_resize_key(action)
+
+    def _row_resize_key(self, action: str) -> None:
+        """Resize row height: Up and Down, then Enter. One undo step."""
+        row = self.cursor[1]
+        if action in ("up", "down"):
+            step = HEIGHT_STEP if action == "down" else -HEIGHT_STEP
+            height = min(max(self.height(row) + step, DEFAULT_HEIGHT), MAX_HEIGHT)
+            if height != self.height(row) and not self._resized:
+                self._remember()
+                self._resized = True
+            kept = {at: h for at, h in self.heights.items() if at != row}
+            self._set_heights(kept | ({row: height} if height != DEFAULT_HEIGHT else {}))
+            self._follow()
+        elif action in ("enter", "select"):
+            self.mode = None
 
     def _finish_fill(self) -> None:
         """Fill (check 6, E6): from the cell or block chosen first to the range the arrows
@@ -2246,6 +2321,8 @@ def dump(sheet: Spreadsheet) -> dict[str, Any]:
         "columns": columns,
         "widths": {letter(c): w for c, w in sorted(sheet.widths.items())},
     }
+    if sheet.heights:
+        data["heights"] = {str(row): height for row, height in sorted(sheet.heights.items())}
     # a file opened and saved with the sheet not yet looked at still has its old plots waiting
     waiting = [{"kind": "statistics", **dump_statistics(plot)} for plot, _ in sheet.plots]
     if sheet.panes or waiting:
@@ -2341,6 +2418,11 @@ def load(sheet: Spreadsheet, data: dict[str, Any]) -> Spreadsheet:
     sheet.widths = {
         refs.column_index(name): min(max(int(w), MIN_WIDTH), MAX_WIDTH)
         for name, w in data.get("widths", {}).items()
+    }
+    sheet.heights = {
+        int(row): min(max(int(height), DEFAULT_HEIGHT), MAX_HEIGHT)
+        for row, height in data.get("heights", {}).items()
+        if 1 <= int(row) <= ROWS
     }
     sheet.colours = SheetColours.load(data.get("colours"))
     panes = data.get("panes", [])

@@ -14,6 +14,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Literal
 
 from cassim.core.results import Kept, Question, Result
+from cassim.core.settings import variable_key
 from cassim.device.clipboard import Clipboard
 from cassim.device.editor import (
     COMMENT,
@@ -31,7 +32,9 @@ from cassim.device.editor import Row as EditorRow
 from cassim.device.editor_ast import result_row, row_from_text
 from cassim.device.engine import RemoteSession, local_session
 from cassim.device.entry_session import EntryRules, EntrySession
+from cassim.device.program_trace import ProgramTrace
 from cassim.device.recall import full_selection
+from cassim.devices.nspire.pages.program import listing
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -50,6 +53,12 @@ _RECALL_MOVES = frozenset(
         "select_to_end", "word_left", "word_right",
     }
 )  # fmt: skip
+
+# The arrows and paging keys over a trace, as `ProgramTrace.move` names what they do
+_TRACE_KEYS = {
+    "right": "step", "down": "step", "left": "back", "up": "back", "home": "first",
+    "end": "last", "home_key": "first",
+}  # fmt: skip
 
 # `ans` as a word of its own, as the entry line spells it (`Ans`, typed `ans`)
 _ANS_WORD = re.compile(r"(?<![\w.])ans(?![\w(])", re.IGNORECASE)
@@ -83,6 +92,7 @@ class Pending:
     answers: tuple[str | None, ...] = ()  # to what its programs have asked (FR-PROG-001)
     opening: bool = False  # from a file being opened: no program is run (`Session.reopen`)
     kept: Kept | None = None  # and what its program had left
+    traced: bool = False  # each statement its programs run is recorded (FR-PROG-003)
 
 
 class Calculator:
@@ -96,7 +106,7 @@ class Calculator:
         # evaluations, Clear History and deleted pairs; an operator typed first gets `Ans`.
         self.entry: EntrySession[tuple[Entry, ...]] = EntrySession(
             self.clipboard,
-            EntryRules(ans_prefix=True, nspire=True),
+            EntryRules(ans_prefix=True, nspire=True, multiline=True),
             keep=lambda: tuple(self.history),
             restore=self._restore_history,
             on_key=self._unpick,
@@ -115,6 +125,8 @@ class Calculator:
         # What a program of an entry asks (`Request`), and that entry (FR-PROG-001)
         self.question: Question | None = None
         self._asking: Pending | None = None
+        self.trace: ProgramTrace | None = None  # a traced entry's run, shown over the page
+        self._draft: EditorRow = []  # what was being typed when a call was traced
         # While the page is loaded from a file, and what the entry's program had left
         self.opening = False
         self.kept: Kept | None = None
@@ -138,12 +150,69 @@ class Calculator:
         if self.error is not None:
             self.error, self.error_title = None, "Error"
             return
+        if self.trace is not None and self._trace_key(self.trace, binding):
+            return
         own = self._own.get(binding.action)
         if own is not None and own(binding.arg):
             return
         if not self.entry.perform(binding):
             msg = f"unknown action {binding.action!r}"
             raise ValueError(msg)
+
+    def traces(self, binding: Binding) -> bool:
+        """Whether `binding` steps through, or closes, the trace on show."""
+        action = binding.action
+        runs = binding.arg.startswith("run:")
+        return action in _TRACE_KEYS or action == "escape" or (action == "trace" and not runs)
+
+    def _trace_key(self, trace: ProgramTrace, binding: Binding) -> bool:
+        """A key while a trace is shown: the arrows step, Enter steps or goes into a call, Esc
+        comes back out. Any other key closes it and does what it does on the page."""
+        action = binding.action
+        if action == "trace" and not binding.arg.startswith("run:"):
+            if not trace.move(binding.arg):
+                self.trace = None  # `close`
+        elif action in _TRACE_KEYS:
+            trace.move(_TRACE_KEYS[action])
+        elif action == "enter":
+            trace.enter()
+        elif action == "escape":
+            if not trace.move("out"):
+                self.trace = None
+        else:
+            self.trace = None
+            return False
+        return True
+
+    def _run_traced(self, argument: str) -> bool:
+        """`run:f(3)`: the entry, in place of what is on the entry line, with its run traced."""
+        verb, _, line = argument.partition(":")
+        if verb == "run":
+            self.recall = None
+            self._draft = []
+            if not self.editor.is_empty and self.editor.linear() != line:
+                self.entry.remember()  # undo has it, should the call not run
+                self._draft = copy.deepcopy(self.editor.root)
+            self.editor.clear()
+            self.editor.insert_linear(line)
+            self._enter(approximate=False, traced=True)
+        return True
+
+    def _restore_draft(self) -> None:
+        """After a traced call, the entry line has again what was being typed there. A call that
+        could not be read is still on the line, to be mended: then only undo has the draft."""
+        if self._draft and self.editor.is_empty:
+            self.editor.root = self._draft
+            self.editor.path, self.editor.pos = [], len(self._draft)
+        self._draft = []
+
+    @property
+    def to_trace(self) -> str:
+        """The entry the Trace dialog starts with: the one being typed, else the last one; not
+        a definition, which runs nothing."""
+        last = linear_text(list(self.history[-1].source)) if self.history else ""
+        found = self.editor.linear() or last
+        return found if "(" in found and ":=" not in found and "\n" not in found else ""
 
     def handles(self, action: str) -> bool:
         """Whether `action` is one the Calculator page knows."""
@@ -169,6 +238,7 @@ class Calculator:
                 "up": lambda _: _done(self._vertical(up=True)),
                 "down": lambda _: _done(self._vertical(up=False)),
                 "enter": lambda _: _done(self._enter(approximate=False)),
+                "trace": self._run_traced,
                 "approximate": lambda _: _done(self._enter(approximate=True)),
                 "answer": lambda arg: _done(self.answer(arg)),
                 "undo": lambda _: _done(self._step(undo=True)),
@@ -403,7 +473,7 @@ class Calculator:
         if near is not None:  # the cursor shows where the click was
             self._recalled.pos = position_near(self._recalled.root, near)
 
-    def _enter(self, *, approximate: bool) -> None:
+    def _enter(self, *, approximate: bool, traced: bool = False) -> None:
         if self.recall is not None:
             # What is selected in the picked row comes down to the entry line, else the whole row;
             # fractions and powers stay templates, and a result's numbers come at full precision
@@ -437,7 +507,7 @@ class Calculator:
         if refused is not None:  # a dialog, and the entry stays on the entry line to be mended
             self.error = refused
             return
-        entry = Pending(text, approximate, opening=self.opening, kept=self.kept)
+        entry = Pending(text, approximate, opening=self.opening, kept=self.kept, traced=traced)
         if getattr(self.session, "deferred", False):
             self.pending = entry
             return
@@ -449,7 +519,9 @@ class Calculator:
         if entry.opening and not isinstance(self.session, RemoteSession):
             result = self.session.reopen(text, approximate=approximate, kept=entry.kept)
         else:
-            result = self.session.eval(text, approximate=approximate, answers=entry.answers)
+            result = self.session.eval(
+                text, approximate=approximate, answers=entry.answers, traced=entry.traced
+            )
         self.take(result, entry)
 
     def take(self, result: Result, entry: Pending) -> None:
@@ -459,8 +531,23 @@ class Calculator:
         if result.asks is None:
             self.question = self._asking = None
             self.finish(result, entry.text, entry.approximate)
+            if entry.traced:
+                self._restore_draft()
+                self._show_trace(result, entry.text)
             return
         self.question, self._asking = result.asks, entry
+
+    def _show_trace(self, result: Result, entry: str) -> None:
+        if result.trace is not None and result.trace.steps:
+            self.trace = ProgramTrace(result.trace, entry, self._listing_of)
+        elif self.error is None:
+            self.error = "This entry runs no function or program written with Func or Prgm"
+            self.error_title = "Trace"
+
+    def _listing_of(self, name: str) -> str:
+        key = variable_key(self.session.settings, name)
+        rows = self.session.variables()
+        return next((listing(row.source) for row in rows if row.name == key and row.source), "")
 
     def answer(self, text: str | None) -> None:
         """What the person typed in a program's dialog; None if it was cancelled."""

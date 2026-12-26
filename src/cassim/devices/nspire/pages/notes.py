@@ -3,7 +3,8 @@ FR-NOTE-001).
 
 As the emulator showed it (`docs/testing/emulator-notes-results.md`, check 6 run 5): a page of
 text with the cursor at the top; ctrl+M (Menu > 3 Insert > 1 Math Box) puts in a Math Box, and
-Enter in one shows `2+3 ▶ 5` and opens a new empty box below it; Esc on an empty box removes it.
+Enter in one shows `2+3 ▶ 5` and opens a new empty box below it; Esc on an empty box removes it,
+and what is typed next is text on the same line, after the answer (`beside`).
 A box uses the Problem's variables, and shows their present values when the page is shown again.
 
 The page is a list of blocks, each typed in a text box of the view, which reports its text and
@@ -74,10 +75,24 @@ class Notes:
     @property
     def text(self) -> str:
         """The page as plain text: each Math Box with its result."""
-        return "".join(
-            f"{block.text} {ARROW} {block.result}\n" if block.math else block.text
-            for block in self.blocks
-        )
+        parts: list[str] = []
+        for index, block in enumerate(self.blocks):
+            if block.math:
+                end = " " if self.beside(index + 1) and self.blocks[index + 1].text else "\n"
+                parts.append(f"{block.text} {ARROW} {block.result}{end}")
+            else:
+                more = index + 1 < len(self.blocks) and (
+                    not self.blocks[index + 1].math or self.beside(index)
+                )
+                parts.append(block.text + ("\n" if more and block.text else ""))
+        return "".join(parts)
+
+    def beside(self, index: int) -> bool:
+        """Whether block `index` is text on the same line as the Math Box before it (N2)."""
+        if not 0 < index < len(self.blocks):
+            return False
+        block = self.blocks[index]
+        return self.blocks[index - 1].math and not block.math and "\n" not in block.text
 
     @property
     def block(self) -> Block:
@@ -97,8 +112,24 @@ class Notes:
         if not index.isdigit() or int(index) >= len(self.blocks):
             return
         self.current = int(index)
+        was, beside = self.block.text, self.beside(self.current)
         self.block.text = text[:MAX_LENGTH]
         self._clamp()
+        if beside and "\n" in self.block.text:
+            self._new_line(was)
+
+    def _new_line(self, was: str) -> None:
+        """Enter in the text beside a Math Box: what follows goes below, at the page's edge. The
+        cursor is found from what `was` there, for the box may not have reported it yet."""
+        text = self.block.text
+        same = 0
+        while same < min(len(was), len(text)) and was[-1 - same] == text[-1 - same]:
+            same += 1
+        self.block.text, _, below = text.partition("\n")
+        self.current += 1
+        self.blocks.insert(self.current, Block(below, id=self._take_id()))
+        self.start = self.end = max(len(below) - same, 0)
+        self.pushed = True
 
     def caret(self, argument: str) -> None:
         """`index:start,end`: block `index`'s cursor or selection."""
@@ -123,16 +154,58 @@ class Notes:
     def _replace(self, new: str) -> None:
         """Put `new` in place of the selection, the cursor after it."""
         self._clamp()
-        block = self.block
-        block.text = (block.text[: self.start] + new + block.text[self.end :])[:MAX_LENGTH]
+        block, beside = self.block, self.beside(self.current)
+        if block.math:
+            new = new.strip("\n").replace("\n", ":")  # one line: `:` ends a statement there
+        was = block.text
+        block.text = (was[: self.start] + new + was[self.end :])[:MAX_LENGTH]
         self.start = self.end = min(self.start + len(new), len(block.text))
         self.pushed = True
+        if beside and "\n" in block.text:
+            self._new_line(was)
+
+    def selection(self) -> str:
+        self._clamp()
+        return self.block.text[self.start : self.end]
+
+    def _join(self) -> bool:
+        """Backspace at the start of text below other text: one block again. Beside a Math Box
+        there is one line, so only the first line goes up there."""
+        before = self.blocks[self.current - 1] if self.current else None
+        if before is None or before.math or self.block.math or self.start or self.end:
+            return False
+        at = len(before.text)
+        going, more, rest = self.block.text, "", ""
+        if self.beside(self.current - 1):
+            going, more, rest = going.partition("\n")
+        before.text = (before.text + going)[:MAX_LENGTH]
+        if more:
+            self.block.text = rest
+        else:
+            del self.blocks[self.current]
+        self.current, self.start, self.end, self.pushed = self.current - 1, at, at, True
+        return True
+
+    def _erase(self, *, back: bool) -> None:
+        if back and self._join():
+            return
+        if self.start == self.end:
+            if back:
+                self.start = max(self.start - 1, 0)
+            else:
+                self.end = min(self.end + 1, len(self.block.text))
+        self._replace("")
+
+    def takes(self, binding: Binding) -> bool:
+        """A key the page must do itself although a text box has the keyboard: the box knows
+        nothing of the block before it."""
+        return binding.action == "backspace" and self._join()
 
     def insert_math_box(self) -> None:
-        """ctrl+M: a new empty Math Box after the block with the cursor, which then has it."""
-        box = Block(math=True, id=self._take_id())
-        self.blocks.insert(self.current + 1, box)
-        self.current, self.start, self.end, self.pushed = self.current + 1, 0, 0, True
+        """ctrl+M: a new empty Math Box after the line with the cursor, which then has it."""
+        at = self.current + (2 if self.beside(self.current + 1) else 1)
+        self.blocks.insert(at, Block(math=True, id=self._take_id()))
+        self.current, self.start, self.end, self.pushed = at, 0, 0, True
 
     def evaluate(self, *, approximate: bool = False, replace: bool = False) -> bool:
         """Enter in a Math Box: its text worked out in the Problem, and a new empty box after
@@ -196,15 +269,29 @@ class Notes:
             )
 
     def escape(self) -> bool:
-        """Esc on an empty Math Box takes it away (N2); the cursor goes to the block before."""
+        """Esc on an empty Math Box takes it away (N2). The cursor goes to the text before it, or
+        after the answer of the Math Box before it, for text on the same line."""
         block = self.block
         if not block.math or block.text or len(self.blocks) == 1:
             return False
         del self.blocks[self.current]
-        self.current = max(self.current - 1, 0)
-        self.start = self.end = len(self.block.text)
         self.pushed = True
+        if self.current and self.blocks[self.current - 1].math:
+            if not self.beside(self.current):
+                self.blocks.insert(self.current, Block(id=self._take_id()))
+            self.start = self.end = 0
+        else:
+            self.current = max(self.current - 1, 0)
+            self.start = self.end = len(self.block.text)
         return True
+
+    def point(self, argument: str) -> None:
+        """A right-click on block `index`, which then has the cursor (at its end if it did not
+        have it), or below the last one (`-1`)."""
+        index = int(argument) if argument.isdigit() else len(self.blocks) - 1
+        if argument and index != self.current and index < len(self.blocks):
+            self.current = index
+            self.start = self.end = len(self.block.text)
 
     def perform(self, binding: Binding) -> bool:
         """A key from the on-screen keypad. False if the page has nothing to do with it."""
@@ -220,12 +307,7 @@ class Notes:
         elif action == "escape":
             self.escape()
         elif action in ("backspace", "delete"):
-            if self.start == self.end:
-                if action == "backspace":
-                    self.start = max(self.start - 1, 0)
-                else:
-                    self.end = min(self.end + 1, len(self.block.text))
-            self._replace("")
+            self._erase(back=action == "backspace")
         elif action in ("left", "right"):
             step = -1 if action == "left" else 1
             at = (self.start if step < 0 else self.end) + (step if self.start == self.end else 0)

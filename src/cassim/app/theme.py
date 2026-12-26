@@ -84,6 +84,7 @@ class Theme:
     # The code editor's colours for each kind of word (`cassim.runtime.pseudocode.colouring`),
     # on the page and on the trace's line band; plain text is `panel_text`
     code_keyword: str = "#ff8fd0"
+    code_definition: str = "#ffb86c"  # TI-Basic: what makes a function (Func, Local)
     code_function: str = "#50fa7b"
     code_number: str = "#c9a6ff"
     code_string: str = "#f1fa8c"
@@ -135,6 +136,7 @@ LIGHT = replace(
     # at least 8.5:1 on the page, comments 7:1, so the code reads as firmly as plain text
     # beside it (Simon, 2026-12-20: they were 5.5 to 7:1)
     code_keyword="#741e79",
+    code_definition="#841a1a",
     code_function="#154388",
     code_number="#693900",
     code_string="#134f23",

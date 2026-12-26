@@ -26,7 +26,14 @@ from cassim.device.keys import Action
 from cassim.device.math_layout import lines
 from cassim.devices.nspire.pages.sheet_colours import PALETTE
 from cassim.devices.nspire.pages.spreadsheet import DEFAULT_WIDTH, Dialog, Spreadsheet
-from cassim.devices.nspire.sheet_scene import ROW, cell_at, context_regions, fit, sheet_scene
+from cassim.devices.nspire.sheet_scene import (
+    ROW,
+    cell_at,
+    context_regions,
+    fit,
+    rows_room,
+    sheet_scene,
+)
 from cassim.graph.scene import Layer
 
 BAR = 22  # the bar under the grid, in the handheld's pixels
@@ -115,8 +122,9 @@ class SheetView:
             bar_height = min(max(bar_height, wanted), max(bar_height, height - ROW * scale))
         grid_height = max(height - bar_height, ROW * scale)
         rows, columns = fit(width, grid_height, sheet, scale)
-        if (rows, columns) != (sheet.rows_shown, sheet.columns_shown):
-            sheet.set_window(rows, columns)
+        room = rows_room(grid_height, scale)
+        if (rows, columns, room) != (sheet.rows_shown, sheet.columns_shown, sheet.room):
+            sheet.set_window(rows, columns, room)
             sheet.update()  # the window grew: ask for the cells now on show
         screen = sheet.screen()
         scene = sheet_scene(screen, scale, width, grid_height)

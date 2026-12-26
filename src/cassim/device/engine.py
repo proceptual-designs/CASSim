@@ -19,13 +19,14 @@ where it enters the engine (PLAN.md section 12, A1).
 from __future__ import annotations
 
 import re
-from dataclasses import asdict
+from dataclasses import asdict, fields
 from typing import TYPE_CHECKING, Literal, NotRequired, Protocol, TypedDict, cast
 
 from cassim.core.builtin_names import is_builtin
 from cassim.core.dialect import Dialect, default_dialect
 from cassim.core.results import Kept, Result, VariableInfo
 from cassim.core.settings import Settings, updated, variable_key
+from cassim.core.tracing import Trace, TraceStep
 from cassim.core.values import Expr
 
 if TYPE_CHECKING:
@@ -73,6 +74,7 @@ class EvalOp(TypedDict):
     line: str
     approximate: bool
     answers: NotRequired[list[str | None]]  # for a program's dialogs (`Session.eval`)
+    traced: NotRequired[bool]  # and each statement its programs run (FR-PROG-003)
     opening: NotRequired[bool]  # an entry of a file being opened: runs no program
     kept: NotRequired[KeptPayload]  # and what its program had left (`Session.reopen`)
     keep_ans: NotRequired[bool]  # leave Ans as it was (a Stat Editor cell: Cauchy's Statistics)
@@ -257,6 +259,14 @@ class ResultPayload(TypedDict):
     printed: list[str]
     asks: QuestionPayload | None
     ran: list[list[str]] | None  # `Result.ran`
+    trace: NotRequired[TracePayload]  # only for an entry that was traced
+
+
+class TracePayload(TypedDict):
+    """`tracing.Trace` as JSON: each step's fields in order."""
+
+    steps: list[list[object]]
+    cut: bool
 
 
 class QuestionPayload(TypedDict):
@@ -366,6 +376,8 @@ def _check_eval_op(raw: dict[str, object]) -> EvalOp:
         checked["answers"] = [
             None if answer is None else _text(answer, "an answer") for answer in answers
         ]
+    if raw.get("traced") is True:
+        checked["traced"] = True
     if raw.get("opening") is True:
         checked["opening"] = True
         if raw.get("kept") is not None:
@@ -548,7 +560,10 @@ def check_reply(raw: object) -> Reply:
             msg = f"not a variable row: {row!r}"
             raise EngineError(msg)
     result = raw["result"]
-    if result is not None and set(result) != set(ResultPayload.__annotations__):
+    wanted = set(ResultPayload.__annotations__)
+    if result is not None and not (
+        set(result) | {"trace"} == wanted and _is_trace(result.get("trace"))
+    ):
         msg = f"not a result: {result!r}"
         raise EngineError(msg)
     checked: Reply = {
@@ -583,10 +598,11 @@ def check_reply(raw: object) -> Reply:
         graph_calcs = raw["graph_calcs"]
         if not isinstance(graph_calcs, list) or not all(
             isinstance(item, dict)
-            and set(item) in ({"index", "text"}, {"index", "text", "error"})
+            and {"index", "text"} <= set(item) <= set(GraphCalcReply.__annotations__)
             and isinstance(item["index"], int)
             and (item["text"] is None or isinstance(item["text"], str))
             and isinstance(item.get("error", ""), str)  # a text that did not work out (review)
+            and isinstance(item.get("stored", False), bool)
             for item in graph_calcs
         ):
             msg = f"not graph calculate replies: {str(graph_calcs)[:80]}"
@@ -605,12 +621,15 @@ def eval_op(
     approximate: bool,
     keep_ans: bool = False,
     answers: Sequence[str | None] | None = None,
+    traced: bool = False,
 ) -> EvalOp:
     """Evaluate `line`; with `keep_ans`, Ans stays as it was (a store from another app). With
     `answers`, its programs may ask (`Session.eval`)."""
     op: EvalOp = {"op": "eval", "line": line, "approximate": approximate}
     if answers is not None:
         op["answers"] = list(answers)
+    if traced:
+        op["traced"] = True
     if keep_ans:
         op["keep_ans"] = True
     return op
@@ -804,12 +823,41 @@ def _evaluated(session: Session, op: EvalOp) -> Result:
         return session.reopen(
             line, approximate=approximate, kept=None if kept is None else kept_from(kept)
         )
-    return session.eval(line, approximate=approximate, answers=op.get("answers"))
+    traced = op.get("traced", False)
+    return session.eval(line, approximate=approximate, answers=op.get("answers"), traced=traced)
+
+
+def trace_payload(trace: Trace) -> TracePayload:
+    steps = [[getattr(step, each.name) for each in fields(TraceStep)] for step in trace.steps]
+    return {"steps": steps, "cut": trace.cut}
+
+
+def _is_trace(raw: object) -> bool:
+    """None, or steps of as many fields as `trace_from` reads."""
+    if raw is None:
+        return True
+    steps = raw.get("steps") if isinstance(raw, dict) else None
+    return isinstance(steps, list) and all(
+        isinstance(step, list) and len(step) == len(fields(TraceStep)) for step in steps
+    )
+
+
+def trace_from(raw: TracePayload | None) -> Trace | None:
+    """A trace that came from the engine: its pairs arrive as lists."""
+    if raw is None:
+        return None
+    found: list[TraceStep] = []
+    for call, at, kind, function, changes, test, holds, note, returned in raw["steps"]:
+        pairs = tuple((str(name), str(value)) for name, value in cast("list[list[str]]", changes))
+        numbers = cast("int", call), cast("int", at)
+        words = str(kind), str(function), pairs, str(test), bool(holds), str(note), str(returned)
+        found.append(TraceStep(*numbers, *words))
+    return Trace(tuple(found), raw["cut"])
 
 
 def _result_payload(done: Result) -> ResultPayload:
     asks = done.asks
-    return {
+    payload: ResultPayload = {
         "text": done.text,
         "latex": done.latex,
         "error": done.error,
@@ -823,6 +871,9 @@ def _result_payload(done: Result) -> ResultPayload:
         else {"prompt": asks.prompt, "wants_answer": asks.wants_answer},
         "ran": None if done.ran is None else [list(each) for each in done.ran],
     }
+    if done.trace is not None:
+        payload["trace"] = trace_payload(done.trace)
+    return payload
 
 
 class EngineCore:
@@ -1075,6 +1126,7 @@ class RemoteSession:
         *,
         approximate: bool = False,
         answers: Sequence[str | None] | None = None,
+        traced: bool = False,
     ) -> Result:
         msg = "a RemoteSession evaluates through the app's Runner, not synchronously"
         raise NotImplementedError(msg)

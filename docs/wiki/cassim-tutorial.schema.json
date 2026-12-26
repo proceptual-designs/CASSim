@@ -31,7 +31,7 @@
         "title": {"$ref": "#/$defs/short"},
         "topic": {
           "description": "The topic the Tutorials box lists the lesson under. Without one, CASSim reads 'category', then a title written 'Topic: Title', else Other.",
-          "enum": ["Getting started", "Number", "Algebra", "Functions and graphs", "Trigonometry", "Calculus", "Complex numbers", "Matrices and vectors", "Sequences", "Finance", "Probability", "Statistics", "Other"]
+          "enum": ["Getting started", "Number", "Algebra", "Functions and graphs", "Programs", "Trigonometry", "Calculus", "Complex numbers", "Matrices and vectors", "Sequences", "Finance", "Probability", "Statistics", "Other"]
         },
         "category": {
           "description": "Older files' name for a lesson's group, read as a topic when 'topic' is left out.",

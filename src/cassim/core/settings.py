@@ -71,6 +71,13 @@ class Base(StrEnum):
     BINARY = "binary"
 
 
+class UnitSystem(StrEnum):
+    """The units a quantity is shown in: metres and kilograms, or feet and pounds."""
+
+    SI = "si"
+    US = "us"
+
+
 class Logic(StrEnum):
     """How a result joins conditions: the words `and`, `or` (as the handheld) or `∧`, `∨`."""
 
@@ -94,6 +101,7 @@ class Settings:
     logic: Logic = Logic.WORDS
     vector: VectorFormat = VectorFormat.RECTANGULAR
     base: Base = Base.DECIMAL
+    unit_system: UnitSystem = UnitSystem.SI
 
 
 PRESETS = {
@@ -134,6 +142,7 @@ def updated(settings: Settings, changes: dict[str, str]) -> Settings:
         logic=Logic(changes.get("logic", settings.logic)),
         vector=VectorFormat(changes.get("vector", settings.vector)),
         base=Base(changes.get("base", settings.base)),
+        unit_system=UnitSystem(changes.get("unit_system", settings.unit_system)),
     )
 
 

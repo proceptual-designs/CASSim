@@ -234,6 +234,7 @@ TOPICS = (
     "Number",
     "Algebra",
     "Functions and graphs",
+    "Programs",
     "Trigonometry",
     "Calculus",
     "Complex numbers",

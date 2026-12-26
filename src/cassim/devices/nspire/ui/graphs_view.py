@@ -29,10 +29,11 @@ from cassim.devices.nspire.pages import (
     graph_curves,
     graph_drag,
     graph_pick,
+    graph_slider_edit,
     graph_sliders,
     graph_tools,
 )
-from cassim.devices.nspire.pages.graph_curves import DIFFEQ, SEQUENCE
+from cassim.devices.nspire.pages.graph_curves import CUSTOM, DIFFEQ, SEQUENCE
 from cassim.devices.nspire.pages.graphs import (
     AXIS_ORIGIN_GAP,
     AXIS_REACH,
@@ -62,6 +63,7 @@ def graph_colours(theme: Theme) -> dict[str, str]:
     """The scene's colour names for a Graphs page: TI's black is the screen text."""
     colours = {**scene_colours(theme), "paper": theme.screen}
     colours.update((name, getattr(theme, name)) for name in FUNCTION_COLOURS if name != "ink")
+    colours.update(graph_cyan=theme.graph_cyan, graph_yellow=theme.graph_yellow)
     return colours
 
 
@@ -83,6 +85,8 @@ TOUCH_AXIS_GAP = 24.0  # round the origin a drag stays a pan
 FINGER = graph_pick.FINGER
 _LINE = 1.35  # a line of text, in its font size
 _TRACK = 48.0  # a Flet slider's height
+_SLIDER_LENGTH = 150.0  # a slider's track; a vertical one's is at most this share of the plot
+_SLIDER_SHARE = 0.55
 # The handle of each kind of thing a drag moves (`graph_pick` kind to the `graphs` verb)
 _HANDLE = {
     graph_pick.POINT: "drag_point",
@@ -558,14 +562,19 @@ class GraphsView:
         sliders = [self._slider(slider, kept) for slider in graphs.sliders]
         self._stack.controls = [self._isolated, *outer, *sliders, *opener, *region]
 
-    def _slider(self, slider: graph_sliders.Slider, kept: dict[str, _SliderControls]) -> ft.Control:
+    def _slider(  # noqa: PLR0915
+        self, slider: graph_sliders.Slider, kept: dict[str, _SliderControls]
+    ) -> ft.Control:
         """A slider over the plot where it was put, fixed while the plot pans (graphs3 D16): a
-        box with `a =1.`, its track, and the ends under it; minimized, one line with `<` and `>`
+        box with `a =1.`, its track, and the ends by it; minimized, one line with `<` and `>`
         buttons that step the value, then the name and value (emulator run 12, AE4). A drag on
         its name moves it; a right click or a long press opens its menu."""
         scale = self.scale()
         name = slider.variable
-        width = 150 * scale
+        width = self._slider_length(slider, scale)
+        focus = None if self._graphs is None else graph_slider_edit.focus(self._graphs)
+        if focus is not None and focus.variable != name:
+            focus = None
 
         def caption(value: float, *, unset: bool = False) -> str:
             shown = "_" if unset else graph_sliders.value_text(value, slider.digits)
@@ -578,6 +587,7 @@ class GraphsView:
             self._width,
             self._plot_height,
             self.theme,
+            None if focus is None else dataclasses.astuple(focus),
         )
         old = kept.get(name)
         if old is not None and old.shape == shape:  # only the value moved: the same controls
@@ -587,17 +597,30 @@ class GraphsView:
             self._sliders[name] = old
             return old.placed
 
+        typing = focus is not None and focus.part == graph_slider_edit.VALUE
+        shown = caption(slider.value, unset=slider.unset)
+        if focus is not None and typing:
+            shown = f"{name} ={focus.shown}" if slider.show_variable else focus.shown
         label = ft.Text(
-            caption(slider.value, unset=slider.unset), size=12 * scale, color=self.theme.screen_text
+            shown,
+            size=12 * scale,
+            color=self.theme.screen_text,
+            bgcolor=self.theme.selection if typing else None,
         )
         rows: list[ft.Control] = []
         box = ft.Container(
             ft.Column(rows, spacing=0, tight=True),
-            padding=ft.Padding.symmetric(horizontal=6 * scale, vertical=3 * scale),
+            # the selected slider has a thicker frame, in the room its padding gives up
+            padding=ft.Padding.symmetric(
+                horizontal=6 * scale - (focus is not None), vertical=3 * scale - (focus is not None)
+            ),
             bgcolor=self.theme.screen,
-            border=ft.Border.all(1, self.theme.screen_accent),
+            border=ft.Border.all(1 if focus is None else 2, self.theme.screen_accent),
             border_radius=4 * scale,
         )
+
+        def select(_: object = None) -> None:
+            self._act("graphs", f"slider_select:{name}:")
 
         def menu(_: object = None) -> None:
             self._act("context_menu", f"{graph_context.PREFIX}slider:{name}")
@@ -605,7 +628,14 @@ class GraphsView:
         # A finger held anywhere on the box, its thumb too, opens the slider's menu, not the
         # plot's: the plot's long press took a held thumb and then its move (Pixel 6, 2026-12-17)
         placed = ft.Container(
-            ft.GestureDetector(box, on_long_press_start=menu, on_secondary_tap_down=menu),
+            ft.GestureDetector(
+                box,
+                on_tap=select,
+                on_long_press_start=menu,
+                on_secondary_tap_down=menu,
+                # tells the page to leave a right click to CASSim's menu (`_CURSORS`)
+                mouse_cursor=ft.MouseCursor.CONTEXT_MENU,
+            ),
             left=0.0,
             top=0.0,
         )
@@ -624,6 +654,7 @@ class GraphsView:
 
         handle = ft.GestureDetector(
             label,
+            on_tap=lambda _: self._act("graphs", f"slider_select:{name}:value"),
             on_pan_update=move,
             on_pan_end=put,
             on_secondary_tap_down=menu,
@@ -654,41 +685,69 @@ class GraphsView:
                 thumb_color=None if slider.inside else self.theme.screen,
                 on_change=moving,
                 on_change_end=moved,
+                mouse_cursor=ft.MouseCursor.GRAB,  # and leaves a right click to CASSim's menu
                 label=f"{name} {{value}}",
             )
-            rows.append(track)
-            if slider.show_scale:
-                ends = (slider.minimum, slider.maximum)
-                rows.append(
-                    ft.Row(
-                        [
-                            ft.Text(
-                                graph_sliders.value_text(end, slider.digits),
-                                size=10 * scale,
-                                color=self.theme.screen_text,
-                            )
-                            for end in ends
-                        ],
-                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                        width=width,
-                    )
-                )
+            rows += self._slider_track(slider, track, scale, focus)
         placed.left = slider.place[0] * self._width
         placed.top = self._slider_top(slider, slider.place[0] * self._width, scale)
         self._sliders[name] = _SliderControls(shape, placed, label, track)
         return placed
 
+    def _slider_track(
+        self,
+        slider: graph_sliders.Slider,
+        track: ft.Slider,
+        scale: float,
+        focus: graph_slider_edit.SliderFocus | None = None,
+    ) -> list[ft.Control]:
+        """The track with its two ends under it, or beside it when it stands up. A tap on an
+        end opens it to be typed over."""
+
+        def end(part: str, value: float) -> ft.Control:
+            typing = focus is not None and focus.part == part
+            shown = graph_sliders.value_text(value, slider.digits)
+            return ft.GestureDetector(
+                ft.Text(
+                    focus.shown if focus is not None and typing else shown,
+                    size=10 * scale,
+                    color=self.theme.screen_text,
+                    bgcolor=self.theme.selection if typing else None,
+                ),
+                on_tap=lambda _: self._act("graphs", f"slider_select:{slider.variable}:{part}"),
+                mouse_cursor=ft.MouseCursor.CONTEXT_MENU,
+            )
+
+        length = self._slider_length(slider, scale)
+        parts = (("minimum", slider.minimum), ("maximum", slider.maximum))
+        ends = [end(*part) for part in parts] if slider.show_scale else []
+        apart = ft.MainAxisAlignment.SPACE_BETWEEN
+        if slider.vertical:  # stood on its left end, so the maximum is at the top
+            beside = ft.Column(ends[::-1], alignment=apart, height=length, spacing=0)
+            return [ft.Row([ft.RotatedBox(3, track), beside], spacing=0, tight=True)]
+        return [track, ft.Row(ends, alignment=apart, width=length)] if ends else [track]
+
+    def _slider_length(self, slider: graph_sliders.Slider, scale: float) -> float:
+        """How long a slider's track is: a vertical one's fits a short plot."""
+        length = _SLIDER_LENGTH * scale
+        return min(length, _SLIDER_SHARE * self._plot_height) if slider.vertical else length
+
     def _slider_top(self, slider: graph_sliders.Slider, left: float, scale: float) -> float:
         """Where a slider's box goes down the plot: where it was put, but clear of the » opener
         at the lower left, which on a phone's short plot drew over the box's `-5.` (Pixel 6,
-        2026-12-17). The box's height is reckoned from its rows, as it is not known here."""
+        2026-12-17), and a vertical one whole on the plot. The box's height is reckoned from
+        its rows, as it is not known here."""
         top = slider.place[1] * self._plot_height
         side = max(26 * scale, FINGER if self.touch() else 0.0)
-        if left > 2 + side:
-            return top
         text = 12 * scale * _LINE
         height = text + 6 * scale + 2
-        if not slider.minimized:
+        if slider.vertical and not slider.minimized:
+            height += self._slider_length(slider, scale)
+            if left > 2 + side:
+                return max(0.0, min(top, self._plot_height - height))
+        elif left > 2 + side:
+            return top
+        elif not slider.minimized:
             height += _TRACK + (10 * scale * _LINE if slider.show_scale else 0.0)
         return max(0.0, min(top, self._plot_height - side - 4 - height))
 
@@ -709,7 +768,7 @@ class GraphsView:
                 padding=ft.Padding.symmetric(horizontal=4 * scale),
             ),
             on_tap=lambda _: self._act("graphs", f"slider_step:{name}:{way}"),
-            mouse_cursor=ft.MouseCursor.CLICK,
+            mouse_cursor=ft.MouseCursor.CONTEXT_MENU,  # a right click is the slider's menu
         )
 
     def _region_cover(self) -> ft.Control:
@@ -1018,7 +1077,7 @@ class GraphsView:
         labels: list[ft.Control] = []
         drawn: set[str] = set()
         for entry in graphs.functions:
-            if not entry.visible or not entry.latex or entry.name in graphs.hidden_labels:
+            if not graphs.shown(entry) or not entry.latex or entry.name in graphs.hidden_labels:
                 continue  # hidden: deleted from its own menu, or Label off in the graph's
             live = graphs.held_label(graphs.functions.index(entry))  # held: shown as it goes
             point = self._label_start(graphs, entry, (live and live[1]) or entry.compiled)
@@ -1049,7 +1108,7 @@ class GraphsView:
             signs, up, tall = len(entry.expression) + 6, 1.6 * size, 1.7 * size
             if entry.kind == PARAMETRIC:  # a line for each part
                 signs, up, tall = max(map(len, entry.texts)) + 8, 3.1 * size, 3.2 * size
-            elif entry.kind == SCATTER:
+            elif entry.kind in (SCATTER, CUSTOM):
                 signs = sum(map(len, entry.texts)) + 3
             elif entry.kind == DIFFEQ:
                 signs = 5

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, replace
+from itertools import combinations
 from typing import TYPE_CHECKING, Any
 
 from cassim.device.wizard import Field, Wizard
@@ -23,6 +24,7 @@ from cassim.graph.sampling import Viewport
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from cassim.devices.nspire.pages.graph_analyze import AnalysisObject
     from cassim.devices.nspire.pages.graphs import FunctionEntry, Graphs
 
 WEIGHTS = ("Thin", "Medium", "Thick")
@@ -47,6 +49,27 @@ COLOURS = (
     ("graph_brown", "Brown"),
 )
 
+# Set conditions: what a color expression's value picks, 1 to 15 (run 8, R8-FU-3): blues, green,
+# brown, magenta, red, orange, yellow, white (the paper, so unseen), then greys to black
+CONDITION_COLOURS = (
+    "graph_blue",
+    "graph_blue",
+    "graph_cyan",
+    "graph_green",
+    "graph_brown",
+    "graph_magenta",
+    "graph_red",
+    "graph_orange",
+    "graph_yellow",
+    "paper",
+    "grid",
+    "grid",
+    "axis",
+    "axis",
+    "ink",
+)
+_CONDITIONS = ("show_when", "line_colour", "fill_colour")
+
 
 @dataclass
 class Attributes:
@@ -60,9 +83,15 @@ class Attributes:
     step: float | None = None  # None: the window's width over (points + 1)
     colour: str = ""  # a theme colour chosen from the graph's menu; empty: its number's
     pinned: bool = False  # the menu's Pin: a drag does not move it
+    # Set conditions: expressions in the Problem's variables; empty: no condition
+    show_when: str = ""
+    line_colour: str = ""
+    fill_colour: str = ""
 
     def dump(self) -> dict[str, Any]:
+        conditions = {name: getattr(self, name) for name in _CONDITIONS if getattr(self, name)}
         return {
+            **conditions,
             "weight": self.weight,
             "style": self.style,
             "label": self.label,
@@ -93,6 +122,9 @@ class Attributes:
         colour = data.get("colour")
         found.colour = colour if colour in dict(COLOURS) else ""
         found.pinned = data.get("pinned") is True
+        for name in _CONDITIONS:
+            text = data.get(name)
+            setattr(found, name, text if isinstance(text, str) else "")
         return found
 
 
@@ -260,6 +292,113 @@ def move_point(graphs: Graphs, index: int, x: float) -> None:
     graphs.objects[index] = moved
 
 
+# ---- Redefine ----------------------------------------------------------------------------------
+#
+# Click a point, then a graph: the point moves onto it, and where two graphs cross it becomes
+# their intersection (emulator run 8, R8-FU-3 (c)). It then belongs to what it was moved to.
+
+
+def object_place(graphs: Graphs, index: int) -> tuple[float, float] | None:
+    """Where kept point `index` is on the screen, or None if it is not a point."""
+    from cassim.devices.nspire.pages import graph_analyze  # noqa: PLC0415
+
+    if not 0 <= index < len(graphs.objects):
+        return None
+    outcome = graph_analyze.result(graphs, graphs.objects[index])
+    if outcome is None or outcome.point is None or outcome.line is not None:
+        return None
+    view = _viewport(graphs)
+    return view.window.to_screen(*outcome.point, view.width, view.height)
+
+
+def redefine_click(graphs: Graphs, x: float, y: float) -> None:
+    """A click with Redefine on: the point to move, then where it goes. A click that is on
+    neither does nothing."""
+    state = graphs.tools
+    if state.redefined is None or object_place(graphs, state.redefined) is None:
+        state.redefined = _point_near(graphs, x, y)
+        return
+    item = graphs.objects[state.redefined]
+    moved = _redefined(graphs, item, x, y)
+    if moved is None:
+        return
+    graphs.remember()
+    graphs.objects[state.redefined] = _label_with_it(graphs, item, moved)
+    state.redefined = None
+
+
+def _point_near(graphs: Graphs, x: float, y: float) -> int | None:
+    from cassim.devices.nspire.pages import graph_pick  # noqa: PLC0415
+
+    reach = replace(graph_pick.MOUSE, point=POINT_REACH)
+    want = graph_pick.Want(frozenset((graph_pick.POINT,)))
+    found = graph_pick.candidates(graphs, x, y, reach, want)
+    found = [target for target in found if object_place(graphs, int(target.which)) is not None]
+    return int(min(found, key=graph_pick.Target.key).which) if found else None
+
+
+def _redefined(graphs: Graphs, item: AnalysisObject, x: float, y: float) -> AnalysisObject | None:
+    """`item` on the graph at screen point (x, y), or where two cross there; None if neither."""
+    from cassim.devices.nspire.pages import graph_analyze, graph_pick  # noqa: PLC0415
+
+    reach = replace(graph_pick.MOUSE, curve=NEAR_PIXELS)
+    want = graph_pick.Want(frozenset((graph_pick.CURVE,)), functions=True)
+    near = sorted(graph_pick.candidates(graphs, x, y, reach, want), key=graph_pick.Target.key)
+    names = [graphs.functions[int(target.which)].name for target in near]
+    if not names:
+        return None
+    kept = graph_analyze.AnalysisObject
+    if item.kind != "dydx":  # a slope belongs to one graph
+        for pair in combinations(names, 2):
+            crossing = _crossing(graphs, pair, x)
+            if crossing is not None:
+                return replace(crossing, label=item.label)
+    kind = "dydx" if item.kind == "dydx" else "point"
+    for name in names:
+        moved = kept(kind, (name,), (_graph_point(graphs, x, y)[0],), item.label)
+        if graph_analyze.result(graphs, moved) is not None:
+            return moved
+    return None
+
+
+def _crossing(graphs: Graphs, pair: tuple[str, str], x: float) -> AnalysisObject | None:
+    """The intersection of two graphs near screen x. Its bounds are as wide as still give that
+    crossing, so that the point keeps to it when a slider moves the graphs."""
+    from cassim.devices.nspire.pages import graph_analyze  # noqa: PLC0415
+
+    def between(reach: float) -> tuple[AnalysisObject, tuple[float, float] | None]:
+        low, high = (_graph_point(graphs, x + side * reach, 0)[0] for side in (-1, 1))
+        found = graph_analyze.AnalysisObject("intersection", pair, (low, high))
+        outcome = graph_analyze.result(graphs, found)
+        return found, None if outcome is None else outcome.point
+
+    reach = POINT_REACH
+    nearest, point = between(reach)
+    if point is None:
+        return None
+    width, _ = graphs.viewport_size
+    while reach < width:
+        reach *= 2
+        wider, same = between(reach)
+        if same is None or not math.isclose(same[0], point[0], rel_tol=1e-6, abs_tol=1e-6):
+            break
+        nearest = wider
+    return nearest
+
+
+def _label_with_it(graphs: Graphs, item: AnalysisObject, moved: AnalysisObject) -> AnalysisObject:
+    """`moved`, its label as far from the point as it was dragged from `item` (R9-J2)."""
+    from cassim.devices.nspire.pages import graph_analyze  # noqa: PLC0415
+
+    before, after = (graph_analyze.result(graphs, each) for each in (item, moved))
+    if item.place is None or before is None or after is None:
+        return moved
+    if before.point is None or after.point is None:
+        return moved
+    (bx, by), (ax, ay) = before.point, after.point
+    return replace(moved, place=(item.place[0] + ax - bx, item.place[1] + ay - by))
+
+
 def move_point_label(graphs: Graphs, index: int, x: float, y: float) -> None:
     """Put the label of kept point `index` with its corner at screen point (x, y), kept on the
     plot. It stays at that place in graph units when its point moves because a function
@@ -360,6 +499,68 @@ def apply_attributes(graphs: Graphs, name: str, values: Mapping[str, str]) -> li
     return []
 
 
+def conditions_wizard(entry: FunctionEntry, found: Attributes) -> Wizard:
+    """Set conditions for one graph (R8-FU-3): each box is an expression or left empty."""
+    return Wizard(
+        f"Conditional attributes: graph {entry.name}",
+        (
+            Field("show_when", "Show when", found.show_when, optional=True),
+            Field("line_colour", "Line color", found.line_colour, optional=True),
+            Field("fill_colour", "Fill color", found.fill_colour, optional=True),
+        ),
+        message=(
+            "Show when is a test, such as a>0. A color is a number, or an expression for one: "
+            "1 and 2 blue, 3 light blue, 4 green, 5 brown, 6 magenta, 7 red, 8 orange, "
+            "9 yellow, 10 white, 11 to 14 gray, 15 black."
+        ),
+    )
+
+
+def apply_conditions(graphs: Graphs, name: str, values: Mapping[str, str]) -> None:
+    """Keep the conditions a dialog gave; an empty box takes its condition away."""
+    given = {key: values.get(key, "").strip() for key in _CONDITIONS}
+    graphs.attributes[name] = replace(graphs.attributes.get(name, Attributes()), **given)
+
+
+def withheld(graphs: Graphs, name: str) -> bool:
+    """Whether a graph's Show when is false now. One that is neither true nor false (`x>0`, or a
+    variable with no value) leaves the graph shown (R8-B5)."""
+    found = graphs.attributes.get(name)
+    if found is None or not found.show_when:
+        return False
+    return graphs.list_values(_test(found.show_when), ask=True) == (0,)
+
+
+def condition_colour(graphs: Graphs, name: str, *, fill: bool = False) -> str:
+    """The colour a graph's Line color or Fill color comes to now; empty without one, or when
+    its value is not a whole number from 1 to 15."""
+    found = graphs.attributes.get(name)
+    text = "" if found is None else found.fill_colour if fill else found.line_colour
+    if not text:
+        return ""
+    numbers = graphs.list_values(_listed(text), ask=True)
+    value = numbers[0] if len(numbers) == 1 else None
+    if value is None or value != int(value) or not 1 <= value <= len(CONDITION_COLOURS):
+        return ""
+    return CONDITION_COLOURS[int(value) - 1]
+
+
+def ask_conditions(graphs: Graphs) -> None:
+    """In the browser, ask the engine for the conditions whose variables have changed."""
+    for entry in graphs.functions:
+        withheld(graphs, entry.name)
+        condition_colour(graphs, entry.name)
+        condition_colour(graphs, entry.name, fill=True)
+
+
+def _test(text: str) -> str:
+    return f"{{when({text},1,0)}}"
+
+
+def _listed(text: str) -> str:
+    return f"{{{text}}}"
+
+
 def _int(text: str | None) -> int:
     try:
         return int(text or "")
@@ -399,7 +600,7 @@ def _region_graphs(
     found: set[tuple[str, str]] = set()
     samples = 60
     for entry in graphs.functions:
-        if not entry.visible:
+        if not graphs.shown(entry):
             continue
         if entry.compiled is None:
             if any(inside(*point) for point in graph_curves.drawn_points(graphs, entry)):

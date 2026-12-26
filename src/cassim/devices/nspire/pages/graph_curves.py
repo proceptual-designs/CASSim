@@ -3,7 +3,9 @@ graph that is not a function (FR-GRAPH-001, FR-GRAPH-002).
 
 Menu > 3 Graph entry/edit > 8 Diff eq is `y1' =` with a starting point, and > 7 Sequence >
 1 Sequence is `u1(n) =` with its initial terms, both drawn as the device draws them (emulator
-run 12, R12-AF1 to AF6). The maths is in `cassim.graph.diffeq` and `cassim.graph.sequences`.
+run 12, R12-AF1 to AF6). > 7 Sequence > 2 Custom is `p1`, one sequence against another: `x←u1`,
+`y←u2`, by their names alone (R12-AF5). The maths is in `cassim.graph.diffeq` and
+`cassim.graph.sequences`.
 """
 
 from __future__ import annotations
@@ -28,8 +30,8 @@ if TYPE_CHECKING:
     from cassim.devices.nspire.pages.graphs import FunctionEntry, Graphs
     from cassim.graph.scene import Shape
 
-DIFFEQ, SEQUENCE = "diffeq", "sequence"
-KINDS = (DIFFEQ, SEQUENCE)
+DIFFEQ, SEQUENCE, CUSTOM = "diffeq", "sequence", "custom"
+KINDS = (DIFFEQ, SEQUENCE, CUSTOM)
 DIFFEQ_SPAN = (-10.0, 10.0, 0.1)  # Plot Start, Plot End and Plot Step (R12-AF6)
 SEQUENCE_SPAN = (1.0, 99.0, 1.0)  # 1≤n≤99 nstep=1 (R12-AF1)
 _LABEL_NEAR = 0.08  # of the window: how near a label the graph is looked for
@@ -41,6 +43,8 @@ _NOWHERE = 1e-6  # pixels
 _NEEDS_IT = "uses it."  # how the message for a missing sequence ends
 # y alone, a number before it or not: 0.5y
 _LONE_Y = re.compile(r"(?<![\w.])(?:\d+\.?\d*|\.\d+)?y(?![\w(])")
+# a sequence named in a custom plot: u1 or u1(n), and no other term (R12-AF5)
+_NAMED = re.compile(r"\s*u([1-9]\d?)\s*(?:\(\s*n\s*\))?\s*", re.IGNORECASE)
 _METHODS = ((diffeq.EULER, "Euler"), (diffeq.RUNGE_KUTTA, "Runge-Kutta"))
 _FIELDS = ((diffeq.FIELD_NONE, "None"), (diffeq.FIELD_SLOPE, "Slope"), ("direction", "Direction"))
 
@@ -55,6 +59,8 @@ def prompts(entry: FunctionEntry) -> tuple[str, ...]:
     """What the entry shows before each box (R12-AF1, AF6)."""
     if entry.kind == SEQUENCE:
         return f"{entry.name}(n) =", "Initial terms:="
+    if entry.kind == CUSTOM:
+        return f"{entry.name}  x←", "y←"
     y = f"y{number_of(entry)}"
     return f"{y}' =", "x₀ =", f"{y}₀ ="
 
@@ -70,6 +76,10 @@ def numbers(text: str) -> tuple[float, ...]:
 def read(graphs: Graphs, entry: FunctionEntry, texts: list[str]) -> str:
     """Take in what was typed (not yet compiled): why it will not do, or nothing. The entry
     changes only when all of it will do, so a refused edit leaves the graph as it was."""
+    if entry.kind == CUSTOM:
+        if all(_NAMED.fullmatch(text) for text in texts):
+            return ""
+        return "Enter the name of a sequence for x and for y, such as u1 or u2(n)."
     if not texts[0]:
         return f"Enter an expression for {prompts(entry)[0].removesuffix(' =')}."
     read_boxes = _read_sequence if entry.kind == SEQUENCE else _read_diffeq
@@ -136,10 +146,42 @@ def _rules(graphs: Graphs) -> dict[int, sequences.Rule]:
     }
 
 
+def plotted_sequences(entry: FunctionEntry) -> tuple[int, ...]:
+    """The numbers of the sequences a custom plot has for x and for y."""
+    found = [_NAMED.fullmatch(text) for text in (entry.expression, entry.expression2)]
+    return tuple(int(match[1]) for match in found if match is not None)
+
+
+def custom_points(graphs: Graphs, entry: FunctionEntry) -> list[TracePoint]:
+    """A custom plot's points, (n, x, y), at each n of its own range where both of its
+    sequences have a value."""
+    rules = _rules(graphs)
+    named = plotted_sequences(entry)
+    if len(named) != 2 or not rules.keys() >= set(named):  # noqa: PLR2004 (x and y)
+        return []
+    across, up = (dict(sequences.terms(rules, number)) for number in named)
+    low, high, step = (int(value) for value in entry.span)
+    found: list[TracePoint] = []
+    for n in range(low, min(high, low + sequences.MAX_TERMS * step - 1) + 1, step):
+        x, y = across.get(n), up.get(n)
+        if x is not None and y is not None:
+            found.append((float(n), x, y))
+    return found
+
+
 def say_missing(graphs: Graphs) -> None:
-    """Say which sequence a drawn one still needs, while nobody has entered it: it has no
-    terms till then. Not refused, as two sequences may each use the other."""
+    """Say which sequence a drawn one, or a custom plot, still needs, while nobody has entered
+    it: it has no terms till then. Not refused, as two sequences may each use the other."""
     entered = _sequences(graphs)
+    for page in graphs.pages():
+        for entry in page.functions:
+            if entry.kind != CUSTOM or not entry.expression:
+                continue
+            missing = [which for which in plotted_sequences(entry) if which not in entered]
+            if missing:
+                entry.error = f"Enter u{missing[0]}(n) too: {entry.name} {_NEEDS_IT}"
+            elif entry.error.endswith(_NEEDS_IT):
+                entry.error = ""
     for entry in entered.values():
         if entry.relation is None:
             continue
@@ -217,9 +259,14 @@ def _each_term(graphs: Graphs, entry: FunctionEntry) -> list[tuple[int, float]]:
 def shapes(
     graphs: Graphs, entry: FunctionEntry, viewport: Viewport, stroke: Stroke
 ) -> tuple[Shape, ...]:
+    window, width, height = viewport.window, viewport.width, viewport.height
+    if entry.kind == CUSTOM:  # separate dots, as a sequence's
+        dots = tuple(
+            window.to_screen(x, y, width, height) for _, x, y in custom_points(graphs, entry)
+        )
+        return (Dots(dots, stroke.colour, 4 + 2 * stroke.width),) if dots else ()
     if entry.relation is None:
         return ()
-    window, width, height = viewport.window, viewport.width, viewport.height
     if entry.kind == SEQUENCE:
         # separate dots, the initial terms' with a green edge
         points = sequence_terms(graphs, entry)
@@ -323,8 +370,8 @@ def lines(graphs: Graphs, entry: FunctionEntry) -> list[curves.Line]:
         *(graphs.window, graphs.viewport_size, entry.span, entry.start, entry.solving),
         *(entry.initial, entry.relation, *entry.traced),
     )
-    if entry.kind == SEQUENCE:  # it may use the others
-        key = (*key, *_rules(graphs).items())
+    if entry.kind in (SEQUENCE, CUSTOM):  # it may use the others
+        key = (*key, *entry.texts, *_rules(graphs).items())
     if entry.lines is None or entry.lines[0] != key:
         if entry.kind == "relation":
             found = _relation_lines(graphs, entry)
@@ -341,7 +388,7 @@ def label_anchor(graphs: Graphs, entry: FunctionEntry) -> tuple[float, float] | 
     closed curve. Points near the right and top edges come second, as a label there would be
     pushed back over the curve.
     None when no part of the graph is in the window."""
-    if entry.kind == SEQUENCE:
+    if entry.kind in (SEQUENCE, CUSTOM):
         return graphs.first_dot(entry)
     window = graphs.window
     wide, high = window.x_max - window.x_min, window.y_max - window.y_min
@@ -375,7 +422,7 @@ def label_below(graphs: Graphs, entry: FunctionEntry, at: tuple[float, float]) -
     (`y<x+1`'s is just under its line, R13-AT2)."""
     if entry.kind == DIFFEQ:
         return True
-    if entry.kind in ("scatter", SEQUENCE):
+    if entry.kind in ("scatter", SEQUENCE, CUSTOM):
         return False
     window = graphs.window
     wide, high = window.x_max - window.x_min, window.y_max - window.y_min
@@ -447,6 +494,8 @@ def _parameter_points(
 
     if entry.kind == SEQUENCE:
         return [(float(n), float(n), value) for n, value in sequence_terms(graphs, entry)]
+    if entry.kind == CUSTOM:
+        return custom_points(graphs, entry)
     if entry.kind == DIFFEQ:
         if entry.relation is None or entry.start is None:
             return []

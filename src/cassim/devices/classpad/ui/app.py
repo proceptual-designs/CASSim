@@ -1099,7 +1099,8 @@ class ClassPadApp:
         # every menu's panels, the other applications' too (once they are built)
         views = (getattr(self, name, None) for name in ("stat", "seq", "sheet", "fin"))
         others = [menu for view in views if view is not None for menu in view.menus]
-        style_menu_panels([*self.device_menus, *others], self.theme)
+        own = (self.cassim_menu, self.doc_menu)  # CASSim's own look the same (Simon, 2026-12-26)
+        style_menu_panels([*own, *self.device_menus, *others], self.theme)
         for menu, label in self.device_menus.items():
             if not self.device:
                 menu.style = None

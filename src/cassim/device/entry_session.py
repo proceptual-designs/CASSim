@@ -63,6 +63,15 @@ class EntryRules:
     # The Nspire's editing (emulator run 8): a typed closing bracket steps over the one a menu
     # pasted, and Left goes into a fraction's numerator (`Editor.step_over_closers`)
     nspire: bool = False
+    multiline: bool = False  # alt+Enter starts a new line (`Editor.add_line`: the Calculator)
+
+
+def _tidied(text: str, *, lines: bool) -> str:
+    """Text from the system clipboard with its spaces run together: on one line, or with its
+    `lines` that have something on them kept."""
+    if not lines:
+        return " ".join(text.split())
+    return "\n".join(" ".join(line.split()) for line in text.splitlines() if line.strip())
 
 
 def _nothing() -> None:
@@ -109,6 +118,7 @@ class EntrySession[Extra = None]:
         editor.ans_text = self.rules.ans_text
         editor.step_over_closers = editor.left_into_numerator = self.rules.nspire
         editor.pair_brackets = editor.cell_arrows = self.rules.nspire
+        editor.multiline = self.rules.multiline
         if self.rules.ans_operators:
             editor.ans_operators = frozenset(self.rules.ans_operators)
         self._editor = editor
@@ -241,9 +251,12 @@ class EntrySession[Extra = None]:
 
     def add_grid_line(self, axis: str) -> None:
         """alt+Return (`row`) or shift+Return (`col`) in a matrix or piecewise template.
-        Anywhere else it does nothing, and leaves no undo step."""
+        Elsewhere alt+Return starts a new line in an entry that can have several; anything else
+        does nothing, and leaves no undo step."""
         if self._editor.can_add_grid_line(axis):
             self.edit("other", lambda: self._editor.add_grid_line(axis))
+        elif axis == "row" and self._editor.can_add_line:
+            self.edit("other", self._editor.add_line)
 
     def power(self, exponent: str) -> None:
         """A key that opens an exponent already holding `exponent` (x squared)."""
@@ -306,7 +319,7 @@ class EntrySession[Extra = None]:
             if not typed and not clipboard.nodes:
                 typed = clipboard.text
         else:
-            typed = " ".join(text.split()) if text and text != clipboard.text else ""
+            typed = _tidied(text, lines=self.rules.multiline) if text != clipboard.text else ""
         if typed:
             self.edit("other", lambda: self._editor.insert_linear(typed))
         elif clipboard.nodes:

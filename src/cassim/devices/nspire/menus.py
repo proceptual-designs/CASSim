@@ -912,17 +912,13 @@ MENU = MenuItem(
                 modes("Auto or approx", "5", 5, "Auto", "Approximate", "Exact"),
                 modes("Vector format", "6", 6, "Rectangular", "Cylindrical", "Spherical"),
                 modes("Base", "7", 7, "Decimal", "Hex", "Binary"),
-                sub(
-                    "Unit system",
-                    "8",
-                    MenuItem("SI", "insert_linear", "setMode(8,1)", key="1"),
-                    todo("Eng/US", "2"),
-                ),
+                modes("Unit system", "8", 8, "SI", "Eng/US"),
                 fn("Get mode", "getMode", "9"),
                 fn("Get language info", "getLangInfo", "A"),
                 fn("Get platform info", "getPlatform", "B"),
             ),
             step("Add new line", "9"),
+            MenuItem("Trace…", "program", "trace", hint="CASSim, Ctrl+T"),
         ),
     ),
 )
@@ -1050,6 +1046,65 @@ def entry_context(*, selection: bool, variables: tuple[MenuItem, ...]) -> MenuIt
             ),
             MenuItem("Symbols…", "open_menu", "symbols", key="7"),
             MenuItem("Math templates…", "open_menu", "templates", key="8"),
+        ),
+    )
+
+
+# ---- a Notes page's context menus (emulator notes N3, check 6 run 5) ----------------------------
+
+
+def notes_actions(key: str, *, in_box: bool) -> MenuItem:
+    """Actions, in the Notes page's Menu and in its context menus."""
+    return MenuItem(
+        "Actions",
+        key=key,
+        items=(
+            MenuItem("Evaluate", "notes", "evaluate", key="1", hint="Enter", enabled=in_box),
+            MenuItem(
+                "Approximate", "notes", "approximate", key="2", hint="Ctrl+Enter", enabled=in_box
+            ),
+            MenuItem("Evaluate & replace", "notes", "replace", key="3", enabled=in_box),
+            MenuItem("Deactivate", key="4", enabled=False),
+            MenuItem("Deactivate all", key="5", enabled=False),
+            MenuItem("Activate", key="6", enabled=False),
+            MenuItem("Activate all", key="7", enabled=False),
+        ),
+    )
+
+
+def notes_context(*, in_box: bool, selection: bool, variables: tuple[MenuItem, ...]) -> MenuItem:
+    """On a Math Box, and on text: the device's items in its order, those not built greyed. Cut
+    and Copy are greyed with nothing selected; Delete is not. The device's list for text goes on
+    past Symbols (`simulator-todo.md` CD12)."""
+    labels = ["Cut", "Copy", "Paste", "Delete", "Format text…", "Color"]
+    labels = ["Show warning info…", *labels, "Math box attributes…"] if in_box else labels
+    keys = {label: str(number) for number, label in enumerate(labels, 1)}
+    built = {
+        "Cut": MenuItem("Cut", "cut", hint="Ctrl+X", enabled=selection),
+        "Copy": MenuItem("Copy", "copy", hint="Ctrl+C", enabled=selection),
+        "Paste": MenuItem("Paste", "paste", hint="Ctrl+V"),
+        "Delete": MenuItem("Delete", "delete", hint="Delete"),
+    }
+    items = [
+        replace(built.get(label, MenuItem(label, enabled=False)), key=key)
+        for label, key in keys.items()
+    ]
+    if in_box:
+        return MenuItem("Notes", items=(*items, notes_actions("9", in_box=True)))
+    return MenuItem(
+        "Notes",
+        items=(
+            *items,
+            MenuItem("Insert math box", "notes", "math_box", key="7", hint="Ctrl+M"),
+            MenuItem("Insert chem box", key="8", enabled=False),
+            notes_actions("9", in_box=False),
+            MenuItem(
+                "Select variable",
+                key="A",
+                jump=True,
+                items=variables or (MenuItem("(none)", "escape"),),
+            ),
+            MenuItem("Symbols…", "open_menu", "symbols", key="B"),
         ),
     )
 
@@ -1276,7 +1331,7 @@ _RESIZE = sub(
     act("Resize column width", "resize", "1", "arrows, then Enter"),
     act("Maximize column width", "maximize", "2"),
     act("Minimize column width", "minimize", "3"),
-    todo("Resize row height", "4"),
+    act("Resize row height", "resize_row", "4", "arrows, then Enter"),
 )
 
 
@@ -1473,7 +1528,7 @@ SHEET_ROW = MenuItem(
     "Row",
     items=(
         *_CUT_COPY_PASTE,
-        todo("Resize row", "4"),
+        act("Resize row", "resize_row", "4", "arrows, then Enter"),
         act("Insert row", "insert_row", "5"),
         act("Delete row", "delete_row", "6"),
         replace(_COLOR, key="7"),

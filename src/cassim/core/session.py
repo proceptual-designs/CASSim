@@ -15,6 +15,7 @@ from cassim.core.programs import MOST_WAYS, Dialogue, Held, NeedAnswer, Signal, 
 from cassim.core.results import Kept, Result, VariableInfo
 from cassim.core.scope import Function, Scope
 from cassim.core.settings import Ascii, Calc, Case, Logic, Settings, updated, variable_key
+from cassim.core.tracing import Recorder
 from cassim.core.valueops import map_value, parts_of, raw_of
 from cassim.core.values import (
     Bool,
@@ -62,6 +63,7 @@ class Session:
         *,
         approximate: bool = False,
         answers: Sequence[str | None] | None = None,
+        traced: bool = False,
     ) -> Result:
         """Evaluate one entry line. TI errors come back in `Result.error`.
 
@@ -72,8 +74,11 @@ class Session:
         `answers` are for the dialogs a program opens (`Request`), None for one cancelled. When
         they run out the entry has done nothing, and `Result.asks` is the next question: call
         again with its answer added. Without `answers` at all, a program cannot ask.
+
+        `traced` also records each statement of the functions and programs run (`Result.trace`).
         """
-        dialogue, start = Dialogue(answers, runs=True), self.scope.revision
+        recorder = Recorder() if traced else None
+        dialogue, start = Dialogue(answers, runs=True, recorder=recorder), self.scope.revision
         before, random = self.scope.snapshot(), random_state()
         try:
             done = self._evaluate(line, approximate=approximate, remember=True, dialogue=dialogue)
@@ -81,6 +86,8 @@ class Session:
             self.scope.restore(before)
             restore_random(random)
             return Result("", "", None, None, asks=asked.question)
+        if recorder is not None:
+            done = replace(done, trace=recorder.trace())
         return replace(done, ran=self._changes(start)) if dialogue.ran else done
 
     def _changes(self, start: int) -> tuple[tuple[str, str], ...]:

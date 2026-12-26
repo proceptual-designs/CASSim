@@ -287,7 +287,7 @@ def test_cut_is_undoable_and_paste_of_other_text_is_typed() -> None:
     press(page, Keyboard(nspire.COMPUTER), "ctrl+z")
     assert page.editor.linear() == "abc"
     page.perform(Binding("paste", "x\ny"))  # text from outside the calculator
-    assert page.editor.linear() == "abx y"  # undo brought back the selection, which paste replaces
+    assert page.editor.linear() == "abx\ny"  # undo brought back the selection, which paste replaces
 
 
 def test_recalling_an_entry_keeps_its_templates() -> None:

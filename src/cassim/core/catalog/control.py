@@ -67,6 +67,7 @@ _FORMATS = {"normal": 1, "scientific": 2, "engineering": 3}
 _DOMAINS = {"real": 1, "rectangular": 2, "polar": 3}
 _VECTORS = {"rectangular": 1, "cylindrical": 2, "spherical": 3}
 _BASES = {"decimal": 1, "hex": 2, "binary": 3}
+_UNIT_SYSTEMS = {"si": 1, "us": 2}
 _CALCS = {"auto": 1, "approximate": 2, "exact": 3}
 _FIX_BASE = 14  # Fix 0 is 14 and Fix 12 is 26 (Float is 1, Float 1 to Float 12 are 2 to 13)
 
@@ -80,8 +81,7 @@ def _digits_code(digits: str) -> int:
 
 
 def _mode_settings(settings: Settings) -> list[int]:
-    """The setting number of each mode, 1 to 8. Unit System is not a setting in CASSim:
-    SI, its first choice."""
+    """The setting number of each mode, 1 to 8."""
     return [
         _digits_code(settings.digits),
         _ANGLES.get(settings.angle, 1),
@@ -90,7 +90,7 @@ def _mode_settings(settings: Settings) -> list[int]:
         _CALCS.get(settings.calc, 1),
         _VECTORS.get(settings.vector, 1),
         _BASES.get(settings.base, 1),
-        1,
+        _UNIT_SYSTEMS.get(settings.unit_system, 1),
     ]
 
 
@@ -116,9 +116,9 @@ _CHOICES: dict[int, tuple[str, dict[str, int]]] = {
     5: ("calc", _CALCS),
     6: ("vector", _VECTORS),
     7: ("base", _BASES),
+    8: ("unit_system", _UNIT_SYSTEMS),
 }
 _DIGITS = 1
-_UNITS = 8  # SI only (`_mode_settings`)
 _SETTINGS = {_digits_code(name): name for name in ("float", *(f"float{n}" for n in range(1, 13)))}
 _SETTINGS |= {_digits_code(f"fix{n}"): f"fix{n}" for n in range(13)}
 
@@ -127,8 +127,6 @@ def _mode_change(mode: int | None, code: int | None) -> dict[str, str]:
     """The change of settings that a pair of numbers asks for."""
     if mode == _DIGITS and code in _SETTINGS:
         return {"digits": _SETTINGS[code]}
-    if mode == _UNITS and code == 1:
-        return {}
     name, choices = _CHOICES.get(mode or 0, ("", {}))
     chosen = [choice for choice, number in choices.items() if number == code]
     if not chosen:

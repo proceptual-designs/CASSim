@@ -32,7 +32,7 @@ ENDS = ("xmax", "ymin", "xmin", "ymax")  # clockwise, from the right
 SCALES = ("xscale", "yscale")
 MAX_TICKS = 60  # a spacing that would draw more ticks than this is not used: automatic instead
 MIN_TICKS = 2  # nor one that would draw fewer
-_TYPED = frozenset("0123456789.-−ᴇπ·*/pi")  # what `parse_window_value` reads
+TYPED = frozenset("0123456789.-−ᴇπ·*/pi")  # what `parse_window_value` reads
 _TICK = 3.0
 
 
@@ -344,7 +344,7 @@ def key(graphs: Graphs, binding: Binding) -> bool:
         graphs.axis_edit = None
         return action == "escape"
     if action in ("insert", "insert_linear"):
-        if all(c in _TYPED for c in binding.arg):  # anything else typed is left out
+        if all(c in TYPED for c in binding.arg):  # anything else typed is left out
             typed = binding.arg.replace("−", "-")
             edit.text = typed if edit.fresh else edit.text + typed
             edit.fresh = False
