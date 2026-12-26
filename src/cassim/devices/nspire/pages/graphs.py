@@ -37,6 +37,7 @@ from cassim.devices.nspire.pages import (
     graph_axis,
     graph_curves,
     graph_drag,
+    graph_slider_edit,
     graph_sliders,
     graph_table,
     graph_tools,
@@ -447,6 +448,8 @@ class Graphs:
         self.x_scale: float | None = None
         self.y_scale: float | None = None
         self.axis_edit: graph_axis.AxisEdit | None = None  # the axis label picked; not saved
+        # the slider that has the keys, by a click on it; not saved
+        self.slider_focus: graph_slider_edit.SliderFocus | None = None
         self.table: graph_table.GraphTable | None = None  # the split-screen table, if shown
         self.text_scale = 1.0  # how much larger the view draws a plot's text
         # Where the view drew each curve's label (left, top, width, height), for `graph_pick`

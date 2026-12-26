@@ -178,6 +178,28 @@ def set_value(graphs: Graphs, variable: str, value: float) -> None:
     graphs.redraw_using(variable)
 
 
+def assign(graphs: Graphs, variable: str, part: str, value: float) -> bool:
+    """A number typed over a slider's value, minimum or maximum. A value is kept as typed, off
+    the steps or outside the range too, with the warning of Slider settings (run 12, AE2).
+    False for an end past the other."""
+    slider = find(graphs, variable)
+    if slider is None:
+        return False
+    if part != "value":
+        low = value if part == "minimum" else slider.minimum
+        high = value if part == "maximum" else slider.maximum
+        if not low < high:
+            return False
+        slider.minimum, slider.maximum = low, high
+    elif not _is_locked(graphs, variable):
+        slider.value = round(value, 12)
+        slider.unset, slider.known, slider.asked = False, None, ""
+        graphs.session.store_numbers({variable: slider.value})
+        graphs.redraw_using(variable)
+    graphs.slider_warning = not (slider.inside or slider.unset)
+    return True
+
+
 def _is_locked(graphs: Graphs, variable: str) -> bool:
     """`Lock a` on a Calculator page: its slider stays where it is."""
     key = variable_key(graphs.session.settings, variable)
@@ -285,9 +307,9 @@ def settings_wizard(graphs: Graphs, variable: str = "") -> Wizard:
     step = AUTOMATIC if shown.step is None else repr(shown.step)
     fields = (
         Field("variable", "Variable", shown.variable),
-        Field("value", "Value", _plain(shown.value)),
-        Field("minimum", "Minimum", _plain(shown.minimum)),
-        Field("maximum", "Maximum", _plain(shown.maximum)),
+        Field("value", "Value", plain_number(shown.value)),
+        Field("minimum", "Minimum", plain_number(shown.minimum)),
+        Field("maximum", "Maximum", plain_number(shown.maximum)),
         Field("step", "Step size", step, suggestions=(AUTOMATIC,)),
         Field(
             "style",
@@ -317,7 +339,7 @@ def settings_wizard(graphs: Graphs, variable: str = "") -> Wizard:
     return Wizard("Slider settings", fields, steps=steps, check=problems, variables=False)
 
 
-def _plain(value: float) -> str:
+def plain_number(value: float) -> str:
     return str(int(value)) if value == int(value) and abs(value) < _WHOLE else repr(value)
 
 

@@ -276,3 +276,76 @@ def test_a_held_finger_on_a_slider_or_the_plot_does_not_stop_the_app(
     app.press("ctrl+Left")  # the app still answers: back to the Calculator page
     app.wait(lambda: any("CASSIM: PAGE 1.1" in line for line in app.logs[before:]), "page 1.1")
     context.close()
+
+
+def test_a_clicked_slider_takes_the_arrow_keys_typing_and_cassims_right_click(  # noqa: PLR0915
+    browser: Browser, site: tuple[Path, str]
+) -> None:
+    """FR-GRAPH-005 (Simon, 2026-12-26): the arrow keys did nothing on a clicked slider, its
+    value and ends could not be typed over, and a right click opened the browser's menu too."""
+    _, url = site
+    app = AppPage(browser.new_page(viewport={"width": 1100, "height": 700}), url)
+    page = app.page
+    app.wait(lambda: "CASSIM: ENGINE READY" in app.logs, "ENGINE READY")
+    for key in ("F4", "4", "4"):
+        app.press(key)
+    page.locator("flt-semantics-placeholder").evaluate("(element) => element.click()")
+    expect(page.get_by_text("f1(x) =")).to_be_visible(timeout=15000)
+    app.type_text("a*x^2")
+    slider = page.locator('[role="slider"]')
+    app.press("Enter")
+    page.get_by_role("button", name="OK", exact=True).click(timeout=20000)  # Create sliders
+    app.wait(lambda: slider.count() == 1, "the slider", seconds=20)
+    box = slider.first.bounding_box()
+    assert box is not None
+    # the accessibility tree's slider is the knob alone
+    knob, middle = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+    def shows(text: str) -> None:
+        expect(page.get_by_text(text, exact=True).first).to_be_visible(timeout=15000)
+
+    def click_text(text: str) -> None:
+        at = page.get_by_text(text, exact=True).first.bounding_box()
+        assert at is not None
+        page.mouse.click(at["x"] + at["width"] / 2, at["y"] + at["height"] / 2)
+
+    page.mouse.click(knob, middle)
+    shows("a =1.")
+    app.press("Right")
+    shows("a =2.")
+    page.wait_for_timeout(500)
+    shows("a =2.")  # one press, one step: Flutter's own slider does not step it as well
+    app.press("Left")
+    app.press("Left")
+    shows("a =0.")
+    click_text("a =0.")
+    app.type_text("1.5")
+    shows("a =1.5|")
+    app.press("Enter")
+    shows("a =1.5")
+    click_text("5.")
+    app.type_text("8")
+    app.press("Enter")
+    shows("8.")
+
+    page.evaluate("""() => {
+      window.contextResults = [];
+      window.addEventListener("contextmenu", e => {
+        setTimeout(() => window.contextResults.push(e.defaultPrevented), 0);
+      }, true);
+    }""")
+    track = [(knob, middle), (knob - 50, middle)]
+    name = page.get_by_text("a =1.5", exact=True).first.bounding_box()
+    assert name is not None
+    beside = (knob + 40, name["y"] + name["height"] / 2)  # the box's empty part
+    for count, (x, y) in enumerate([*track, (name["x"] + 5, beside[1]), beside], 1):
+        for near in (3, 2, 1, 0):  # as a hand moves: the cursor shows before the click
+            page.mouse.move(x - near, y)
+            page.wait_for_timeout(120)
+        page.mouse.click(x, y, button="right")
+        page.wait_for_function(f"() => window.contextResults.length >= {count}")
+        assert page.evaluate(f"() => window.contextResults[{count - 1}]"), (x, y)
+        expect(page.get_by_text("Settings...").first).to_be_visible(timeout=15000)
+        app.press("Escape")
+        expect(page.get_by_text("Settings...")).to_have_count(0, timeout=15000)
+    page.close()

@@ -46,6 +46,7 @@ from cassim.devices.nspire.pages import (
     graph_axis,
     graph_context,
     graph_drag,
+    graph_slider_edit,
     graph_sliders,
     graph_table,
     graph_tools,
@@ -910,6 +911,7 @@ class AppState:
         ):
             if left is not None and left is not self.graphs:
                 left.axis_edit = None  # an axis value left open on the page that was left
+                left.slider_focus = None
             return
         sheet = self.sheet
         if sheet is not None:
@@ -963,7 +965,8 @@ class AppState:
         graphs.tools.tip = ""  # a tip goes with the next key (R10-N7)
         _let_selection_go(graphs, binding)
         if (
-            graph_drag.refuses(graphs, binding.action)  # an arrow with a curve selected
+            graph_slider_edit.key(graphs, binding)  # a slider that was clicked
+            or graph_drag.refuses(graphs, binding.action)  # an arrow with a curve selected
             or graph_axis.key(graphs, binding)
             or self._graph_table_key(graphs, binding)
             or self._graphs_selection_key(graphs, binding)
@@ -1191,6 +1194,7 @@ class AppState:
         if (
             graphs.perform_entry(argument)
             or graph_context.perform(graphs, argument)
+            or graph_slider_edit.perform(graphs, argument)
             or graph_sliders.perform(graphs, argument)
             or graph_axis.perform(graphs, argument)
             or graph_table.perform(graphs, argument)
@@ -2311,13 +2315,13 @@ class AppState:
         """What esc would close on the current page, for Back (SDD-15 section 8.5): on Lists &
         Spreadsheet a dialog drawn on the sheet, a cell being edited, Fill or Move; on Graphs a
         tool in use (Trace, Zoom, Analyze Graph...) or its typed value, a curve held, an axis
-        value typed over, the entry line; on Data & Statistics Zoom In or Out, an axis value.
-        All false when none is open (a selection is not: esc only lets it go)."""
+        value or a slider's typed over, the entry line; on Data & Statistics Zoom In or Out, an
+        axis value. All false when none is open (a selection is not: esc only lets it go)."""
         sheet, graphs, statistics = self.sheet, self.graphs, self.statistics
         if sheet is not None:  # its keys go to the sheet, even with a plot beside it
             return (len(sheet.dialogs), sheet.editing is not None, sheet.mode)
         if graphs is not None:
-            tools = graphs.tools
+            tools, slider = graphs.tools, graphs.slider_focus
             held = tools.grab is not None
             return (
                 tools.tool,
@@ -2325,6 +2329,7 @@ class AppState:
                 tools.message,
                 held,
                 graphs.axis_edit is not None,
+                slider is not None and bool(slider.part),
                 graphs.entry_visible,
             )
         if statistics is not None:

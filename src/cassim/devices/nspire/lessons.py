@@ -54,6 +54,7 @@ from cassim.devices.nspire.menus import FILL_PANE
 from cassim.devices.nspire.pages import (
     PageKind,
     graph_analyze,
+    graph_slider_edit,
     graph_sliders,
     graph_table,
     graph_tools,
@@ -1083,11 +1084,15 @@ class LessonRun:
         )
 
     def _slider_move(self) -> bool:
-        """A slider dragged or stepped: free, as typing is, since the step's check reads the
-        value it comes to by whatever route."""
-        binding = self._binding
+        """A slider dragged, stepped or typed over: free, as typing is, since the step's check
+        reads the value it comes to by whatever route."""
+        binding, graphs = self._binding, self.state.graphs
+        if graphs is not None and graph_slider_edit.takes(graphs, binding):
+            # but Enter on a slider that is only selected is a key like any other
+            focus = graphs.slider_focus
+            return binding.action != "enter" or (focus is not None and bool(focus.part))
         return binding.action == "graphs" and binding.arg.startswith(
-            ("slider_value:", "slider_step:")
+            ("slider_value:", "slider_step:", "slider_select:")
         )
 
     def _trace_move(self) -> bool:
