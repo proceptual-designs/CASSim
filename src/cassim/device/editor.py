@@ -90,6 +90,7 @@ class Editor:
         # with Left or Right selects cell by cell along the row.
         self.pair_brackets = False
         self.cell_arrows = False
+        self.multiline = False  # an entry can have several lines (`add_line`: the Calculator)
         self.root: Row = []
         self.path: list[tuple[int, int]] = []
         self.pos = 0
@@ -127,6 +128,28 @@ class Editor:
         return bool(self.path and self._parent().kind in GRIDS)
 
     @property
+    def can_add_line(self) -> bool:
+        """Whether `add_line` would start a new line: not on an empty entry, nor in a matrix."""
+        return self.multiline and bool(self.root) and not self.in_grid
+
+    def add_line(self) -> None:
+        """alt+Enter: a new line under this one, for the next statement of a function or program.
+        From inside a template (`x^2|`) it goes after the template."""
+        if not self.can_add_line:
+            return
+        self._unselect(replace=True)
+        if self.path:
+            self.pos = self.path[0][0] + 1
+            self.path = []
+        self.root.insert(self.pos, NEW_LINE)
+        self.pos += 1
+
+    def _line(self) -> tuple[int, int]:
+        """Where the cursor's line of the entry starts and ends."""
+        at = self.path[0][0] if self.path else self.pos
+        return line_span(self.root, at)
+
+    @property
     def in_string(self) -> bool:
         """Whether the cursor is inside quoted text, or a comment."""
         row = self.root
@@ -159,6 +182,8 @@ class Editor:
         or a run of term characters) and `√(…)` is a root, so `x^2+1` is x² + 1, not x^(2+1).
         `mark`, if given, is a character in `text` where the cursor is left."""
         self._unselect(replace=True)
+        if self.path or not self.multiline:  # one line only: `:` ends a statement there
+            text = text.replace(NEW_LINE, ":")
         if not mark and not self.in_string and any(char in text for char in "^√"):
             from cassim.device.editor_ast import pasted_row  # noqa: PLC0415 (it imports this module)
 
@@ -227,7 +252,7 @@ class Editor:
             self.pos += 1
             if _unmatched_closers(row):  # the line is kept balanced: `abc)` is `(abc)`
                 row[self.pos - 1] = _TypedPaired(char)
-                row.insert(0, _Paired("("))
+                row.insert(line_span(row, self.pos - 1)[0], _Paired("("))
                 self.pos += 1
         else:
             self.row().insert(self.pos, char)
@@ -380,11 +405,11 @@ class Editor:
         self._extend_to(self._word_edge(1))
 
     def select_to_start(self) -> None:
-        """Shift+Home: extend to the start of the row the cursor is in."""
-        self._extend_to(0)
+        """Shift+Home: extend to the start of the row the cursor is in, or of its line."""
+        self._extend_to(line_span(self.row(), self.pos)[0])
 
     def select_to_end(self) -> None:
-        self._extend_to(len(self.row()))
+        self._extend_to(line_span(self.row(), self.pos)[1])
 
     def _extend(self, step: int) -> None:
         self._extend_to(self.pos + step)
@@ -622,6 +647,8 @@ class Editor:
                 self.pos = 0
                 return
         self._unselect(replace=True)
+        if self.path or not self.multiline:
+            nodes = [":" if node == NEW_LINE else node for node in nodes]
         row = self.row()
         row[self.pos : self.pos] = copy.deepcopy(nodes)
         self.pos += len(nodes)
@@ -807,9 +834,16 @@ class Editor:
         self._between_rows(from_slot=0, step=1)
 
     def _between_rows(self, *, from_slot: int, step: int) -> None:
-        """Up and Down: between the two slots of a fraction, or between a matrix's rows."""
+        """Up and Down: between the two slots of a fraction, between a matrix's rows, or between
+        the lines of an entry, to the place nearest above or below."""
         self._unselect()
         if not self.path:
+            start, end = self._line()
+            other = start - 1 if step < 0 else end + 1
+            if 0 <= other <= len(self.root):
+                low, high = line_span(self.root, other)
+                across = estimated_width(self.root[start : self.pos])
+                self.pos = low + position_near(self.root[low:high], across)
             return
         index, slot = self.path[-1]
         parent = self._parent()
@@ -823,14 +857,17 @@ class Editor:
             self.pos = min(self.pos, len(self.row()))
 
     def home(self) -> None:
+        """The start of the line: of the cursor's own, in an entry of several."""
         self._unselect()
+        start, _ = self._line()
         self.path = []
-        self.pos = 0
+        self.pos = start
 
     def end(self) -> None:
         self._unselect()
+        _, end = self._line()
         self.path = []
-        self.pos = len(self.root)
+        self.pos = end
 
     # ---- placing the cursor by target (a click) ---------------------------------------------
 
@@ -963,18 +1000,33 @@ def row_latex(row: Row, is_defined: Callable[[str], bool] = lambda _: False) -> 
 
 
 _CLOSERS = {"(": ")", "[": "]", "{": "}"}
+NEW_LINE = "\n"  # alt+Enter in a Calculator entry: the next statement, on a line of its own
+
+
+def line_span(row: Sequence[Node], at: int) -> tuple[int, int]:
+    """Where the line of `row` that gap `at` is on starts and ends (the end is before its
+    `NEW_LINE`). A row of one line is all of it."""
+    start = next((n for n in range(at, 0, -1) if row[n - 1] == NEW_LINE), 0)
+    end = next((n for n in range(at, len(row)) if row[n] == NEW_LINE), len(row))
+    return start, end
+
+
 COMMENT = "©"  # the rest of the line is a remark, not maths (Actions ▸ Insert comment)
 
 
 def text_places(row: Sequence[Node]) -> set[int]:
-    """The places in `row` that are text, not maths: between quotes, and after a `©`."""
+    """The places in `row` that are text, not maths: between quotes, and after a `©`, each as
+    far as the end of its line at most."""
     found: set[int] = set()
-    in_text = False
+    in_text = in_comment = False
     for index, node in enumerate(row):
-        if node == COMMENT and not in_text:
-            found.update(range(index + 1, len(row)))
-            break
-        if node == '"':
+        if node == NEW_LINE:
+            in_text = in_comment = False
+        elif in_comment:
+            found.add(index)
+        elif node == COMMENT and not in_text:
+            in_comment = True
+        elif node == '"':
             in_text = not in_text
         elif in_text:
             found.add(index)
@@ -984,7 +1036,7 @@ def text_places(row: Sequence[Node]) -> set[int]:
 def quoted_at_end(text: str) -> bool:
     """Whether something typed after `text` is inside its quotes or its comment."""
     quotes = 0
-    for char in text:
+    for char in text.rpartition(NEW_LINE)[2]:
         if char == COMMENT and quotes % 2 == 0:
             return True
         quotes += char == '"'
@@ -1183,6 +1235,8 @@ def position_near(row: Row, em: float) -> int:
     (`estimated_width`): the cursor lands near the click, at the top level of the row."""
     left = 0.0
     for index, node in enumerate(row):
+        if node == NEW_LINE:  # past the end of the first line
+            return index
         width = _node_width(node)
         if em < left + width / 2:
             return index
@@ -1193,7 +1247,11 @@ def position_near(row: Row, em: float) -> int:
 def estimated_width(row: Row) -> float:
     """A row's width in ems as KaTeX sets it inline (`$...$`): fraction parts and exponents are
     at 70 per cent, binary operators and relations carry their spacing."""
-    return sum(_node_width(node) for node in row)
+    widest = across = 0.0
+    for node in row:
+        across = 0.0 if node == NEW_LINE else across + _node_width(node)
+        widest = max(widest, across)
+    return widest
 
 
 def cursor_offset(editor: Editor) -> float:
@@ -1204,7 +1262,7 @@ def cursor_offset(editor: Editor) -> float:
 
 def _offset(row: Row, path: Sequence[tuple[int, int]], pos: int) -> float:
     if not path:
-        return estimated_width(row[:pos])
+        return estimated_width(row[line_span(row, pos)[0] : pos])
     index, slot = path[0]
     node = _template(row[index])
     inner = _offset(node.slots[slot], path[1:], pos)
@@ -1214,7 +1272,8 @@ def _offset(row: Row, path: Sequence[tuple[int, int]], pos: int) -> float:
         lead = 0.83 + inner
     else:  # about: the slots before this one, then the place in it
         lead = 0.5 + sum(estimated_width(s) or 0.6 for s in node.slots[:slot]) + inner
-    return estimated_width(row[:index]) + min(lead, _node_width(node))
+    start = line_span(row, index)[0]
+    return estimated_width(row[start:index]) + min(lead, _node_width(node))
 
 
 _WIDE = {**dict.fromkeys("+-−", 1.22), **dict.fromkeys("=<>≤≥≠", 1.33), "*": 0.72, " ": 0.25}
@@ -1638,7 +1697,17 @@ def _latex(
     level: int = 0,
 ) -> str:
     """The row as LaTeX. `place` is the cursor's path, its position and the selected span;
-    `level` is how small the row is set (0 full size, 1 a script, 2 a script's script)."""
+    `level` is how small the row is set (0 full size, 1 a script, 2 a script's script). An
+    entry of several lines is an array with no cursor: the entry line is drawn by
+    `math_layout`."""
+    if not here and NEW_LINE in row:
+        lines = [""]
+        start = 0
+        while start <= len(row):
+            end = line_span(row, start)[1]
+            lines.append(_latex(row[start:end], None, [], is_defined) if end > start else "")
+            start = end + 1
+        return rf"\begin{{array}}{{l}}{r' \\ '.join(lines[1:])}\end{{array}}"
     here_cursor = place is not None and place[0] == here
     at = place[1] if place is not None else -1
     low, high = place[2] if here_cursor and place is not None else (0, 0)

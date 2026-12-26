@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
 from enum import StrEnum
@@ -89,6 +90,7 @@ if TYPE_CHECKING:
 
 _MENU_ONLY = frozenset({"menu_pick", "menu_back", "menu_page", "select"})
 RETURN = Binding("select", "return")  # the keypad's small ⏎ key
+_PROGRAM_BEGUN = re.compile(r"\b(?:Func|Prgm)\b", re.IGNORECASE)
 _GRAPH_GESTURE_FIELDS = 5
 # The physical keyboard's ctrl with Backspace or Delete acts by word while something is being
 # typed, and does nothing otherwise. (ctrl with an arrow always changes page: the keymap.)
@@ -713,7 +715,9 @@ class AppState:
     def _open_question(self, calculator: Calculator) -> None:
         """The dialog of a program that asks (`Request`) or tells (`Text`), once for each."""
         question = calculator.question
-        if question is None or self.form is not None or not self.can_present():
+        if question is None or self.form is not None:
+            return
+        if not self.can_present() and self.gate is None:
             return
         box = (Field("answer", "Answer", optional=True),) if question.wants_answer else ()
         self._show_wizard(
@@ -1378,15 +1382,16 @@ class AppState:
             and graphs.tools.grab is not None
         ):
             return False  # the centre key lets what the pointer holds go (a label too: TIN-G7)
-        elif binding == RETURN and self._can_add_row():
+        elif binding == RETURN and self.can_add_row():
             self._run(Binding("grid_add", "row"))  # the keypad's return, as alt+Enter
         else:
             return binding.action in _MENU_ONLY  # a menu click with no menu open does nothing
         return True
 
-    def _can_add_row(self) -> bool:
+    def can_add_row(self) -> bool:
         """Whether the entry line being typed in (a Calculator page's, or a Graphs page's
-        while it shows) has its cursor in a matrix, piecewise or system template."""
+        while it shows) has its cursor in a matrix, piecewise or system template, or has a
+        function or program being typed, whose next line it starts."""
         graphs = self.graphs
         if graphs is not None:
             if not graphs.functions or not graphs.entry_visible:
@@ -1397,6 +1402,8 @@ class AppState:
             if calculator is None:
                 return False
             editor = calculator.editor
+        if editor.can_add_line and _PROGRAM_BEGUN.search(editor.linear()):
+            return True
         return editor.can_add_grid_line("row")
 
     def _active_menu_key(self, binding: Binding) -> None:

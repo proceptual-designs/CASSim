@@ -84,6 +84,8 @@ TOUCH_AXIS_GAP = 24.0  # round the origin a drag stays a pan
 FINGER = graph_pick.FINGER
 _LINE = 1.35  # a line of text, in its font size
 _TRACK = 48.0  # a Flet slider's height
+_SLIDER_LENGTH = 150.0  # a slider's track; a vertical one's is at most this share of the plot
+_SLIDER_SHARE = 0.55
 # The handle of each kind of thing a drag moves (`graph_pick` kind to the `graphs` verb)
 _HANDLE = {
     graph_pick.POINT: "drag_point",
@@ -561,12 +563,12 @@ class GraphsView:
 
     def _slider(self, slider: graph_sliders.Slider, kept: dict[str, _SliderControls]) -> ft.Control:
         """A slider over the plot where it was put, fixed while the plot pans (graphs3 D16): a
-        box with `a =1.`, its track, and the ends under it; minimized, one line with `<` and `>`
+        box with `a =1.`, its track, and the ends by it; minimized, one line with `<` and `>`
         buttons that step the value, then the name and value (emulator run 12, AE4). A drag on
         its name moves it; a right click or a long press opens its menu."""
         scale = self.scale()
         name = slider.variable
-        width = 150 * scale
+        width = self._slider_length(slider, scale)
 
         def caption(value: float, *, unset: bool = False) -> str:
             shown = "_" if unset else graph_sliders.value_text(value, slider.digits)
@@ -657,39 +659,53 @@ class GraphsView:
                 on_change_end=moved,
                 label=f"{name} {{value}}",
             )
-            rows.append(track)
-            if slider.show_scale:
-                ends = (slider.minimum, slider.maximum)
-                rows.append(
-                    ft.Row(
-                        [
-                            ft.Text(
-                                graph_sliders.value_text(end, slider.digits),
-                                size=10 * scale,
-                                color=self.theme.screen_text,
-                            )
-                            for end in ends
-                        ],
-                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-                        width=width,
-                    )
-                )
+            rows += self._slider_track(slider, track, scale)
         placed.left = slider.place[0] * self._width
         placed.top = self._slider_top(slider, slider.place[0] * self._width, scale)
         self._sliders[name] = _SliderControls(shape, placed, label, track)
         return placed
 
+    def _slider_track(
+        self, slider: graph_sliders.Slider, track: ft.Slider, scale: float
+    ) -> list[ft.Control]:
+        """The track with its two ends under it, or beside it when it stands up."""
+        length = self._slider_length(slider, scale)
+        ends: list[ft.Control] = [
+            ft.Text(
+                graph_sliders.value_text(end, slider.digits),
+                size=10 * scale,
+                color=self.theme.screen_text,
+            )
+            for end in (slider.minimum, slider.maximum)
+            if slider.show_scale
+        ]
+        apart = ft.MainAxisAlignment.SPACE_BETWEEN
+        if slider.vertical:  # stood on its left end, so the maximum is at the top
+            beside = ft.Column(ends[::-1], alignment=apart, height=length, spacing=0)
+            return [ft.Row([ft.RotatedBox(3, track), beside], spacing=0, tight=True)]
+        return [track, ft.Row(ends, alignment=apart, width=length)] if ends else [track]
+
+    def _slider_length(self, slider: graph_sliders.Slider, scale: float) -> float:
+        """How long a slider's track is: a vertical one's fits a short plot."""
+        length = _SLIDER_LENGTH * scale
+        return min(length, _SLIDER_SHARE * self._plot_height) if slider.vertical else length
+
     def _slider_top(self, slider: graph_sliders.Slider, left: float, scale: float) -> float:
         """Where a slider's box goes down the plot: where it was put, but clear of the » opener
         at the lower left, which on a phone's short plot drew over the box's `-5.` (Pixel 6,
-        2026-12-17). The box's height is reckoned from its rows, as it is not known here."""
+        2026-12-17), and a vertical one whole on the plot. The box's height is reckoned from
+        its rows, as it is not known here."""
         top = slider.place[1] * self._plot_height
         side = max(26 * scale, FINGER if self.touch() else 0.0)
-        if left > 2 + side:
-            return top
         text = 12 * scale * _LINE
         height = text + 6 * scale + 2
-        if not slider.minimized:
+        if slider.vertical and not slider.minimized:
+            height += self._slider_length(slider, scale)
+            if left > 2 + side:
+                return max(0.0, min(top, self._plot_height - height))
+        elif left > 2 + side:
+            return top
+        elif not slider.minimized:
             height += _TRACK + (10 * scale * _LINE if slider.show_scale else 0.0)
         return max(0.0, min(top, self._plot_height - side - 4 - height))
 

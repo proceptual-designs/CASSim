@@ -165,6 +165,7 @@ def test_insert_slider_asks_for_v1_with_the_devices_fields() -> None:
         "maximum": "5",
         "step": "Automatic",
         "digits": "float3",
+        "style": "horizontal",
         "minimized": "0",
         "show_variable": "1",
         "show_scale": "1",
@@ -553,3 +554,41 @@ def test_in_the_browser_the_engine_gives_the_sliders_number() -> None:
     answered()
     answered()
     assert graphs.sliders[0].value == round(2**0.5, 12)
+
+
+def test_style_vertical_stands_the_track_up_and_is_kept() -> None:
+    """FR-GRAPH-005: Slider settings' Style, its maximum at the top; the whole box stays on a
+    short plot, and a document saved before there was a Style opens as it was."""
+    state, graphs = _graphs_page()
+    graph_sliders.add(graphs, Slider("a", place=(0.62, 0.8)))
+    wizard = graph_sliders.settings_wizard(graphs, "a")
+    names = [field.name for field in wizard.fields]
+    assert names[names.index("step") + 1 : names.index("digits")] == ["style"]
+    values = {field.name: field.default for field in wizard.fields} | {"style": "vertical"}
+    assert wizard.steps is not None
+    for binding in wizard.steps(values):
+        state.run_action(binding.action, binding.arg)
+    assert graphs.sliders[0].vertical
+    page = graphs_of(loads(dumps(state.document)).current)
+    assert page is not None
+    assert page.sliders[0].vertical
+    saved = graph_sliders.dump(page)
+    del saved[0]["vertical"]
+    _, other = _graphs_page()
+    graph_sliders.load(other, saved)
+    assert not other.sliders[0].vertical
+
+    view = GraphsView(DARK, lambda action, arg: None, lambda: 1.0)
+    view.refresh(graphs, 400, 290)
+    controls = view._sliders["a"]
+    assert controls.track is not None
+    turned = view._slider_track(graphs.sliders[0], controls.track, 1.0)[0]
+    assert isinstance(turned, ft.Row)
+    box, ends = turned.controls
+    assert isinstance(box, ft.RotatedBox)
+    assert box.quarter_turns == 3
+    assert isinstance(ends, ft.Column)
+    assert [text.value for text in ends.controls if isinstance(text, ft.Text)] == ["5.", "-5."]
+    length = view._slider_length(graphs.sliders[0], 1.0)
+    height = 12 * 1.35 + 6 + 2 + length
+    assert cast("float", controls.placed.top) + height <= view._plot_height

@@ -96,7 +96,7 @@ class Calculator:
         # evaluations, Clear History and deleted pairs; an operator typed first gets `Ans`.
         self.entry: EntrySession[tuple[Entry, ...]] = EntrySession(
             self.clipboard,
-            EntryRules(ans_prefix=True, nspire=True),
+            EntryRules(ans_prefix=True, nspire=True, multiline=True),
             keep=lambda: tuple(self.history),
             restore=self._restore_history,
             on_key=self._unpick,
