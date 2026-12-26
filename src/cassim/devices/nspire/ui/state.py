@@ -38,6 +38,8 @@ from cassim.devices.nspire.menus import (
     call_paste,
     entry_context,
     history_context,
+    notes_actions,
+    notes_context,
     todo,
 )
 from cassim.devices.nspire.pages import (
@@ -1031,10 +1033,28 @@ class AppState:
             notes.focus(binding.arg)
         elif action == "notes":
             self._notes_action(notes, binding.arg)
+        elif action == "context_menu":
+            if program_of(self.document.current) is None:  # the device's is not recorded
+                notes.point(binding.arg)
+                self._open_menu("notes_context")
+        elif action in ("copy", "cut"):
+            self._notes_copy(notes, cut=action == "cut")
+        elif action == "paste":
+            notes.perform(Binding("insert", binding.arg or self.document.clipboard.text))
         elif action in ("undo", "redo"):
             self._page_undo(action)
         else:
             notes.perform(binding)
+
+    def _notes_copy(self, notes: Notes, *, cut: bool) -> None:
+        text = notes.selection()
+        if not text:
+            return
+        self.document.clipboard.nodes = list(text)
+        if self.clipboard_out is not None:
+            self.clipboard_out(text)
+        if cut:
+            notes.perform(Binding("delete"))
 
     def _notes_action(self, notes: Notes, argument: str) -> None:
         """The Notes menu's actions: `math_box`, `evaluate`, `approximate`, `replace`."""
@@ -1537,6 +1557,7 @@ class AppState:
             "menu_graphs": self._graphs_menu,
             "menu_notes": self._notes_menu,
             "calculator_context": self._calculator_context,
+            "notes_context": self._notes_context,
         }.get(name)
         if name.startswith(graph_context.PREFIX):
             built = self._graphs_context_menu
@@ -1604,6 +1625,18 @@ class AppState:
         listed = variables.items if variables is not None else ()
         return entry_context(selection=bool(calculator.editor.selection()), variables=listed)
 
+    def _notes_context(self) -> MenuItem | None:
+        """The Notes page's context menu, for the Math Box or the text with the cursor (N3)."""
+        notes = self.notes
+        if notes is None:
+            return None
+        variables = self._variables_menu()
+        return notes_context(
+            in_box=notes.block.math,
+            selection=bool(notes.selection()),
+            variables=variables.items if variables is not None else (),
+        )
+
     def _notes_menu(self) -> MenuItem | None:
         """The Notes page's Menu (emulator notes N1, check 6 run 5): what CASSim has, in the
         device's places; the rest greyed."""
@@ -1612,7 +1645,6 @@ class AppState:
             return None
         if program_of(self.document.current) is not None:
             return program_menu()
-        in_box = notes.block.math
 
         def grey(label: str, key: str) -> MenuItem:
             return MenuItem(label, key=key, enabled=False)
@@ -1620,28 +1652,7 @@ class AppState:
         return MenuItem(
             "Menu",
             items=(
-                MenuItem(
-                    "Actions",
-                    key="1",
-                    items=(
-                        MenuItem(
-                            "Evaluate", "notes", "evaluate", key="1", hint="Enter", enabled=in_box
-                        ),
-                        MenuItem(
-                            "Approximate",
-                            "notes",
-                            "approximate",
-                            key="2",
-                            hint="Ctrl+Enter",
-                            enabled=in_box,
-                        ),
-                        MenuItem("Evaluate & replace", "notes", "replace", key="3", enabled=in_box),
-                        grey("Deactivate", "4"),
-                        grey("Deactivate all", "5"),
-                        grey("Activate", "6"),
-                        grey("Activate all", "7"),
-                    ),
-                ),
+                notes_actions("1", in_box=notes.block.math),
                 MenuItem(
                     "Templates",
                     key="2",
@@ -2489,7 +2500,10 @@ class AppState:
         if not self.menu.open:
             self.menu = None
         if chosen is not None and (self.gate is None or self.gate.choice(chosen)):
-            self.run(chosen)
+            if chosen.action == "paste" and not chosen.arg and self.request_paste is not None:
+                self.request_paste()  # the system clipboard, as ctrl+v pastes
+            else:
+                self.run(chosen)
 
     def _document_action(self, binding: Binding) -> bool:
         document = self.document
