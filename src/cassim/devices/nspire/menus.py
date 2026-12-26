@@ -1276,7 +1276,7 @@ _RESIZE = sub(
     act("Resize column width", "resize", "1", "arrows, then Enter"),
     act("Maximize column width", "maximize", "2"),
     act("Minimize column width", "minimize", "3"),
-    todo("Resize row height", "4"),
+    act("Resize row height", "resize_row", "4", "arrows, then Enter"),
 )
 
 
@@ -1473,7 +1473,7 @@ SHEET_ROW = MenuItem(
     "Row",
     items=(
         *_CUT_COPY_PASTE,
-        todo("Resize row", "4"),
+        act("Resize row", "resize_row", "4", "arrows, then Enter"),
         act("Insert row", "insert_row", "5"),
         act("Delete row", "delete_row", "6"),
         replace(_COLOR, key="7"),
