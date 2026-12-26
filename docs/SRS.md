@@ -617,6 +617,7 @@ Seven of the sixteen are written (2026-11-26). Until the others are, their mater
 | `SDD-16-classpad.md` | ClassPad device: the dialect split of `core/`, the ClassPad dialect, Main and Graph & Table, the General apps, corpus provenance, milestone slices and the emulator check | Written as a plan (2026-11-30) |
 | `SDD-17-cas-tutorials.md` | Tutorials for the Nspire and the ClassPad: the lesson layout in Tablet view, lessons as typed steps, the gate, the student's document (requirements: section 4.13) | Draft for review (2026-12-03) |
 | `SDD-18-prime.md` | HP Prime device: what differs from the other two, layouts, scope, the decisions to make before a go | Draft, not agreed (2026-12-25) |
+| `SDD-19-programs-in-the-cas-apps.md` | Programs: a trace for TI-Basic, live runs and `getKey`, algebra in pseudocode and Python, then ClassPad Basic and HP PPL | Agreed (2026-12-26), not built |
 
 ---
 
