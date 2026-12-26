@@ -1040,7 +1040,9 @@ class AppState:
         elif action in ("copy", "cut"):
             self._notes_copy(notes, cut=action == "cut")
         elif action == "paste":
-            notes.perform(Binding("insert", binding.arg or self.document.clipboard.text))
+            text = binding.arg or self.document.clipboard.text
+            if text:  # nothing to paste leaves the selection as it is
+                notes.perform(Binding("insert", text))
         elif action in ("undo", "redo"):
             self._page_undo(action)
         else:
@@ -2327,7 +2329,8 @@ class AppState:
         Spreadsheet a dialog drawn on the sheet, a cell being edited, Fill or Move; on Graphs a
         tool in use (Trace, Zoom, Analyze Graph...) or its typed value, a curve held, an axis
         value or a slider's typed over, the entry line; on Data & Statistics Zoom In or Out, an
-        axis value. All false when none is open (a selection is not: esc only lets it go)."""
+        axis value; on a Calculator page a trace, and the call it shows. All false when none is
+        open (a selection is not: esc only lets it go)."""
         sheet, graphs, statistics = self.sheet, self.graphs, self.statistics
         if sheet is not None:  # its keys go to the sheet, even with a plot beside it
             return (len(sheet.dialogs), sheet.editing is not None, sheet.mode)
@@ -2345,7 +2348,9 @@ class AppState:
             )
         if statistics is not None:
             return (statistics.zoom_tool, statistics.axis_edit is not None)
-        return ()
+        calculator = calculator_of(self.document.current)
+        trace = calculator.trace if calculator is not None else None
+        return () if trace is None else (True, trace.call)
 
     def selection(self) -> int:
         """How many things are selected on a Graphs page (esc lets them go before a tool)."""

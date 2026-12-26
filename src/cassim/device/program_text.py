@@ -88,10 +88,18 @@ def _word_kinds() -> dict[str, str]:
     }
 
 
-@lru_cache(maxsize=2_000)
 def coloured(line: str) -> tuple[Run, ...]:
     """One line cut into runs. The calculator's own functions and commands are of the kind
-    `function`; one's own functions are plain, as its variables are."""
+    `function`; one's own functions are plain, as its variables are. All of it is plain in an
+    app with no calculator dialect (Cauchy alone)."""
+    try:
+        return _coloured(line)
+    except LookupError:  # not kept: a dialect may be registered later (the all-in-one app)
+        return ((line, "plain"),) if line else ()
+
+
+@lru_cache(maxsize=2_000)
+def _coloured(line: str) -> tuple[Run, ...]:
     runs: list[Run] = []
     for found in _TOKEN.finditer(line):
         kind, text = str(found.lastgroup), found[0]

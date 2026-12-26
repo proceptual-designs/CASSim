@@ -2,7 +2,9 @@
 
 import pytest
 
+from cassim.core import dialect
 from cassim.device import math_layout as ml
+from cassim.device import program_text
 from cassim.device.editor import Editor, Kind, Template
 from cassim.device.program_text import blocks, brackets, coloured, is_program
 
@@ -122,3 +124,16 @@ def test_a_function_inside_a_template_is_coloured_too() -> None:
     row = [*"f(x):=Func:Return ", Template(Kind.FRACTION, [[*"sin(x)"], [*"2"]]), *":EndFunc"]
     kinds = {i.text: i.kind for i in ml.layout(row).items if isinstance(i, ml.Glyphs) and i.kind}
     assert kinds["sin"] == "function"
+
+
+def test_with_no_calculator_dialect_a_program_is_plain(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Cauchy alone: typing `func` on its 2D entry line draws the line, with no colours. Nothing
+    is kept, so they come once a dialect is registered."""
+    program_text._word_kinds.cache_clear()
+    program_text._coloured.cache_clear()
+    with monkeypatch.context() as patch:
+        patch.setattr(dialect, "_default", [])
+        assert coloured("x+func") == (("x+func", "plain"),)
+        assert coloured("") == ()
+        assert ml.layout(list("func(x)")).items
+    assert ("func", "definition") in coloured("x+func")

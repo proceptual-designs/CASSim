@@ -156,7 +156,7 @@ class Notes:
         self._clamp()
         block, beside = self.block, self.beside(self.current)
         if block.math:
-            new = " ".join(new.split("\n"))  # maths is one line
+            new = new.strip("\n").replace("\n", ":")  # one line: `:` ends a statement there
         was = block.text
         block.text = (was[: self.start] + new + was[self.end :])[:MAX_LENGTH]
         self.start = self.end = min(self.start + len(new), len(block.text))
@@ -169,13 +169,20 @@ class Notes:
         return self.block.text[self.start : self.end]
 
     def _join(self) -> bool:
-        """Backspace at the start of text below other text: one block again."""
+        """Backspace at the start of text below other text: one block again. Beside a Math Box
+        there is one line, so only the first line goes up there."""
         before = self.blocks[self.current - 1] if self.current else None
         if before is None or before.math or self.block.math or self.start or self.end:
             return False
         at = len(before.text)
-        before.text = (before.text + self.block.text)[:MAX_LENGTH]
-        del self.blocks[self.current]
+        going, more, rest = self.block.text, "", ""
+        if self.beside(self.current - 1):
+            going, more, rest = going.partition("\n")
+        before.text = (before.text + going)[:MAX_LENGTH]
+        if more:
+            self.block.text = rest
+        else:
+            del self.blocks[self.current]
         self.current, self.start, self.end, self.pushed = self.current - 1, at, at, True
         return True
 
