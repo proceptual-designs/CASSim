@@ -13,6 +13,8 @@ Status: the language (FR-PROG-001) and the Program Editor page (FR-PROG-002) are
 
 A block that ends early returns a `Left` (which word, with a value or a label), and each block round it passes that on until a loop or the program takes it. The words that end a block (`Then`, `EndIf`, …) are special only inside a program, so `then:=4` is still a variable.
 
+**Typing one on a Calculator page.** An entry can have several lines (`EntryRules.multiline`). A line's end is a `"\n"` node in the entry's own row, never in a template's box, so the text the engine reads has the new lines the parser already takes. alt+Enter puts one in (`Editor.add_line`), also from inside a template, which it leaves; the keypad's ⏎ does so once the entry has `Func` or `Prgm` in it. `line_span` finds the cursor's line, for Up, Down, Home, End, the selection to either end, and a bracket put in for an unmatched `)`. `math_layout` sets each line by itself, one under another, with a baseline for each. In an entry with one line only (a graph, a cell), pasted lines are joined with `:`.
+
 ## 2. Variables
 
 A call has an `Activation`: its parameters and its `Local` variables. A read looks there, then in the Problem. A store goes to the call's own variable if it has one of that name; otherwise a program changes the Problem and a function is refused. A `Local` variable has no value until it is given one, and reading it is an error rather than a symbol. `setMode` changes the settings until the call ends.

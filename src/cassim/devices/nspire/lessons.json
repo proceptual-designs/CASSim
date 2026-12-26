@@ -1273,7 +1273,7 @@
     {
       "id": "function-that-decides",
       "title": "A function that decides",
-      "topic": "Functions and graphs",
+      "topic": "Programs",
       "course": ["methods", "specialist", "general"],
       "problem": "A taxi costs $3 for up to 5 km, then $2 more for each extra km. Write a function for the fare.",
       "steps": [
@@ -1281,10 +1281,10 @@
           "say": "Type t(x):= then press [menu] and choose Functions & programs, then Func…EndFunc.",
           "do": [{"type": "t(x):="}, {"key": "menu"}, {"menu": ["Functions & programs", "Func…EndFunc"]}],
           "done": {"entry": "t(x):=Func::EndFunc"},
-          "why": "The cursor is left between Func and EndFunc. A colon ends each statement."
+          "why": "The cursor is left on the empty line between Func and EndFunc. Each statement has a line."
         },
         {
-          "say": "Type If x≤5:Return 3:Return 3+2(x-5) and press [enter].",
+          "say": "Type If x≤5 and press [⏎] for a new line. Type Return 3 and [⏎], then Return 3+2(x-5), and press [enter].",
           "do": [{"type": "t(x):=Func:If x≤5:Return 3:Return 3+2(x-5):EndFunc"}, {"key": "enter"}],
           "done": {"holds": "history=1"},
           "why": "Return gives the answer and leaves the function, so the second Return is only for x > 5."
@@ -1315,6 +1315,184 @@
           {"key": "enter"}
         ],
         "hint": "Return 10n if n ≤ 20; otherwise Return 8n."
+      }
+    },
+    {
+      "id": "repeat-with-for",
+      "title": "Repeat with For",
+      "topic": "Programs",
+      "course": ["methods", "specialist", "general"],
+      "problem": "An account starts with $100. Each month it grows by 2%, then $50 is added. Write a function for the balance after n months.",
+      "steps": [
+        {
+          "say": "Type b(n):= then press [menu] and choose Functions & programs, then Func…EndFunc.",
+          "do": [{"type": "b(n):="}, {"key": "menu"}, {"menu": ["Functions & programs", "Func…EndFunc"]}],
+          "done": {"entry": "b(n):=Func::EndFunc"},
+          "why": "The cursor is on the empty line, where the statements go."
+        },
+        {
+          "say": "Type Local i,v and press [⏎]. Type v:=100 and press [⏎] again.",
+          "do": [{"type": "b(n):=Func:Local i,v:v:=100::EndFunc"}],
+          "done": {"entry": "b(n):=Func:Local i,v:v:=100::EndFunc"},
+          "why": "Local keeps i and v inside the function. v is the balance, and it starts at 100."
+        },
+        {
+          "say": "Type For i,1,n and [⏎], then v:=1.02v+50 and [⏎], then EndFor and [⏎].",
+          "do": [{"type": "b(n):=Func:Local i,v:v:=100:For i,1,n:v:=1.02v+50:EndFor::EndFunc"}],
+          "done": {"entry": "b(n):=Func:Local i,v:v:=100:For i,1,n:v:=1.02v+50:EndFor::EndFunc"},
+          "why": "The line between For and EndFor is done n times, with i counting 1, 2, 3 and so on up to n."
+        },
+        {
+          "say": "Type Return v and press [enter].",
+          "do": [
+            {"type": "b(n):=Func:Local i,v:v:=100:For i,1,n:v:=1.02v+50:EndFor:Return v:EndFunc"},
+            {"key": "enter"}
+          ],
+          "expect": "Done",
+          "why": "After the last pass, v is the answer."
+        },
+        {
+          "say": "Type b(1) and press [enter].",
+          "do": [{"type": "b(1)"}, {"key": "enter"}],
+          "expect": "152.",
+          "why": "One pass: 100 × 1.02 + 50. Check a case you can do by hand first."
+        },
+        {
+          "say": "Type b(12) and press [enter].",
+          "do": [{"type": "b(12)"}, {"key": "enter"}],
+          "expect": "797.429",
+          "why": "Twelve passes give the balance after a year."
+        }
+      ],
+      "challenge": {
+        "problem": "Write s(n) for the sum 1² + 2² + … + n², with a For loop, and find s(10).",
+        "check": "ans=385",
+        "answer": [
+          {"type": "s(n):="},
+          {"key": "menu"},
+          {"menu": ["Functions & programs", "Func…EndFunc"]},
+          {"type": "s(n):=Func:Local i,t:t:=0:For i,1,n:t:=t+i^2:EndFor:Return t:EndFunc"},
+          {"key": "enter"},
+          {"type": "s(10)"},
+          {"key": "enter"}
+        ],
+        "hint": "Start a Local total at 0, and add i^2 to it in each pass."
+      }
+    },
+    {
+      "id": "repeat-until",
+      "title": "Repeat until, with While",
+      "topic": "Programs",
+      "course": ["methods", "specialist", "general"],
+      "problem": "An investment grows by r% a year. Write a function for the number of whole years it takes to double.",
+      "steps": [
+        {
+          "say": "Type d(r):= then press [menu] and choose Functions & programs, then Func…EndFunc.",
+          "do": [{"type": "d(r):="}, {"key": "menu"}, {"menu": ["Functions & programs", "Func…EndFunc"]}],
+          "done": {"entry": "d(r):=Func::EndFunc"},
+          "why": "The number of passes is not known at the start, so this needs While and not For."
+        },
+        {
+          "say": "Type Local n,v and [⏎], then n:=0 and [⏎], then v:=1 and [⏎].",
+          "do": [{"type": "d(r):=Func:Local n,v:n:=0:v:=1::EndFunc"}],
+          "done": {"entry": "d(r):=Func:Local n,v:n:=0:v:=1::EndFunc"},
+          "why": "n counts the years. v is how many times the starting amount there is."
+        },
+        {
+          "say": "Type While v<2 and [⏎], v:=v*(1+r/100) and [⏎], n:=n+1 and [⏎], then EndWhile and [⏎].",
+          "do": [{"type": "d(r):=Func:Local n,v:n:=0:v:=1:While v<2:v:=v*(1+r/100):n:=n+1:EndWhile::EndFunc"}],
+          "done": {"entry": "d(r):=Func:Local n,v:n:=0:v:=1:While v<2:v:=v*(1+r/100):n:=n+1:EndWhile::EndFunc"},
+          "why": "The test comes before each pass. The loop ends the first time v is 2 or more."
+        },
+        {
+          "say": "Type Return n and press [enter].",
+          "do": [
+            {"type": "d(r):=Func:Local n,v:n:=0:v:=1:While v<2:v:=v*(1+r/100):n:=n+1:EndWhile:Return n:EndFunc"},
+            {"key": "enter"}
+          ],
+          "expect": "Done",
+          "why": "Something in the loop must change what the test looks at, or it never ends. [esc] stops one that does not."
+        },
+        {
+          "say": "Type d(5) and press [enter].",
+          "do": [{"type": "d(5)"}, {"key": "enter"}],
+          "expect": "15",
+          "why": "1.05 to the power 14 is just under 2, and to the power 15 just over."
+        }
+      ],
+      "challenge": {
+        "problem": "Write h(a) for the number of times a can be halved before it is less than 1, and find h(100).",
+        "check": "ans=7",
+        "answer": [
+          {"type": "h(a):="},
+          {"key": "menu"},
+          {"menu": ["Functions & programs", "Func…EndFunc"]},
+          {"type": "h(a):=Func:Local n,v:n:=0:v:=a:While v≥1:v:=v/2:n:=n+1:EndWhile:Return n:EndFunc"},
+          {"key": "enter"},
+          {"type": "h(100)"},
+          {"key": "enter"}
+        ],
+        "hint": "Copy a into a Local v, and go on while v≥1."
+      }
+    },
+    {
+      "id": "program-that-asks",
+      "title": "A program that asks and shows",
+      "topic": "Programs",
+      "course": ["methods", "specialist", "general"],
+      "problem": "Write a program that asks for the radius of a circle, then shows its circumference and its area.",
+      "steps": [
+        {
+          "say": "Type c():= then press [menu] and choose Functions & programs, then Prgm…EndPrgm.",
+          "do": [{"type": "c():="}, {"key": "menu"}, {"menu": ["Functions & programs", "Prgm…EndPrgm"]}],
+          "done": {"entry": "c():=Prgm::EndPrgm"},
+          "why": "A function gives one answer. A program does things: it can ask, and show as much as you like."
+        },
+        {
+          "say": "Type Request \"Radius\",r and press [⏎].",
+          "do": [{"type": "c():=Prgm:Request \"Radius\",r::EndPrgm"}],
+          "done": {"entry": "c():=Prgm:Request \"Radius\",r::EndPrgm"},
+          "why": "Request shows the words in quotes, and puts the answer in r."
+        },
+        {
+          "say": "Type Disp 2π*r and [⏎], then Disp π*r^2, and press [enter].",
+          "do": [
+            {"type": "c():=Prgm:Request \"Radius\",r:Disp 2π*r:Disp π*r^2:EndPrgm"},
+            {"key": "enter"}
+          ],
+          "expect": "Done",
+          "why": "Each Disp shows a line. The program is stored, and has not run yet."
+        },
+        {
+          "say": "Type c() and press [enter].",
+          "do": [{"type": "c()"}, {"key": "enter"}],
+          "done": {"holds": "form=Program"},
+          "why": "The brackets run it, even with nothing in them. It stops to ask for the radius."
+        },
+        {
+          "say": "Put 3 in Answer and press OK.",
+          "do": [{"fill": "Answer", "text": "3"}, {"tap": "OK"}],
+          "done": {"holds": "history=2"},
+          "why": "The circumference is 6π and the area 9π. A program can change the Problem's variables, so r is now 3."
+        }
+      ],
+      "challenge": {
+        "problem": "Write a program q() that asks for a number n and stores its square in s. Run it with 12, then show s.",
+        "check": "ans=144",
+        "answer": [
+          {"type": "q():="},
+          {"key": "menu"},
+          {"menu": ["Functions & programs", "Prgm…EndPrgm"]},
+          {"type": "q():=Prgm:Request \"Number\",n:s:=n^2:EndPrgm"},
+          {"key": "enter"},
+          {"type": "q()"},
+          {"key": "enter"},
+          {"fill": "Answer", "text": "12"},
+          {"tap": "OK"},
+          {"type": "s"},
+          {"key": "enter"}
+        ],
+        "hint": "After Request, s:=n^2 is all it needs."
       }
     },
     {

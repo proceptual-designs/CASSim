@@ -201,8 +201,9 @@ class MathLine:
             cells = [self.layout.cell((*above, (index, cell))) for cell in editor.selected_cells()]
             return [self._pixels(cell) for cell in cells]
         low, high = editor.span
-        chosen = self.layout.selection(editor.path, low, high) if high > low else None
-        return [self._pixels(chosen)] if chosen is not None else []
+        if high <= low:
+            return []
+        return [self._pixels(box) for box in self.layout.selections(editor.path, low, high)]
 
     def _cursor(self, editor: Editor) -> cv.Shape:
         x, top, bottom = self.layout.caret(editor.path, editor.pos)

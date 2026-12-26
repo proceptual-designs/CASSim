@@ -198,7 +198,7 @@ def _here(graphs: Graphs, index: int, points: list[tuple[float, float, float]]) 
 
 
 # Graphs traced by something other than x: t, θ, or a point's number
-_OWN_PARAMETER = ("parametric", "polar", "relation", "scatter")
+_OWN_PARAMETER = ("parametric", "polar", "relation", "scatter", "custom")
 
 
 def _on_curve(graphs: Graphs, index: int, t: float) -> tuple[float, float, float] | None:
@@ -432,9 +432,9 @@ def _trace_key(graphs: Graphs, binding: Binding, held: float) -> bool:
     if action in ("left", "right"):
         state.typed = ""
         points = trace_points(graphs, state.trace_index)
-        # a sequence's terms and a scatter plot's dots are few: none is passed over
-        sequence = graphs.functions[state.trace_index].kind in ("sequence", "scatter")
-        move = (1 if action == "right" else -1) * (1 if sequence else trace_speed(held))
+        # a sequence's terms and a plot's dots are few: none is passed over
+        dots = graphs.functions[state.trace_index].kind in ("sequence", "scatter", "custom")
+        move = (1 if action == "right" else -1) * (1 if dots else trace_speed(held))
         if points:
             at = _here(graphs, state.trace_index, points) + move
             _trace_to(graphs, points[min(max(at, 0), len(points) - 1)][0])

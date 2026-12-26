@@ -23,7 +23,6 @@ from cassim.device.keys import Binding
 from cassim.device.wizard import Field, Wizard
 from cassim.devices.nspire.menus import MENU, MenuItem, sub, todo
 from cassim.devices.nspire.pages.notes import MAX_LENGTH, Block, Notes
-from cassim.devices.nspire.syntax import PROGRAM
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterable, Sequence
@@ -34,7 +33,6 @@ if TYPE_CHECKING:
 ACTION = "program"  # the key action's name: `new:<Func or Prgm>:<name>`, `open:<name>`, ...
 INDENT = "  "
 _NAME = re.compile(r"[^\W\d_]\w{0,15}")
-_STATEMENTS = frozenset(text for text, _ in PROGRAM.values())
 
 
 @dataclass
@@ -187,8 +185,6 @@ class ProgramPage(Notes):
     def perform(self, binding: Binding) -> bool:
         if binding.action == "insert_linear":
             text = binding.arg
-            if text in _STATEMENTS:  # from the menu: a line for each statement
-                text = text.replace(":", "\n")
             before, _, after = text.partition(MARK)
             self._replace(before + after)
             self.start = self.end = self.start - len(after)

@@ -114,10 +114,10 @@ def _pick(state: AppState, *keys: str) -> str:
 @pytest.mark.parametrize(
     ("keys", "typed"),
     [
-        (("2",), "Func::EndFunc"),
-        (("3",), "Prgm::EndPrgm"),
-        (("5", "3"), "If  Then::Else::EndIf"),
-        (("5", "5"), "For ,,::EndFor"),
+        (("2",), "Func\n\nEndFunc"),
+        (("3",), "Prgm\n\nEndPrgm"),
+        (("5", "3"), "If  Then\n\nElse\n\nEndIf"),
+        (("5", "5"), "For ,,\n\nEndFor"),
         (("6", "1"), "Return "),
         (("7", "1"), "Disp "),
         (("7", "2"), "DispAt ,"),

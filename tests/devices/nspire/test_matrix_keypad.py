@@ -57,8 +57,7 @@ def test_the_computer_shift_enter_outside_a_matrix_leaves_no_undo_step() -> None
     _keys(state, "7")
     calculator = _calculator(state)
     depth = calculator.entry.depth
-    state.key_event("Enter", shift=True)
-    state.key_event("Enter", alt=True)
+    state.key_event("Enter", shift=True)  # alt+Enter starts a line: test_multiline_entry.py
     assert calculator.editor.linear() == "7"
     assert calculator.entry.depth == depth
 

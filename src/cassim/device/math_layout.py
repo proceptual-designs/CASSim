@@ -25,11 +25,13 @@ from functools import cache
 from pathlib import Path as FilePath
 
 from cassim.device.editor import (
+    NEW_LINE,
     Row,
     Style,
     Template,
     at_constants,
     constant_style,
+    line_span,
     name_styles,
     text_places,
 )
@@ -233,7 +235,20 @@ class _AreaMark:
         return _AreaMark(self.path, self.x0 + dx, self.x1 + dx, self.top + dy, self.bottom + dy)
 
 
-type _Mark = _NodeMark | _RowMark | _AreaMark
+@dataclass(slots=True)
+class _LineMark:
+    """One line of an entry that has several: its first node, and where it was set."""
+
+    start: int
+    baseline: float
+    top: float
+    bottom: float
+
+    def moved(self, dx: float, dy: float) -> _LineMark:
+        return _LineMark(self.start, self.baseline + dy, self.top + dy, self.bottom + dy)
+
+
+type _Mark = _NodeMark | _RowMark | _AreaMark | _LineMark
 
 
 @dataclass(slots=True)
@@ -338,6 +353,9 @@ def _signs(atoms: list[Atom]) -> None:
         before = atom
     if before is not None and before.right == "bin":
         before.left = before.right = "ord"
+
+
+_LINE_GAP = 0.15  # between the lines of an entry that has several
 
 
 def _line(atoms: list[Atom], size: Size, path: Path | None = None) -> Box:
@@ -676,7 +694,8 @@ def stretched_brackets(row: Row) -> dict[int, int]:
         elif node == ")" and opened:
             start = opened.pop()
             inside = row[start + 1 : index]
-            if any(isinstance(n, Template) and n.kind is not Kind.POWER for n in inside):
+            tall = any(isinstance(n, Template) and n.kind is not Kind.POWER for n in inside)
+            if tall and NEW_LINE not in inside:
                 pairs[start] = index
     return pairs
 
@@ -721,18 +740,48 @@ class _Builder:
                 row, path, size, name_styles(row, self.is_defined), at_constants(row),
                 stretched_brackets(row),
             )  # fmt: skip
-            atoms = self._atoms(setting, 0, len(row))
-            for char in closers:
-                ghost = _char_atom(char, None, size)
-                for item in ghost.box.items:
-                    if isinstance(item, Glyphs):
-                        item.faint = True
-                atoms.append(ghost)
-            out = _line(atoms, size, path)
+            several = not path and NEW_LINE in row
+            out = self._lines(setting, closers) if several else self._one(setting, closers)
         else:  # an empty slot is a box to type in
             out = _char_box(AMS, _EMPTY, size)
         out.marks.append(_RowMark(path, 0.0, out.width, 0.0, out.height, out.depth, size.scale))
         out.path = path
+        return out
+
+    def _one(
+        self, setting: _Setting, closers: str = "", start: int = 0, end: int | None = None
+    ) -> Box:
+        """The row, or one line of it, with the brackets Enter will add drawn faintly."""
+        size = setting.size
+        atoms = self._atoms(setting, start, len(setting.row) if end is None else end)
+        for char in closers:
+            ghost = _char_atom(char, None, size)
+            for item in ghost.box.items:
+                if isinstance(item, Glyphs):
+                    item.faint = True
+            atoms.append(ghost)
+        return _line(atoms, size, setting.path)
+
+    def _lines(self, setting: _Setting, closers: str) -> Box:
+        """An entry of several lines, one under another from the same left edge."""
+        row, path = setting.row, setting.path
+        out = Box()
+        start, y = 0, 0.0
+        while start <= len(row):
+            end = line_span(row, start)[1]
+            last = end == len(row)
+            box = self._one(setting, closers if last else "", start, end)
+            up, down = max(box.height, LINE_ASCENT), max(box.depth, LINE_DESCENT)
+            if start:
+                y = out.depth + _LINE_GAP + up
+            else:
+                out.height = up
+            out.put(box, 0.0, y)
+            out.marks.append(_LineMark(start, y, y - up, y + down))
+            if not last:  # the line's end has no width of its own
+                out.marks.append(_NodeMark(path, end, box.width, box.width, y - up, y + down))
+            out.width, out.depth = max(out.width, box.width), y + down
+            start = end + 1
         return out
 
     def _atoms(self, setting: _Setting, start: int, end: int) -> list[Atom]:
@@ -989,6 +1038,22 @@ class RowPlace:
     nodes: list[Rect] = field(default_factory=list)  # each node's box
     gaps: list[float] = field(default_factory=list)  # x of each cursor stop: len(row) + 1 of them
     area: Rect | None = None  # the part of its template that is this row's for a click
+    lines: list[_LineMark] = field(default_factory=list)  # of an entry that has several
+
+    def baseline_at(self, pos: int) -> float:
+        """The baseline of the line that gap `pos` is on."""
+        found = [line.baseline for line in self.lines if line.start <= pos]
+        return found[-1] if found else self.baseline
+
+    def nearest(self, x: float, y: float) -> int:
+        """The gap a click at (x, y) means: on the line at that height, the nearest across."""
+        low, high = 0, len(self.gaps)
+        for number, line in enumerate(self.lines, 1):
+            low = line.start
+            high = self.lines[number].start if number < len(self.lines) else len(self.gaps)
+            if y <= line.bottom:
+                break
+        return min(range(low, high), key=lambda k: abs(self.gaps[k] - x))
 
     @property
     def box(self) -> Rect:
@@ -1010,20 +1075,30 @@ class Layout:
         """The cursor at `pos` in the row at `path`: its x, its top and its bottom. It is as
         tall as a line of the row's text, whatever is beside it."""
         row = self.rows[tuple(path)]
-        x = row.gaps[max(0, min(pos, len(row.gaps) - 1))]
-        return x, row.baseline - LINE_ASCENT * row.scale, row.baseline + LINE_DESCENT * row.scale
+        pos = max(0, min(pos, len(row.gaps) - 1))
+        baseline = row.baseline_at(pos)
+        return (
+            row.gaps[pos],
+            baseline - LINE_ASCENT * row.scale,
+            baseline + LINE_DESCENT * row.scale,
+        )
+
+    def selections(self, path: Sequence[tuple[int, int]], low: int, high: int) -> list[Rect]:
+        """The boxes round nodes `low` to `high - 1` of the row at `path`, one for each line."""
+        starts = [line.start for line in self.rows[tuple(path)].lines if low < line.start < high]
+        spans = zip([low, *starts], [*starts, high], strict=True)
+        return [box for a, b in spans if (box := self.selection(path, a, b)) is not None]
 
     def selection(self, path: Sequence[tuple[int, int]], low: int, high: int) -> Rect | None:
-        """The box round nodes `low` to `high - 1` of the row at `path`."""
+        """The box round nodes `low` to `high - 1` of the row at `path`, all on one line."""
         row = self.rows[tuple(path)]
         nodes = row.nodes[low:high]
         if not nodes:
             return None
         left, right = nodes[0][0], nodes[-1][0] + nodes[-1][2]
-        top = min([row.baseline - LINE_ASCENT * row.scale, *(node[1] for node in nodes)])
-        bottom = max(
-            [row.baseline + LINE_DESCENT * row.scale, *(node[1] + node[3] for node in nodes)]
-        )
+        baseline = row.baseline_at(low)
+        top = min([baseline - LINE_ASCENT * row.scale, *(node[1] for node in nodes)])
+        bottom = max([baseline + LINE_DESCENT * row.scale, *(node[1] + node[3] for node in nodes)])
         return (left, top, right - left, bottom - top)
 
     def cell(self, path: Sequence[tuple[int, int]]) -> Rect:
@@ -1043,15 +1118,18 @@ class Layout:
             deeper = len(row.path) - len(best.path)
             if deeper > 0 or (deeper == 0 and width * height < size):
                 best, size = row, width * height
-        return best.path, min(range(len(best.gaps)), key=lambda k: abs(best.gaps[k] - x))
+        return best.path, best.nearest(x, y)
 
 
 def _places(marks: list[_Mark]) -> dict[Path, RowPlace]:
     rows: dict[Path, RowPlace] = {}
     nodes: dict[Path, dict[int, Rect]] = {}
     areas: dict[Path, Rect] = {}
+    lines_: list[_LineMark] = []
     for mark in marks:
-        if isinstance(mark, _RowMark):
+        if isinstance(mark, _LineMark):
+            lines_.append(mark)
+        elif isinstance(mark, _RowMark):
             rows[mark.path] = RowPlace(
                 mark.path, mark.x0, mark.x1, mark.baseline, mark.height, mark.depth, mark.scale
             )
@@ -1074,6 +1152,10 @@ def _places(marks: list[_Mark]) -> dict[Path, RowPlace]:
             *((ends[k - 1][1] + ends[k][0]) / 2 for k in range(1, len(ends))),
             ends[-1][1],
         ]
+        if not path:  # only an entry's own row has lines
+            row.lines = lines_
+            for line in lines_:
+                row.gaps[line.start] = row.x0
     return rows
 
 

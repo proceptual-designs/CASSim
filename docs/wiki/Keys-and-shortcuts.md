@@ -27,7 +27,7 @@ This page lists Noether's keys: the computer keyboard first, then the on-screen 
 | Ctrl+Esc, Shift+Esc | Undo and redo, as the keypad's ctrl then **esc** and shift then **esc** (Windows keeps Ctrl+Esc for the Start menu) |
 | Ctrl+F4, Shift+F4 | Add a page or a Problem, as the keypad's ctrl then **doc** and shift then **doc** (most browsers keep Ctrl+F4 to close the tab: use Ctrl+I) |
 | Ctrl+F2 | Context menu, as the keypad's ctrl then **menu** |
-| Alt+Enter, Shift+Enter | In a matrix, add an empty row below or an empty column to the right; in a piecewise or system template, add a row |
+| Alt+Enter, Shift+Enter | In a matrix, add an empty row below or an empty column to the right; in a piecewise or system template, add a row. Anywhere else in a Calculator entry, Alt+Enter starts a new line, for the next statement of a function or program |
 | Insert | Nothing: typing always inserts, as on the TI-Nspire |
 | Ctrl+C, Ctrl+X, Ctrl+V | Copy, cut and paste |
 | Ctrl+A | Select the whole entry |
@@ -120,7 +120,7 @@ The keypad has the same keys as the handheld, with the second functions (the blu
 - ctrl then **Z** or **Y**: undo or redo; ctrl then **C**, **X** or **V**: copy, cut or paste
 - ctrl then **▲**: Page sorter; ctrl then **◀** or **▶**: previous or next page
 - shift then **◀** or **▶**: select part of an entry; in a matrix, the cell's text, then whole cells along the row. shift then **▲** or **▼** in a matrix: cells up or down a column. **del** on a whole selected row or column removes it, on other cells empties them. shift then **tab**: previous slot
-- **⏎** (return, beside the letters) in a matrix: add an empty row below; in a piecewise or system template, add a row. shift then **enter** in a matrix: add an empty column to the right. On a computer these are Alt+Enter and Shift+Enter
+- **⏎** (return, beside the letters) in a matrix: add an empty row below; in a piecewise or system template, add a row; in a function or program on a Calculator page, start a new line. shift then **enter** in a matrix: add an empty column to the right. On a computer these are Alt+Enter and Shift+Enter
 - ctrl then **7** or **1**: first history row or back to the entry line; ctrl then **8** or **2**: start or end of the entry
 - **var**: variables menu; ctrl then **var**: store arrow `→`; ctrl then **del**: clear the entry
 - **templates**: template grid; ctrl then **templates**: `:=`

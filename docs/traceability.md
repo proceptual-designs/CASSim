@@ -108,7 +108,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-CAT-004 | Should | `tests/devices/nspire/test_calculator_menus.py`, `tests/devices/nspire/test_menus.py`, `tests/unit/test_catalog_tabs.py` |
 | FR-CAT-005 | Must | `tests/unit/test_ref_matrix.py` |
 | FR-CAT-006 | Must | `tests/unit/test_conversions.py`, `tests/unit/test_scope.py` |
-| FR-CALC-001 | Must | `tests/device/test_calculator.py`, `tests/device/test_history_run5.py`, `tests/devices/nspire/test_calculator_comments.py` and 2 more |
+| FR-CALC-001 | Must | `tests/device/test_calculator.py`, `tests/device/test_history_run5.py`, `tests/devices/nspire/test_calculator_comments.py` and 3 more |
 | FR-CALC-002 | Must | `tests/device/test_calculator.py` |
 | FR-CALC-003 | Must | `tests/device/test_calculator.py`, `tests/device/test_editor.py`, `tests/device/test_engine.py` and 2 more |
 | FR-CALC-004 | Must | `tests/app/test_math_canvas.py`, `tests/device/test_calculator.py`, `tests/device/test_click_place.py` and 27 more |
@@ -140,15 +140,15 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-STAT-003 | Must | `tests/device/test_spreadsheet_page.py`, `tests/device/test_statistics_lists_and_axes.py`, `tests/device/test_statistics_page.py` and 3 more |
 | FR-STAT-004 | Must | `tests/device/test_spreadsheet_page.py`, `tests/device/test_wizard.py`, `tests/devices/classpad/test_classpad_anova.py` and 13 more |
 | FR-FIN-001 | Must | `tests/devices/classpad/test_classpad_bonds.py`, `tests/devices/classpad/test_classpad_financial.py`, `tests/unit/test_distributions_finance.py` |
-| FR-GRAPH-001 | Must | `tests/devices/classpad/test_classpad_graph_angle.py`, `tests/devices/classpad/test_classpad_graph_sheets.py`, `tests/devices/classpad/test_classpad_sequence.py` and 14 more |
-| FR-GRAPH-002 | Must | `tests/devices/classpad/test_classpad_examples.py`, `tests/devices/classpad/test_classpad_graph_check2.py`, `tests/devices/classpad/test_classpad_graph_check4.py` and 22 more |
+| FR-GRAPH-001 | Must | `tests/devices/classpad/test_classpad_graph_angle.py`, `tests/devices/classpad/test_classpad_graph_sheets.py`, `tests/devices/classpad/test_classpad_sequence.py` and 15 more |
+| FR-GRAPH-002 | Must | `tests/devices/classpad/test_classpad_examples.py`, `tests/devices/classpad/test_classpad_graph_check2.py`, `tests/devices/classpad/test_classpad_graph_check4.py` and 23 more |
 | FR-GRAPH-003 | Must | `tests/devices/classpad/test_classpad_examples.py`, `tests/devices/classpad/test_classpad_graph_check2.py`, `tests/devices/classpad/test_classpad_graph_feedback.py` and 13 more |
 | FR-GRAPH-004 | Must | `tests/unit/test_batch_c_review2.py`, `tests/unit/test_graph_breaks.py`, `tests/unit/test_graph_page.py` and 1 more |
 | FR-GRAPH-005 | Should | `tests/app/test_flet_events.py`, `tests/devices/classpad/test_classpad_dynamic.py`, `tests/devices/classpad/test_classpad_graph_check2.py` and 10 more |
 | FR-GRAPH-006 | Must | `tests/device/test_sheet_scene.py`, `tests/devices/nspire/test_computer_columns.py`, `tests/unit/test_graph_page.py` and 2 more |
 | FR-GRAPH-008 | Should | `tests/app/test_flet_events.py`, `tests/devices/classpad/test_classpad_graph_feedback.py`, `tests/devices/nspire/test_graphs_view.py` and 7 more |
 | FR-NOTE-001 | Should | `tests/devices/nspire/test_notes_page.py` |
-| FR-PROG-001 | Could | `tests/devices/nspire/test_opening_programs.py`, `tests/devices/nspire/test_programs_page.py`, `tests/unit/test_batch_review_2.py` and 1 more |
+| FR-PROG-001 | Could | `tests/devices/nspire/test_multiline_entry.py`, `tests/devices/nspire/test_opening_programs.py`, `tests/devices/nspire/test_programs_page.py` and 2 more |
 | FR-PROG-002 | Could | `tests/devices/nspire/test_opening_programs.py`, `tests/devices/nspire/test_program_page.py`, `tests/e2e/test_sidebar_browser.py` |
 | FR-DEV-001 | Must | `tests/app/test_keyboard.py`, `tests/device/test_calculator.py`, `tests/device/test_editor.py` and 8 more |
 | FR-DEV-002 | Must | `tests/app/test_flet_diff.py`, `tests/devices/classpad/test_classpad_client.py`, `tests/devices/nspire/test_computer_columns.py` and 1 more |
@@ -281,7 +281,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-FX-UI-008 | Should | `tests/devices/scientific/test_scientific_check1.py`, `tests/devices/scientific/test_scientific_check2.py`, `tests/devices/scientific/test_scientific_ui.py` |
 | FR-TUT-001 | Must | `tests/app/test_pseudocode_tutorials.py`, `tests/app/test_tutorials_panel.py`, `tests/devices/classpad/test_classpad_lessons.py` and 9 more |
 | FR-TUT-002 | Must | `tests/app/test_pseudocode_tutorials.py`, `tests/devices/nspire/test_nspire_lessons.py`, `tests/devices/scientific/test_scientific_layouts.py` and 2 more |
-| FR-TUT-003 | Must | `tests/app/test_pseudocode_tutorials.py`, `tests/app/test_tutorials_panel.py`, `tests/device/test_lessons.py` and 7 more |
+| FR-TUT-003 | Must | `tests/app/test_pseudocode_tutorials.py`, `tests/app/test_tutorials_panel.py`, `tests/device/test_lessons.py` and 8 more |
 | FR-TUT-004 | Must | `tests/app/test_tutorials_panel.py`, `tests/devices/classpad/test_classpad_lessons.py`, `tests/devices/classpad/test_classpad_screen_dialogs.py` and 4 more |
 | FR-TUT-005 | Must | `tests/app/test_tutorials_panel.py`, `tests/device/test_lessons.py`, `tests/devices/classpad/test_classpad_lessons.py` and 7 more |
 | FR-TUT-006 | Must | `tests/app/test_pseudocode_tutorials.py`, `tests/device/test_lessons.py`, `tests/devices/nspire/test_nspire_tutorials.py` and 1 more |
@@ -297,7 +297,7 @@ CI runs `--check` (NFR-MAINT-006).
 | NFR-REL-002 | Must | `tests/app/test_spare_engine.py`, `tests/device/test_engine.py` |
 | NFR-REL-003 | Should | `tests/app/test_storage_failure.py`, `tests/e2e/test_storage_and_typing_browser.py` |
 | NFR-SEC-001 | Must | `tests/app/test_about.py`, `tests/devices/scientific/test_scientific_files.py` |
-| NFR-SEC-002 | Must | `tests/devices/nspire/test_opening_programs.py` |
+| NFR-SEC-002 | Must | `tests/devices/nspire/test_multiline_entry.py`, `tests/devices/nspire/test_opening_programs.py` |
 | NFR-SEC-003 | Must | `tests/runtime/test_pseudocode_syntax.py` |
 | NFR-USE-001 | Must | `tests/devices/nspire/test_typeahead.py`, `tests/flows/test_exam_flows.py` |
 | NFR-USE-002 | Should | `tests/app/test_pseudocode_view.py`, `tests/e2e/test_sidebar_browser.py`, `tests/e2e/test_storage_and_typing_browser.py` |

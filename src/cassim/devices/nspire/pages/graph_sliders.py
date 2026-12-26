@@ -11,8 +11,8 @@ Guessed, to check on the emulator (simulator-todo AE): the automatic step is a t
 range; the slider's place is a share of the plot. A value outside the range keeps the range, a
 warning says so and no knob is drawn (emulator run 12, AE2).
 Animate runs the value a step at a time to one end and back again until Stop animate (graphs3
-D16: from 1 toward -5 and back); its pace is CASSim's. Not built: Move by keys or menu, the
-vertical style.
+D16: from 1 toward -5 and back); its pace is CASSim's. Style Vertical stands the track up, its
+maximum at the top (a guess: the device's was greyed in run 12). Not built: Move by keys or menu.
 """
 
 from __future__ import annotations
@@ -66,6 +66,7 @@ class Slider:
     minimized: bool = False
     show_variable: bool = True
     show_scale: bool = True
+    vertical: bool = False  # Slider settings' Style
     place: tuple[float, float] = SPOTS["offer"]  # its top left, as shares of the plot
     # Animate: the step it moves by each tick, +1 or -1 strides; 0 while still (graphs3 D16)
     animating: int = 0
@@ -278,8 +279,7 @@ AUTOMATIC = "Automatic"
 
 def settings_wizard(graphs: Graphs, variable: str = "") -> Wizard:
     """Slider settings, in the device's order (graphs3 D16): a slider's own, or Insert
-    slider's with the next vN. The Style drop-down (Horizontal) is left out until a vertical
-    slider is built."""
+    slider's with the next vN."""
     slider = find(graphs, variable) if variable else None
     shown = slider if slider is not None else Slider(next_variable(graphs))
     step = AUTOMATIC if shown.step is None else repr(shown.step)
@@ -289,6 +289,12 @@ def settings_wizard(graphs: Graphs, variable: str = "") -> Wizard:
         Field("minimum", "Minimum", _plain(shown.minimum)),
         Field("maximum", "Maximum", _plain(shown.maximum)),
         Field("step", "Step size", step, suggestions=(AUTOMATIC,)),
+        Field(
+            "style",
+            "Style",
+            "vertical" if shown.vertical else "horizontal",
+            choices=(("horizontal", "Horizontal"), ("vertical", "Vertical")),
+        ),
         Field(
             "digits",
             "Display digits",
@@ -304,7 +310,7 @@ def settings_wizard(graphs: Graphs, variable: str = "") -> Wizard:
         return _problems(graphs, values, slider)
 
     def steps(values: Mapping[str, str]) -> list[Binding]:
-        found = {name: values.get(name, "") for name in (*_FIELDS, "digits", "minimized")}
+        found = {name: values.get(name, "") for name in (*_FIELDS, "style", "digits", "minimized")}
         found |= {name: values.get(name, "") for name in ("show_variable", "show_scale")}
         return [Binding("graphs", f"slider_set:{variable}:{json.dumps(found)}")]
 
@@ -442,6 +448,7 @@ def _settle(graphs: Graphs, variable: str, values: dict[str, Any]) -> None:
     slider.maximum = _typed(values["maximum"])
     step = str(values.get("step", AUTOMATIC))
     slider.step = None if step == AUTOMATIC else _typed(step)
+    slider.vertical = values.get("style") == "vertical"
     digits = str(values.get("digits", DEFAULT_DIGITS))
     slider.digits = digits if digits in DIGITS else DEFAULT_DIGITS
     slider.minimized = values.get("minimized") == "1"
@@ -475,6 +482,7 @@ def dump(graphs: Graphs) -> list[dict[str, Any]]:
             "show_variable": slider.show_variable,
             "show_scale": slider.show_scale,
             "place": list(slider.place),
+            **({"vertical": True} if slider.vertical else {}),
             **({"unset": True} if slider.unset else {}),
         }
         for slider in graphs.sliders
@@ -553,7 +561,8 @@ def _loaded(item: object) -> Slider | None:
         item.get("minimized") is True,
         item.get("show_variable") is not False,
         item.get("show_scale") is not False,
-        spot,
+        vertical=item.get("vertical") is True,
+        place=spot,
         unset=item.get("unset") is True,
     )
 

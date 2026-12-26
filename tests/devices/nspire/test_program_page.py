@@ -119,7 +119,7 @@ def test_a_page_holds_one_definition() -> None:
 
 def test_a_menu_statement_goes_in_over_its_lines() -> None:
     state = new()
-    state.run_action("insert_linear", "While ▮::EndWhile")
+    state.run_action("insert_linear", "While ▮\n\nEndWhile")
     page = editor(state)
     assert page.text == "Define steps()=\nPrgm\nWhile \n\nEndWhile\nEndPrgm"
     assert page.text[: page.start].endswith("While ")

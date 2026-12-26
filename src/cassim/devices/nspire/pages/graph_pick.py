@@ -266,7 +266,7 @@ def _drawn_distance(
         found = [[dot] for dot in dots]
     else:
         found = graph_curves.lines(graphs, entry)
-        if entry.kind == "sequence":
+        if entry.kind in ("sequence", "custom"):
             found = [[dot] for line in found for dot in line]
     best: tuple[float, tuple[float, float]] | None = None
     for line in found:

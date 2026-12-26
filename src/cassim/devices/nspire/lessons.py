@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 from cassim.core.errors import TIError
 from cassim.core.parser import parse_expression
 from cassim.core.settings import PRESETS
-from cassim.device.editor import MARK, Template, linear_text
+from cassim.device.editor import MARK, NEW_LINE, Editor, Template, linear_text, quoted_at_end
 from cassim.device.editor_ast import normal_form
 from cassim.device.engine import RemoteSession
 from cassim.device.keys import Binding
@@ -276,8 +276,8 @@ def list_items(state: AppState, key: str) -> tuple[MenuItem, ...]:
 
 def _from_list(state: AppState, rest: str, before: str) -> Press | None:
     """The longest list item that types the start of `rest`, at the start of a word (so the s
-    of `cos` is not taken for a list's)."""
-    if before[-1:].isalpha() and rest[:1].isalnum():
+    of `cos` is not taken for a list's). A symbol such as π is never part of the word before."""
+    if before[-1:].isalpha() and rest[:1].isalnum() and rest[:1].isascii():
         return None
     best: Press | None = None
     longest = 0
@@ -315,6 +315,25 @@ def _key_for(state: AppState, char: str) -> str:
         return f"shift+{char.lower()}"  # shift, then the letter
     name = key_name(Binding("insert", char))
     return name if name.rpartition("+")[2] in names else ""
+
+
+def on_lines(text: str) -> str:
+    """A function or program with a line for each statement, as Show me types it. A lesson
+    writes `:` between statements, as the engine reads it: `:=` and a `:` in quotes are not
+    ends of statements."""
+    return "".join(
+        NEW_LINE
+        if char == ":" and text[at + 1 : at + 2] != "=" and not quoted_at_end(text[:at])
+        else char
+        for at, char in enumerate(text)
+    )
+
+
+def as_typed(text: str) -> str:
+    """What the entry line reads once `text` is typed on it: `x^2` is `x^(2)` there."""
+    editor = Editor()
+    editor.insert_linear(text)
+    return editor.linear()
 
 
 def _list_values(text: str) -> list[str]:
@@ -620,6 +639,8 @@ class LessonRun:
         rest = _raw_rest(act.text, have)
         if rest[:1].isspace() and not self._split()[0].endswith(" "):
             return Press("space")  # a space the text needs (`Define f(x)`), which plain drops
+        if on_lines(want)[have : have + 1] == NEW_LINE and self.state.can_add_row():
+            return Press("return")
         return typing_press(self.state, want[have:], want[:have], after)
 
     def choice(self, binding: Binding) -> bool:
@@ -815,16 +836,20 @@ class LessonRun:
             assert isinstance(node, Template)
             target = node.slots[slot]
         target.insert(pos, MARK)
-        before, _, after = linear_text(marked).partition(MARK)
+        before, _, after = linear_text(marked).replace(NEW_LINE, ":").partition(MARK)
         return before, after
 
     def entry(self) -> str:
+        """The field's text, with `:` for a new line: the two are the same to the engine, and a
+        lesson takes either."""
         field = self._field()
-        return linear_text(field[0]) if field is not None else ""
+        return linear_text(field[0]).replace(NEW_LINE, ":") if field is not None else ""
 
     def same_entry(self, got: str, wanted: str) -> bool:
         """The same text, or the same expression once both are read (`2x` and `2*x`)."""
         if same_entry(got, wanted) or without_implied(got) == without_implied(wanted):
+            return True
+        if same_entry(got, as_typed(wanted)):  # a program with a power: it is no expression
             return True
         try:
             return normal_form(parse_expression(plain(got))) == normal_form(
@@ -888,7 +913,7 @@ class LessonRun:
             assert editor is not None
             assert field is not None
             if field[0] is editor.root:
-                return [Binding("clear"), Binding("insert_linear", text)]
+                return [Binding("clear"), Binding("insert_linear", on_lines(text))]
             return [Binding("backspace")] * len(field[0]) + [Binding("insert_linear", text)]
         rest = _raw_rest(text, have)
         if before.endswith(" "):
@@ -896,7 +921,8 @@ class LessonRun:
         tail = plain(after)  # a bracket the menu pasted stays: `)` is not typed again
         if tail and plain(rest).endswith(tail):
             rest = _drop_tail(rest, len(tail))
-        return [Binding("insert_linear", rest)] if rest else []
+        whole = on_lines(text[: len(text) - len(rest)] + rest) if text.endswith(rest) else ""
+        return [Binding("insert_linear", whole[-len(rest) :] if whole else rest)] if rest else []
 
     def _perform_dialog(self, act: Fill | Tap) -> None:
         form = self.state.form
@@ -1057,7 +1083,8 @@ class LessonRun:
         action = self._binding.action
         if action == "undo":
             return bool(self.entry())
-        return action in _TYPING or action == "redo"
+        new_line = self._binding == Binding("select", "return") or action == "grid_add"
+        return action in _TYPING or action == "redo" or new_line
 
 
 # ---- the lessons --------------------------------------------------------------------------------
