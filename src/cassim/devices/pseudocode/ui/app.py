@@ -31,6 +31,7 @@ from cassim.app.cassim_menu import (
     label_width,
     with_key,
 )
+from cassim.app.code_text import CODE_FONT, CODE_FONT_FILE, CODE_FONT_SOURCE, kind_colour
 from cassim.app.keyboard import key_name
 from cassim.app.panes import TITLE_HEIGHT, BoxedPane, PaneOptions
 from cassim.app.saved import SavedDocuments
@@ -261,14 +262,6 @@ EDITOR_SETTINGS_KEY = "editor"
 # Home (Simon's Pixel check, 2026-12-20: an unsaved line was lost), as Cauchy keeps its document
 AUTOSAVE_KEY = "autosave"
 KEEP_DELAY = 0.5  # s after the last change: a burst of typing is written once
-CODE_FONT = "CASSim Code"
-# The code's font: Roboto Mono with the arrows, operators, superscripts and shapes it lacks,
-# which the build copies in from Noto (`tools.publish.add_code_font`). The text field ignores
-# a fallback font list and the code in colour under it does not, so a symbol from a fallback
-# font gave the two different widths and heights, and the caret and selection drifted from
-# the code they belong to (Simon, 2026-12-20). From one font both lay out alike.
-CODE_FONT_FILE = "fonts/cassim-code.ttf"  # in a published build
-CODE_FONT_SOURCE = "fonts/RobotoMono-Regular.ttf"  # what it is made from; run from source
 CODE_FONT_RANGES = (
     (0x0370, 0x03FF),  # Greek: θ, π, ϕ, ϵ
     (0x02B0, 0x02FF),  # modifier letters: ˣ
@@ -859,15 +852,7 @@ class CodeApp:
         return replace(self.editor_text_style(), color=ft.Colors.TRANSPARENT)
 
     def colour_of(self, kind: Kind) -> str:
-        theme = self.theme
-        return {
-            "keyword": theme.code_keyword,
-            "function": theme.code_function,
-            "number": theme.code_number,
-            "string": theme.code_string,
-            "comment": theme.code_comment,
-            "operator": theme.code_operator,
-        }.get(kind, theme.panel_text)
+        return kind_colour(self.theme, kind)
 
     def recolour(self, source: str | None = None) -> None:
         """Draw the code in colour again, after a change to it, its language or the theme."""

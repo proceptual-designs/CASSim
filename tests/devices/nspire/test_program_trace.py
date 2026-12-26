@@ -169,7 +169,7 @@ def test_a_narrow_page_shows_only_the_line_reached() -> None:
     trace.move("go:4")
     view.refresh(trace)
     assert view.lines == []
-    assert view.reached.value == "6  v:=1.02v+50"
+    assert "".join(span.text or "" for span in view.reached.spans or []) == "6  v:=1.02v+50"
 
 
 def test_a_short_page_leaves_the_slider_out_for_more_rows() -> None:

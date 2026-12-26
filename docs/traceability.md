@@ -149,7 +149,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-GRAPH-008 | Should | `tests/app/test_flet_events.py`, `tests/devices/classpad/test_classpad_graph_feedback.py`, `tests/devices/nspire/test_graphs_view.py` and 7 more |
 | FR-NOTE-001 | Should | `tests/devices/nspire/test_notes_page.py` |
 | FR-PROG-001 | Could | `tests/devices/nspire/test_multiline_entry.py`, `tests/devices/nspire/test_opening_programs.py`, `tests/devices/nspire/test_programs_page.py` and 2 more |
-| FR-PROG-002 | Could | `tests/devices/nspire/test_opening_programs.py`, `tests/devices/nspire/test_program_page.py`, `tests/e2e/test_sidebar_browser.py` |
+| FR-PROG-002 | Could | `tests/device/test_program_text.py`, `tests/devices/nspire/test_opening_programs.py`, `tests/devices/nspire/test_program_page.py` and 1 more |
 | FR-PROG-003 | Could | `tests/devices/nspire/test_program_trace.py`, `tests/unit/test_tracing.py` |
 | FR-DEV-001 | Must | `tests/app/test_keyboard.py`, `tests/device/test_calculator.py`, `tests/device/test_editor.py` and 8 more |
 | FR-DEV-002 | Must | `tests/app/test_flet_diff.py`, `tests/devices/classpad/test_classpad_client.py`, `tests/devices/nspire/test_computer_columns.py` and 1 more |

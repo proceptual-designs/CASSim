@@ -89,7 +89,7 @@ cassim/
                             keys), the maths layout every maths line is painted from (math_layout.py and the fonts' numbers
                             in math_metrics.json, decision 0038), the tutorial lesson model and session (lessons.py, SDD-17), tutorial files and their checker (lesson_file.py, tutorial_check.py, decision 0050), the dialog drawn on
                             a device's screen (screen_form.py, decision 0047), stepping through a program's
-                            trace (program_trace.py, SDD-09 section 7),
+                            trace (program_trace.py, SDD-09 section 7) and a program's words by kind and its blocks (program_text.py, section 8),
                             wizard, clipboard, the Profile type; and, until slice 3.0,
                             the engine protocol (engine.py)
     cli/                    `cassim` REPL (prompt_toolkit) + `cassim run file.tib`
@@ -114,7 +114,7 @@ cassim/
                             engine is kept, and the swap on Cancel, decision 0053); worker_script.py (the
                             engine worker's script, readable by tests); cassim_menu.py (the CASSim menu,
                             SDD-15 4); appearance.py (the shared theme and its dialog, SDD-15 7);
-                            trace_view.py and trace_grid.py (a trace's controls and table: the Code view, Noether's programs);
+                            trace_view.py and trace_grid.py (a trace's controls and table: the Code view, Noether's programs); code_text.py (the code font and colours, and TI-Basic's lines with brackets beside the blocks);
                             scene_canvas.py (a graph scene drawn on a Flet canvas); warning.py (the warning
                             triangle, FR-CALC-007); press.py (taps that never take the focus);
                             context_menu.py, repaint.py; flet_diff.py (mends Flet's update of a control

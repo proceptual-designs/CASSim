@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import re
+import sys
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -16,6 +17,7 @@ import flet.canvas as cv
 
 from cassim.app import scene_canvas, screen_form
 from cassim.app.cassim_menu import GLYPH_MARKS, mark_control
+from cassim.app.code_text import CODE_FONT, CODE_FONT_FILE, CODE_FONT_SOURCE
 from cassim.app.math_canvas import PAD, MathLine, draw
 from cassim.app.orientation import SettingField
 from cassim.app.press import pressable
@@ -55,7 +57,11 @@ SYMBOL_FONT_FILE = "fonts/NotoSansSymbols2-Regular.ttf"
 SYMBOLS = frozenset("◀▶▲▼␣●⏎▸□▮▦✓")  # ✓ too: Android's own fallback drew it as a box
 MATH_FONT = "Math"
 MATH_FONT_FILE = "fonts/NotoSansMath-Regular.ttf"
-FONTS = {SYMBOL_FONT: SYMBOL_FONT_FILE, MATH_FONT: MATH_FONT_FILE}
+FONTS = {
+    SYMBOL_FONT: SYMBOL_FONT_FILE,
+    MATH_FONT: MATH_FONT_FILE,
+    CODE_FONT: CODE_FONT_FILE if sys.platform == "emscripten" else CODE_FONT_SOURCE,
+}
 _FONT_OF = dict.fromkeys(SYMBOLS, SYMBOL_FONT) | dict.fromkeys("∠⇒⇔", MATH_FONT)
 
 
@@ -681,8 +687,9 @@ class CalculatorView:
         if not self.in_pane:
             calculator = calculator_of(self.state.document.current)
             self.trace_view.refresh(None if calculator is None else calculator.trace)
-            layers = [self.trace_view.control, self.error, self.menu_layer]
-            self.page_stack.controls = [*self.split.controls(), *layers]
+            traced = [self.trace_view.control] if self.trace_view.trace is not None else []
+            layers = [*self.split.controls(), *traced, self.error, self.menu_layer]
+            self.page_stack.controls = layers
             self._screen_form()
 
     def page_size(self) -> tuple[float, float]:

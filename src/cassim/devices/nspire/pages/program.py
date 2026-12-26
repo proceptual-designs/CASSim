@@ -31,7 +31,6 @@ if TYPE_CHECKING:
     from cassim.doc.document import Page, PageType, Problem
 
 ACTION = "program"  # the key action's name: `new:<Func or Prgm>:<name>`, `open:<name>`, ...
-INDENT = "  "
 _NAME = re.compile(r"[^\W\d_]\w{0,15}")
 
 
@@ -220,15 +219,15 @@ def listing(source: str) -> str:
     if "\n" in body:
         return f"Define {head}=\n{body}"
     word = "Func" if program.is_function else "Prgm"
-    return "\n".join((f"Define {head}=", word, *_lines(program.body, 0), f"End{word}"))
+    return "\n".join((f"Define {head}=", word, *_lines(program.body), f"End{word}"))
 
 
-def _lines(body: Iterable[ast.Step], depth: int) -> list[str]:
-    pad, found = INDENT * depth, []
+def _lines(body: Iterable[ast.Step]) -> list[str]:
+    found: list[str] = []
 
     def block(head: str, inside: Iterable[ast.Step]) -> None:
-        found.append(pad + head)
-        found.extend(_lines(inside, depth + 1))
+        found.append(head)
+        found.extend(_lines(inside))
 
     for step in body:
         match step:
@@ -240,20 +239,20 @@ def _lines(body: Iterable[ast.Step], depth: int) -> list[str]:
                     block(f"{'ElseIf' if at else 'If'} {condition} Then", inside)
                 if step.otherwise is not None:
                     block("Else", step.otherwise)
-                found.append(f"{pad}EndIf")
+                found.append("EndIf")
             case ast.For():
                 values = (step.variable, step.low, step.high, *([step.step] if step.step else []))
                 block(f"For {','.join(map(str, values))}", step.body)
-                found.append(f"{pad}EndFor")
+                found.append("EndFor")
             case ast.Repeat():
                 block("Loop" if step.condition is None else f"While {step.condition}", step.body)
-                found.append(f"{pad}{'EndLoop' if step.condition is None else 'EndWhile'}")
+                found.append("EndLoop" if step.condition is None else "EndWhile")
             case ast.Try():
                 block("Try", step.body)
                 block("Else", step.handler)
-                found.append(f"{pad}EndTry")
+                found.append("EndTry")
             case _:
-                found.append(f"{pad}{step}")
+                found.append(str(step))
     return found
 
 

@@ -1,0 +1,94 @@
+"""How a TI-Basic program's text is shown: its words by kind, for colour, and its blocks, for the
+brackets drawn beside them (FR-PROG-002, SDD-09 section 8). No Flet, and nothing is parsed, so
+half-typed text is shown too. The text itself is never changed: a statement can hold 2D maths,
+and brackets need no spaces put in and kept right (Simon, 2026-12-26).
+"""
+
+from __future__ import annotations
+
+import re
+from functools import lru_cache
+from typing import Literal
+
+from cassim.core.dialect import default_dialect
+from cassim.core.syntax import PROGRAM_WORDS
+
+_OPENS = frozenset({"for", "while", "loop", "try"})  # and an `If` that has a `Then`
+_CLOSES = frozenset({"endif", "endfor", "endwhile", "endloop", "endtry"})
+_WORD = re.compile(r"[^\W\d]\w*")
+_TOKEN = re.compile(
+    r"""(?P<comment>©.*)
+    |(?P<string>"[^"]*"?)
+    |(?P<number>\d+\.?\d*(?:ᴇ-?\d+)?|\.\d+)
+    |(?P<word>[^\W\d][\w.]*)
+    |(?P<operator>:=|[-+*/^=≠<>≤≥→&|:])
+    |(?P<plain>\s+|.)""",
+    re.VERBOSE,
+)
+
+type Part = Literal["first", "middle", "last"]
+type Run = tuple[str, str]  # some text and its kind, one of the Code view's (`theme.code_*`)
+
+
+def is_program(text: str) -> bool:
+    return any(word.casefold() in ("func", "prgm") for word in _WORD.findall(_code(text)))
+
+
+def _code(line: str) -> str:
+    """The line with its strings and remark blanked: words there are not the program's."""
+    return re.sub(r'"[^"]*"?|©.*', lambda found: " " * len(found[0]), line)
+
+
+def blocks(text: str) -> list[tuple[int, int, int]]:
+    """Each block's first and last line, and how many blocks it is in. One still being typed
+    goes to the last line there is."""
+    found: list[tuple[int, int, int]] = []
+    open_: list[int] = []
+    lines = text.split("\n")
+    for number, line in enumerate(lines):
+        for part in re.split(r":(?!=)", _code(line)):
+            words = [word.casefold() for word in _WORD.findall(part)]
+            if not words:
+                continue
+            if words[0] in _OPENS or (words[0] == "if" and "then" in words):
+                open_.append(number)
+            elif words[0] in _CLOSES and open_:
+                first = open_.pop()
+                if number > first:
+                    found.append((first, number, len(open_)))
+    last = len(lines) - 1
+    found.extend((first, last, level) for level, first in enumerate(open_) if last > first)
+    return sorted(found)
+
+
+def brackets(text: str) -> list[list[tuple[int, Part]]]:
+    """For each line, the brackets beside it: how many blocks each is in, and whether the line
+    is its first, its last or one between."""
+    found: list[list[tuple[int, Part]]] = [[] for _ in range(text.count("\n") + 1)]
+    for first, last, level in blocks(text):
+        found[first].append((level, "first"))
+        found[last].append((level, "last"))
+        for line in range(first + 1, last):
+            found[line].append((level, "middle"))
+    return found
+
+
+@lru_cache(maxsize=1)
+def _keywords() -> frozenset[str]:
+    syntax = default_dialect().syntax
+    return frozenset({*PROGRAM_WORDS, *syntax.commands, *syntax.word_operators, "define"})
+
+
+@lru_cache(maxsize=2_000)
+def coloured(line: str) -> tuple[Run, ...]:
+    """One line cut into runs. A name with a bracket after it is a function."""
+    runs: list[Run] = []
+    for found in _TOKEN.finditer(line):
+        kind, text = str(found.lastgroup), found[0]
+        if kind == "word":
+            if text.casefold() in _keywords():
+                kind = "keyword"
+            else:
+                kind = "function" if line[found.end() :].startswith("(") else "plain"
+        runs.append((text, kind))
+    return tuple(runs)

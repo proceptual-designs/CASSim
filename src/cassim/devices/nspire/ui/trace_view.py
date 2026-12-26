@@ -7,20 +7,22 @@ from __future__ import annotations
 
 import contextlib
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any, cast
 
 import flet as ft
 
+from cassim.app.code_text import ProgramLines, code_style, screen_spans
 from cassim.app.theme import Theme
 from cassim.app.trace_grid import Column, TraceGrid, fit_width
 from cassim.app.trace_view import Drawn, TraceView, control_style
 from cassim.device.keys import Action
+from cassim.device.program_text import coloured
 from cassim.device.program_trace import ProgramTrace
 
 SIDE_BY_SIDE = 520.0  # a page narrower than this shows the line reached, not the listing
 SHORT = 330.0  # a page lower than this (a phone's) leaves the slider out, for more rows
 TEXT = 12.0
-LINE_HEIGHT = 1.35
 LISTING_SHARE = 0.36
 SMALLER = 0.7  # a table needs less than the page's maths does, down to its own size
 
@@ -150,9 +152,13 @@ class ProgramTraceView:
             heading.append(out)
         close = ft.Button("Close", on_click=lambda _: self.on_action("trace", "close"), style=style)
         heading.append(close)
-        self.lines = [self._line(n, text) for n, text in enumerate(trace.listing.lines, 1)]
+        size, room = TEXT * scale, 2.2 * TEXT * scale  # for the line numbers
+        drawn = ProgramLines()
+        drawn.draw("\n".join(trace.listing.lines), theme, size, before=room)
+        shown = drawn.controls if trace.listing.lines else []
+        self.lines = [self._line(n, line, size) for n, line in enumerate(shown, 1)]
         self.listing.controls = list(self.lines)
-        self.reached = ft.Text(size=TEXT * scale, color=theme.screen_text, no_wrap=True)
+        self.reached = ft.Text(style=code_style(size), no_wrap=True)
         body: ft.Control = self.view.content
         if self.lines and wide:
             side = ft.Container(self.listing, width=LISTING_SHARE * self.size()[0])
@@ -170,18 +176,13 @@ class ProgramTraceView:
         self.control.content = ft.Column([*parts, body], spacing=4, expand=True)
         self.control.padding = ft.Padding.symmetric(horizontal=8, vertical=4)
 
-    def _line(self, number: int, text: str) -> ft.Container:
-        size = TEXT * self._text_scale()
-        words = ft.Text(
-            f"{number:>2}  {text}", size=size, no_wrap=True, color=self.theme.screen_text
-        )
+    def _line(self, number: int, line: ft.Control, size: float) -> ft.Container:
+        style = replace(code_style(size), color=self.theme.screen_text)
         return ft.Container(
-            words,
-            height=size * LINE_HEIGHT,
-            key=_line_key(number),
-            padding=ft.Padding.symmetric(horizontal=2),
+            ft.Stack([line, ft.Text(f"{number:>2}", style=style)]), key=_line_key(number)
         )
 
     def _show_line(self, trace: ProgramTrace) -> None:
         lines, at = trace.listing.lines, trace.line
-        self.reached.value = f"{at}  {lines[at - 1].strip()}" if lines and at else " "
+        runs = [(f"{at}  ", "plain"), *coloured(lines[at - 1].strip())] if lines and at else []
+        self.reached.spans = screen_spans(runs or [(" ", "plain")], self.theme)

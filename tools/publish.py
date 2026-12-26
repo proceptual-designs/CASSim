@@ -1347,13 +1347,14 @@ def copy_glyph(target: TTFont, source: TTFont, code: int) -> None:
 
 
 def add_code_font(dist: Path) -> None:
-    """The Pseudocode & Python code font (cassim.devices.pseudocode.ui.app.CODE_FONT_FILE):
+    """The Pseudocode & Python code font (cassim.app.code_text.CODE_FONT_FILE):
     Roboto Mono with every character of CODE_FONT_RANGES it lacks copied in from Noto Sans
     Math, Noto Sans Symbols 2 or Noto Sans, so the code's text field and the code in colour
     under it draw each character from the same font, at the same width and height."""
     from fontTools.ttLib import TTFont  # only a build needs it
 
-    from cassim.devices.pseudocode.ui.app import CODE_FONT_FILE, CODE_FONT_RANGES, CODE_FONT_SOURCE
+    from cassim.app.code_text import CODE_FONT_FILE, CODE_FONT_SOURCE
+    from cassim.devices.pseudocode.ui.app import CODE_FONT_RANGES
 
     code_font = TTFont(APP_ASSETS / CODE_FONT_SOURCE)
     sources = [
