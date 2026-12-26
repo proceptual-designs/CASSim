@@ -32,7 +32,7 @@ from cassim.devices.nspire.pages import (
     graph_sliders,
     graph_tools,
 )
-from cassim.devices.nspire.pages.graph_curves import DIFFEQ, SEQUENCE
+from cassim.devices.nspire.pages.graph_curves import CUSTOM, DIFFEQ, SEQUENCE
 from cassim.devices.nspire.pages.graphs import (
     AXIS_ORIGIN_GAP,
     AXIS_REACH,
@@ -1050,7 +1050,7 @@ class GraphsView:
             signs, up, tall = len(entry.expression) + 6, 1.6 * size, 1.7 * size
             if entry.kind == PARAMETRIC:  # a line for each part
                 signs, up, tall = max(map(len, entry.texts)) + 8, 3.1 * size, 3.2 * size
-            elif entry.kind == SCATTER:
+            elif entry.kind in (SCATTER, CUSTOM):
                 signs = sum(map(len, entry.texts)) + 3
             elif entry.kind == DIFFEQ:
                 signs = 5

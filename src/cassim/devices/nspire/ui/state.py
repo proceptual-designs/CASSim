@@ -306,7 +306,7 @@ EQUATION_TEMPLATES = {
 
 def _graph_entry_menu() -> MenuItem:
     """Menu > 3 Graph entry/edit, numbered as on the device (R7-B9). CASSim plots
-    every type but Custom (one sequence against another), which keeps its place, greyed."""
+    every type."""
 
     def templates(label: str, key: str, *forms: str) -> MenuItem:
         return MenuItem(
@@ -364,7 +364,7 @@ def _graph_entry_menu() -> MenuItem:
                 key="7",
                 items=(
                     MenuItem("Sequence", "graphs", "kind:sequence", key="1"),
-                    MenuItem("Custom", key="2", enabled=False),
+                    MenuItem("Custom", "graphs", "kind:custom", key="2"),
                 ),
             ),
             MenuItem("Diff eq", "graphs", "kind:diffeq", key="8"),
