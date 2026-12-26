@@ -23,7 +23,7 @@ from fontTools.ttLib import TTFont
 from tests.devices.scientific.test_scientific_ui import FakePage, started
 
 from cassim.devices.scientific import keys as k
-from cassim.devices.scientific.keylog import KEYBOARD_FACES, face_of
+from cassim.devices.scientific.keylog import KEYBOARD_FACES, face_of, name_of
 from cassim.devices.scientific.layouts import LAYOUTS, Layout
 from cassim.devices.scientific.ui import render
 from cassim.devices.scientific.ui.app import ScientificApp
@@ -121,7 +121,7 @@ def press_everything(app: ScientificApp, layout: Layout) -> None:
 
 
 def drawn_faces(app: ScientificApp) -> list[str]:
-    return [face for line in app.keylog.lines for face in line]
+    return [key.face for line in app.keylog.lines for key in line]
 
 
 @pytest.mark.parametrize("layout", LAYOUTS, ids=lambda layout: layout.id)
@@ -137,7 +137,7 @@ def test_every_keypad_key_draws_in_the_history(page: FakePage, layout: Layout) -
     # The keylog keeps 400 keys; draw each face once, so each chip is checked.
     app.clear_keylog()
     for face in sorted(faces):
-        app.keylog.press(face)
+        app.keylog.press(face, face)
     app._draw_keylog()
     texts = chip_texts(app)
     assert texts, "the history drew nothing"
@@ -167,3 +167,35 @@ def test_keys_typed_on_the_computer_keyboard_show_their_faces(
     app._draw_keylog()
     gaps = {str(t.value): missing_glyphs(t) for t in chip_texts(app) if missing_glyphs(t)}
     assert gaps == {}
+
+
+def spoken_chips(app: ScientificApp) -> list[str | None]:
+    """What a screen reader says for each chip drawn, in order."""
+    labels: list[str | None] = []
+    for line in app.log_lines.controls:
+        assert isinstance(line, ft.Container)
+        assert isinstance(line.content, ft.Row)
+        for chip in line.content.controls:
+            assert isinstance(chip, ft.Semantics)
+            assert chip.exclude_semantics  # the face is not read as well
+            labels.append(chip.label)
+    return labels
+
+
+@pytest.mark.parametrize("layout", LAYOUTS, ids=lambda layout: layout.id)
+def test_a_screen_reader_hears_each_chip_by_its_keys_name(page: FakePage, layout: Layout) -> None:
+    """NFR-USE-002 (Simon, 2026-12-26): a chip is read as the keypad reads its key ("Square
+    root", not √), whether the key was pressed on the keypad or typed."""
+    app = history_app(page, layout)
+    for key in layout.all_keys():
+        app.clear_keylog()
+        app.on_layout_key(key)
+        app._draw_keylog()
+        assert spoken_chips(app) == [key.spoken]
+    app.set_layout("fx82")
+    app.clear_keylog()
+    for typed in (k.SQRT, k.MUL, k.REL_LT):
+        app.on_key(typed)
+    app._draw_keylog()
+    assert spoken_chips(app) == [name_of(k.SQRT), "Multiply", "Less than"]
+    assert name_of(k.SQRT) != face_of(k.SQRT)

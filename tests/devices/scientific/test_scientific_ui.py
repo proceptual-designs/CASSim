@@ -1343,10 +1343,11 @@ def test_the_key_log_breaks_the_line_after_equals() -> None:
     """The key press history (owner's layout, 2026-12-02): a line per calculation."""
     log = KeyLog()
     for face in ("1", "+", "1"):
-        log.press(face)
-    log.press("=", ends_line=True)
-    log.press("2")
-    assert log.lines == [["1", "+", "1", "="], ["2"]]
+        log.press(face, face)
+    log.press("=", "Equals", ends_line=True)
+    log.press("2", "2")
+    faces = [[key.face for key in line] for line in log.lines]
+    assert faces == [["1", "+", "1", "="], ["2"]]
     assert log.text() == "[1] [+] [1] [=]\n[2]"
     log.clear()
     assert log.empty
@@ -1363,7 +1364,7 @@ def test_computer_view_shows_a_larger_display_and_the_key_press_history() -> Non
     for face in ("1", "+", "1", "="):
         key = next(key for key in app.shown_layout.all_keys() if key.face == face)
         app.on_layout_key(key)
-    assert app.keylog.lines[0] == ["1", "+", "1", "="]
+    assert [key.face for key in app.keylog.lines[0]] == ["1", "+", "1", "="]
     assert len(app.log_lines.controls) == 1  # one calculation, one line
     app.copy_keylog()
     assert shell.copied[-1] == "[1] [+] [1] [=]"

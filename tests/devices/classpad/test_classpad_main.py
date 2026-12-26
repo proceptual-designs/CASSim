@@ -663,12 +663,15 @@ def test_a_deeper_menu_panel_is_raised_with_a_clear_edge() -> None:
     assert deeper.bgcolor == theme.home_card
     assert deeper.side == ft.BorderSide(2, theme.panel_accent)
     assert deeper.elevation > transformation.menu_style.elevation > first.elevation
+    for menu in (app.cassim_menu, app.doc_menu):  # CASSim's own menus too (DE-2)
+        assert menu.menu_style == menu_panel_style(theme, 1)
     for menu in [*app.stat.menus, app.zoom_menu, *app.interactive_menu.controls]:
         if isinstance(menu, ft.SubmenuButton):
             assert menu.menu_style is not None
     # a new theme restyles them
     app.apply_theme(Appearance(theme_name="High contrast"))
     assert factor.menu_style == menu_panel_style(app.theme, 3)
+    assert app.doc_menu.menu_style == menu_panel_style(app.theme, 1)
     assert factor.menu_style.side == ft.BorderSide(2, app.theme.panel_accent)
 
 
