@@ -52,6 +52,22 @@ from cassim.app.sizes import (
 )
 from cassim.app.system_bars import steady_resize
 from cassim.app.theme import Theme
+from cassim.app.trace_grid import (
+    LINE_COLUMN_WIDTH,
+    VARIABLE_COLUMN_WIDTH,
+    Column,
+    TraceGrid,
+    fit_width,
+)
+from cassim.app.trace_view import (
+    HORIZONTAL_TITLE,
+    SCRUBBER_TICKS,
+    Drawn,
+    TraceView,
+    spring_back,
+)
+from cassim.app.trace_view import control_style as _control_style
+from cassim.app.trace_view import safe_update as _safe_update
 from cassim.devices.pseudocode import shortcuts
 from cassim.devices.pseudocode.examples import (
     EXAMPLE,
@@ -71,22 +87,6 @@ from cassim.devices.pseudocode.typing_aids import (
 )
 from cassim.devices.pseudocode.ui.call_window import CallWindow
 from cassim.devices.pseudocode.ui.symbol_palette import Symbol, insert_at, palette
-from cassim.devices.pseudocode.ui.trace_grid import (
-    LINE_COLUMN_WIDTH,
-    VARIABLE_COLUMN_WIDTH,
-    Column,
-    TraceGrid,
-    fit_width,
-)
-from cassim.devices.pseudocode.ui.trace_view import (
-    HORIZONTAL_TITLE,
-    SCRUBBER_TICKS,
-    Drawn,
-    TraceView,
-    spring_back,
-)
-from cassim.devices.pseudocode.ui.trace_view import control_style as _control_style
-from cassim.devices.pseudocode.ui.trace_view import safe_update as _safe_update
 from cassim.devices.pseudocode.ui.tutorials import Tutorials
 from cassim.doc.library import CURRENT_KEY, title
 from cassim.doc.serialize import DocumentFileError

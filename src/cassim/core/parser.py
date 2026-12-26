@@ -115,6 +115,7 @@ class _Parser:
         self._in_row = False
         self._programs = syntax.programs
         self._blocks = 0  # how many of a program's blocks the parser is inside
+        self._places: list[int] = []  # where the statements of the one being read start
 
     @property
     def _tok(self) -> Token:
@@ -230,9 +231,11 @@ class _Parser:
         if word not in ("func", "prgm"):
             return self._expr(0)
         start = self._advance().pos
+        outer, self._places = self._places, []
         body = self._block(f"end{word}")
+        places, self._places = tuple(self._places), outer
         end = self._advance()
-        return Program(word == "func", body, self._text[start : end.pos + len(end.text)])
+        return Program(word == "func", body, self._text[start : end.pos + len(end.text)], places)
 
     def _block(self, *ends: str) -> tuple[Step, ...]:
         """The statements up to one of the words in `ends`, which is left to be read."""
@@ -256,6 +259,7 @@ class _Parser:
         return tuple(found)
 
     def _program_statement(self) -> Step:
+        self._places.append(self._tok.pos)
         method = _STATEMENTS.get(self._word())
         return self._statement() if method is None else getattr(self, method)()
 
@@ -279,7 +283,7 @@ class _Parser:
         self._advance()
         branches = [(condition, self._block("elseif", "else", "endif"))]
         while self._word() == "elseif":
-            self._advance()
+            self._places.append(self._advance().pos)
             condition = self._then()
             branches.append((condition, self._block("elseif", "else", "endif")))
         otherwise = None

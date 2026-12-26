@@ -918,6 +918,7 @@ MENU = MenuItem(
                 fn("Get platform info", "getPlatform", "B"),
             ),
             step("Add new line", "9"),
+            MenuItem("Trace…", "program", "trace", hint="CASSim, Ctrl+T"),
         ),
     ),
 )

@@ -31,8 +31,8 @@ def resolves(act: L.Act, state: AppState) -> None:
         case Fill(field):
             assert state.form is not None
             assert state.form.field(field)
-        case Tap(target) if target in N.SLIDER_TAPS:
-            assert N.bindings(act, state)  # the page has a slider to step
+        case Tap(target) if target in N.PAGE_TAPS:
+            assert N.bindings(act, state)  # the page has a slider, or a trace, to step
         case Tap(target):
             assert state.form is not None
             assert target == "OK"

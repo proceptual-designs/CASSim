@@ -48,7 +48,7 @@ There are 51 lessons, by topic. Each lesson is listed with its topic, such as **
 - **Matrices and vectors:** length, dot product and cross product; the angle between two lines; where a line meets a plane; simultaneous equations with a matrix and `rref`.
 - **Probability:** normal and binomial probabilities, with the distribution dialogs; inverse normal, the mean and variance of a discrete distribution, a conditional normal probability, how many trials are needed.
 - **Statistics:** summary statistics of a list, count the values that meet a condition, a box plot and a histogram, fit a line to two lists, a scatterplot and the least squares line. These start with the data already in a Lists & Spreadsheet page.
-- **Programs:** a function that decides, repeat with `For`, repeat until with `While`, a program that asks and shows.
+- **Programs:** a function that decides, repeat with `For`, repeat until with `While`, a program that asks and shows, step through a loop, find a mistake with a trace, a function that calls itself.
 - **Sequences:** a recurrence relation.
 - **Finance:** loan repayments, an investment with regular deposits.
 
@@ -163,7 +163,21 @@ For anything longer than a line or two, use a Program Editor page: **Doc ▸ Ins
 - **Open…** shows a function or program the Problem already has, on a page of its own.
 - **Actions ▸ Find…** (Ctrl+F) selects the next place some text appears, and **Go to line…** (Ctrl+G) goes to a line by its number.
 
+- **Trace…** (Ctrl+T) stores it and asks for the call to follow, such as `tax(30000)` (below).
+
 A page holds one function or program.
+
+#### Follow a program line by line
+
+A trace shows what a function or program did, one line at a time. It is an extra in CASSim: the calculator has no such command. On a Calculator page choose **Menu ▸ Functions & programs ▸ Trace…** (Ctrl+T), and put in a call such as `tax(30000)`. The box starts with what is on the entry line, or your last entry. The call runs as an ordinary entry, and its trace covers the page.
+
+- The function is on the left, with the line just run lit up. On a phone only that line is shown, and the slider is left out.
+- The table has a column for each variable, filled in where it changes, and a **Result** column for tests, what is shown, and the value returned. Values are as the calculator writes them, so `√(2)` and `t^2+1` can be followed too.
+- **Step** and **Back** (▶ and ◀) move a line at a time, **First** and **Last** go to the ends, and the slider goes anywhere.
+- A call to another function, or to itself, is one row. Press the row, or Enter, to see that call's own trace, and **Out** (Esc) to come back.
+- **Close** (Esc) goes back to the page. So does typing.
+
+If the run stops with an error, the last row is the line that caused it. Only functions and programs written with `Func` or `Prgm` can be traced, and only the first 5,000 steps are kept.
 
 Programs run only from a Calculator page: a graph, a spreadsheet cell or a Math Box can use a function, but not run a program. Opening a document does not run its programs either. You see what they showed last time, with the variables as they left them; press Enter on the entry again to run it. An entry that says `Not run` came from a file with nothing saved for it.
 

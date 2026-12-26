@@ -48,7 +48,8 @@ NSPIRE_BAD = [
     (with_step(N.FIRST_CALCULATION, 1, do=(Soft("Math1", "√"),)),
      "step 1: Noether has no soft keyboard"),
     (with_step(N.FIRST_CALCULATION, 1, do=(Tap("Cancel"),)),
-     "step 1: there is nothing named 'Cancel' to tap (one of OK, Slider ▶, Slider ◀)"),
+     "step 1: there is nothing named 'Cancel' to tap (one of Back, Close, First, "
+     "Last, OK, Out, Slider ▶, Slider ◀, Step)"),
     (with_step(N.FIRST_CALCULATION, 1, do=(Point(1, 2),)),
      "step 1: Noether's lessons cannot tap the graph yet"),
     (with_step(N.FIRST_CALCULATION, 2, expect=""),

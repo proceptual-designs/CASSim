@@ -1,6 +1,6 @@
 # SDD-09: functions and programs (TI-Basic)
 
-Status: the language (FR-PROG-001) and the Program Editor page (FR-PROG-002) are built (2026-12-26); libraries are not. Behaviour is from the Reference Guide and has not been checked on the emulator (evidence repository, `simulator-todo.md`, sections BT and BU).
+Status: the language (FR-PROG-001) and the Program Editor page (FR-PROG-002) are built, with a trace (FR-PROG-003; 2026-12-26); libraries are not. Behaviour is from the Reference Guide and has not been checked on the emulator (evidence repository, `simulator-todo.md`, sections BT and BU).
 
 ## 1. Shape
 
@@ -52,3 +52,19 @@ One entry may run 100,000 statements (`MOST_STEPS`), calls included; Esc ends th
 - The document saves the text, what was last stored from it, and whether that was still the Problem's definition. What was stored is stored again when the file is opened, before the other pages' entries, which may use it, and once more after them if it was the one in use: an older entry may define the same name.
 - **Find…** (ctrl+F) selects the next match after the cursor and goes round to the top; capitals are not told apart. **Go to line…** (ctrl+G) takes a line number, which is how a mistake is named.
 - Greyed: Library access, and Import and View, which read a library.
+
+## 7. The trace
+
+A CASSim extra (FR-PROG-003; SDD-19 part 3 has the reasons). An entry is traced only when asked, and is otherwise an ordinary entry.
+
+| Part | Where |
+|---|---|
+| Recording | `core/tracing.py`: a `Recorder` on the entry's `Dialogue`. The runner says which statement it is at, the evaluator what is stored and shown. Each statement, test, loop pass and call is a `TraceStep`, its values text. A run goes on past 5,000 steps, unrecorded (`Trace.cut`) |
+| Which line | A step has its statement's number, counted from the top (`numbered`). The parser keeps where each starts (`ast.Program.places`), so the interface reads the listing it shows and finds the line. The engine sends no positions, which would be those of the entry as typed |
+| Stepping | `device/program_trace.py`: `ProgramTrace` holds the call on show and how far it has got. `move` takes `first`, `back`, `step`, `last`, `go:n`, `open:n` and `out`. The program is not run again, so nothing is asked twice |
+| Drawing | `ui/trace_view.py`, a layer over the Calculator page, not a dialog, so that a lesson's panel stays in reach. The controls and table are the Code view's, in `cassim/app/trace_view.py` and `trace_grid.py` |
+
+- **Ways in:** Trace… (ctrl+T) in the Calculator's Functions & programs menu and in the Program Editor's Check syntax & store menu. Both ask for the entry, and run it with the action `trace` and `run:<entry>`.
+- **An error** is one row, at the statement that made it, in the innermost call.
+- **`getKey()`** gives "Not implemented yet" until live runs are built (SDD-19 part 2).
+- **Not built:** the Code view's horizontal table (a row to a loop's pass) for TI-Basic; a trace kept with a saved document.

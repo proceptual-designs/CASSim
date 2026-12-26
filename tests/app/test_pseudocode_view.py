@@ -15,6 +15,13 @@ from cassim.app.appearance import Appearance
 from cassim.app.cassim_menu import item_label
 from cassim.app.sizes import starting_view
 from cassim.app.theme import DARK, HIGH_CONTRAST
+from cassim.app.trace_grid import (
+    CONDITION_COLUMN_WIDTH,
+    OUTPUT_COLUMN_WIDTH,
+    fit_width,
+)
+from cassim.app.trace_grid import ROW_HEIGHT as TRACE_ROW_HEIGHT
+from cassim.app.trace_view import TraceView
 from cassim.devices.pseudocode.examples import (
     BISECTION,
     D4_SAMPLE_SPACE,
@@ -48,13 +55,6 @@ from cassim.devices.pseudocode.ui.app import (
     wrapped_rows,
 )
 from cassim.devices.pseudocode.ui.call_window import DIVIDER_WIDTH, CallWindow
-from cassim.devices.pseudocode.ui.trace_grid import (
-    CONDITION_COLUMN_WIDTH,
-    OUTPUT_COLUMN_WIDTH,
-    fit_width,
-)
-from cassim.devices.pseudocode.ui.trace_grid import ROW_HEIGHT as TRACE_ROW_HEIGHT
-from cassim.devices.pseudocode.ui.trace_view import TraceView
 from cassim.doc.library import Current
 from cassim.runtime.pseudocode import TRANSLATION_MARKER, Settings, run, trace
 
@@ -867,7 +867,7 @@ def test_a_switch_that_springs_back_sends_both_choices(monkeypatch: pytest.Monke
         if control is view.switch:
             sent.append(list(view.switch.selected))
 
-    monkeypatch.setattr("cassim.devices.pseudocode.ui.trace_view.safe_update", record)
+    monkeypatch.setattr("cassim.app.trace_view.safe_update", record)
     view.set_layout("horizontal")
     assert sent == [["horizontal"], ["vertical"]]
 
@@ -2408,7 +2408,7 @@ def test_a_redrawn_trace_table_keeps_the_rows_it_draws_again() -> None:
     """A Step late in a long trace drew every cell again (about 2,000, 120 ms on a computer and
     longer in the browser). The rows already drawn are kept, so Flet sends only the new one;
     a row whose text changed, or a change of look, draws afresh."""
-    from cassim.devices.pseudocode.ui.trace_grid import TraceGrid  # noqa: PLC0415
+    from cassim.app.trace_grid import TraceGrid  # noqa: PLC0415
 
     grid = TraceGrid(lambda _step: None)
     columns = [("__line__", "Line", 40.0), ("a", "a", 76.0)]

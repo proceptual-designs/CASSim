@@ -76,7 +76,7 @@ def test_every_dialog_lesson_runs_with_its_dialog_on_the_screen(
                 assert state.form is not None
                 assert state.screen_form.title == state.form.title
                 fill_by_keys(state, act)
-            elif isinstance(act, Tap) and act.target not in N.SLIDER_TAPS:
+            elif isinstance(act, Tap) and act.target not in N.PAGE_TAPS:
                 form = state.screen_form
                 assert form is not None, step.say
                 state.run(Binding("enter"))  # OK, or in a box just typed in, a selection

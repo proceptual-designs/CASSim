@@ -1,6 +1,6 @@
 # SDD-19: programs in the CAS apps (Noether, Cauchy and Pascal)
 
-Agreed by Simon, 2026-12-26. Nothing here is built. Related requirements: FR-PROG-001, FR-PROG-002, FR-PY-001, FR-RUN-010, FR-RUN-011, NFR-SEC-002, NFR-SEC-004.
+Agreed by Simon, 2026-12-26. Steps 1 and 2, the trace and its tutorials, are built (SDD-09 section 7); the rest is not. Related requirements: FR-PROG-001, FR-PROG-002, FR-PROG-003, FR-PY-001, FR-RUN-010, FR-RUN-011, NFR-SEC-002, NFR-SEC-004.
 
 ## What we want
 
@@ -19,7 +19,7 @@ Agreed by Simon, 2026-12-26. Nothing here is built. Related requirements: FR-PRO
 | Values | Anything the CAS has | Whole numbers, fractions, decimals, complex numbers, lists, text |
 | Unknown name | A symbol | An error, which helps beginners |
 | Problem variables | Reads them; programs change them | None |
-| Trace | None | Every step, forwards and backwards |
+| Trace | Every step, forwards and backwards (2026-12-26) | The same |
 | Output | Appears when the program ends | Appears when the program ends |
 | `getKey` | Not built | Not built |
 
@@ -81,6 +81,8 @@ This gives more than `getKey`:
 
 ## Part 3. The trace
 
+Built 2026-12-26; how is in SDD-09 section 7.
+
 - TI-Basic records the same kind of step the Code view uses: line, variables changed, a test's result, loop pass, output, value returned.
 - It records only when asked, so normal runs and graphs are not slowed.
 - The trace table moves from the Pseudocode app to the shared code, so both can use it.
@@ -120,8 +122,8 @@ Each app gets its own calculator's language first, then the same extras. From th
 
 | Step | What | Depends on |
 |---|---|---|
-| 1 | Trace for TI-Basic | Nothing |
-| 2 | TI-Basic tutorials, using the trace | 1 |
+| 1 | Trace for TI-Basic (built) | Nothing |
+| 2 | TI-Basic tutorials, using the trace (built: three) | 1 |
 | 3 | Live runs and `getKey` in TI-Basic | Nothing |
 | 4 | Algebraic values in pseudocode and Python | Nothing |
 | 5 | Pseudocode and Python programs in a Noether document, called from the CAS | 4 |
@@ -131,7 +133,7 @@ Each app gets its own calculator's language first, then the same extras. From th
 
 Steps 1, 3 and 4 are built in the shared code from the start, so that Cauchy and Pascal need only their own language on top.
 
-Until step 3, `getKey()` in a program should say it is not supported. Today it is taken for an unknown name and `Disp` shows `getkey()`.
+Until step 3, `getKey()` gives the error "Not implemented yet".
 
 ## Decided (Simon, 2026-12-26)
 

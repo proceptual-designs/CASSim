@@ -316,6 +316,18 @@ def find_wizard(page: ProgramPage) -> Wizard:
     )
 
 
+def trace_wizard(entry: str) -> Wizard:
+    """What to trace: a call with its values put in (FR-PROG-003). It is run as an entry is."""
+    return Wizard(
+        "Trace",
+        (Field("entry", "Entry", entry),),
+        message="A call to a function or program, such as f(3)",
+        steps=lambda values: [Binding("trace", f"run:{values['entry']}")],
+        variables=False,
+        enter_is_ok=True,
+    )
+
+
 def line_wizard(page: ProgramPage) -> Wizard:
     last = page.text.count("\n") + 1
     return Wizard(
@@ -356,6 +368,7 @@ def program_menu() -> MenuItem:
                 MenuItem("Check syntax & store", ACTION, "store", key="1", hint="Ctrl+B"),
                 MenuItem("Check syntax", ACTION, "check", key="2"),
                 MenuItem("Run", ACTION, "run", key="3", hint="Ctrl+R"),
+                MenuItem("Trace…", ACTION, "trace", hint="CASSim, Ctrl+T"),
             ),
             sub("Define variables", "3", MenuItem("Local", local.action, local.arg, key="1")),
             _device_menu("Control", "4"),

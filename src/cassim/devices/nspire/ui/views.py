@@ -46,6 +46,7 @@ from cassim.devices.nspire.ui.statistics_view import StatisticsView
 from cassim.devices.nspire.ui.template_icons import HEIGHT as ICON_H
 from cassim.devices.nspire.ui.template_icons import ICONS, Icon, Slot, Stroke
 from cassim.devices.nspire.ui.template_icons import WIDTH as ICON_W
+from cassim.devices.nspire.ui.trace_view import ProgramTraceView
 
 # Arrows and shapes are not in the default font, and the browser's fallback font comes from a
 # Google server, which the offline build cannot reach (FR-PWA-002). They are set in a vendored font.
@@ -638,6 +639,7 @@ class CalculatorView:
         self.sheet_panes = ft.Stack([], expand=True)
         self.pane_boxes_shown: list[tuple[float, float, float, float]] = []
         self.body_size: Callable[[], tuple[float, float]] = lambda: (320.0, 200.0)  # set by the App
+        self.trace_view = ProgramTraceView(theme, on_action, lambda: state.scale, self._whole_page)
         self.split = SplitView(  # a split page: this view draws the pane in use
             self, lambda: CalculatorView(state, theme, on_action, shift)
         )
@@ -677,13 +679,19 @@ class CalculatorView:
         self.split.place()
         self._refresh()
         if not self.in_pane:
-            self.page_stack.controls = [*self.split.controls(), self.error, self.menu_layer]
+            calculator = calculator_of(self.state.document.current)
+            self.trace_view.refresh(None if calculator is None else calculator.trace)
+            layers = [self.trace_view.control, self.error, self.menu_layer]
+            self.page_stack.controls = [*self.split.controls(), *layers]
             self._screen_form()
 
     def page_size(self) -> tuple[float, float]:
         """The room for the application in use: the screen under its title bar, or its pane."""
         box = self.split.box
         return self.body_size() if box is None else box[2:]
+
+    def _whole_page(self) -> tuple[float, float]:
+        return self.body_size()  # the App sets it later
 
     def _screen_form(self) -> None:
         """The dialog open on the screen, if any, drawn over the page."""
@@ -1162,6 +1170,9 @@ class CalculatorView:
         same for the Calculators of a split page's other panes."""
         for _, view in self.split.others.values():
             view.follow_selection()
+        if self.trace_view.trace is not None:
+            with contextlib.suppress(RuntimeError):  # not on a page yet
+                self.history.page.run_task(self.trace_view.follow)
         to_end, self._to_end = self._to_end and self._calculator_shown, False
         keep = self._keep if self._held is not None and not self._follow else None
         due = [strip for strip in self._strips.values() if strip.due]

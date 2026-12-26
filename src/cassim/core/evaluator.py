@@ -329,6 +329,7 @@ class Evaluator:
         way a value is written (`Dialect.text`) and the rule for unknown names
         (`Syntax.single_letter_names`); the default dialect's unless named."""
         dialect = dialect if dialect is not None else default_dialect()
+        self._dialect = dialect
         self._catalog = dialect.catalog
         syntax = dialect.syntax
         self._split: Syntax | None = syntax if syntax.single_letter_names else None
@@ -468,6 +469,13 @@ class Evaluator:
     def _put(self, name: str, value: Value | Function) -> None:
         """Store under a name's key: in a running program's own variable if it has one of that
         name, else in the Problem, which a function may not change (the guide's Local)."""
+        self._keep(name, value)
+        recorder = self.dialogue.recorder
+        if recorder is not None and self._activation is not None:
+            is_function = isinstance(value, Function)
+            recorder.changed(name, "a function" if is_function else self.text(value))
+
+    def _keep(self, name: str, value: Value | Function) -> None:
         own = self._activation
         if own is not None and own.owns(name):
             if isinstance(value, Function):
@@ -501,6 +509,11 @@ class Evaluator:
 
     def text(self, value: Value) -> str:
         return self._writer(value, self._settings)
+
+    def message(self, error: TIError) -> str:
+        """An error in this dialect's words, with its hint."""
+        said = error.message_in(self._dialect)
+        return f"{said}: {error.hint}" if error.hint else said
 
     def warn(self, message: str) -> None:
         if message not in self.warnings:
@@ -640,7 +653,7 @@ class Evaluator:
         if self._in_function:
             raise TIError(errors.INVALID_IN_FUNCTION, hint=name)
         if name == "Disp":
-            self.dialogue.printed.append(programs.shown(self, args))
+            self.dialogue.show(programs.shown(self, args))
         elif self._activation is None:
             raise TIError(errors.OUTSIDE_PROGRAM, hint=name)
         elif name == "DispAt":
@@ -871,6 +884,8 @@ class Evaluator:
 
     def _unresolved(self, name: str, node: ast.Call) -> Value:
         """A call to a name that is not a function stays as typed, with its arguments evaluated."""
+        if name == "getkey":  # a program would go on with the call itself as the key pressed
+            raise _unsupported("getKey, which reads a key while a program runs")
         if self._syntax.own_name_call_errors and any(
             self._key(text) == name for arg in node.args for text in _names_in(arg, calls=False)
         ):
@@ -909,7 +924,7 @@ class Evaluator:
         running, self._activation = self._activation, None
         settings = self._settings  # `setMode` lasts until the call ends
         if isinstance(body, ast.Program):
-            self._activation = programs.Activation(names, body.is_function)
+            self._activation = programs.Activation(names, body.is_function, name=node.func)
         self._calls += 1
         if self._calls == 1:
             self._python_limit = sys.getrecursionlimit()

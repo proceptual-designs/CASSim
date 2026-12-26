@@ -55,6 +55,7 @@ cassim/
                                     devices register theirs; the default serves an unnamed session (stage 3a)
       scope.py                      Document > Problem > Variables; library namespace (lib\fn); Local; Ans
       evaluator.py                  AST -> Value, mode-aware
+      tracing.py                    what a traced run of a program records, statement by statement (SDD-09 section 7)
       catalog/                      command registry by area: algebra, calculus, linalg, lists, stats, prob,
                                     finance, number, complex, string, trig/hyp, convert (►Polar etc.); list_tools (countIf, seqn, …),
                                     information (getType, format, CopyVar, …), linear_models (ANOVA, MultReg),
@@ -87,7 +88,8 @@ cassim/
                             editor and the entry session each page's entry line uses (entry_session.py: undo, clipboard,
                             keys), the maths layout every maths line is painted from (math_layout.py and the fonts' numbers
                             in math_metrics.json, decision 0038), the tutorial lesson model and session (lessons.py, SDD-17), tutorial files and their checker (lesson_file.py, tutorial_check.py, decision 0050), the dialog drawn on
-                            a device's screen (screen_form.py, decision 0047),
+                            a device's screen (screen_form.py, decision 0047), stepping through a program's
+                            trace (program_trace.py, SDD-09 section 7),
                             wizard, clipboard, the Profile type; and, until slice 3.0,
                             the engine protocol (engine.py)
     cli/                    `cassim` REPL (prompt_toolkit) + `cassim run file.tib`
@@ -112,6 +114,7 @@ cassim/
                             engine is kept, and the swap on Cancel, decision 0053); worker_script.py (the
                             engine worker's script, readable by tests); cassim_menu.py (the CASSim menu,
                             SDD-15 4); appearance.py (the shared theme and its dialog, SDD-15 7);
+                            trace_view.py and trace_grid.py (a trace's controls and table: the Code view, Noether's programs);
                             scene_canvas.py (a graph scene drawn on a Flet canvas); warning.py (the warning
                             triangle, FR-CALC-007); press.py (taps that never take the focus);
                             context_menu.py, repaint.py; flet_diff.py (mends Flet's update of a control

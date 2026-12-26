@@ -6,6 +6,7 @@ the UI's worker never loads SymPy; the engine runs in a worker of its own (decis
 
 from dataclasses import dataclass
 
+from cassim.core.tracing import Trace
 from cassim.core.values import Value
 
 
@@ -35,6 +36,7 @@ class Result:
     # The entry ran a program: what it changed in the Problem, a name and its new definition
     # each ("" for one deleted). None: it ran none.
     ran: tuple[tuple[str, str], ...] | None = None
+    trace: Trace | None = None  # the statements run, when they were asked for (FR-PROG-003)
 
     @property
     def explained(self) -> str | None:
