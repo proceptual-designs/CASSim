@@ -746,16 +746,14 @@ def _plain(row: Row) -> str:
 
 
 def _program_kinds(row: Row) -> dict[int, str]:
-    """The keywords, strings and remarks of a function or program. Its numbers and functions stay
-    as maths is drawn, since those inside a template could not match."""
+    """The kinds of the words in a function or program, or in a template inside one. Numbers and
+    signs stay as maths is drawn: a page of them in colour is hard to read as maths."""
     text = _plain(row)
-    if not is_program(text):
-        return {}
     kinds: dict[int, str] = {}
     at = 0
     for line in text.split(NEW_LINE):
         for run, kind in coloured(line):
-            if kind in ("keyword", "string", "comment"):
+            if kind not in ("plain", "number") and (kind != "operator" or run.isalpha()):
                 kinds.update(dict.fromkeys(range(at, at + len(run)), kind))
             at += len(run)
         at += 1
@@ -765,6 +763,7 @@ def _program_kinds(row: Row) -> dict[int, str]:
 class _Builder:
     def __init__(self, is_defined: Callable[[str], bool]) -> None:
         self.is_defined = is_defined
+        self.in_program = False
 
     def row(self, row: Row, path: Path, size: Size, closers: str = "") -> Box:
         if row or not path:
@@ -773,6 +772,8 @@ class _Builder:
                 stretched_brackets(row),
             )  # fmt: skip
             if not path:
+                self.in_program = is_program(_plain(row))
+            if self.in_program:
                 setting.kinds = _program_kinds(row)
             several = not path and NEW_LINE in row
             out = self._lines(setting, closers) if several else self._one(setting, closers)

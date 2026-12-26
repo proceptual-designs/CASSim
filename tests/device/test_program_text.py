@@ -3,7 +3,7 @@
 import pytest
 
 from cassim.device import math_layout as ml
-from cassim.device.editor import Editor
+from cassim.device.editor import Editor, Kind, Template
 from cassim.device.program_text import blocks, brackets, coloured, is_program
 
 FULL = """Define z(n)=
@@ -61,14 +61,31 @@ def test_the_brackets_beside_each_line() -> None:
 
 def test_words_have_their_kinds() -> None:
     assert coloured('Disp "a b",f(x)+2.5 © note') == (
-        ("Disp", "keyword"), (" ", "plain"), ('"a b"', "string"), (",", "plain"),
-        ("f", "function"), ("(", "plain"), ("x", "plain"), (")", "plain"), ("+", "operator"),
+        ("Disp", "function"), (" ", "plain"), ('"a b"', "string"), (",", "plain"),
+        ("f", "plain"), ("(", "plain"), ("x", "plain"), (")", "plain"), ("+", "operator"),
         ("2.5", "number"), (" ", "plain"), ("© note", "comment"),
     )  # fmt: skip
     for line in FULL.split("\n"):
         assert "".join(text for text, _ in coloured(line)) == line
     assert is_program("f(x):=Func:x:EndFunc")
     assert not is_program('func2(x)+"Func"')
+
+
+@pytest.mark.parametrize(
+    ("line", "word", "kind"),
+    [
+        ("Local a", "Local", "definition"),
+        ("EndFunc", "EndFunc", "definition"),
+        ("elseif a then", "then", "keyword"),
+        ("Return solve(x=1,x)", "solve", "function"),
+        ("Return Sin(x)", "Sin", "function"),
+        ("Return sin+1", "sin", "plain"),  # not called
+        ("If a and b", "and", "operator"),
+        ("Return mine(x)", "mine", "plain"),
+    ],
+)
+def test_words_are_of_a_kind_by_what_they_do(line: str, word: str, kind: str) -> None:
+    assert dict(coloured(line))[word] == kind
 
 
 def _layout(text: str) -> ml.Layout:
@@ -99,3 +116,9 @@ def test_only_a_program_has_its_words_coloured() -> None:
 
     assert "Return" in kinds("f(n):=Func\nReturn 1\nEndFunc")
     assert kinds("solve(x=1 and y=2,x)") == {}
+
+
+def test_a_function_inside_a_template_is_coloured_too() -> None:
+    row = [*"f(x):=Func:Return ", Template(Kind.FRACTION, [[*"sin(x)"], [*"2"]]), *":EndFunc"]
+    kinds = {i.text: i.kind for i in ml.layout(row).items if isinstance(i, ml.Glyphs) and i.kind}
+    assert kinds["sin"] == "function"

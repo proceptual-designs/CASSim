@@ -75,8 +75,9 @@ CASSim extras (Simon, 2026-12-26): coloured words, and brackets to the left of e
 
 `device/program_text.py` reads a program's text a word at a time and never parses it, so half-typed text is shown too. `coloured` cuts a line into runs by kind; `blocks` finds each block's lines, one still being typed going on to the last line; `brackets` gives each line its parts of them. `Func` and `Prgm` have none: they are the whole definition. An `If` with no `Then` is one statement and has none either.
 
-- **Calculator entries,** being typed and in the history: `math_layout` draws the brackets as tall as the lines are, fractions and all. Keywords, strings and remarks are in colour; numbers and functions are left as maths, since those inside a template could not match.
+- **Calculator entries,** being typed and in the history: `math_layout` draws the brackets as tall as the lines are, fractions and all. The words are in colour, those inside a template too; numbers and signs are left as maths.
 - **Program Editor and the trace's listing:** `ProgramLines` (`app/code_text.py`), a control for each line, so that brackets go on past a line that wraps, and a line that has not changed is not sent again.
 - **The editor's box** is under those lines, in the same font, padding and width. Its own text is dim and not clear, so that a letter shows at once and its colour a moment later on a slow computer. The box has the standard visual density: a computer's browser would otherwise draw it 4 px higher than a phone's.
 - **Tried and taken out:** indenting while a keyboard types in the box. Given new text, a browser puts the cursor at its end until told otherwise, and letters typed in that moment landed after `EndPrgm`.
+- **Kinds:** what steers a program (`If`, `For`, `Return`) is a keyword; what makes one (`Define`, `Func`, `Local`) a definition; the calculator's own commands and functions (`Disp`, `solve(`) are functions; `and`, `or` and `not` are operators. One's own functions are plain, so a misspelt built-in name shows.
 - The colours are the theme's `code_*`, or the other theme's where the calculator's screen would make one hard to read.

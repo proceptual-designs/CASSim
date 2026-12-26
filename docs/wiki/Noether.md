@@ -122,7 +122,7 @@ Graph one with **Menu ▸ Graph entry/edit ▸ Relation**, such as `x^2/9-y^2/4=
 
 ### Functions and programs
 
-A function that needs a decision or a loop is written between `Func` and `EndFunc`, and a program, which does things instead of giving an answer, between `Prgm` and `EndPrgm`. Type them on a Calculator page with a line for each statement: **Alt+Enter** starts a new line (**⏎** beside the letters on the keypad). A `:` between statements does the same on one line. **Menu ▸ Functions & programs** types the longer statements with their lines. ▲ and ▼ move between the lines, and Enter, from any of them, stores the whole definition. Coloured brackets at the left join the start and end of each `If … EndIf`, loop and `Try`, and keywords are in colour.
+A function that needs a decision or a loop is written between `Func` and `EndFunc`, and a program, which does things instead of giving an answer, between `Prgm` and `EndPrgm`. Type them on a Calculator page with a line for each statement: **Alt+Enter** starts a new line (**⏎** beside the letters on the keypad). A `:` between statements does the same on one line. **Menu ▸ Functions & programs** types the longer statements with their lines. ▲ and ▼ move between the lines, and Enter, from any of them, stores the whole definition. Coloured brackets at the left join the start and end of each `If … EndIf`, loop and `Try`, and words are coloured by what they do: control words such as `If` and `Return`, words that make a function such as `Func` and `Local`, and the calculator's own commands and functions.
 
 ```text
 tax(x):=Func

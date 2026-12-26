@@ -10,6 +10,7 @@ import re
 from functools import lru_cache
 from typing import Literal
 
+from cassim.core.builtin_names import is_function_name
 from cassim.core.dialect import default_dialect
 from cassim.core.syntax import PROGRAM_WORDS
 
@@ -74,21 +75,29 @@ def brackets(text: str) -> list[list[tuple[int, Part]]]:
 
 
 @lru_cache(maxsize=1)
-def _keywords() -> frozenset[str]:
+def _word_kinds() -> dict[str, str]:
+    """Words with no bracket after them, casefolded. Those that steer a program, those that make
+    a function, and those that do something are three kinds, so a page is not all one colour
+    (Simon, 2026-12-26)."""
     syntax = default_dialect().syntax
-    return frozenset({*PROGRAM_WORDS, *syntax.commands, *syntax.word_operators, "define"})
+    return {
+        **dict.fromkeys(syntax.commands, "function"),
+        **dict.fromkeys(PROGRAM_WORDS, "keyword"),
+        **dict.fromkeys(syntax.word_operators, "operator"),
+        **dict.fromkeys(("define", "func", "endfunc", "prgm", "endprgm", "local"), "definition"),
+    }
 
 
 @lru_cache(maxsize=2_000)
 def coloured(line: str) -> tuple[Run, ...]:
-    """One line cut into runs. A name with a bracket after it is a function."""
+    """One line cut into runs. The calculator's own functions and commands are of the kind
+    `function`; one's own functions are plain, as its variables are."""
     runs: list[Run] = []
     for found in _TOKEN.finditer(line):
         kind, text = str(found.lastgroup), found[0]
         if kind == "word":
-            if text.casefold() in _keywords():
-                kind = "keyword"
-            else:
-                kind = "function" if line[found.end() :].startswith("(") else "plain"
+            called = line[found.end() :].startswith("(")
+            built_in = called and is_function_name(text)
+            kind = "function" if built_in else _word_kinds().get(text.casefold(), "plain")
         runs.append((text, kind))
     return tuple(runs)

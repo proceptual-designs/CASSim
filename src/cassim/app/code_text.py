@@ -28,6 +28,7 @@ def kind_colour(theme: Theme, kind: str) -> str:
     """The theme's colour for a kind of word, or for plain text."""
     return {
         "keyword": theme.code_keyword,
+        "definition": theme.code_definition,
         "function": theme.code_function,
         "number": theme.code_number,
         "string": theme.code_string,
