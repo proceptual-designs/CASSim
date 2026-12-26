@@ -1045,6 +1045,8 @@ class App:
         notes = state.notes
         covered = state.covered  # a dialog or a menu over the page has the keys
         if notes is not None and notes.focused and not covered and binding.action in _NOTE_KEYS:
+            if notes.takes(binding):
+                self.refresh()
             return  # typed into the Notes page's text box, which keeps it itself
         if self.busy:  # Esc cancels the run and what was typed after it; other keys wait
             if binding.action == "escape":

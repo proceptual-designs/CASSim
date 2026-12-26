@@ -1,12 +1,15 @@
 # Requirements traced here: FR-NOTE-001
 """The Notes page: text and Math Boxes (PLAN.md M4 4f, FR-NOTE-001; emulator notes N1-N5)."""
 
+import json
 from types import SimpleNamespace
 from typing import Any, cast
 
 import flet as ft
 
-from cassim.device.engine import EngineCore, RemoteSession, graph_calc_op
+from cassim.device.engine import EngineCore, RemoteSession, check_reply, graph_calc_op
+from cassim.device.keys import Binding
+from cassim.device.menu import MenuItem
 from cassim.devices.nspire.document import PageKind, loads
 from cassim.devices.nspire.pages.notes import ARROW, MAX_LENGTH, Notes, notes_of
 from cassim.devices.nspire.ui.app import _NOTE_KEYS
@@ -80,7 +83,7 @@ def test_a_math_box_works_out_and_opens_another() -> None:
     assert notes.current == 2
     assert notes.block.math
     state.run_action("escape")
-    assert len(notes.blocks) == 2
+    assert [block.math for block in notes.blocks] == [False, True, False]
     again = notes_of(loads(dumps(state.document)).current)  # saved, and worked out on opening
     assert again is not None
     assert again.blocks[1].result == "5"
@@ -201,7 +204,9 @@ def _remote_notes() -> tuple[Notes, RemoteSession, EngineCore]:
 
 def _answer(remote: RemoteSession, engine: EngineCore) -> None:
     sent = remote.take()
-    remote.accept(sent, engine.apply(0, sent))
+    # as it comes from the browser's worker, checked (Simon, 2026-12-26: a stored variable's
+    # answer was refused there, and no test went that way)
+    remote.accept(sent, check_reply(json.loads(json.dumps(engine.apply(0, sent)))))
 
 
 def test_evaluate_and_replace_on_an_empty_box_leaves_the_next_enter_alone() -> None:
@@ -345,3 +350,156 @@ def test_a_box_drawn_again_keeps_the_cursor_the_keypad_put_there() -> None:
     report(1)
     report(2)  # and then the user's
     assert notes.start == 2
+
+
+# ---- a Math Box in its line, and the context menus (Simon, 2026-12-26) ------------------------
+
+
+def _worked_out(state: AppState) -> None:
+    state.run_action("notes", "math_box")
+    state.run_action("notes_text", "1:2+3")
+    state.run_action("notes", "evaluate")
+
+
+def test_after_esc_typing_goes_on_beside_the_answer_and_enter_starts_a_line_below() -> None:
+    """N2: the text typed after Esc is on the answer's line, not in the Math Box."""
+    state, notes = _notes_page()
+    _worked_out(state)
+    state.run_action("escape")
+    state.run_action("insert", "so far")
+    assert notes.blocks[1].text == "2+3"
+    assert notes.beside(2)
+    assert notes.text == f"2+3 {ARROW} 5 so far"
+    state.run_action("notes_caret", "2:3,3")
+    state.run_action("notes_text", "2:so \nfar")  # Enter in the middle, in the text box itself
+    assert [block.text for block in notes.blocks] == ["", "2+3", "so ", "far"]
+    assert (notes.current, notes.start) == (3, 0)
+    assert not notes.beside(3)
+    again = notes_of(loads(dumps(state.document)).current)
+    assert again is not None
+    assert again.text == notes.text == f"2+3 {ARROW} 5 so \nfar"
+    state.run_action("notes_focus", "3")  # Backspace there joins the lines again
+    assert notes.takes(Binding("backspace"))
+    assert notes.blocks[2].text == "so far"
+    assert (notes.current, notes.start) == (2, 3)
+    assert not notes.takes(Binding("backspace"))  # the text box's own
+
+
+def test_a_new_box_opens_below_the_text_beside_an_answer() -> None:
+    state, notes = _notes_page()
+    _worked_out(state)
+    state.run_action("escape")
+    state.run_action("insert", "so far")
+    state.run_action("notes_caret", "1:3,3")
+    state.run_action("notes", "evaluate")
+    assert [block.math for block in notes.blocks] == [False, True, False, True]
+    assert notes.current == 3
+
+
+def test_text_is_as_wide_as_the_page_and_a_math_box_as_its_maths() -> None:
+    state, _ = _notes_page()
+    _worked_out(state)
+    state.run_action("escape")
+    view = CalculatorView(state)
+    view.refresh()
+    text, line = view.notes_view.column.controls
+    assert isinstance(text, ft.GestureDetector)
+    row = text.content
+    assert isinstance(row, ft.Row)
+    assert row.controls[0].expand
+    assert isinstance(line, ft.Row)
+    assert line.wrap
+    assert len(line.controls) == 3  # the maths, its answer, the text beside it
+    assert view.notes_view.unseen[1].value == "2+3"
+    view.notes_view._typed(1, "2+34")
+    assert view.notes_view.unseen[1].value == "2+34"  # grows as one types
+
+
+def _context(state: AppState, arg: str = "") -> list[MenuItem]:
+    state.run_action("context_menu", arg)
+    assert state.menu is not None
+    items = list(state.menu.root.items)
+    state.run_action("escape")
+    return items
+
+
+def test_the_context_menus_are_the_devices() -> None:
+    """N3: one for a Math Box and one for text, in the device's order and numbering."""
+    state, notes = _notes_page()
+    _worked_out(state)
+    box = _context(state, "1")
+    assert notes.current == 1
+    assert [(item.key, item.label) for item in box] == [
+        ("1", "Show warning info…"),
+        ("2", "Cut"),
+        ("3", "Copy"),
+        ("4", "Paste"),
+        ("5", "Delete"),
+        ("6", "Format text…"),
+        ("7", "Color"),
+        ("8", "Math box attributes…"),
+        ("9", "Actions"),
+    ]
+    assert [item.label for item in box if item.enabled] == ["Paste", "Delete", "Actions"]
+    assert box[8].items[0].enabled  # Evaluate
+    text = _context(state, "0")
+    assert [(item.key, item.label) for item in text] == [
+        ("1", "Cut"),
+        ("2", "Copy"),
+        ("3", "Paste"),
+        ("4", "Delete"),
+        ("5", "Format text…"),
+        ("6", "Color"),
+        ("7", "Insert math box"),
+        ("8", "Insert chem box"),
+        ("9", "Actions"),
+        ("A", "Select variable"),
+        ("B", "Symbols…"),
+    ]
+    assert not text[8].items[0].enabled
+
+
+def test_cut_copy_and_paste_from_the_context_menu() -> None:
+    state, notes = _notes_page()
+    sent: list[str] = []
+    state.clipboard_out = sent.append
+    state.run_action("notes_text", "0:one two")
+    state.run_action("notes_caret", "0:3,7")
+    cut, copy = _context(state, "0")[:2]
+    assert cut.enabled
+    assert copy.enabled
+    assert notes.selection() == " two"  # the right-click keeps the selection
+    state.run_action("cut")
+    assert (notes.text, sent) == ("one", [" two"])
+    state.run_action("paste")
+    assert notes.text == "one two"
+    asked: list[bool] = []
+    state.request_paste = lambda: asked.append(True)
+    state.run_action("context_menu", "0")
+    state.key_event("3")  # Paste: the app reads the system clipboard for it
+    assert asked == [True]
+    assert state.menu is None
+
+
+def test_a_right_click_reaches_the_page_once() -> None:
+    """The block and the page under it both hear the press."""
+    state, _ = _notes_page()
+    view = CalculatorView(state)
+    view.refresh()
+    seen: list[tuple[str, str]] = []
+    view.notes_view.on_action = lambda action, arg: seen.append((action, arg))
+    view.notes_view._context(0)
+    view.notes_view._context(-1)
+    assert seen == [("context_menu", "0")]
+    view.notes_view._context(-1)  # below the text
+    assert seen[1:] == [("context_menu", "-1")]
+
+
+def test_a_math_box_can_store_a_variable_in_the_browser() -> None:
+    notes, remote, engine = _remote_notes()
+    notes.insert_math_box()
+    notes.typed("1:f(x):=x^2")
+    notes.evaluate()
+    _answer(remote, engine)
+    notes.take_replies()
+    assert notes.blocks[1].result == "Done"
