@@ -33,6 +33,7 @@ Pseudocode and Python get one more kind of value, a **CAS expression**. Arithmet
 def tangent(f, x, a):
     return tangentLine(f, x, a)
 
+
 def turning(f, x):
     return solve(derivative(f, x) == 0, x)
 ```
