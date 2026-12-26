@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from cassim.core import ast, errors
+from cassim.core.catalog.conversions import as_set
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
 from cassim.core.parser import parse
@@ -309,11 +310,15 @@ def _label(body: Sequence[ast.Step], label: str) -> int | None:
 
 def shown(evaluator: Evaluator, args: Sequence[ast.Expr]) -> str:
     """The line `Disp` shows for its arguments: a string without its quote marks, and a value as
-    an answer is written."""
-    values = [evaluator.evaluated(argument) for argument in args]
-    return " ".join(
-        value.value if isinstance(value, Str) else evaluator.text(value) for value in values
-    )
+    an answer is written, in the document's units, Base and Vector format."""
+
+    def written(argument: ast.Expr) -> str:
+        value = evaluator.evaluated(argument)
+        if isinstance(value, Str):
+            return value.value
+        return evaluator.text(as_set(evaluator, argument, value, based=True))
+
+    return " ".join([written(argument) for argument in args])
 
 
 _LINES = 8  # the lines DispAt can write on

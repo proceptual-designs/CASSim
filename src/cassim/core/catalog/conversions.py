@@ -9,7 +9,7 @@ from cassim.core.catalog.registry import Host, conversion, eager, lazy
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
 from cassim.core.parser import parse
-from cassim.core.settings import Angle, Base, Calc, VectorFormat
+from cassim.core.settings import Angle, Base, Calc, Settings, UnitSystem, VectorFormat
 from cassim.core.valueops import (
     list_of,
     map_value,
@@ -263,19 +263,22 @@ def to_rectangular(host: Host, value: Value, args: list[Value]) -> Value:
     return map_value(lambda v: Expr(cas.rectangular(raw_of(v))), value)
 
 
-def as_set(host: Host, line: ast.Line, value: Value, *, based: bool) -> Value:
-    """`line`'s result as the document's Vector format and, when `based`, its Base show it."""
+def as_set(host: Host, line: ast.Node, value: Value, *, based: bool) -> Value:
+    """The result of `line`, an entry or one expression of a program, as the document's Vector
+    format and Unit system and, when `based`, its Base show it."""
     conversion = _last_conversion(line)
     if host.syntax.units:
-        value = map_value(_in_named_unit, value)
+        value = map_value(lambda item: _in_named_unit(item, host.settings), value)
     if conversion != "rect":
         value = _in_vector_format(host, value)
     return _in_base(host, value) if based and conversion != "base10" else value
 
 
-def _in_named_unit(value: Value) -> Value:
+def _in_named_unit(value: Value, settings: Settings) -> Value:
     if not isinstance(value, Expr) or not cas.has_units(value.raw):
         return value
+    if settings.unit_system is UnitSystem.US:
+        return Expr(cas.in_us_units(value.raw, exact=settings.calc == Calc.EXACT))
     return Expr(cas.in_named_unit(value.raw))
 
 
@@ -315,10 +318,12 @@ def temperature_difference_typed(host: Host, args: tuple[ast.Expr, ...]) -> Valu
     return _converted_temperature(host, args, difference=True)
 
 
-def _last_conversion(line: ast.Line) -> str:
+def _last_conversion(line: ast.Node) -> str:
     """The conversion an entry ends in, in small letters: after ▶Rect a vector is shown by its
     parts whatever the Vector format, and after ▶Base10 a number is decimal whatever the Base."""
-    last: ast.Node | None = line.statements[-1] if line.statements else None
+    last: ast.Node | None = line
+    if isinstance(line, ast.Line):
+        last = line.statements[-1] if line.statements else None
     if isinstance(last, ast.Assign | ast.Store):
         last = last.value
     if isinstance(last, ast.Convert) and isinstance(last.target, ast.Name):

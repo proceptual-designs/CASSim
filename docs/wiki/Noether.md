@@ -109,7 +109,7 @@ To change a unit, put `▶` and the new one last (`▶` is on the **π** key's l
 
 To make a unit of your own, store it: `_lap:=400_m`, and then `12_lap▶_km`.
 
-CASSim shows results in SI units only: the Eng/US unit system is not built.
+Results are in SI units unless **Unit system** in Document settings is Eng/US. Then lengths are in feet and masses in pounds, force in `_lbf`, energy in `_Btu`, power in `_hp` and pressure in `_psi`: `3_m` is `9.8425197·_ft`. Other units, such as volts, stay the same. A conversion with `▶` gives the unit you ask for in either system.
 
 ### Circles, ellipses, parabolas and hyperbolas
 

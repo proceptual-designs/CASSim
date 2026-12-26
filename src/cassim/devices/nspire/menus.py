@@ -912,12 +912,7 @@ MENU = MenuItem(
                 modes("Auto or approx", "5", 5, "Auto", "Approximate", "Exact"),
                 modes("Vector format", "6", 6, "Rectangular", "Cylindrical", "Spherical"),
                 modes("Base", "7", 7, "Decimal", "Hex", "Binary"),
-                sub(
-                    "Unit system",
-                    "8",
-                    MenuItem("SI", "insert_linear", "setMode(8,1)", key="1"),
-                    todo("Eng/US", "2"),
-                ),
+                modes("Unit system", "8", 8, "SI", "Eng/US"),
                 fn("Get mode", "getMode", "9"),
                 fn("Get language info", "getLangInfo", "A"),
                 fn("Get platform info", "getPlatform", "B"),

@@ -103,8 +103,8 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-SCOPE-001 | Must | `tests/unit/test_scope.py` |
 | FR-SCOPE-002 | Must | `tests/device/test_document.py` |
 | FR-CAT-001 | Must | `tests/devices/classpad/test_classpad_main.py`, `tests/devices/classpad/test_classpad_matrices.py`, `tests/devices/nspire/test_calculator_factor.py` and 13 more |
-| FR-CAT-002 | Should | `tests/unit/test_batch_review_2.py`, `tests/unit/test_conversions.py`, `tests/unit/test_graph_sliders.py` and 5 more |
-| FR-CAT-003 | Could | `tests/unit/test_batch_review_2.py`, `tests/unit/test_units.py` |
+| FR-CAT-002 | Should | `tests/unit/test_batch_review_2.py`, `tests/unit/test_conversions.py`, `tests/unit/test_graph_sliders.py` and 6 more |
+| FR-CAT-003 | Could | `tests/unit/test_batch_review_2.py`, `tests/unit/test_unit_system.py`, `tests/unit/test_units.py` |
 | FR-CAT-004 | Should | `tests/devices/nspire/test_calculator_menus.py`, `tests/devices/nspire/test_menus.py`, `tests/unit/test_catalog_tabs.py` |
 | FR-CAT-005 | Must | `tests/unit/test_ref_matrix.py` |
 | FR-CAT-006 | Must | `tests/unit/test_conversions.py`, `tests/unit/test_scope.py` |
@@ -117,14 +117,14 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-CALC-007 | Should | `corpus/seed/034_real_complex_setting.yaml`, `tests/device/test_calculator.py`, `tests/device/test_warning_triangle.py` and 12 more |
 | FR-DOC-001 | Must | `tests/device/test_document.py`, `tests/device/test_spreadsheet_page.py`, `tests/devices/classpad/test_classpad_graph_memory.py` and 11 more |
 | FR-DOC-002 | Must | `tests/device/test_document.py`, `tests/devices/nspire/test_documents.py`, `tests/devices/nspire/test_entry_run8.py` and 1 more |
-| FR-DOC-003 | Must | `tests/device/test_serialize.py`, `tests/device/test_spreadsheet_page.py`, `tests/devices/classpad/test_classpad_dynamic.py` and 10 more |
+| FR-DOC-003 | Must | `tests/device/test_serialize.py`, `tests/device/test_spreadsheet_page.py`, `tests/devices/classpad/test_classpad_dynamic.py` and 11 more |
 | FR-DOC-004 | Must | `tests/device/test_serialize.py` |
 | FR-DOC-007 | Should | `tests/app/test_back.py`, `tests/app/test_pseudocode_view.py`, `tests/device/test_share.py` and 1 more |
 | FR-DOC-008 | Must | `tests/device/test_engine_delta.py`, `tests/device/test_engine_sheet.py`, `tests/device/test_spreadsheet_page.py` and 6 more |
 | FR-DOC-010 | Should | `tests/app/test_back.py`, `tests/app/test_file_picker.py`, `tests/app/test_pseudocode_view.py` and 11 more |
 | FR-DOC-009 | Must | `tests/device/test_serialize.py`, `tests/device/test_spreadsheet_page.py`, `tests/devices/nspire/test_page_layout.py` and 1 more |
 | FR-DOC-006 | Would | `tests/device/test_serialize.py`, `tests/devices/nspire/test_documents.py` |
-| FR-SHEET-001 | Must | `tests/device/test_engine_sheet.py`, `tests/device/test_sheet_scene.py`, `tests/device/test_spreadsheet_page.py` and 14 more |
+| FR-SHEET-001 | Must | `tests/device/test_engine_sheet.py`, `tests/device/test_sheet_scene.py`, `tests/device/test_spreadsheet_page.py` and 15 more |
 | FR-SHEET-002 | Must | `tests/device/test_engine_sheet.py`, `tests/device/test_spreadsheet_page.py`, `tests/devices/classpad/test_classpad_spreadsheet.py` and 4 more |
 | FR-SHEET-003 | Should | `tests/device/test_spreadsheet_page.py`, `tests/devices/classpad/test_classpad_sheet_csv.py`, `tests/devices/nspire/test_sheet_view.py` |
 | FR-SHEET-004 | Must | `tests/device/test_spreadsheet_page.py` |

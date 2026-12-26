@@ -421,6 +421,7 @@ _SETTINGS = (
     ),
     ("vector", "Vector format", _choices(VectorFormat)),
     ("base", "Base", _choices(Base)),
+    ("unit_system", "Unit system", (("si", "SI"), ("us", "Eng/US"))),
     ("case", "Letter case", _choices(Case)),
     ("ascii", "Results as keyboard text", _choices(Ascii)),
     ("logic", "Join conditions with", (("words", "and, or"), ("symbols", "∧, ∨"))),
