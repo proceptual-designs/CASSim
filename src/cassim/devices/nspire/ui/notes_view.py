@@ -3,12 +3,14 @@
 Each block is a text box that reports its text, its cursor and its focus to the page. While a
 box has the focus the app leaves typing to it (`app._NOTE_KEYS`); Enter in a Math Box, Esc and
 ctrl+Enter still reach the page. Keys from the on-screen keypad go to the page, which puts them
-in at the cursor and has the view write the text back. A Math Box shows its answer after `▶`,
-in green as on the device (N2).
+in at the cursor and has the view write the text back. A Math Box is as wide as its maths, with
+its answer after `▶`, in green, and then the text beside it, as on the device (N2).
 """
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 from collections.abc import Callable
 from dataclasses import replace
 
@@ -36,7 +38,12 @@ class NotesView:
         # A Program Editor page's name, and what its last check said
         self.heading = ft.Text(weight=ft.FontWeight.W_500, color=theme.screen_text, no_wrap=True)
         self.message = ft.Text(color=theme.screen_text, expand=True)
-        self.control = ft.Container(self.column, expand=True)
+        self._on_block = False  # a right-click was on a block, and not on the page below
+        self.pointer = ft.GestureDetector(
+            self.column, on_right_pan_start=lambda _: self._context(-1), expand=True
+        )
+        self.control = ft.Container(self.pointer, expand=True)
+        self.unseen: dict[int, ft.Text] = {}  # the text that gives a box its width
         self.boxes: list[ft.TextField] = []
         self.lines = ProgramLines()  # a program's text in colour, over its box
         self.over = ft.Column([], spacing=0)
@@ -84,6 +91,8 @@ class NotesView:
     def _typed(self, index: int, text: str) -> None:
         if self._program:
             self._recolour(text)
+        elif index in self.unseen:
+            self._fit(index, text)
         self.on_action("notes_text", f"{index}:{text}")
 
     def _box(self, index: int, block: Block) -> ft.TextField:
@@ -91,8 +100,10 @@ class NotesView:
         return ft.TextField(
             multiline=not block.math,
             min_lines=1,
-            border=ft.InputBorder.UNDERLINE if block.math else ft.InputBorder.NONE,
-            border_color=self.theme.graph_red,
+            border=ft.InputBorder.NONE,
+            focused_border_color=self.theme.graph_red if block.math else None,
+            # the web page leaves a right-click here to CASSim's menu (`cassim.app.context_menu`)
+            mouse_cursor=None if self._program else ft.MouseCursor.CONTEXT_MENU,
             hint_text=self._hint(index, block),
             autocorrect=False,
             keyboard_type=ft.KeyboardType.TEXT if block.math else ft.KeyboardType.MULTILINE,
@@ -136,16 +147,70 @@ class NotesView:
         if start is not None and end is not None:
             self.on_action("notes_caret", f"{index}:{start},{end}")
 
-    def _row(self, box: ft.TextField, block: Block) -> ft.Control:
+    def _fitted(self, index: int, block: Block) -> ft.Control:
+        """A box as wide as its text and no wider than the page: the same text, unseen, gives
+        the size. A Math Box has a frame while it is empty or has the cursor (N2)."""
+        box, scale = self.boxes[index], self.scale()
+        pad = ft.Padding.symmetric(horizontal=4 * scale, vertical=4 * scale)
+        style = ft.TextStyle(size=14 * scale, height=1.3)
+        box.text_style, box.text_size = replace(style, color=box.color), None
+        box.hint_style = replace(style, color=self.theme.menu_disabled)
+        box.content_padding = pad
+        box.border = ft.InputBorder.OUTLINE if block.math else ft.InputBorder.NONE
+        box.left = box.right = box.top = box.bottom = 0
+        unseen = ft.Text(style=style, no_wrap=block.math)
+        self.unseen[index] = unseen
+        self._fit(index, block.text)
+        room = ft.Padding.only(left=4 * scale, right=8 * scale, top=4 * scale, bottom=4 * scale)
+        least = 0 if block.math else 160 * scale  # somewhere to tap
+        size = ft.Container(unseen, padding=room, opacity=0)
+        hidden = ft.Semantics(content=size, exclude_semantics=True)
+        rest = [ft.Container(width=least)] if least else []
+        return ft.Stack([*rest, hidden, box])
+
+    def _fit(self, index: int, text: str) -> None:
+        box, math = self.boxes[index], not self.boxes[index].multiline
+        # the hint needs a little more than its own width, or it ends in an ellipsis
+        self.unseen[index].value = text or (f"{box.hint_text}xx" if math else " ")
+        if math:
+            box.border_color = ft.Colors.TRANSPARENT if text else self.theme.graph_red
+
+    def _line(self, notes: Notes, index: int) -> ft.Control:
+        """A block's line: text the width of the page, or a Math Box with its answer straight
+        after it and then any text beside it, going on to the next line where they must."""
+        block = notes.blocks[index]
         if not block.math:
-            return box
-        answer = ft.Text(
-            f"{ARROW} {block.result}" if block.result else "",
-            size=14 * self.scale(),
-            color=self.theme.graph_green,
-            no_wrap=True,
+            return self._pointed(index, ft.Row([ft.Container(self.boxes[index], expand=True)]))
+        size = 14 * self.scale()
+        parts = [self._fitted(index, block)]
+        if block.result:
+            answer = f"{ARROW} {block.result}"
+            parts.append(ft.Text(answer, size=size, color=self.theme.graph_green))
+        shown: list[ft.Control] = [self._pointed(index, part) for part in parts]
+        if notes.beside(index + 1):
+            beside = self._fitted(index + 1, notes.blocks[index + 1])
+            shown.append(self._pointed(index + 1, beside))
+        return ft.Row(
+            shown,
+            wrap=True,
+            spacing=2 * self.scale(),
+            run_spacing=0,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
         )
-        return ft.Row([ft.Container(box, expand=True), answer], spacing=6 * self.scale())
+
+    def _pointed(self, index: int, control: ft.Control) -> ft.Control:
+        """A right-click opens the context menu for this block. The press itself is listened to
+        (`on_right_pan_start`): a text box takes a right-button tap for its own."""
+        return ft.GestureDetector(control, on_right_pan_start=lambda _: self._context(index))
+
+    def _context(self, index: int) -> None:
+        """The page reports the same press after the block on it, and only the first counts."""
+        if index >= 0:
+            self._on_block = True
+        elif self._on_block or self._program:
+            self._on_block = False
+            return
+        self.on_action("context_menu", str(index))
 
     def refresh(self, notes: Notes, *, covered: bool = False) -> None:
         """Show the page. While a dialog or a menu is over it (`covered`) its boxes are
@@ -175,10 +240,15 @@ class NotesView:
         ):
             return
         self.boxes = [self._box(index, block) for index, block in enumerate(notes.blocks)]
-        self.column.controls = [
-            self._row(box, block) for box, block in zip(self.boxes, notes.blocks, strict=True)
-        ]
-        if self._program:
+        self.unseen = {}
+        self.pointer.mouse_cursor = None if self._program else ft.MouseCursor.CONTEXT_MENU
+        if not self._program:
+            self.column.controls = [
+                self._line(notes, index)
+                for index in range(len(self.boxes))
+                if not notes.beside(index)
+            ]
+        else:
             top = ft.Row([self.heading, self.message], spacing=12 * scale)
             self.column.controls = [top, self._program_box()]
             self._recolour(notes.blocks[0].text)
@@ -191,15 +261,29 @@ class NotesView:
                     self._cursor = index, notes.start, notes.end
         notes.pushed = False
         self._shown, self._ids, self._scale, self._keys = notes, ids, scale, keys
-        if self._program:
-            self._take_keyboard(self.boxes[0])
+        typing = self.boxes[min(notes.current, len(self.boxes) - 1)]
+        if self._program or (typing.autofocus and not keys):
+            self._take_keyboard(typing)
 
     def _take_keyboard(self, box: ft.TextField) -> None:
-        """Give a program's text the focus, once it is on the page: `autofocus` does nothing
-        while something else has it."""
+        """Give the box with the cursor the focus, once it is on the page: `autofocus` does
+        nothing while something else has it, as the box it replaces may."""
         try:
             page = self.control.page
         except RuntimeError:  # not on a page yet, as in the tests
             return
         if isinstance(page, ft.Page):
-            page.run_task(box.focus)
+            page.run_task(self._focus, box, self._cursor)
+
+    async def _focus(self, box: ft.TextField, cursor: tuple[int, int, int] | None) -> None:
+        """Taking the focus puts the cursor at the end again, and may say so: see `_cursor`."""
+        with contextlib.suppress(RuntimeError, TimeoutError):  # drawn again meanwhile
+            await box.focus()
+            if cursor is None or box not in self.boxes:
+                return
+            self._cursor = cursor
+            box.selection = ft.TextSelection(base_offset=cursor[1], extent_offset=cursor[2])
+            box.update()
+            await asyncio.sleep(0.2)
+            if self._cursor == cursor:  # nothing was said: what comes now is the user's
+                self._cursor = None

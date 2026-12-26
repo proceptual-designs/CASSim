@@ -598,10 +598,11 @@ def check_reply(raw: object) -> Reply:
         graph_calcs = raw["graph_calcs"]
         if not isinstance(graph_calcs, list) or not all(
             isinstance(item, dict)
-            and set(item) in ({"index", "text"}, {"index", "text", "error"})
+            and {"index", "text"} <= set(item) <= set(GraphCalcReply.__annotations__)
             and isinstance(item["index"], int)
             and (item["text"] is None or isinstance(item["text"], str))
             and isinstance(item.get("error", ""), str)  # a text that did not work out (review)
+            and isinstance(item.get("stored", False), bool)
             for item in graph_calcs
         ):
             msg = f"not graph calculate replies: {str(graph_calcs)[:80]}"
