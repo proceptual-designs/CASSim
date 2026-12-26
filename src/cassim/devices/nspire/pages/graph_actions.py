@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, replace
+from itertools import combinations
 from typing import TYPE_CHECKING, Any
 
 from cassim.device.wizard import Field, Wizard
@@ -23,6 +24,7 @@ from cassim.graph.sampling import Viewport
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from cassim.devices.nspire.pages.graph_analyze import AnalysisObject
     from cassim.devices.nspire.pages.graphs import FunctionEntry, Graphs
 
 WEIGHTS = ("Thin", "Medium", "Thick")
@@ -288,6 +290,113 @@ def move_point(graphs: Graphs, index: int, x: float) -> None:
         (px, py), (bx, by) = outcome.point, before.point
         moved = replace(moved, place=(item.place[0] + px - bx, item.place[1] + py - by))
     graphs.objects[index] = moved
+
+
+# ---- Redefine ----------------------------------------------------------------------------------
+#
+# Click a point, then a graph: the point moves onto it, and where two graphs cross it becomes
+# their intersection (emulator run 8, R8-FU-3 (c)). It then belongs to what it was moved to.
+
+
+def object_place(graphs: Graphs, index: int) -> tuple[float, float] | None:
+    """Where kept point `index` is on the screen, or None if it is not a point."""
+    from cassim.devices.nspire.pages import graph_analyze  # noqa: PLC0415
+
+    if not 0 <= index < len(graphs.objects):
+        return None
+    outcome = graph_analyze.result(graphs, graphs.objects[index])
+    if outcome is None or outcome.point is None or outcome.line is not None:
+        return None
+    view = _viewport(graphs)
+    return view.window.to_screen(*outcome.point, view.width, view.height)
+
+
+def redefine_click(graphs: Graphs, x: float, y: float) -> None:
+    """A click with Redefine on: the point to move, then where it goes. A click that is on
+    neither does nothing."""
+    state = graphs.tools
+    if state.redefined is None or object_place(graphs, state.redefined) is None:
+        state.redefined = _point_near(graphs, x, y)
+        return
+    item = graphs.objects[state.redefined]
+    moved = _redefined(graphs, item, x, y)
+    if moved is None:
+        return
+    graphs.remember()
+    graphs.objects[state.redefined] = _label_with_it(graphs, item, moved)
+    state.redefined = None
+
+
+def _point_near(graphs: Graphs, x: float, y: float) -> int | None:
+    from cassim.devices.nspire.pages import graph_pick  # noqa: PLC0415
+
+    reach = replace(graph_pick.MOUSE, point=POINT_REACH)
+    want = graph_pick.Want(frozenset((graph_pick.POINT,)))
+    found = graph_pick.candidates(graphs, x, y, reach, want)
+    found = [target for target in found if object_place(graphs, int(target.which)) is not None]
+    return int(min(found, key=graph_pick.Target.key).which) if found else None
+
+
+def _redefined(graphs: Graphs, item: AnalysisObject, x: float, y: float) -> AnalysisObject | None:
+    """`item` on the graph at screen point (x, y), or where two cross there; None if neither."""
+    from cassim.devices.nspire.pages import graph_analyze, graph_pick  # noqa: PLC0415
+
+    reach = replace(graph_pick.MOUSE, curve=NEAR_PIXELS)
+    want = graph_pick.Want(frozenset((graph_pick.CURVE,)), functions=True)
+    near = sorted(graph_pick.candidates(graphs, x, y, reach, want), key=graph_pick.Target.key)
+    names = [graphs.functions[int(target.which)].name for target in near]
+    if not names:
+        return None
+    kept = graph_analyze.AnalysisObject
+    if item.kind != "dydx":  # a slope belongs to one graph
+        for pair in combinations(names, 2):
+            crossing = _crossing(graphs, pair, x)
+            if crossing is not None:
+                return replace(crossing, label=item.label)
+    kind = "dydx" if item.kind == "dydx" else "point"
+    for name in names:
+        moved = kept(kind, (name,), (_graph_point(graphs, x, y)[0],), item.label)
+        if graph_analyze.result(graphs, moved) is not None:
+            return moved
+    return None
+
+
+def _crossing(graphs: Graphs, pair: tuple[str, str], x: float) -> AnalysisObject | None:
+    """The intersection of two graphs near screen x. Its bounds are as wide as still give that
+    crossing, so that the point keeps to it when a slider moves the graphs."""
+    from cassim.devices.nspire.pages import graph_analyze  # noqa: PLC0415
+
+    def between(reach: float) -> tuple[AnalysisObject, tuple[float, float] | None]:
+        low, high = (_graph_point(graphs, x + side * reach, 0)[0] for side in (-1, 1))
+        found = graph_analyze.AnalysisObject("intersection", pair, (low, high))
+        outcome = graph_analyze.result(graphs, found)
+        return found, None if outcome is None else outcome.point
+
+    reach = POINT_REACH
+    nearest, point = between(reach)
+    if point is None:
+        return None
+    width, _ = graphs.viewport_size
+    while reach < width:
+        reach *= 2
+        wider, same = between(reach)
+        if same is None or not math.isclose(same[0], point[0], rel_tol=1e-6, abs_tol=1e-6):
+            break
+        nearest = wider
+    return nearest
+
+
+def _label_with_it(graphs: Graphs, item: AnalysisObject, moved: AnalysisObject) -> AnalysisObject:
+    """`moved`, its label as far from the point as it was dragged from `item` (R9-J2)."""
+    from cassim.devices.nspire.pages import graph_analyze  # noqa: PLC0415
+
+    before, after = (graph_analyze.result(graphs, each) for each in (item, moved))
+    if item.place is None or before is None or after is None:
+        return moved
+    if before.point is None or after.point is None:
+        return moved
+    (bx, by), (ax, ay) = before.point, after.point
+    return replace(moved, place=(item.place[0] + ax - bx, item.place[1] + ay - by))
 
 
 def move_point_label(graphs: Graphs, index: int, x: float, y: float) -> None:

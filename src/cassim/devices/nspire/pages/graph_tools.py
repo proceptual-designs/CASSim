@@ -59,6 +59,7 @@ class Tool(StrEnum):
     CALCULATE = "calculate"
     HIDE_SHOW = "hide_show"  # run 8, R8-B5
     CONDITIONS = "conditions"  # Set conditions (R8-FU-3)
+    REDEFINE = "redefine"  # a point to another graph or a crossing (R8-FU-3)
     REGION = "region"  # Select > Region (R8-FU-3)
 
 
@@ -70,6 +71,7 @@ ACTION_TOOLS = {
     Tool.CALCULATE: "Calculate: click an expression",
     Tool.HIDE_SHOW: "Hide/Show: click a graph",
     Tool.CONDITIONS: "Set conditions: click a graph",
+    Tool.REDEFINE: "Redefine: click a point",
     Tool.REGION: "Select: click two corners",
 }
 TRACE_TOOLS = (Tool.TRACE, Tool.TRACE_ALL)
@@ -111,6 +113,7 @@ class ToolState:
     tool: Tool | None = None
     pointer: tuple[float, float] | None = None  # the zoom pointer, in screen pixels
     corner: tuple[float, float] | None = None  # Zoom - Box's first corner, in graph units
+    redefined: int | None = None  # the point Redefine has taken: its index in `graphs.objects`
     trace_index: int = 0  # which function the trace is on
     # a trace, or Analyze Graph's item, chosen before its graph was plotted (`start_waiting`)
     waiting: Tool | None = None
@@ -291,6 +294,7 @@ def start(graphs: Graphs, tool: Tool) -> None:
     state.waiting = None
     state.typed = ""
     state.corner = None
+    state.redefined = None
     state.message = ""
     state.grab = None  # a held curve is let go, unchanged
     graphs.selected.clear()  # choosing a tool drops a Region selection (R8-FU-3)
@@ -323,6 +327,7 @@ def leave(graphs: Graphs) -> None:
     state = graphs.tools
     state.tool = state.waiting = None
     state.corner = None
+    state.redefined = None
     state.typed = ""
     state.analysis = ""
     state.picked = []
@@ -568,16 +573,26 @@ def _action_click(graphs: Graphs, x: float, y: float, point: tuple[float, float]
         if index is not None:
             entry = graphs.functions[index]
             entry.visible = not entry.visible
+    elif state.tool is Tool.REDEFINE:
+        graph_actions.redefine_click(graphs, x, y)
     elif state.tool is Tool.REGION:
-        if state.corner is None:
-            if graphs.selected:
-                graphs.selected.clear()  # the click after a selection only drops it (R9-B5)
-                return
-            state.corner = point
+        _region_click(graphs, point)
+
+
+def _region_click(graphs: Graphs, point: tuple[float, float]) -> None:
+    """Select > Region: one corner, then the other."""
+    from cassim.devices.nspire.pages import graph_actions  # noqa: PLC0415
+
+    state = graphs.tools
+    if state.corner is None:
+        if graphs.selected:
+            graphs.selected.clear()  # the click after a selection only drops it (R9-B5)
             return
-        corner, state.corner = state.corner, None
-        # the selection waits for del; the tool stays on (R9-B5)
-        graphs.selected = graph_actions.region_objects(graphs, corner, point)
+        state.corner = point
+        return
+    corner, state.corner = state.corner, None
+    # the selection waits for del; the tool stays on (R9-B5)
+    graphs.selected = graph_actions.region_objects(graphs, corner, point)
 
 
 def drawing_region(graphs: Graphs) -> bool:
@@ -637,7 +652,15 @@ def shapes(graphs: Graphs, viewport: Viewport, colour: Callable[[str], str]) -> 
     found: list[Shape] = []
     if state.tool in ACTION_TOOLS:
         # the device shows the tool's icon at the top left until Esc (R7-B10); CASSim, its name
-        found.append(Label(8, 4, ACTION_TOOLS[state.tool], 12))
+        words = ACTION_TOOLS[state.tool]
+        if state.tool is Tool.REDEFINE and state.redefined is not None:
+            from cassim.devices.nspire.pages import graph_actions  # noqa: PLC0415
+
+            words = "Redefine: click a graph"
+            place = graph_actions.object_place(graphs, state.redefined)
+            if place is not None:
+                found.append(Dots((place,), "cursor", 13))
+        found.append(Label(8, 4, words, 12))
         if state.tool is Tool.REGION and state.corner is not None and state.pointer is not None:
             x, y = state.pointer
             cx, cy = window.to_screen(*state.corner, width, height)
@@ -811,6 +834,9 @@ def _action_result(graphs: Graphs, verb: str, rest: str) -> None:
     elif verb == "attributes":
         name, _, values = rest.partition(":")
         graph_actions.apply_attributes(graphs, name, json.loads(values))
+    elif verb == "redefine":  # a point's own menu: it is the one taken
+        start(graphs, Tool.REDEFINE)
+        graphs.tools.redefined = int(rest)
     elif verb == "conditions":
         name, _, values = rest.partition(":")
         graph_actions.apply_conditions(graphs, name, json.loads(values))
@@ -881,6 +907,7 @@ def perform(graphs: Graphs, argument: str) -> None:
         "delete_all",
         "attributes",
         "conditions",
+        "redefine",
         "text",
         "drag_point",
         "drag_text",

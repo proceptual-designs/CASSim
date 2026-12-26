@@ -170,7 +170,7 @@ def test_the_graphs_menu_has_actions_and_graph_entry_numbered_as_on_the_device()
         ("7", "Text", True),
         ("8", "Coordinates and equations", True),
         ("9", "Calculate", True),
-        ("A", "Redefine", False),
+        ("A", "Redefine", True),
         ("B", "Insert slider", True),  # D16
         ("C", "MathDraw", False),
     ]
@@ -1034,3 +1034,97 @@ def test_a_negative_logarithm_is_translated() -> None:
     graphs = graphs_with("-ln(x)")
     moved = _drag(graphs, (0.5, -math.log(0.5)), (-1.5, 2.0))
     assert moved.startswith("-ln(x+")  # moved left: x+h inside, k after
+
+
+# ---- Redefine (R8-FU-3 (c)) ---------------------------------------------------------------------
+
+
+def tap(graphs: Graphs, x: float, y: float) -> None:
+    """A click at graph point (x, y)."""
+    sx, sy = graphs.window.to_screen(x, y, 400, 400)
+    graph_tools.perform(graphs, f"tap:{sx},{sy}")
+
+
+def place_of(graphs: Graphs, index: int = 0) -> tuple[float, float]:
+    outcome = graph_analyze.result(graphs, graphs.objects[index])
+    assert outcome is not None
+    assert outcome.point is not None
+    return outcome.point
+
+
+def test_redefine_moves_a_point_onto_another_graph() -> None:
+    graphs = graphs_with("x^2", "x+1")
+    graphs.objects.append(AnalysisObject("point", ("f1",), (2.0,)))
+    graph_tools.perform(graphs, "tool:redefine")
+    tap(graphs, 6, -6)  # no point there: it still asks for one
+    assert graphs.tools.redefined is None
+    tap(graphs, 2, 4)
+    assert graphs.tools.redefined == 0
+    tap(graphs, 6, -6)  # no graph there: nothing moves
+    assert graphs.objects == [AnalysisObject("point", ("f1",), (2.0,))]
+    tap(graphs, -5, -4)
+    assert graphs.objects[0].names == ("f2",)
+    assert place_of(graphs) == pytest.approx((-5, -4))
+    assert graphs.tools.redefined is None
+    assert graphs.tools.tool is graph_tools.Tool.REDEFINE  # on until Esc, as the other tools
+    graphs.undo()
+    assert graphs.objects == [AnalysisObject("point", ("f1",), (2.0,))]
+
+
+def test_redefine_at_a_crossing_makes_an_intersection_that_follows_the_graphs() -> None:
+    graphs = graphs_with("x+1", "3-x")
+    graphs.objects.append(AnalysisObject("point", ("f1",), (-4.0,)))
+    graph_tools.perform(graphs, "tool:redefine")
+    tap(graphs, -4, -3)
+    tap(graphs, 1.1, 2.1)  # near the crossing, not on it
+    assert graphs.objects[0].kind == "intersection"
+    assert place_of(graphs) == pytest.approx((1, 2))
+    graphs.submit(0, "x-5")
+    graphs.scene(400, 400)
+    assert place_of(graphs) == pytest.approx((4, -1))
+
+
+def test_redefine_takes_the_crossing_clicked_of_several() -> None:
+    graphs = graphs_with("x^2", "4")
+    graphs.objects.append(AnalysisObject("minimum", ("f1",), (-1.0, 1.0)))
+    for x in (2, -2):
+        graph_tools.perform(graphs, "tool:redefine")
+        tap(graphs, *place_of(graphs))
+        tap(graphs, x, 4)
+        assert place_of(graphs) == pytest.approx((x, 4))
+
+
+def test_redefine_keeps_a_slope_a_slope_and_takes_the_label_along() -> None:
+    graphs = graphs_with("x^2", "4")
+    graphs.objects.append(AnalysisObject("dydx", ("f1",), (1.0,), place=(2.0, 3.0)))
+    graph_tools.perform(graphs, "tool:redefine")
+    tap(graphs, 1, 1)
+    tap(graphs, 5, 4)
+    assert (graphs.objects[0].kind, graphs.objects[0].names) == ("dydx", ("f2",))
+    assert graphs.objects[0].place == pytest.approx((6, 6))
+
+
+def test_a_points_own_menu_starts_redefine_with_that_point() -> None:
+    graphs = graphs_with("x^2", "x+1")
+    graphs.objects.append(AnalysisObject("point", ("f1",), (2.0,)))
+    menu = graph_context.menu(graphs, "point:0")
+    assert menu is not None
+    (item,) = (item for item in menu.items if item.label == "Redefine")
+    assert (item.key, item.enabled) == ("6", True)
+    graph_tools.perform(graphs, item.arg)
+    marks = [shape for layer in graphs.scene(400, 400).layers for shape in layer.shapes]
+    assert any(isinstance(shape, Label) and "click a graph" in shape.text for shape in marks)
+    tap(graphs, 3, 4)
+    assert graphs.objects[0].names == ("f2",)
+    graph_tools.perform(graphs, "escape")
+    assert graphs.tools.tool is None
+
+
+def test_redefine_forgets_a_point_that_was_deleted() -> None:
+    graphs = graphs_with("x^2")
+    graphs.objects.append(AnalysisObject("point", ("f1",), (2.0,)))
+    graph_tools.perform(graphs, "redefine:0")
+    graphs.objects.clear()
+    graphs.scene(400, 400)
+    tap(graphs, 1, 1)
+    assert graphs.tools.redefined is None

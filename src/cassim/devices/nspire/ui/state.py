@@ -251,9 +251,7 @@ SHEET_MENUS = frozenset({"menu_sheet", "sheet_cell", "sheet_block", "sheet_name"
 
 
 def _graphs_actions_menu() -> MenuItem:
-    """Menu > 1 Actions on a Graphs page, numbered as on the device (emulator run 7, R7-B8).
-    Redefine is live on the device (run 8, R8-B5, R8-FU-3) but not built: CASSim has no
-    geometry points yet."""
+    """Menu > 1 Actions on a Graphs page, numbered as on the device (emulator run 7, R7-B8)."""
 
     def tool(label: str, name: str, key: str) -> MenuItem:
         return MenuItem(label, "graphs", f"tool:{name}", key=key)
@@ -279,7 +277,7 @@ def _graphs_actions_menu() -> MenuItem:
             tool("Text", "text", "7"),
             tool("Coordinates and equations", "coordinates", "8"),
             tool("Calculate", "calculate", "9"),
-            todo("Redefine", "A"),
+            tool("Redefine", "redefine", "A"),
             MenuItem("Insert slider", "graphs", "dialog:slider_insert", key="B"),
             todo("MathDraw", "C"),
         ),
