@@ -1,6 +1,6 @@
 # SDD-09: functions and programs (TI-Basic)
 
-Status: the language (FR-PROG-001) and the Program Editor page (FR-PROG-002) are built (2026-12-26); libraries are not. Behaviour is from the Reference Guide and has not been checked on the emulator (evidence repository, `simulator-todo.md`, sections BT and BU).
+Status: the language (FR-PROG-001) and the Program Editor page (FR-PROG-002) are built, with a trace (FR-PROG-003; 2026-12-26); libraries are not. Behaviour is from the Reference Guide and has not been checked on the emulator (evidence repository, `simulator-todo.md`, sections BT and BU).
 
 ## 1. Shape
 
@@ -52,3 +52,32 @@ One entry may run 100,000 statements (`MOST_STEPS`), calls included; Esc ends th
 - The document saves the text, what was last stored from it, and whether that was still the Problem's definition. What was stored is stored again when the file is opened, before the other pages' entries, which may use it, and once more after them if it was the one in use: an older entry may define the same name.
 - **Find…** (ctrl+F) selects the next match after the cursor and goes round to the top; capitals are not told apart. **Go to line…** (ctrl+G) takes a line number, which is how a mistake is named.
 - Greyed: Library access, and Import and View, which read a library.
+
+## 7. The trace
+
+A CASSim extra (FR-PROG-003; SDD-19 part 3 has the reasons). An entry is traced only when asked, and is otherwise an ordinary entry.
+
+| Part | Where |
+|---|---|
+| Recording | `core/tracing.py`: a `Recorder` on the entry's `Dialogue`. The runner says which statement it is at, the evaluator what is stored and shown. Each statement, test, loop pass and call is a `TraceStep`, its values text. A run goes on past 5,000 steps, unrecorded (`Trace.cut`) |
+| Which line | A step has its statement's number, counted from the top (`numbered`). The parser keeps where each starts (`ast.Program.places`), so the interface reads the listing it shows and finds the line. The engine sends no positions, which would be those of the entry as typed |
+| Stepping | `device/program_trace.py`: `ProgramTrace` holds the call on show and how far it has got. `move` takes `first`, `back`, `step`, `last`, `go:n`, `open:n` and `out`. The program is not run again, so nothing is asked twice |
+| Drawing | `ui/trace_view.py`, a layer over the Calculator page, not a dialog, so that a lesson's panel stays in reach. The controls and table are the Code view's, in `cassim/app/trace_view.py` and `trace_grid.py` |
+
+- **Ways in:** Trace… (ctrl+T) in the Calculator's Functions & programs menu and in the Program Editor's Check syntax & store menu. Both ask for the entry, and run it with the action `trace` and `run:<entry>`.
+- **An error** is one row, at the statement that made it, in the innermost call.
+- **`getKey()`** gives "Not implemented yet" until live runs are built (SDD-19 part 2).
+- **Not built:** the Code view's horizontal table (a row to a loop's pass) for TI-Basic; a trace kept with a saved document.
+
+## 8. Brackets and colour
+
+CASSim extras (Simon, 2026-12-26): coloured words, and brackets to the left of each block, nested ones side by side. Brackets and not indents, because a statement can hold 2D maths, and because the text then stays as it was typed, with no spaces to put in and keep right.
+
+`device/program_text.py` reads a program's text a word at a time and never parses it, so half-typed text is shown too. `coloured` cuts a line into runs by kind; `blocks` finds each block's lines, one still being typed going on to the last line; `brackets` gives each line its parts of them. `Func` and `Prgm` have none: they are the whole definition. An `If` with no `Then` is one statement and has none either.
+
+- **Calculator entries,** being typed and in the history: `math_layout` draws the brackets as tall as the lines are, fractions and all. The words are in colour, those inside a template too; numbers and signs are left as maths.
+- **Program Editor and the trace's listing:** `ProgramLines` (`app/code_text.py`), a control for each line, so that brackets go on past a line that wraps, and a line that has not changed is not sent again.
+- **The editor's box** is under those lines, in the same font, padding and width. Its own text is dim and not clear, so that a letter shows at once and its colour a moment later on a slow computer. The box has the standard visual density: a computer's browser would otherwise draw it 4 px higher than a phone's.
+- **Tried and taken out:** indenting while a keyboard types in the box. Given new text, a browser puts the cursor at its end until told otherwise, and letters typed in that moment landed after `EndPrgm`.
+- **Kinds:** what steers a program (`If`, `For`, `Return`) is a keyword; what makes one (`Define`, `Func`, `Local`) a definition; the calculator's own commands and functions (`Disp`, `solve(`) are functions; `and`, `or` and `not` are operators. One's own functions are plain, so a misspelt built-in name shows.
+- The colours are the theme's `code_*`, or the other theme's where the calculator's screen would make one hard to read.

@@ -67,6 +67,7 @@ from cassim.devices.nspire.pages.program import (
     open_wizard,
     program_menu,
     program_of,
+    trace_wizard,
 )
 from cassim.devices.nspire.pages.spreadsheet import (
     NAME_ROW,
@@ -2541,6 +2542,9 @@ class AppState:
             binding = Binding("program", "run")
         if binding.action == "goto" and page is not None:  # and ctrl+G goes to a line
             binding = Binding("program", "line")
+        calculator = calculator_of(document.current)
+        if binding == Binding("graphs", "table") and (page is not None or calculator is not None):
+            binding = Binding("program", "trace")  # ctrl+T
         if binding.action != "program":
             return False
         verb, _, rest = binding.arg.partition(":")
@@ -2556,6 +2560,8 @@ class AppState:
                 page.open(found)
         elif page is not None:
             self._on_program(page, verb, rest)
+        elif verb == "trace" and calculator is not None and calculator.pending is None:
+            self._show_wizard(trace_wizard(calculator.to_trace))
         return True
 
     def _on_program(self, page: ProgramPage, verb: str, rest: str) -> None:
@@ -2570,17 +2576,29 @@ class AppState:
             "find": lambda: page.find(rest),
             "line": lambda: page.go_to_line(int(rest)),
             "run": lambda: self._run_program(page),
+            "trace": lambda: self._trace_program(page),
         }
         if verb in actions:
             actions[verb]()
 
+    def _trace_program(self, page: ProgramPage) -> None:
+        """As Run does, but its name goes in the Trace dialog, for its values to be put in."""
+        if self._to_calculator(page):
+            self._show_wizard(trace_wizard(f"{page.name}()"))
+
     def _run_program(self, page: ProgramPage) -> None:
-        """Store what is written, then type its name on the Problem's first Calculator page, or
-        on a new one, for its values to be put in."""
+        """Store what is written, then type its name on a Calculator page, for its values to be
+        put in."""
+        if self._to_calculator(page):
+            self.run(Binding("insert_linear", f"{page.name}({MARK})"))
+
+    def _to_calculator(self, page: ProgramPage) -> bool:
+        """Store what is written, and go to the Problem's first Calculator page or a new one.
+        False if there is a mistake in it, or no room for a page."""
         if page.mistaken or page.text != page.stored:
             page.check(store=True)
         if page.mistaken:
-            return
+            return False
         document = self.document
         pages = document.problems[document.problem].pages
         found = next((n for n, each in enumerate(pages) if calculator_of(each) is not None), None)
@@ -2589,8 +2607,8 @@ class AppState:
         elif document.can_add_page():
             document.add_page(PageKind.CALCULATOR)
         else:
-            return
-        self.run(Binding("insert_linear", f"{page.name}({MARK})"))
+            return False
+        return True
 
     def _dialog(self, name: str) -> None:
         """A named dialog the GUI draws; Document Settings is also kept as the open `form`."""

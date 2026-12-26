@@ -332,6 +332,8 @@ class Program(Node):
     is_function: bool
     body: tuple[Step, ...]
     source: str = field(default="", compare=False)  # as typed, with its lines and remarks
+    # where each statement starts in the text that was read, in the order of `tracing.numbered`
+    places: tuple[int, ...] = field(default=(), compare=False, repr=False)
 
     def __str__(self) -> str:
         if self.source:

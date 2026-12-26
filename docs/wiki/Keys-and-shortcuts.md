@@ -97,6 +97,9 @@ different from the on-screen keypad's ctrl key; browser or system gestures may v
 | Ctrl+F | Find some text |
 | Ctrl+G | Go to a line |
 | Ctrl+R | Store it, then type its name on a Calculator page |
+| Ctrl+T | Store it, then trace a call to it. On a Calculator page, trace an entry. If the browser opens a new tab instead, use **Trace…** in the menu |
+
+While a trace is shown, Right and Down step forwards, Left and Up step back, Home and End go to the ends, Enter goes into a call, and Esc comes back out of it or closes the trace.
 
 ### Notes
 

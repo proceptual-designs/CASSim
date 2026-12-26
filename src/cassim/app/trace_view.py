@@ -1,6 +1,7 @@
-"""One trace's controls and table, for a function call's window: First, Back, Step and Last,
-the slider and step count, Vertical | Horizontal, and the grid. A `TraceSource` says where
-Step stops and what the table holds at a cursor, so the same view can show any part of a run.
+"""One trace's controls and table, for a function call's window in the Code view and for a
+TI-Basic program's trace: First, Back, Step and Last, the slider and step count, Vertical |
+Horizontal, and the grid. A `TraceSource` says where Step stops and what the table holds at a
+cursor, so the same view can show any part of a run.
 
 The style and the update guard are the main trace pane's too
 (`cassim.devices.pseudocode.ui.app` imports them from here).
@@ -16,7 +17,7 @@ from typing import Protocol
 import flet as ft
 
 from cassim.app.theme import Theme
-from cassim.devices.pseudocode.ui.trace_grid import Column, TraceGrid
+from cassim.app.trace_grid import Column, TraceGrid
 
 SCRUBBER_TICKS = 50  # a slider with more steps than this has no tick marks
 HORIZONTAL_TITLE = "Horizontal trace needs one loop"
@@ -117,7 +118,12 @@ class TraceView:
         notice: Callable[[str, str], None],
         cursor: int = 0,
         layout: str = "vertical",
+        layouts: bool = True,
+        go_to: Callable[[int], None] | None = None,
     ) -> None:
+        """`layouts` False leaves out Vertical | Horizontal. With `go_to` the cursor is kept
+        elsewhere: a button asks for a cursor there, and the owner sets it and draws."""
+        self.go_to = go_to
         self.source, self.grid, self.notice = source, grid, notice
         self.cursor = cursor
         self.layout = layout
@@ -140,14 +146,15 @@ class TraceView:
         self.switch = layout_switch(theme, self.choose_layout)
         self.switch.selected = [layout]
         self.host = ft.Column([], expand=True, spacing=4)
-        self.button_row = ft.Row([*self.buttons, self.switch], spacing=6, wrap=True, run_spacing=6)
-        self.step_row = ft.Row(
+        choices = [self.switch] if layouts else []
+        self.button_row = ft.Row([*self.buttons, *choices], spacing=6, wrap=True, run_spacing=6)
+        self.slider_row = ft.Row(
             [self.scrubber, self.status],
             spacing=6,
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
         )
         self.content = ft.Column(
-            [self.button_row, self.step_row, self.host], spacing=6, expand=True
+            [self.button_row, self.slider_row, self.host], spacing=6, expand=True
         )
 
     # ---- moving -------------------------------------------------------------------------------
@@ -167,6 +174,9 @@ class TraceView:
         self.go(next((stop for stop in stops if stop > self.cursor), self.cursor))
 
     def go(self, cursor: int) -> None:
+        if self.go_to is not None:
+            self.go_to(cursor)
+            return
         self.cursor = cursor
         self.draw()
 

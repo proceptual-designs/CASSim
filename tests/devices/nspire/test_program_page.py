@@ -7,14 +7,17 @@ import asyncio
 from types import SimpleNamespace
 from typing import Any, cast
 
+import flet as ft
 import pytest
 from tests.devices.nspire.test_splitter_drag import handheld_app
 
+from cassim.app.theme import THEMES
 from cassim.core.session import Session
 from cassim.device.engine import EngineCore, RemoteSession
 from cassim.devices.nspire.document import PageKind, loads
 from cassim.devices.nspire.pages.calculator import calculator_on
 from cassim.devices.nspire.pages.program import ProgramPage, find_wizard, listing, program_of
+from cassim.devices.nspire.ui.notes_view import NotesView
 from cassim.devices.nspire.ui.state import AppState, Mode
 from cassim.devices.nspire.ui.views import CalculatorView
 from cassim.doc.serialize import dumps
@@ -147,9 +150,9 @@ def test_open_shows_a_stored_function_on_a_page_of_its_own() -> None:
         "Define f(x)=",
         "Func",
         "If x<0 Then",
-        "  Return -x",
+        "Return -x",
         "Else",
-        "  Return x",
+        "Return x",
         "EndIf",
         "EndFunc",
     ]
@@ -326,3 +329,36 @@ def test_a_dialog_or_a_menu_over_the_page_has_what_is_typed() -> None:
     press("6")  # Go to line…
     assert state.screen_form is not None
     assert editor(state).text == STEPS
+
+
+def test_the_text_is_in_colour_over_the_box_and_is_left_as_typed() -> None:
+    page = editor(new("f", "Prgm"))
+    text = "Define f()=\nPrgm\nLoop\nExit\nEndLoop\nEndPrgm"
+    page.show(text)
+    view = NotesView(THEMES["Dark"], lambda *_: None, lambda: 1.0)
+    view.refresh(page)
+    first = list(view.over.controls)
+    assert len(first) == 6
+    assert view.boxes[0].value == page.text == text
+    padding = view.boxes[0].content_padding
+    assert isinstance(padding, ft.Padding)
+    assert padding.left == view.lines.left > 0
+    view._typed(0, text.replace("Exit", "Exit2"))
+    now = view.over.controls
+    assert [a is b for a, b in zip(first, now, strict=True)] == [
+        True,
+        True,
+        True,
+        False,
+        True,
+        True,
+    ]
+
+
+def test_what_is_typed_shows_before_its_colour_does() -> None:
+    page = editor(new("f", "Prgm"))
+    view = NotesView(THEMES["Dark"], lambda *_: None, lambda: 1.0)
+    view.refresh(page)
+    style = view.boxes[0].text_style
+    assert style is not None
+    assert style.color == THEMES["Dark"].menu_disabled

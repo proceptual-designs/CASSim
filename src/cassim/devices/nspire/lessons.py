@@ -98,6 +98,12 @@ _POINT_TOLERANCE = 1e-3  # a graph's found point, as the screen shows it to 3 fi
 # A slider's step arrows, which a lesson taps (`Tap("Slider ▶")`): the first slider on the
 # Graphs page one step up or down. Dragging its track is another way to the same value.
 SLIDER_TAPS = {"Slider ▶": 1, "Slider ◀": -1}
+# A program's trace: its buttons, by what they do (`ProgramTrace.move`)
+TRACE_TAPS = {
+    "First": "first", "Back": "back", "Step": "step", "Last": "last", "Out": "out",
+    "Close": "close",
+}  # fmt: skip
+PAGE_TAPS = frozenset({*SLIDER_TAPS, *TRACE_TAPS})  # taps on the page, not in a dialog
 # The arrow keys' moves of a spreadsheet's cursor (column, row): a step made of them is also done
 # by a tap on the cell they lead to (Simon's tester, 2026-12-16: a tap on C1 was refused)
 _ARROWS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
@@ -159,6 +165,8 @@ def bindings(act: Act, state: AppState) -> list[Binding]:
             return [menu_leaf(state, path)]
         case Type(text):
             return [Binding("insert_linear", text)]
+        case Tap(target) if target in TRACE_TAPS:
+            return [Binding("trace", TRACE_TAPS[target])]
         case Tap(target) if target in SLIDER_TAPS:
             graphs = state.graphs
             if graphs is None or not graphs.sliders:
@@ -526,7 +534,7 @@ def _dialog_start(step: Step) -> int:
 
 def _in_dialog(act: Act) -> bool:
     """Whether `act` fills or closes a dialog (a slider's arrows are on the page)."""
-    return isinstance(act, Fill) or (isinstance(act, Tap) and act.target not in SLIDER_TAPS)
+    return isinstance(act, Fill) or (isinstance(act, Tap) and act.target not in PAGE_TAPS)
 
 
 class LessonRun:
@@ -882,7 +890,7 @@ class LessonRun:
         it is before it is drawn (a Data & Statistics page learns the Problem's lists then)."""
         state = self.state
         state.prepare()
-        if isinstance(act, Fill) or (isinstance(act, Tap) and act.target not in SLIDER_TAPS):
+        if isinstance(act, Fill) or (isinstance(act, Tap) and act.target not in PAGE_TAPS):
             self._perform_dialog(act)
             return
         if isinstance(act, Tap):
@@ -1004,9 +1012,25 @@ class LessonRun:
                 return table is not None
             start, step = _numbers(value)
             return _close(table.start, start) and _close(table.step, step)
+        if name.partition(":")[0] == "trace":
+            return self._holds_in_trace(name[6:], value)
         if name in ("window", "point", "table"):
             return False  # not a Graphs page
         return self._holds_on_page(name, value)
+
+    def _holds_in_trace(self, variable: str, value: str) -> bool:
+        """`trace` alone: a trace is open; `trace=closed`: none is. `trace=n`: n of its rows are
+        shown. `trace:v=152.`: v holds that there. A lesson checks where the
+        student is, by whatever button or key."""
+        calculator = self._calculator()
+        trace = None if calculator is None else calculator.trace
+        if trace is None or not (variable or value):
+            return trace is not None or (value == "closed" and not variable)
+        if value == "closed":
+            return False
+        if variable:
+            return self.same_value(trace.value(variable), value)
+        return trace.cursor == int(value)
 
     def _holds_on_page(self, name: str, value: str) -> bool:
         """The checks on sliders, the page on show, a sheet's cells and a statistics plot."""
@@ -1043,6 +1067,7 @@ class LessonRun:
             or self._binding == _CASSIM_MENU  # CASSim's own menu is outside the gate
             or self._bound_tap()
             or self._slider_move()
+            or self._trace_move()
             or self._over_closer()
         )
 
@@ -1064,6 +1089,13 @@ class LessonRun:
         return binding.action == "graphs" and binding.arg.startswith(
             ("slider_value:", "slider_step:")
         )
+
+    def _trace_move(self) -> bool:
+        """Stepping through a trace: free, as a slider is, by its buttons, slider or keys."""
+        calculator = self._calculator()
+        if calculator is None or calculator.trace is None:
+            return False
+        return calculator.traces(self._binding)
 
     def _bound_tap(self) -> bool:
         """A click or tap on the graph while Analyze Graph asks for a bound: another way to
@@ -1121,8 +1153,8 @@ COMPLEX_SOLUTIONS = _BY_ID["complex-solutions"]
 
 # The named checks `LessonRun.holds` answers: `name=value`, or `setting:field=value` and
 # `graph:f1` with the name after the colon
-CHECKS = ("ans", "history", "form", "window", "point", "table", "page")
-CHECKS_WITH_NAME = ("setting", "graph", "slider", "cell", "plot")
+CHECKS = ("ans", "history", "form", "window", "point", "table", "page", "trace")
+CHECKS_WITH_NAME = ("setting", "graph", "slider", "cell", "plot", "trace")
 CHECK_JOIN = " & "
 
 
@@ -1190,9 +1222,12 @@ def _check_problem(check: str) -> str:
             continue
         if colon and kind == "plot" and detail in _PLOT_PARTS and value:
             continue
-        if not colon and name in CHECKS and (value or name == "table"):
-            if name == "history" and not value.isdigit():
-                return f"'history' takes a whole number of lines, not {value!r}"
+        if colon and kind == "trace" and detail and value:
+            continue
+        if not colon and name in CHECKS and (value or name in ("table", "trace")):
+            counted = value.isdigit() or (name == "trace" and value in ("", "closed"))
+            if name in ("history", "trace") and not counted:
+                return f"{name!r} takes a whole number of lines, not {value!r}"
             problem = _numbers_problem(name, value)
             if problem:
                 return problem
@@ -1245,7 +1280,7 @@ VOCABULARY = Vocabulary(
     menu=_menu_problem,
     check=_check_problem,
     pages=frozenset(kind.value for kind in _LESSON_PAGES),
-    taps=frozenset({"OK", *SLIDER_TAPS}),
+    taps=frozenset({"OK", *PAGE_TAPS}),
     data=_data_problem,
 )
 

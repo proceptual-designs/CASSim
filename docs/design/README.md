@@ -18,6 +18,7 @@ What is kept in `docs/design/`, and where each kind of file goes. The requiremen
 | `SDD-16-classpad.md` | The ClassPad device plan: dialect split, Main, Graph & Table, General apps, corpus | ClassPad (and the shared CAS) |
 | `SDD-17-cas-tutorials.md` | Tutorials for the Nspire and the ClassPad: the lesson layout in Tablet view, the lesson model, the gate, the student's own work (draft, not agreed) | Nspire, ClassPad, shell |
 | `SDD-18-prime.md` | The HP Prime device plan: what differs, layouts, scope, decisions to make (draft, not agreed; nothing built) | Prime |
+| `SDD-19-programs-in-the-cas-apps.md` | Programs: a trace for TI-Basic, live runs and `getKey`, algebra in pseudocode and Python, then ClassPad Basic and HP PPL | Noether, Cauchy, Pascal |
 
 ## Supporting notes
 

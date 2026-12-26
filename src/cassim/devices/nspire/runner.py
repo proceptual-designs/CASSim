@@ -14,7 +14,16 @@ from typing import TYPE_CHECKING
 
 from cassim.core.results import Question, Result
 from cassim.core.settings import Settings
-from cassim.device.engine import Engine, EngineError, Op, RemoteSession, Reply, eval_op, reopen_op
+from cassim.device.engine import (
+    Engine,
+    EngineError,
+    Op,
+    RemoteSession,
+    Reply,
+    eval_op,
+    reopen_op,
+    trace_from,
+)
 from cassim.doc.serialize import parse, replay_steps
 
 if TYPE_CHECKING:
@@ -76,7 +85,9 @@ class Runner:
         if pending.opening:
             entry = reopen_op(line, approximate=approximate, kept=pending.kept)
         else:
-            entry = eval_op(line, approximate=approximate, answers=pending.answers)
+            entry = eval_op(
+                line, approximate=approximate, answers=pending.answers, traced=pending.traced
+            )
         self.status = Status.BUSY
         self._task = asyncio.ensure_future(self._send(session, entry))
         try:
@@ -109,6 +120,7 @@ class Runner:
                 tuple(found["printed"]),
                 None if asks is None else Question(asks["prompt"], asks["wants_answer"]),
                 None if ran is None else tuple((name, source) for name, source in ran),
+                trace_from(found.get("trace")),
             ),
             pending,
         )

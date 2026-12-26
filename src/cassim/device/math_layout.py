@@ -35,6 +35,7 @@ from cassim.device.editor import (
     name_styles,
     text_places,
 )
+from cassim.device.program_text import blocks, coloured, is_program
 from cassim.device.templates import Kind
 
 type Path = tuple[tuple[int, int], ...]  # a row's place in the tree: (node index, slot) steps
@@ -152,11 +153,12 @@ class Glyphs:
     width: float
     joins: bool = True  # the width is the font's own advances, so the next run may be joined on
     faint: bool = False  # a bracket Enter will add
+    kind: str = ""  # a program's keyword, string or remark, for its colour
 
     def moved(self, dx: float, dy: float) -> Glyphs:
         return Glyphs(
             self.font, self.scale, self.x + dx, self.y + dy, self.text, self.width, self.joins,
-            self.faint,
+            self.faint, self.kind,
         )  # fmt: skip
 
 
@@ -168,9 +170,10 @@ class Rule:
     y: float
     width: float
     height: float
+    kind: str = ""  # `block0`, ...: the bracket round a program's block, for its colour
 
     def moved(self, dx: float, dy: float) -> Rule:
-        return Rule(self.x + dx, self.y + dy, self.width, self.height)
+        return Rule(self.x + dx, self.y + dy, self.width, self.height, self.kind)
 
 
 @dataclass(slots=True)
@@ -243,9 +246,12 @@ class _LineMark:
     baseline: float
     top: float
     bottom: float
+    x: float = 0.0  # in from the edge, past a program's brackets
 
     def moved(self, dx: float, dy: float) -> _LineMark:
-        return _LineMark(self.start, self.baseline + dy, self.top + dy, self.bottom + dy)
+        return _LineMark(
+            self.start, self.baseline + dy, self.top + dy, self.bottom + dy, self.x + dx
+        )
 
 
 type _Mark = _NodeMark | _RowMark | _AreaMark | _LineMark
@@ -356,6 +362,9 @@ def _signs(atoms: list[Atom]) -> None:
 
 
 _LINE_GAP = 0.15  # between the lines of an entry that has several
+_BRACKET = 0.4  # em, the room for each bracket beside a program's blocks
+_BRACKET_LINE = 0.06  # its thickness, and how far its ends reach to the text
+_BRACKET_END = 0.22
 
 
 def _line(atoms: list[Atom], size: Size, path: Path | None = None) -> Box:
@@ -710,6 +719,7 @@ class _Setting:
     styles: dict[int, Style]
     constants: dict[int, str]
     pairs: dict[int, int]
+    kinds: dict[int, str] = field(default_factory=dict)  # a program's words, for their colour
 
 
 class _Slots:
@@ -730,9 +740,30 @@ class _Slots:
         return self.node.cols or 1
 
 
+def _plain(row: Row) -> str:
+    """The row as text of the same length, a template as a space."""
+    return "".join(node if isinstance(node, str) and len(node) == 1 else " " for node in row)
+
+
+def _program_kinds(row: Row) -> dict[int, str]:
+    """The kinds of the words in a function or program, or in a template inside one. Numbers and
+    signs stay as maths is drawn: a page of them in colour is hard to read as maths."""
+    text = _plain(row)
+    kinds: dict[int, str] = {}
+    at = 0
+    for line in text.split(NEW_LINE):
+        for run, kind in coloured(line):
+            if kind not in ("plain", "number") and (kind != "operator" or run.isalpha()):
+                kinds.update(dict.fromkeys(range(at, at + len(run)), kind))
+            at += len(run)
+        at += 1
+    return kinds
+
+
 class _Builder:
     def __init__(self, is_defined: Callable[[str], bool]) -> None:
         self.is_defined = is_defined
+        self.in_program = False
 
     def row(self, row: Row, path: Path, size: Size, closers: str = "") -> Box:
         if row or not path:
@@ -740,6 +771,10 @@ class _Builder:
                 row, path, size, name_styles(row, self.is_defined), at_constants(row),
                 stretched_brackets(row),
             )  # fmt: skip
+            if not path:
+                self.in_program = is_program(_plain(row))
+            if self.in_program:
+                setting.kinds = _program_kinds(row)
             several = not path and NEW_LINE in row
             out = self._lines(setting, closers) if several else self._one(setting, closers)
         else:  # an empty slot is a box to type in
@@ -763,9 +798,14 @@ class _Builder:
         return _line(atoms, size, setting.path)
 
     def _lines(self, setting: _Setting, closers: str) -> Box:
-        """An entry of several lines, one under another from the same left edge."""
+        """An entry of several lines, one under another from the same edge, with a bracket to
+        the left of each of a program's blocks."""
         row, path = setting.row, setting.path
         out = Box()
+        text = _plain(row)
+        found = blocks(text) if is_program(text) else []
+        left = _BRACKET * max((level + 1 for *_, level in found), default=0)
+        spans: list[tuple[float, float]] = []
         start, y = 0, 0.0
         while start <= len(row):
             end = line_span(row, start)[1]
@@ -776,12 +816,22 @@ class _Builder:
                 y = out.depth + _LINE_GAP + up
             else:
                 out.height = up
-            out.put(box, 0.0, y)
-            out.marks.append(_LineMark(start, y, y - up, y + down))
+            out.put(box, left, y)
+            out.marks.append(_LineMark(start, y, y - up, y + down, left))
             if not last:  # the line's end has no width of its own
-                out.marks.append(_NodeMark(path, end, box.width, box.width, y - up, y + down))
-            out.width, out.depth = max(out.width, box.width), y + down
+                edge = left + box.width
+                out.marks.append(_NodeMark(path, end, edge, edge, y - up, y + down))
+            out.width, out.depth = max(out.width, left + box.width), y + down
+            spans.append((y - up, y + down))
             start = end + 1
+        for first, last_line, level in found:
+            kind, x = f"block{level % 3}", _BRACKET * level + 0.05
+            top, bottom = spans[first][0] + 0.25, spans[last_line][1] - 0.2
+            out.items += [
+                Rule(x, top, _BRACKET_LINE, bottom - top, kind),
+                Rule(x, top, _BRACKET_END, _BRACKET_LINE, kind),
+                Rule(x, bottom - _BRACKET_LINE, _BRACKET_END, _BRACKET_LINE, kind),
+            ]
         return out
 
     def _atoms(self, setting: _Setting, start: int, end: int) -> list[Atom]:
@@ -808,6 +858,10 @@ class _Builder:
             else:
                 atom = _char_atom(node, setting.styles.get(index), size)
             atom.index = index
+            if index in setting.kinds:
+                for item in atom.box.items:
+                    if isinstance(item, Glyphs):
+                        item.kind = setting.kinds[index]
             atoms.append(atom)
             index += 1
         return atoms
@@ -1155,7 +1209,7 @@ def _places(marks: list[_Mark]) -> dict[Path, RowPlace]:
         if not path:  # only an entry's own row has lines
             row.lines = lines_
             for line in lines_:
-                row.gaps[line.start] = row.x0
+                row.gaps[line.start] = line.x
     return rows
 
 
@@ -1164,7 +1218,7 @@ def _joined(items: list[Item]) -> list[Item]:
     run: a line of plain text is then a single thing to draw."""
     runs = sorted(
         (item for item in items if isinstance(item, Glyphs) and item.text),
-        key=lambda run: (run.font, run.scale, run.faint, run.y, run.x),
+        key=lambda run: (run.font, run.scale, run.faint, run.kind, run.y, run.x),
     )
     out: list[Item] = [item for item in items if not isinstance(item, Glyphs)]
     last: Glyphs | None = None
@@ -1173,6 +1227,7 @@ def _joined(items: list[Item]) -> list[Item]:
             last is not None
             and last.joins
             and (last.font, last.scale, last.faint) == (run.font, run.scale, run.faint)
+            and last.kind == run.kind
             and abs(last.y - run.y) < 1e-9  # noqa: PLR2004
             and abs(last.x + last.width - run.x) < 1e-9  # noqa: PLR2004
         )

@@ -3,7 +3,7 @@
 import flet as ft
 
 from cassim.devices.nspire.menus import SYMBOLS
-from cassim.devices.nspire.ui.views import FONTS, MATH_FONT, SYMBOL_FONT, label_text
+from cassim.devices.nspire.ui.views import CODE_FONT, FONTS, MATH_FONT, SYMBOL_FONT, label_text
 
 
 def _fonts(text: ft.Text) -> list[tuple[str | None, object]]:
@@ -22,7 +22,7 @@ def test_each_run_of_a_label_has_the_font_that_draws_it() -> None:
         ("▶", SYMBOL_FONT),
         ("⇒", MATH_FONT),
     ]
-    assert {MATH_FONT, SYMBOL_FONT} == FONTS.keys()
+    assert {MATH_FONT, SYMBOL_FONT, CODE_FONT} == FONTS.keys()
 
 
 def test_the_palettes_angle_sign_names_its_font() -> None:

@@ -1,0 +1,219 @@
+"""FR-PROG-003: what a traced entry records of the functions and programs it runs."""
+
+import json
+
+import pytest
+
+from cassim.core.session import Session
+from cassim.core.tracing import ENTRY, MOST_TRACED, Trace, TraceStep, numbered
+from cassim.device.engine import (
+    EngineCore,
+    EngineError,
+    check_reply,
+    eval_op,
+    trace_from,
+    trace_payload,
+)
+from cassim.device.program_trace import Listing, ProgramTrace
+
+SAVINGS = "b(n):=Func:Local i,v:v:=100:For i,1,n:v:=1.02v+50:EndFor:Return v:EndFunc"
+FACTORIAL = "fac(n):=Func:If n=0:Return 1:Return n*fac(n-1):EndFunc"
+
+
+def _session(*definitions: str) -> Session:
+    session = Session()
+    for each in definitions:
+        assert session.eval(each).error is None, each
+    return session
+
+
+def _trace(session: Session, line: str, *answers: str) -> Trace:
+    trace = session.eval(line, traced=True, answers=answers).trace
+    assert trace is not None
+    return trace
+
+
+def _brief(trace: Trace) -> list[tuple[int, str, dict[str, str]]]:
+    return [(step.at, step.kind, dict(step.changes)) for step in trace.steps]
+
+
+def test_an_entry_is_traced_only_when_asked() -> None:
+    session = _session(SAVINGS)
+    assert session.eval("b(2)").trace is None
+    assert _trace(session, "1+1") == Trace(())
+
+
+def test_each_statement_of_a_loop_is_a_step_with_what_it_changed() -> None:
+    trace = _trace(_session(SAVINGS), "b(2)")
+    assert _brief(trace) == [
+        (-1, "call", {"n": "2"}),
+        (0, "other", {}),
+        (1, "set", {"v": "100"}),
+        (2, "loop", {"i": "1"}),
+        (3, "set", {"v": "152."}),
+        (2, "loop", {"i": "2"}),
+        (3, "set", {"v": "205.04"}),
+        (2, "loop", {"i": "3"}),
+        (4, "return", {}),
+    ]
+    assert trace.steps[0].returned == trace.steps[-1].returned == "205.04"
+    assert [step.note for step in trace.steps if step.kind == "loop"] == ["", "", "the loop ends"]
+
+
+def test_tests_are_steps_and_an_else_if_has_a_place_of_its_own() -> None:
+    text = "g(x):=Func:If x<0 Then:0:ElseIf x<2 Then:x^2:Else:√(x):EndIf:EndFunc"
+    session = _session(text)
+    found = [(s.at, s.test, s.holds) for s in _trace(session, "g(5)").steps if s.kind == "test"]
+    assert found == [(0, "x<0", False), (2, "x<2", False)]
+    last = _trace(session, "g(5)").steps[-1]
+    assert (last.at, last.kind, last.note) == (4, "show", "√(5)")  # exact, as the CAS writes it
+
+
+def test_a_call_inside_a_call_belongs_to_it() -> None:
+    steps = _trace(_session(FACTORIAL), "fac(2)").steps
+    calls = [(n, s.call, s.note, s.returned) for n, s in enumerate(steps) if s.kind == "call"]
+    assert calls == [(0, ENTRY, "fac(2)", "2"), (2, 0, "fac(1)", "1"), (4, 2, "fac(0)", "1")]
+    assert [s.kind for s in steps if s.call == 0] == ["test", "call", "return"]
+
+
+def test_an_error_is_one_step_where_it_happened() -> None:
+    inner = "r(x):=Func:Local k:k:=0:Return {1,2}[x]:EndFunc"
+    outer = "s(x):=Func:Return r(x):EndFunc"
+    steps = _trace(_session(inner, outer), "s(5)").steps
+    errors = [(s.function, s.at) for s in steps if s.kind == "error"]
+    assert errors == [("r", 2)]
+
+
+def test_a_store_that_is_refused_is_not_shown_as_a_change() -> None:
+    steps = _trace(_session("h(x):=Func:k:=3:EndFunc"), "h(1)").steps
+    assert (steps[-1].kind, steps[-1].changes) == ("error", ())
+    assert "k is not Local" in steps[-1].note
+
+
+def test_a_program_shows_what_it_asks_and_displays() -> None:
+    steps = _trace(_session('p():=Prgm:Request "R",r:Disp π*r^2:EndPrgm'), "p()", "3").steps
+    assert dict(steps[1].changes) == {"r": "3"}
+    assert steps[2].note == "9*π"
+
+
+def test_a_long_run_goes_on_past_what_is_kept() -> None:
+    text = "w(n):=Func:Local i,t:t:=0:For i,1,n:t:=t+1:EndFor:Return t:EndFunc"
+    result = _session(text).eval("w(3000)", traced=True)
+    assert result.text == "3000"
+    assert result.trace is not None
+    assert result.trace.cut
+    assert len(result.trace.steps) == MOST_TRACED
+
+
+@pytest.mark.parametrize("traced", [False, True])
+def test_tracing_does_not_change_the_answer(traced: bool) -> None:
+    session = _session(SAVINGS, FACTORIAL)
+    assert (
+        session.eval("b(12)+fac(5)", traced=traced).text
+        == _session(SAVINGS, FACTORIAL).eval("b(12)+fac(5)").text
+    )
+
+
+def test_every_statement_has_a_place_in_the_listing() -> None:
+    text = (
+        "Define z(n)=\nPrgm\nLocal i\nFor i,1,n\n  If i=1 Then\n    Disp 1\n  ElseIf i=2 Then\n"
+        "    Disp 2\n  Else\n    Disp 3\n  EndIf\nEndFor\nTry\n  Disp 4\nElse\n  Disp 5\nEndTry\n"
+        "EndPrgm"
+    )
+    places = Listing.of(text).places
+    assert places == (3, 4, 5, 6, 7, 8, 10, 13, 14, 16)
+    assert Listing.of("not a program") == Listing()
+    assert Listing.of("f(x):=(((") == Listing()
+
+
+def test_the_places_match_the_order_the_run_numbers_them() -> None:
+    from cassim.core import ast  # noqa: PLC0415
+    from cassim.core.parser import parse  # noqa: PLC0415
+
+    statement = parse(SAVINGS.replace("b(n):=", "Define b(n)=")).statements[0]
+    assert isinstance(statement, ast.Define)
+    assert isinstance(statement.body, ast.Program)
+    assert len(statement.body.places) == len(list(numbered(statement.body.body)))
+
+
+def test_get_key_says_it_is_not_in_cassim_yet() -> None:
+    result = _session("k():=Prgm:Disp getKey():EndPrgm").eval("k()", answers=())
+    assert result.error is not None
+    assert "getKey" in str(result.error)
+
+
+# ---- to the engine and back ---------------------------------------------------------------------
+
+
+def test_a_trace_crosses_to_the_interface_whole() -> None:
+    trace = _trace(_session(FACTORIAL), "fac(3)")
+    assert trace_from(trace_payload(trace)) == trace
+    assert trace_from(None) is None
+    assert Trace((TraceStep(0, 1, "set"),)).cut is False
+    assert eval_op("f(1)", approximate=False)["op"] == "eval"
+    assert "traced" not in eval_op("f(1)", approximate=False)
+    assert eval_op("f(1)", approximate=False, traced=True).get("traced") is True
+
+
+def test_a_traced_entry_comes_back_from_the_worker() -> None:
+    core = EngineCore()
+    core.apply(0, [eval_op(FACTORIAL, approximate=False)])
+    reply = core.apply(0, [eval_op("fac(2)", approximate=False, traced=True)])
+    result = check_reply(json.loads(json.dumps(reply)))["result"]
+    assert result is not None
+    assert trace_from(result.get("trace")) == _trace(_session(FACTORIAL), "fac(2)")
+    plain = core.apply(0, [eval_op("fac(2)", approximate=False)])["result"]
+    assert plain is not None
+    assert "trace" not in plain
+    result["trace"] = {"steps": [[1, 2]], "cut": False}
+    with pytest.raises(EngineError):
+        check_reply({**reply, "result": result})
+
+
+# ---- stepping through it ------------------------------------------------------------------------
+
+
+def _program_trace(session: Session, line: str) -> ProgramTrace:
+    texts = {"b": SAVINGS.replace(":L", "\nL").replace(":F", "\nF").replace(":R", "\nR")}
+    return ProgramTrace(_trace(session, line), line, lambda name: texts.get(name, ""))
+
+
+def test_stepping_forwards_and_back_shows_the_values_reached() -> None:
+    trace = _program_trace(_session(SAVINGS), "b(2)")
+    assert (trace.title, trace.cursor, trace.line) == ("b(2)", 0, 0)
+    assert trace.variables == ["n", "v", "i"]
+    assert (trace.value("n"), trace.value("v")) == ("2", "")
+    for _ in range(4):
+        trace.move("step")
+    assert (trace.value("v"), trace.value("i")) == ("152.", "1")
+    trace.move("back")
+    assert trace.value("v") == "100"
+    trace.move("last")
+    assert (trace.title, trace.value("v")) == ("b(2) → 205.04", "205.04")
+    trace.move("first")
+    trace.move("back")
+    assert trace.cursor == 0
+    trace.move("go:99")
+    assert trace.cursor == 8
+    assert not trace.move("close")
+
+
+def test_a_call_opens_and_comes_back_to_where_it_was() -> None:
+    trace = _program_trace(_session(FACTORIAL), "fac(3)")
+    trace.move("go:2")
+    assert trace.rows[1].is_call
+    trace.enter()
+    assert (trace.title, trace.cursor, trace.can_go_out) == ("fac(2)", 0, True)
+    assert not trace.move("open:0")  # not a call this one makes
+    assert trace.move("out")
+    assert (trace.title, trace.cursor, trace.can_go_out) == ("fac(3)", 2, False)
+    assert not trace.move("out")
+
+
+def test_an_entry_of_two_calls_lists_them() -> None:
+    trace = _program_trace(_session(FACTORIAL), "fac(1)+fac(2)")
+    assert trace.title == "fac(1)+fac(2)"
+    assert [(row.is_call, row.note) for row in trace.rows] == [
+        (True, "fac(1) → 1"),
+        (True, "fac(2) → 2"),
+    ]

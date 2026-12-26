@@ -22,6 +22,7 @@ from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
 from cassim.core.parser import parse
 from cassim.core.results import Question
+from cassim.core.tracing import Recorder
 from cassim.core.valueops import raw_of
 from cassim.core.values import Bool, Expr, Str, Value, Void
 
@@ -46,6 +47,7 @@ class Activation:
     is_function: bool
     unset: set[str] = field(default_factory=set)  # `Local a` before a has a value
     functions: dict[str, Function] = field(default_factory=dict)
+    name: str = ""  # what was called
 
     def owns(self, name: str) -> bool:
         return name in self.names or name in self.unset or name in self.functions
@@ -70,6 +72,19 @@ class Left:
     label: str = ""
 
 
+# What a traced statement is called. The blocks have none: their tests and passes are the steps
+_KINDS: dict[type, str] = {
+    ast.Assign: "set",
+    ast.Store: "set",
+    ast.Define: "set",
+    ast.Return: "return",
+    ast.If: "",
+    ast.For: "",
+    ast.Repeat: "",
+    ast.Try: "",
+}
+
+
 class Runner:
     """Runs one call of a function or program."""
 
@@ -78,9 +93,25 @@ class Runner:
         self._activation = activation
         self._last: Value | None = None  # the last value worked out: what a Func gives
         self._loops = 0
+        self._recorder = evaluator.dialogue.recorder
         self._caught: list[TIError] = []  # the errors of the Try blocks being handled
 
     def run(self, program: ast.Program) -> Value:
+        recorder = self._recorder
+        if recorder is None:
+            return self._run(program)
+        text = self._evaluator.text
+        given = [(name, text(value)) for name, value in self._activation.names.items()]
+        recorder.enter(self._activation.name, given, program)
+        returned = ""
+        try:
+            value = self._run(program)
+            returned = "" if isinstance(value, Void) else text(value)
+        finally:
+            recorder.leave(returned)
+        return value
+
+    def _run(self, program: ast.Program) -> Value:
         left = self._block(program.body)
         if left is not None and left.word == "Goto":
             raise TIError(errors.LABEL_NOT_FOUND, hint=f"Lbl {left.label}")
@@ -106,6 +137,29 @@ class Runner:
 
     def _statement(self, statement: ast.Step) -> Left | None:
         self._evaluator.step()
+        recorder = self._recorder
+        if recorder is None:
+            return self._done(statement)
+        recorder.reach(statement)
+        try:
+            left = self._done(statement)
+        except TIError as error:
+            recorder.failed(error, self._evaluator.message(error))
+            raise
+        kind = _KINDS.get(type(statement), "other")
+        if kind == "return":
+            value = "" if left is None or left.value is None else self._evaluator.text(left.value)
+            recorder.done(kind, returned=value)
+        elif kind == "other" and not (isinstance(statement, ast.Jump) and statement.word == "Lbl"):
+            last = self._last
+            plain = not isinstance(statement, ast.Command | ast.Jump) and last is not None
+            show = plain and not isinstance(last, Void | None)
+            recorder.done("show" if show else kind, note=self._evaluator.text(last) if show else "")
+        elif kind == "set":
+            recorder.done(kind)
+        return left
+
+    def _done(self, statement: ast.Step) -> Left | None:
         left: Left | None = None
         match statement:
             case ast.If():
@@ -139,6 +193,15 @@ class Runner:
                 raise TIError(errors.SYNTAX)
             self._activation.forget(self._evaluator.name_for_store(argument.text))
 
+    def _test(self, statement: ast.If | ast.Repeat, condition: ast.Expr, branch: int = 0) -> bool:
+        """A test of an If or a While. In a trace it is a step of its own."""
+        if self._recorder is None:
+            return self._holds(condition)
+        self._recorder.reach(statement, branch)
+        holds = self._holds(condition)
+        self._recorder.tested(str(condition), holds=holds)
+        return holds
+
     def _holds(self, condition: ast.Expr) -> bool:
         value = self._evaluator.condition(condition)
         if isinstance(value, Bool):
@@ -152,8 +215,8 @@ class Runner:
         raise Undecided(raw)
 
     def _if(self, statement: ast.If) -> Left | None:
-        for condition, body in statement.branches:
-            if self._holds(condition):
+        for branch, (condition, body) in enumerate(statement.branches):
+            if self._test(statement, condition, branch):
                 return self._block(body)
         return self._block(statement.otherwise or ())
 
@@ -179,17 +242,21 @@ class Runner:
             inside = cas.truth(cas.relation("≤" if rising else "≥", now, high))
             if inside is None:
                 raise TIError(errors.UNDECIDED_TEST)
+            if self._recorder is not None:
+                self._recorder.done("loop", note="" if inside else "the loop ends")
             if not inside:
                 return None
             left = self._loop_body(statement.body)
             if left is not None:
                 return None if left.word == "Exit" else left
             evaluator.step()
+            if self._recorder is not None:
+                self._recorder.reach(statement)
             now = evaluator.number(statement.variable)  # the block may have changed it
             evaluator.assign_value(statement.variable, Expr(now + step))
 
     def _repeat(self, statement: ast.Repeat) -> Left | None:
-        while statement.condition is None or self._holds(statement.condition):
+        while statement.condition is None or self._test(statement, statement.condition):
             self._evaluator.step()
             left = self._loop_body(statement.body)
             if left is not None:
@@ -227,6 +294,8 @@ class Runner:
         if statement.word == "Stop":
             if self._activation.is_function:
                 raise TIError(errors.INVALID_IN_FUNCTION, hint="Stop")
+            if self._recorder is not None:
+                self._recorder.done("other")
             raise Stopped
         return Left(statement.word, label=statement.label.casefold())
 
@@ -276,8 +345,10 @@ class Dialogue:
         *,
         runs: bool = False,
         opening: bool = False,
+        recorder: Recorder | None = None,
     ) -> None:
         self._runs, self._opening = runs, opening
+        self.recorder = recorder  # takes down each statement of a traced entry
         self.ran = False
         self.choices = choices
         self._answers = None if answers is None else list(answers)
@@ -290,6 +361,11 @@ class Dialogue:
         if not self._runs:
             raise TIError(errors.INVALID_IN_FUNCTION, hint=f"run {name} on a Calculator page")
         self.ran = True
+
+    def show(self, line: str) -> None:
+        self.printed.append(line)
+        if self.recorder is not None:
+            self.recorder.say(line)
 
     def ask(self, question: Question) -> str | None:
         if self._answers is None:
@@ -339,6 +415,8 @@ def show_at(evaluator: Evaluator, args: Sequence[ast.Expr]) -> None:
     printed = evaluator.dialogue.printed
     printed.extend([""] * (line - len(printed)))
     printed[line - 1] = text
+    if evaluator.dialogue.recorder is not None:
+        evaluator.dialogue.recorder.say(text)
 
 
 def wait(evaluator: Evaluator, args: Sequence[ast.Expr]) -> None:
@@ -369,7 +447,7 @@ def request(evaluator: Evaluator, args: Sequence[ast.Expr], *, as_text: bool) ->
         else:
             evaluator.statement(ast.Assign(args[1], _expression(evaluator, answer)))
         if _wanted(evaluator, args[2:3]):
-            evaluator.dialogue.printed.append(f"{prompt} {answer}")
+            evaluator.dialogue.show(f"{prompt} {answer}")
     if len(args) == _MOST_REQUEST:
         evaluator.store(args[3], Expr(cas.integer(int(answer is not None))))
 
@@ -381,7 +459,7 @@ def message(evaluator: Evaluator, args: Sequence[ast.Expr]) -> None:
     prompt = shown(evaluator, args[:1])
     evaluator.dialogue.ask(Question(prompt, wants_answer=False))
     if _wanted(evaluator, args[1:2]):
-        evaluator.dialogue.printed.append(prompt)
+        evaluator.dialogue.show(prompt)
 
 
 def _wanted(evaluator: Evaluator, flag: Sequence[ast.Expr]) -> bool:

@@ -6,8 +6,9 @@ from typing import cast
 
 from PIL import ImageFont
 
+from cassim.app.code_text import CODE_FONT
 from cassim.app.shell import Shell
-from cassim.devices.pseudocode.ui.app import CODE_FONT, MATH_FONT, CodeApp
+from cassim.devices.pseudocode.ui.app import MATH_FONT, CodeApp
 
 ROOT = Path(__file__).parents[2]
 FONTS = ROOT / "src" / "cassim" / "app" / "assets" / "fonts"
