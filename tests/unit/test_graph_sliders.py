@@ -261,7 +261,8 @@ def test_a_slider_is_drawn_over_the_plot_with_its_name_track_and_ends() -> None:
     assert isinstance(track, ft.Slider)
     assert (track.min, track.max, track.value, track.divisions) == (-5.0, 5.0, 1.0, 10)
     assert isinstance(ends, ft.Row)
-    assert [text.value for text in ends.controls if isinstance(text, ft.Text)] == ["-5.", "5."]
+    texts = [cast("ft.Text", cast("ft.GestureDetector", end).content) for end in ends.controls]
+    assert [text.value for text in texts] == ["-5.", "5."]
     assert name.on_secondary_tap_down is not None
     handler = cast("Callable[[object], None]", name.on_secondary_tap_down)
     handler(None)
@@ -588,7 +589,108 @@ def test_style_vertical_stands_the_track_up_and_is_kept() -> None:
     assert isinstance(box, ft.RotatedBox)
     assert box.quarter_turns == 3
     assert isinstance(ends, ft.Column)
-    assert [text.value for text in ends.controls if isinstance(text, ft.Text)] == ["5.", "-5."]
+    texts = [cast("ft.Text", cast("ft.GestureDetector", end).content) for end in ends.controls]
+    assert [text.value for text in texts] == ["5.", "-5."]
     length = view._slider_length(graphs.sliders[0], 1.0)
     height = 12 * 1.35 + 6 + 2 + length
     assert cast("float", controls.placed.top) + height <= view._plot_height
+
+
+def _with_slider() -> tuple[AppState, Graphs, Slider]:
+    state, graphs = _graphs_page()
+    _type(state, "a*x^2")
+    state.key_event("Enter")
+    state.finish_form({"a": "1"})
+    return state, graphs, graphs.sliders[0]
+
+
+def test_the_arrow_keys_step_a_clicked_slider_until_esc() -> None:
+    """FR-GRAPH-005 (Simon, 2026-12-26; run 12, R12-AE4): a clicked or dragged slider has the
+    arrow keys, even with a curve selected before it, and stays in its range."""
+    state, graphs, slider = _with_slider()
+    graphs.selected.add(("curve", "0"))
+    state.run_action("graphs", "slider_select:a:")
+    for key, value in (("ArrowRight", 2.0), ("ArrowLeft", 1.0), ("ArrowUp", 2.0)):
+        state.key_event(key)
+        assert slider.value == value
+    assert not graphs.selected
+    state.key_event("ArrowDown")
+    state.run_action("graphs", "slider_value:a:5")  # a drag to the end
+    state.key_event("ArrowRight")
+    assert slider.value == 5.0
+    state.key_event("Escape")
+    state.key_event("ArrowLeft")
+    assert slider.value == 5.0
+    assert graphs.session.eval("a").text in ("5", "5.")
+
+
+def test_a_sliders_value_and_ends_are_typed_over() -> None:
+    """FR-GRAPH-005 (Simon, 2026-12-26; run 12, R12-AE4: click the value, type 0, Enter)."""
+    state, graphs, slider = _with_slider()
+    state.run_action("graphs", "slider_select:a:value")
+    _type(state, "0.25")
+    assert graphs.slider_focus is not None
+    assert graphs.slider_focus.shown == "0.25|"
+    state.key_event("Tab")  # keeps it, and goes on to the minimum
+    assert slider.value == 0.25  # off the steps, as typed
+    _type(state, "-2")
+    state.key_event("Tab")
+    _type(state, "3")
+    state.key_event("Enter")
+    assert (slider.minimum, slider.maximum) == (-2.0, 3.0)
+    state.key_event("ArrowRight")  # still selected: a step of a tenth of the new range
+    assert slider.value in {0.5, 1.0}
+
+
+def test_a_number_that_will_not_do_is_put_back_and_esc_drops_what_is_typed() -> None:
+    state, graphs, slider = _with_slider()
+    state.run_action("graphs", "slider_select:a:minimum")
+    _type(state, "7")
+    state.key_event("Enter")  # past the maximum
+    assert slider.minimum == -5.0
+    assert graphs.slider_focus is not None
+    assert (graphs.slider_focus.part, graphs.slider_focus.text) == ("minimum", "-5")
+    _type(state, "2")
+    state.key_event("Escape")
+    assert slider.minimum == -5.0
+    assert graphs.slider_focus.part == ""
+    state.run_action("graphs", "slider_select:a:value")
+    _type(state, "8")
+    state.key_event("Enter")  # outside the range: kept, with Slider settings' warning
+    assert (slider.value, slider.maximum) == (8.0, 5.0)
+    assert state.form is not None
+    assert state.form.title == "Warning"
+
+
+def test_a_click_elsewhere_keeps_what_was_typed_and_lets_the_slider_go() -> None:
+    state, graphs, slider = _with_slider()
+    state.run_action("graphs", "slider_select:a:value")
+    _type(state, "3")
+    state.run_action("graphs", "select:mouse,5,5")
+    assert slider.value == 3.0
+    assert graphs.slider_focus is None
+
+
+def test_a_right_click_anywhere_on_a_slider_is_cassims() -> None:
+    """FR-GRAPH-005 (Simon, 2026-12-26): the browser's menu opened over CASSim's, as the page
+    leaves a right click to CASSim only under the cursors that `tools/publish.py` lists."""
+    view = GraphsView(DARK, lambda action, arg: None, lambda: 1.0)
+    graphs = Graphs(Session())
+    for minimized in (False, True):
+        graphs.sliders.clear()
+        graph_sliders.add(graphs, Slider("a", place=(0.5, 0.25), minimized=minimized))
+        view.refresh(graphs, 600, 400)
+        placed = view._sliders["a"].placed
+        found: list[ft.MouseCursor | None] = []
+
+        def walk(control: object, found: list[ft.MouseCursor | None] = found) -> None:
+            if isinstance(control, ft.GestureDetector | ft.Slider):
+                found.append(control.mouse_cursor)
+            for child in getattr(control, "controls", None) or [getattr(control, "content", None)]:
+                if child is not None:
+                    walk(child)
+
+        walk(placed)
+        allowed = {ft.MouseCursor.CONTEXT_MENU, ft.MouseCursor.MOVE, ft.MouseCursor.GRAB}
+        assert len(found) >= 4
+        assert set(found) <= allowed

@@ -126,7 +126,10 @@ def test_a_minimized_slider_has_step_buttons_before_its_value() -> None:
         control
         for slider in view._stack.controls[1:]
         for control in _walk(slider)
-        if isinstance(control, ft.GestureDetector) and control.on_tap is not None
+        if isinstance(control, ft.GestureDetector)
+        and control.on_tap is not None
+        and isinstance(control.content, ft.Container)
+        and isinstance(control.content.content, ft.Text)
     ]
     for button in buttons:
         cast("Callable[[object], None]", button.on_tap)(None)
