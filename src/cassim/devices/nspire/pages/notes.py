@@ -9,8 +9,9 @@ A box uses the Problem's variables, and shows their present values when the page
 
 The page is a list of blocks, each typed in a text box of the view, which reports its text and
 cursor (`notes_text`, `notes_caret`); keys from the on-screen keypad come here instead, and go
-in at the cursor of the block that has it. Not built: text formatting, colours, templates, Chem
-Boxes, shapes, comments and sliders (their menu items are greyed).
+in at the cursor of the block that has it. Not built: maths drawn in 2D and its
+templates, text formatting, colours, Chem Boxes, shapes, comments and sliders (their menu items
+are greyed).
 """
 
 from __future__ import annotations
@@ -46,9 +47,23 @@ class Block:
     result: str = ""  # a Math Box's answer, or its error
     id: int = 0  # stable while the page is open: an engine reply finds its box by it
     replacing: bool = False  # Evaluate & Replace is waiting for the engine's answer
+    seen: tuple[int, int] | None = None  # the cursor its box reported without the keyboard
+    entered: str | None = None  # a Math Box's text when Enter was last pressed in it
 
     def dump(self) -> dict[str, Any]:
-        return {"text": self.text, "math": True} if self.math else {"text": self.text}
+        if not self.math:
+            return {"text": self.text}
+        changed = {"changed": True} if self.text.strip() and not self.settled else {}
+        return {"text": self.text, "math": True, **changed}
+
+    @property
+    def settled(self) -> bool:
+        """Whether the Math Box has not been changed since Enter. If it has, it has no answer,
+        and gets none until Enter is pressed in it again (emulator check 6 run 14, CD10)."""
+        return self.entered == self.text
+
+    def drop_answer(self) -> None:
+        self.result, self.entered, self.replacing = "", None, False
 
 
 @dataclass
@@ -79,7 +94,8 @@ class Notes:
         for index, block in enumerate(self.blocks):
             if block.math:
                 end = " " if self.beside(index + 1) and self.blocks[index + 1].text else "\n"
-                parts.append(f"{block.text} {ARROW} {block.result}{end}")
+                answer = f" {ARROW} {block.result}" if block.result else ""
+                parts.append(f"{block.text}{answer}{end}")
             else:
                 more = index + 1 < len(self.blocks) and (
                     not self.blocks[index + 1].math or self.beside(index)
@@ -114,6 +130,10 @@ class Notes:
         self.current = int(index)
         was, beside = self.block.text, self.beside(self.current)
         self.block.text = text[:MAX_LENGTH]
+        if self.block.text != was:
+            self.block.drop_answer()
+            # where the typing ended; the box reports its cursor too, but perhaps not yet
+            self.start = self.end = len(self.block.text) - _same_end(was, self.block.text)
         self._clamp()
         if beside and "\n" in self.block.text:
             self._new_line(was)
@@ -122,9 +142,7 @@ class Notes:
         """Enter in the text beside a Math Box: what follows goes below, at the page's edge. The
         cursor is found from what `was` there, for the box may not have reported it yet."""
         text = self.block.text
-        same = 0
-        while same < min(len(was), len(text)) and was[-1 - same] == text[-1 - same]:
-            same += 1
+        same = _same_end(was, text)
         self.block.text, _, below = text.partition("\n")
         self.current += 1
         self.blocks.insert(self.current, Block(below, id=self._take_id()))
@@ -132,20 +150,33 @@ class Notes:
         self.pushed = True
 
     def caret(self, argument: str) -> None:
-        """`index:start,end`: block `index`'s cursor or selection."""
+        """`index:start,end`: block `index`'s cursor or selection. Every box reports one when it
+        is drawn, so only the block with the cursor moves it. A click elsewhere may say where
+        before it says that its box has the keyboard: that is kept for `focus`."""
         index, _, span = argument.partition(":")
         start, _, end = span.partition(",")
         try:
-            self.current = int(index)
-            self.start, self.end = sorted((int(start), int(end or start)))
+            at = int(index)
+            low, high = sorted((int(start), int(end or start)))
         except ValueError:
             return
-        self._clamp()
+        if at == self.current:
+            self.start, self.end = low, high
+            self._clamp()
+        elif 0 <= at < len(self.blocks):
+            self.blocks[at].seen = low, high
 
     def focus(self, argument: str) -> None:
         """`index` when block `index`'s box takes the keyboard, `-1` when it lets it go."""
-        if argument.lstrip("-").isdigit() and int(argument) >= 0:
-            self.current, self.focused = int(argument), True
+        if argument.isdigit() and int(argument) < len(self.blocks):
+            index = int(argument)
+            seen = self.blocks[index].seen
+            if index != self.current:
+                end = len(self.blocks[index].text)
+                self.start, self.end = seen or (end, end)
+            self.blocks[index].seen = None
+            self.current, self.focused = index, True
+            self._clamp()
         else:
             self.focused = False
 
@@ -159,6 +190,8 @@ class Notes:
             new = new.strip("\n").replace("\n", ":")  # one line: `:` ends a statement there
         was = block.text
         block.text = (was[: self.start] + new + was[self.end :])[:MAX_LENGTH]
+        if block.text != was:
+            block.drop_answer()
         self.start = self.end = min(self.start + len(new), len(block.text))
         self.pushed = True
         if beside and "\n" in block.text:
@@ -186,8 +219,27 @@ class Notes:
         self.current, self.start, self.end, self.pushed = self.current - 1, at, at, True
         return True
 
+    def _back_to_box(self) -> bool:
+        """Backspace straight after a worked-out Math Box takes its answer away and goes into
+        it; Backspace in an empty one takes the box away, leaving its line (CD8)."""
+        block, before = self.block, self.blocks[self.current - 1] if self.current else None
+        if block.math and not block.text:
+            block.math = False
+            self.pushed = True
+            return True
+        after = self.beside(self.current) and not self.start and not self.end
+        if before is None or not after:
+            return False
+        before.drop_answer()
+        if not block.text:
+            del self.blocks[self.current]
+        self.current -= 1
+        self.start = self.end = len(before.text)
+        self.pushed = True
+        return True
+
     def _erase(self, *, back: bool) -> None:
-        if back and self._join():
+        if back and (self._join() or self._back_to_box()):
             return
         if self.start == self.end:
             if back:
@@ -199,12 +251,32 @@ class Notes:
     def takes(self, binding: Binding) -> bool:
         """A key the page must do itself although a text box has the keyboard: the box knows
         nothing of the block before it."""
-        return binding.action == "backspace" and self._join()
+        return binding.action == "backspace" and (self._join() or self._back_to_box())
 
     def insert_math_box(self) -> None:
-        """ctrl+M: a new empty Math Box after the line with the cursor, which then has it."""
+        """ctrl+M: a new empty Math Box at the cursor, which it then has. Text after the cursor
+        goes on after the box (CD3); from another box, it goes below the line."""
+        self._clamp()
+        if not self.block.math and self.end < len(self.block.text):
+            self._split_round_box()
+            return
         at = self.current + (2 if self.beside(self.current + 1) else 1)
         self.blocks.insert(at, Block(math=True, id=self._take_id()))
+        self.current, self.start, self.end, self.pushed = at, 0, 0, True
+
+    def _split_round_box(self) -> None:
+        block = self.block
+        after, more, below = block.text[self.end :].partition("\n")
+        block.text = block.text[: self.start]
+        new = [Block(math=True, id=self._take_id())]
+        if after or more:
+            new.append(Block(after, id=self._take_id()))
+        if more:
+            new.append(Block(below, id=self._take_id()))
+        # A line's end before the box is the box's own; with no text left there it has the place
+        at = self.current + bool(block.text)
+        block.text = block.text.removesuffix("\n")
+        self.blocks[at : self.current + 1] = new
         self.current, self.start, self.end, self.pushed = at, 0, 0, True
 
     def evaluate(self, *, approximate: bool = False, replace: bool = False) -> bool:
@@ -218,20 +290,27 @@ class Notes:
             # in the browser the answer comes back later; an empty box has nothing to replace
             block.replacing = replace
             self._work_out(block, approximate=approximate)
-        if not replace:
+        if replace:
+            return True
+        if self.beside(self.current + 1) and self.blocks[self.current + 1].text:
+            # text goes on after the box: no new one, and the cursor is between them (CD3)
+            self.current, self.start, self.end, self.pushed = self.current + 1, 0, 0, True
+        else:
             self.insert_math_box()
         return True
 
     def _placed(self, block: Block, result: str) -> None:
+        """An answer beside its box, which the view shows without drawing the boxes again: it may
+        come while the user types in the next one, and a box drawn again loses what is typed."""
         block.result = result
         if block.replacing:  # Evaluate & Replace: the answer, as text, in the box's place
             block.math, block.text, block.result, block.replacing = False, result, "", False
-        self.pushed = True
+            self.pushed = True
 
     def _work_out(self, block: Block, *, approximate: bool = False) -> None:
         from cassim.device.engine import RemoteSession, graph_calc_op  # noqa: PLC0415
 
-        line = block.text
+        line = block.entered = block.text
         session = self.session
         if session is None:
             return
@@ -246,7 +325,7 @@ class Notes:
         """Every Math Box again: the page is shown, and the Problem's variables may have
         changed meanwhile (N5: `xs` shows its new value)."""
         for block in self.blocks:
-            if block.math and block.text.strip():
+            if block.math and block.text.strip() and block.settled:
                 self._work_out(block)
 
     def take_replies(self) -> None:
@@ -263,10 +342,11 @@ class Notes:
             return
         inbox[:] = [reply for reply in inbox if reply["index"] not in boxes]
         for reply in mine:
-            text = reply["text"]
-            self._placed(
-                boxes[reply["index"]], text if text is not None else reply.get("error", "Error")
-            )
+            block, text = boxes[reply["index"]], reply["text"]
+            if (
+                block.settled or not block.math
+            ):  # else it was changed meanwhile: this answers what it was
+                self._placed(block, text if text is not None else reply.get("error", "Error"))
 
     def escape(self) -> bool:
         """Esc on an empty Math Box takes it away (N2). The cursor goes to the text before it, or
@@ -315,11 +395,20 @@ class Notes:
             self._clamp()
             self.pushed = True
         elif action == "clear":  # the block with the cursor only, not the whole page
-            self.block.text, self.block.result, self.start, self.end = "", "", 0, 0
+            self.block.drop_answer()
+            self.block.text, self.start, self.end = "", 0, 0
             self.pushed = True
         else:
             return False
         return True
+
+
+def _same_end(was: str, now: str) -> int:
+    """How many characters at the end of a text its last change left alone."""
+    same = 0
+    while same < min(len(was), len(now)) and was[-1 - same] == now[-1 - same]:
+        same += 1
+    return same
 
 
 def new_notes(problem: Problem) -> Notes:
@@ -333,11 +422,14 @@ def dump_notes(notes: Notes) -> dict[str, Any]:
 def _saved_blocks(data: dict[str, Any]) -> list[Block]:
     saved = data.get("blocks")
     if isinstance(saved, list):
+        items = [item for item in saved if isinstance(item, dict)]
         blocks = [
             Block(str(item.get("text", ""))[:MAX_LENGTH], item.get("math") is True)
-            for item in saved
-            if isinstance(item, dict)
+            for item in items
         ]
+        for item, block in zip(items, blocks, strict=True):
+            if block.math and item.get("changed") is not True:
+                block.entered = block.text
         if blocks:
             return blocks
     text = data.get("text")  # a page saved before Math Boxes: one run of text
