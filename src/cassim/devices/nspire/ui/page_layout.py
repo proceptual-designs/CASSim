@@ -13,7 +13,7 @@ from cassim.device.keys import Action, Binding
 from cassim.device.menu import MenuItem
 from cassim.devices.nspire.menus import DOC
 from cassim.devices.nspire.pages.graphs import graphs_of
-from cassim.devices.nspire.pages.notes import Notes, notes_of
+from cassim.devices.nspire.pages.written import WrittenPage, written_of
 from cassim.doc import layouts
 from cassim.doc.document import EMPTY, Document
 
@@ -186,7 +186,7 @@ class PageLayout:
 
     def update(self, page: Page) -> None:
         """A pane not in use follows the Problem as the one in use changes it."""
-        notes = notes_of(page)
+        notes = written_of(page)
         if notes is not None:
             self._recalculate(notes)
             notes.take_replies()
@@ -200,7 +200,7 @@ class PageLayout:
         elif hasattr(model, "update"):  # a sheet or a plot
             model.update()
 
-    def _recalculate(self, notes: Notes) -> None:
+    def _recalculate(self, notes: WrittenPage) -> None:
         session = notes.session
         if session is None:
             return

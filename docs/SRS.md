@@ -194,7 +194,7 @@ This cross-cuts every functional area.
 ### 4.7a Notes — M4
 | ID | Requirement | Pri | Ver |
 |---|---|---|---|
-| FR-NOTE-001 | A Notes page holding plain text, saved with the document. Maths boxes are a later Could. | S | T |
+| FR-NOTE-001 | A Notes page holding text and Math Boxes, saved with the document. A Math Box sits in its line of text, is drawn in 2D with its answer after it, and uses the Problem's variables. | S | T |
 
 ### 4.8 Programming and extensions — M6
 | ID | Requirement | Pri | Ver |

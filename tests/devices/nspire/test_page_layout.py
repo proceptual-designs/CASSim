@@ -13,7 +13,8 @@ from cassim.devices.nspire.document import loads
 from cassim.devices.nspire.pages import graph_actions, spreadsheet
 from cassim.devices.nspire.pages.graph_actions import TextObject
 from cassim.devices.nspire.pages.graphs import Graphs, graphs_of
-from cassim.devices.nspire.pages.notes import notes_of
+from cassim.devices.nspire.pages.notes import MathBox, Notes
+from cassim.devices.nspire.pages.written import written_of
 from cassim.devices.nspire.screen import thumbnail
 from cassim.devices.nspire.ui.page_layout import SPLIT, SWAP
 from cassim.devices.nspire.ui.state import AppState, Mode
@@ -302,9 +303,11 @@ def test_the_panes_not_in_use_follow_the_problem() -> None:
     state.prepare()
     typed(state, "a:=4")
     state.prepare()
-    beside = notes_of(state.document.whole.panes[1])
-    assert beside is not None
-    assert beside.blocks[1].result == "5"
+    beside = written_of(state.document.whole.panes[1])
+    assert isinstance(beside, Notes)
+    box = beside.blocks[1]
+    assert isinstance(box, MathBox)
+    assert box.result == "5"
     assert state.document.whole.focus == 0
 
 

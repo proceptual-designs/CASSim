@@ -17,7 +17,7 @@ from cassim.device.engine import EngineCore, RemoteSession
 from cassim.devices.nspire.document import PageKind, loads
 from cassim.devices.nspire.pages.calculator import calculator_on
 from cassim.devices.nspire.pages.program import ProgramPage, find_wizard, listing, program_of
-from cassim.devices.nspire.ui.notes_view import NotesView
+from cassim.devices.nspire.ui.program_view import ProgramView
 from cassim.devices.nspire.ui.state import AppState, Mode
 from cassim.devices.nspire.ui.views import CalculatorView
 from cassim.doc.serialize import dumps
@@ -85,7 +85,7 @@ def test_cancel_leaves_a_page_to_type_a_definition_on() -> None:
 
 def test_check_and_store_puts_the_program_in_the_problem() -> None:
     state = new()
-    state.run_action("notes_text", f"0:{STEPS}")
+    state.run_action("box_text", STEPS)
     page = editor(state)
     assert page.title == "*steps"
     state.key_event("b", ctrl=True)
@@ -97,7 +97,7 @@ def test_check_and_store_puts_the_program_in_the_problem() -> None:
 
 def test_a_mistake_is_named_with_its_line_and_has_the_cursor() -> None:
     state = new()
-    state.run_action("notes_text", "0:" + STEPS.replace("For k,1,n", "For k,1,)"))
+    state.run_action("box_text", "" + STEPS.replace("For k,1,n", "For k,1,)"))
     state.run_action("program", "store")
     page = editor(state)
     assert page.message.startswith("Line 4: ")
@@ -107,7 +107,7 @@ def test_a_mistake_is_named_with_its_line_and_has_the_cursor() -> None:
 
 def test_check_alone_stores_nothing() -> None:
     state = new()
-    state.run_action("notes_text", f"0:{STEPS}")
+    state.run_action("box_text", STEPS)
     state.run_action("program", "check")
     assert editor(state).message == "No mistakes found"
     assert not state.document.problems[0].session.is_defined("steps")
@@ -115,7 +115,7 @@ def test_check_alone_stores_nothing() -> None:
 
 def test_a_page_holds_one_definition() -> None:
     state = new()
-    state.run_action("notes_text", "0:2+3")
+    state.run_action("box_text", "2+3")
     state.run_action("program", "store")
     assert "one definition" in editor(state).message
 
@@ -191,7 +191,7 @@ def test_a_listing_reads_back_as_the_same_definition(body: str) -> None:
 
 def test_the_page_is_saved_and_a_stored_program_works_again() -> None:
     state = new()
-    state.run_action("notes_text", f"0:{STEPS}")
+    state.run_action("box_text", STEPS)
     state.run_action("program", "store")
     document = loads(dumps(state.document))
     assert document.current.kind is PageKind.PROGRAM
@@ -204,14 +204,14 @@ def test_the_page_is_saved_and_a_stored_program_works_again() -> None:
 
 def test_a_page_that_was_not_stored_stays_so_when_loaded() -> None:
     state = new()
-    state.run_action("notes_text", f"0:{STEPS}")
+    state.run_action("box_text", STEPS)
     document = loads(dumps(state.document))
     assert not document.problems[0].session.is_defined("steps")
 
 
 def test_run_stores_it_and_types_its_name_on_a_calculator_page() -> None:
     state = new()
-    state.run_action("notes_text", f"0:{STEPS}")
+    state.run_action("box_text", STEPS)
     state.key_event("r", ctrl=True)
     assert state.document.current.kind is PageKind.CALCULATOR
     state.key_event("2")
@@ -223,14 +223,14 @@ def test_run_stores_it_and_types_its_name_on_a_calculator_page() -> None:
 
 def test_run_stays_on_the_page_when_there_is_a_mistake() -> None:
     state = new()
-    state.run_action("notes_text", "0:Define steps(n)=\nPrgm\nFor k")
+    state.run_action("box_text", "Define steps(n)=\nPrgm\nFor k")
     state.key_event("r", ctrl=True)
     assert editor(state).message.startswith("Line 3: ")
 
 
 def test_find_selects_the_next_one_and_goes_round() -> None:
     state = new()
-    state.run_action("notes_text", f"0:{STEPS}")
+    state.run_action("box_text", STEPS)
     page = editor(state)
     page.start = page.end = 0
     found = []
@@ -248,7 +248,7 @@ def test_find_selects_the_next_one_and_goes_round() -> None:
 
 def test_go_to_line_puts_the_cursor_at_its_start() -> None:
     state = new()
-    state.run_action("notes_text", f"0:{STEPS}")
+    state.run_action("box_text", STEPS)
     state.key_event("g", ctrl=True)
     assert state.form is not None
     assert state.finish_form({"line": "8"})  # there are seven
@@ -261,7 +261,7 @@ def test_go_to_line_puts_the_cursor_at_its_start() -> None:
 def test_in_the_browser_the_engine_answers_later() -> None:
     remote, engine = RemoteSession(0), EngineCore()
     page = ProgramPage(remote)
-    page.typed(f"0:{STEPS}")
+    page.typed(STEPS)
     page.check(store=True)
     assert page.message == "Storing…"
     page.typed(f"0:{STEPS}\n")  # typed on meanwhile: that is not stored
@@ -277,7 +277,7 @@ def test_a_locked_name_is_not_stored_to() -> None:
     session = state.document.problems[0].session
     session.eval("steps(n):=n")
     session.eval("Lock steps")
-    state.run_action("notes_text", f"0:{STEPS}")
+    state.run_action("box_text", STEPS)
     state.run_action("program", "store")
     assert not editor(state).message.startswith("Stored")
     assert editor(state).title == "*steps"
@@ -285,18 +285,18 @@ def test_a_locked_name_is_not_stored_to() -> None:
 
 def test_the_view_shows_the_name_the_message_and_the_text() -> None:
     state = new()
-    state.run_action("notes_text", f"0:{STEPS}")
+    state.run_action("box_text", STEPS)
     view = CalculatorView(state)
     view.refresh()
-    assert view.notes_view.heading.value == "*steps"
+    assert view.program_view.heading.value == "*steps"
     state.run_action("program", "store")
     view.refresh()
-    assert (view.notes_view.heading.value, view.notes_view.message.value) == (
+    assert (view.program_view.heading.value, view.program_view.message.value) == (
         "steps",
         "Stored steps",
     )
-    assert view.notes_view.boxes[0].value == STEPS
-    assert view.notes_view.boxes[0].multiline
+    assert view.program_view.box.value == STEPS
+    assert view.program_view.box.multiline
 
 
 def test_a_dialog_or_a_menu_over_the_page_has_what_is_typed() -> None:
@@ -308,8 +308,8 @@ def test_a_dialog_or_a_menu_over_the_page_has_what_is_typed() -> None:
     state.run_action("add_page", "program")
     assert state.finish_form({"name": "steps", "kind": "Prgm", "library": "none"}) == []
     state.close_form()
-    state.run_action("notes_text", f"0:{STEPS}")
-    state.run_action("notes_focus", "0")
+    state.run_action("box_text", STEPS)
+    state.run_action("box_focus", "1")
     view = CalculatorView(state)
 
     def press(key: str, *, ctrl: bool = False) -> bool:
@@ -317,7 +317,7 @@ def test_a_dialog_or_a_menu_over_the_page_has_what_is_typed() -> None:
         event = SimpleNamespace(key=key, shift=False, ctrl=ctrl, alt=False, meta=False)
         asyncio.run(app.on_key(cast("Any", event)))
         view.refresh()
-        return not view.notes_view.boxes[0].read_only
+        return not view.program_view.box.read_only
 
     assert not press("G", ctrl=True)
     assert state.screen_form is not None
@@ -335,15 +335,15 @@ def test_the_text_is_in_colour_over_the_box_and_is_left_as_typed() -> None:
     page = editor(new("f", "Prgm"))
     text = "Define f()=\nPrgm\nLoop\nExit\nEndLoop\nEndPrgm"
     page.show(text)
-    view = NotesView(THEMES["Dark"], lambda *_: None, lambda: 1.0)
+    view = ProgramView(THEMES["Dark"], lambda *_: None, lambda: 1.0)
     view.refresh(page)
     first = list(view.over.controls)
     assert len(first) == 6
-    assert view.boxes[0].value == page.text == text
-    padding = view.boxes[0].content_padding
+    assert view.box.value == page.text == text
+    padding = view.box.content_padding
     assert isinstance(padding, ft.Padding)
     assert padding.left == view.lines.left > 0
-    view._typed(0, text.replace("Exit", "Exit2"))
+    view._typed(text.replace("Exit", "Exit2"))
     now = view.over.controls
     assert [a is b for a, b in zip(first, now, strict=True)] == [
         True,
@@ -357,8 +357,8 @@ def test_the_text_is_in_colour_over_the_box_and_is_left_as_typed() -> None:
 
 def test_what_is_typed_shows_before_its_colour_does() -> None:
     page = editor(new("f", "Prgm"))
-    view = NotesView(THEMES["Dark"], lambda *_: None, lambda: 1.0)
+    view = ProgramView(THEMES["Dark"], lambda *_: None, lambda: 1.0)
     view.refresh(page)
-    style = view.boxes[0].text_style
+    style = view.box.text_style
     assert style is not None
     assert style.color == THEMES["Dark"].menu_disabled

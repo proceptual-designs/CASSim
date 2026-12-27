@@ -1,57 +1,88 @@
 # Requirements traced here: FR-NOTE-001
-"""A Notes page in the built site, typed on a computer's keyboard: each text box takes its own
-typing, and the page does what goes across them (emulator check 6 run 14, CD3, CD8, CD10)."""
+"""A Notes page in the built site, typed on a computer's keyboard and on a phone's: a hidden text
+box takes what is typed, and the page does the rest (emulator check 6 run 14, CD1 to CD10)."""
 
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import Browser
+from playwright.sync_api import Browser, Page
 from tests.e2e.test_flows_browser import AppPage
 
 pytestmark = pytest.mark.e2e
 
 
-def test_math_boxes_are_typed_changed_and_taken_away(
-    browser: Browser, site: tuple[Path, str]
-) -> None:
-    app = AppPage(browser.new_page(viewport={"width": 1100, "height": 700}), site[1])
-    app.wait(lambda: "CASSIM: ENGINE READY" in app.logs, "ENGINE READY")
+class NotesPage(AppPage):
+    """A new Notes page. The app logs its cursor and text when they change."""
 
-    def notes() -> str:
-        lines = [line for line in app.logs if line.startswith("CASSIM: NOTES ")]
+    def __init__(self, page: Page, url: str, view: str = "computer") -> None:
+        super().__init__(page, url, view)
+        self.wait(lambda: "CASSIM: ENGINE READY" in self.logs, "ENGINE READY")
+        self.press("ctrl+i")
+        self.press("6")
+        self.shows("0:0 ''")
+
+    @property
+    def notes(self) -> str:
+        lines = [line for line in self.logs if line.startswith("CASSIM: NOTES ")]
         return lines[-1].removeprefix("CASSIM: NOTES ") if lines else ""
 
-    def shows(wanted: str) -> None:
-        app.wait(lambda: notes() == wanted, wanted, seconds=20)
-        app.page.wait_for_timeout(400)  # the box with the cursor has the keyboard by now
+    def shows(self, wanted: str) -> None:
+        self.wait(lambda: self.notes == wanted, wanted, seconds=20)
 
-    def type_text(text: str) -> None:  # a real text box: characters, not the keys
-        app.page.keyboard.type(text, delay=30)
+    def type(self, text: str) -> None:
+        self.page.keyboard.type(text, delay=20)  # characters, faster than anyone types
 
-    app.press("ctrl+i")
-    app.press("6")
-    shows("0:0 ''")
-    type_text("before after")
-    shows("0:12 'before after'")
-    for _ in range(5):
-        app.press("Left")
-    shows("0:7 'before after'")
+
+def test_a_page_typed_on_a_computers_keyboard(browser: Browser, site: tuple[Path, str]) -> None:
+    app = NotesPage(browser.new_page(viewport={"width": 1100, "height": 700}), site[1])
+    app.type("Don't stop, café. ")
+    shown = "Don't stop, café. "
+    app.shows(f"0:18 {shown!r}")
     app.press("ctrl+m")
-    shows("1:0 'before '[]'after'")
-    type_text("2+3")
-    shows("1:3 'before '[2+3]'after'")
+    app.type("(1/2+3)*2")  # no wait: nothing changes hands
     app.press("Enter")
-    shows("2:0 'before '[2+3 ▶ 5]'after'")  # no new box: text goes on after this one
+    app.type("7*8")
+    app.press("Enter")
+    app.press("Escape")
+    app.type("ok")
+    app.shows(f"4:2 {shown!r}[(1/2+3)*2 ▶ 7]'\\n'[7*8 ▶ 56]'ok'")
 
+    app.press("Left")
+    app.press("Left")
     app.press("Backspace")  # the answer first, and into the box
-    shows("1:3 'before '[2+3]'after'")
+    app.shows(f"3:3 {shown!r}[(1/2+3)*2 ▶ 7]'\\n'[7*8]'ok'")
     app.press("Backspace")
-    type_text("4")
-    shows("1:3 'before '[2+4]'after'")
+    app.type("9")
     app.press("Enter")
-    shows("2:0 'before '[2+4 ▶ 6]'after'")
-    type_text("x")  # at the cursor, before the text
-    shows("2:1 'before '[2+4 ▶ 6]'xafter'")
-    app.press("Backspace")  # one press takes only what was typed
-    shows("2:0 'before '[2+4 ▶ 6]'after'")
+    app.shows(f"4:0 {shown!r}[(1/2+3)*2 ▶ 7]'\\n'[7*9 ▶ 63]'ok'")
+    app.page.keyboard.press("Control+z")
+    app.page.keyboard.press("Control+z")
+    app.shows(f"3:2 {shown!r}[(1/2+3)*2 ▶ 7]'\\n'[7*]'ok'")
     app.page.close()
+
+
+def test_typing_while_answers_come_loses_nothing(browser: Browser, site: tuple[Path, str]) -> None:
+    app = NotesPage(browser.new_page(viewport={"width": 1100, "height": 700}), site[1], "handheld")
+    app.press("ctrl+m")
+    lines = ["expand((x+y)*(x-y))", "12345678*87654321", "factor(2*x+4*x*y)", "1/2+1/3"] * 2
+    for line in lines:
+        app.type(line)
+        app.page.keyboard.press("Enter")
+    app.type("done")
+    app.wait(lambda: app.notes.endswith("[done]''"), "the last box", seconds=40)
+    app.wait(lambda: app.notes.count("▶") == len(lines), "the answers", seconds=40)
+    for line in lines:
+        assert f"[{line} ▶" in app.notes
+    app.page.close()
+
+
+def test_a_phones_keyboard_types_after_a_tap(browser: Browser, site: tuple[Path, str]) -> None:
+    context = browser.new_context(viewport={"width": 1100, "height": 700}, has_touch=True)
+    app = NotesPage(context.new_page(), site[1])
+    app.page.touchscreen.tap(700, 200)
+    app.page.wait_for_timeout(800)
+    for text in ("The answer ", "is"):  # as such a keyboard does: text, and no key events
+        app.page.keyboard.insert_text(text)
+        app.page.wait_for_timeout(100)
+    app.shows("0:13 'The answer is'")
+    context.close()

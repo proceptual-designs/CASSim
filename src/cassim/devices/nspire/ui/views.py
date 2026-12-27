@@ -33,6 +33,8 @@ from cassim.device.menu import MenuView, Panel, Row
 from cassim.device.pointer import Pointer
 from cassim.device.wizard import Field, Wizard
 from cassim.devices.nspire.pages.calculator import calculator_of
+from cassim.devices.nspire.pages.notes import Notes
+from cassim.devices.nspire.pages.program import ProgramPage
 from cassim.devices.nspire.pages.spreadsheet import AreaPane, Spreadsheet, pane_boxes
 from cassim.devices.nspire.screen import Line, Screen, Tile
 from cassim.devices.nspire.statistics_plot import area_scene, p_value_scene
@@ -41,6 +43,7 @@ from cassim.devices.nspire.ui.graph_table_view import GraphTableView
 from cassim.devices.nspire.ui.graphs_view import GraphsView
 from cassim.devices.nspire.ui.layout import COMPUTER_COLUMN_PADDING, SCREEN_H, SCREEN_W
 from cassim.devices.nspire.ui.notes_view import NotesView
+from cassim.devices.nspire.ui.program_view import ProgramView
 from cassim.devices.nspire.ui.sheet_view import SheetView
 from cassim.devices.nspire.ui.split_view import SplitView
 from cassim.devices.nspire.ui.state import AUTO_VIEW, MATH_SIZES, SORTER, AppState, Mode
@@ -633,14 +636,10 @@ class CalculatorView:
         )
         self.sheet_view.shift = shift
         self.graphs_view = self._graphs_view(theme, on_action)
-        self.statistics_view, self.notes_view = (
+        self.statistics_view, self.notes_view, self.program_view = (
             StatisticsView(theme, on_action, lambda: state.scale, self.plot_text_scale),
-            NotesView(
-                theme,
-                on_action,
-                lambda: state.scale,
-                lambda: self.touch_screen and state.mode is not Mode.COMPUTER,
-            ),
+            NotesView(theme, on_action, lambda: state.scale, self._device_keys, shift),
+            ProgramView(theme, on_action, lambda: state.scale, self._device_keys),
         )
         # A sheet page's panes (decision 0034 item 2): the sheet and up to three more, placed by
         # `pane_boxes`; `pane_boxes_shown` keeps where each went, for pointer clicks.
@@ -815,13 +814,24 @@ class CalculatorView:
         self._menu(screen.menu)
         return True
 
+    def _device_keys(self) -> bool:
+        """Handheld and Tablet view on a touch screen: the device's keys type, as on the device,
+        and the phone's keyboard stays down."""
+        return self.touch_screen and self.state.mode is not Mode.COMPUTER
+
     def _refresh_notes(self, screen: Screen) -> bool:
         notes = self.state.notes
         if notes is None:
             return False
         self._calculator_shown = False
-        self.body.controls = [self.notes_view.control]
-        self.notes_view.refresh(notes, covered=self.state.covered)
+        if isinstance(notes, Notes):
+            self.body.controls = [self.notes_view.control]
+            covered = self.state.covered or self.in_pane
+            self.notes_view.touch = self.touch_screen
+            self.notes_view.refresh(notes, *self.page_size(), covered=covered)
+        elif isinstance(notes, ProgramPage):
+            self.body.controls = [self.program_view.control]
+            self.program_view.refresh(notes, covered=self.state.covered)
         self._follow = False
         self._error(screen)
         self._menu(screen.menu)
@@ -1053,6 +1063,8 @@ class CalculatorView:
             return self.statistics_view.click_at(x, y)
         if self.state.graphs is not None and self.body.controls == [self.graphs_view.control]:
             return self.graphs_view.click_at(x, y, ctrl=ctrl)
+        if self.body.controls == [self.notes_view.control]:
+            return self.notes_view.click_at(x, y)
         return self.history_click(x, y)
 
     def _pane_click(self, x: float, y: float) -> bool:
@@ -1180,6 +1192,8 @@ class CalculatorView:
         same for the Calculators of a split page's other panes."""
         for _, view in self.split.others.values():
             view.follow_selection()
+        if isinstance(self.state.notes, Notes):
+            self.notes_view.settle()
         if self.trace_view.trace is not None:
             with contextlib.suppress(RuntimeError):  # not on a page yet
                 self.history.page.run_task(self.trace_view.follow)

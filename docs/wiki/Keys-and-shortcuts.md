@@ -106,11 +106,11 @@ While a trace is shown, Right and Down step forwards, Left and Up step back, Hom
 | Key | What it does |
 |---|---|
 | Ctrl+M | Insert a Math Box |
-| Enter | In a Math Box, show its answer and open a new Math Box |
+| Enter | In a Math Box, show its answer, then go to the text after it or open a new Math Box |
 | Ctrl+Enter | In a Math Box, show its answer as a decimal |
 | Esc | In an empty Math Box, remove it |
 
-While you type text on a Notes page, the usual text-editing keys work on the text. More in [[Noether]].
+The usual text-editing keys work on a Notes page: Ctrl with an arrow goes by a word, Home and End to the ends of the line, and Shift with either selects. More in [[Noether]].
 
 ## On the on-screen keypad
 

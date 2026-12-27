@@ -286,16 +286,27 @@ def test_choosing_a_new_documents_first_page_leaves_it_saved() -> None:
     assert not app.state.doc_title.startswith("*")
 
 
-def test_a_notes_boxs_reports_reach_the_page_while_the_engine_works() -> None:
+def test_typing_on_a_written_page_is_kept_while_the_engine_works() -> None:
     """Review 2026-12-01: typing in a Notes box while an answer is on its way is kept."""
     app, _, _ = library_app()
-    app.state.run_action("add_page", "notes")
+    app.state.run_action("add_page", "program")
+    app.state.close_form()
     app.sheet_file_busy = True  # busy, as while the engine works
-    app.act("notes_focus", "0")
-    app.act("notes_text", "0:typed while busy")
+    app.act("box_focus", "1")
+    app.act("box_text", "typed while busy")
+    program = app.state.notes
+    assert program is not None
+    assert program.written() == "typed while busy"
+    assert program.focused
+    app.act("insert", "x")  # other keys still wait for the engine
+    assert program.written() == "typed while busy"
+    app.sheet_file_busy = False
+    app.state.run_action("add_page", "notes")
+    app.sheet_file_busy = True
+    app.on_note_keys([Binding("insert", "a"), Binding("insert", "b")])
     notes = app.state.notes
     assert notes is not None
-    assert notes.text == "typed while busy"
-    assert notes.focused
-    app.act("insert", "x")  # other keys still wait for the engine
-    assert notes.text == "typed while busy"
+    assert notes.written() == ""  # kept, in order, until it is free
+    app.sheet_file_busy = False
+    app.refresh()
+    assert notes.written() == "ab"
