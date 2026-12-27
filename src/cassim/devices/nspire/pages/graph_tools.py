@@ -197,8 +197,13 @@ def _here(graphs: Graphs, index: int, points: list[tuple[float, float, float]]) 
     return min(range(len(points)), key=lambda n: math.hypot(points[n][1] - x, points[n][2] - y))
 
 
-# Graphs traced by something other than x: t, θ, or a point's number
-_OWN_PARAMETER = ("parametric", "polar", "relation", "scatter", "custom")
+def _own_parameter(graphs: Graphs, index: int) -> bool:
+    """Whether a graph is traced by something other than x: t, θ, n or a point's number."""
+    from cassim.devices.nspire.pages import graph_curves  # noqa: PLC0415
+
+    entry = graphs.functions[index]
+    kinds = ("parametric", "polar", "relation", "scatter", "custom")
+    return entry.kind in kinds or graph_curves.as_web(graphs, entry)
 
 
 def _on_curve(graphs: Graphs, index: int, t: float) -> tuple[float, float, float] | None:
@@ -224,8 +229,8 @@ def trace_place(graphs: Graphs, index: int) -> tuple[float, float, float] | None
         return min(dots, key=lambda dot: abs(dot[1] - across)) if dots else None
     if (
         state.trace_at is not None
-        and graphs.functions[state.trace_index].kind in _OWN_PARAMETER
-        and graphs.functions[index].kind not in _OWN_PARAMETER
+        and _own_parameter(graphs, state.trace_index)
+        and not _own_parameter(graphs, index)
     ):
         at = state.trace_at[0]  # Trace All: the others are at the traced point's x
         points = trace_points(graphs, index)
@@ -638,6 +643,8 @@ def readout(graphs: Graphs) -> str:
     text = f"{name}: ({coordinate_text(x, digits)}, {coordinate_text(y, digits)})"
     if entry.variable in ("x", ""):  # a function, or a scatter plot's dot
         return text
+    if graph_curves.as_web(graphs, entry):
+        at = math.floor(at)  # a corner on the rule's line is at n + 1/2
     # `u1: ( 3 , 3.08 ), n= 3` (emulator run 12, R12-AF5)
     return f"{text}, {entry.variable}={coordinate_text(at, digits)}"
 

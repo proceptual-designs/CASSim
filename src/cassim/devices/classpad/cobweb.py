@@ -27,6 +27,7 @@ from cassim.devices.classpad.sequence_editor import (
 from cassim.devices.classpad.statistics import box_text
 from cassim.graph.sampling import Viewport, Window, sample_function
 from cassim.graph.scene import Align, Label, Layer, Polyline, Scene, Segments, Shape, Stroke
+from cassim.graph.sequences import web
 
 ONLY_ONE_BACK = "A cobweb diagram needs a recursion from one term: Type ▸ aₙ₊₁"
 MOST_STROKES = 500
@@ -56,17 +57,7 @@ class Cobweb:
     def path(self, strokes: int | None = None) -> list[tuple[float, float]]:
         """The corners from the first term on the x-axis, one more for each stroke; it stops
         early at a term that has none after it."""
-        points = [(self.start, 0.0)]
-        for at in range(self.strokes if strokes is None else strokes):
-            x, y = points[-1]
-            if at % 2:  # across to y = x
-                points.append((y, y))
-                continue
-            try:
-                points.append((x, self.step(x)))
-            except ArithmeticError, TypeError, ValueError:
-                break
-        return points
+        return web(self.step, self.start, self.strokes if strokes is None else strokes)
 
     def advance(self) -> None:
         """EXE: one more stroke, if there is one."""

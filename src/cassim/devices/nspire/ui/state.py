@@ -7,6 +7,7 @@ import re
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
 from enum import StrEnum
+from functools import partial
 from typing import TYPE_CHECKING, Protocol
 
 from cassim.app.keyboard import key_name
@@ -1197,7 +1198,7 @@ class AppState:
                     steps=lambda values: [
                         Binding("graphs", f"attributes:{argument}:{json.dumps(dict(values))}")
                     ],
-                    check=graph_actions.attributes_problems,
+                    check=partial(graph_actions.attributes_problems, entry),
                 )
             )
         elif kind == "conditions":

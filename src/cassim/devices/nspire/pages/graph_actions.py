@@ -83,6 +83,8 @@ class Attributes:
     step: float | None = None  # None: the window's width over (points + 1)
     colour: str = ""  # a theme colour chosen from the graph's menu; empty: its number's
     pinned: bool = False  # the menu's Pin: a drag does not move it
+    joined: bool = False  # a sequence's or custom plot's points are connected
+    web: bool = False  # a sequence is a web plot, not a time plot (`graph_curves.web_points`)
     # Set conditions: expressions in the Problem's variables; empty: no condition
     show_when: str = ""
     line_colour: str = ""
@@ -100,6 +102,8 @@ class Attributes:
             "step": self.step,
             "colour": self.colour,
             "pinned": self.pinned,
+            **({"joined": True} if self.joined else {}),
+            **({"web": True} if self.web else {}),
         }
 
     @classmethod
@@ -122,6 +126,7 @@ class Attributes:
         colour = data.get("colour")
         found.colour = colour if colour in dict(COLOURS) else ""
         found.pinned = data.get("pinned") is True
+        found.joined, found.web = data.get("joined") is True, data.get("web") is True
         for name in _CONDITIONS:
             text = data.get(name)
             setattr(found, name, text if isinstance(text, str) else "")
@@ -446,6 +451,12 @@ def attributes_wizard(entry: FunctionEntry, found: Attributes) -> Wizard:
             Field("weight", "Line weight", str(found.weight), choices=choices(WEIGHTS)),
             Field("style", "Line style", str(found.style), choices=choices(STYLES)),
         )
+        if entry.kind in ("sequence", "custom"):  # emulator run 14, R14-CA5
+            joined = choices(("Points are not connected", "Points are connected"))
+            fields += (Field("joined", "Points", str(int(found.joined)), choices=joined),)
+        if entry.kind == "sequence":
+            kinds = choices(("Time plot", "Web plot"))
+            fields += (Field("web", "Plot type", str(int(found.web)), choices=kinds),)
         return Wizard(f"Attributes: graph {entry.name}", fields)
     labels = tuple(f"{n}: {label_text(entry, n)}" for n in range(1, LABEL_STYLES + 1))
     return Wizard(
@@ -470,8 +481,13 @@ def attributes_wizard(entry: FunctionEntry, found: Attributes) -> Wizard:
     )
 
 
-def attributes_problems(values: Mapping[str, str]) -> list[str]:
+def attributes_problems(entry: FunctionEntry, values: Mapping[str, str]) -> list[str]:
     """What is wrong with the Attributes dialog's fields, shown before it closes."""
+    from cassim.devices.nspire.pages import graph_curves  # noqa: PLC0415
+
+    if values.get("web") == "1" and not graph_curves.has_web(entry):
+        name = entry.name
+        return [f"A web plot needs {name}(n) from {name}(n-1) alone, without n in the rule."]
     try:
         points = int(values.get("points", str(DEFAULT_POINTS)))
     except ValueError:
@@ -484,7 +500,8 @@ def attributes_problems(values: Mapping[str, str]) -> list[str]:
 def apply_attributes(graphs: Graphs, name: str, values: Mapping[str, str]) -> list[str]:
     """Keep the attributes a dialog gave (and a discrete step loaded with the document); the
     problems instead, if a field will not do."""
-    problems = attributes_problems(values)
+    entry = next((each for each in graphs.functions if each.name == name), None)
+    problems = [] if entry is None else attributes_problems(entry, values)
     if problems:
         return problems
     found = graphs.attributes.get(name, Attributes())
@@ -495,6 +512,8 @@ def apply_attributes(graphs: Graphs, name: str, values: Mapping[str, str]) -> li
         label=min(max(_int(values.get("label")) or found.label, 1), LABEL_STYLES),
         discrete=values.get("discrete", str(int(found.discrete))) == "1",
         points=int(values.get("points", str(found.points))),
+        joined=values.get("joined", str(int(found.joined))) == "1",
+        web=values.get("web", str(int(found.web))) == "1",
     )
     return []
 

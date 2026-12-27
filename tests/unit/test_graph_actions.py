@@ -213,14 +213,15 @@ def test_calculate_in_the_browser_goes_through_the_engine() -> None:
 def test_attributes_problems_show_in_the_dialog_and_a_loaded_step_is_kept() -> None:
     """A bad Number of points is reported before the dialog closes, and changing another
     attribute keeps the discrete step the document was saved with."""
-    assert graph_actions.attributes_problems({"points": "abc"}) == [
+    graphs = graphs_with("x^2")
+    entry = graphs.functions[0]
+    assert graph_actions.attributes_problems(entry, {"points": "abc"}) == [
         "Number of points must be a whole number."
     ]
-    assert graph_actions.attributes_problems({"points": "5000"}) == [
+    assert graph_actions.attributes_problems(entry, {"points": "5000"}) == [
         "Number of points must be from 1 to 1000."
     ]
-    assert graph_actions.attributes_problems({"points": "40"}) == []
-    graphs = graphs_with("x^2")
+    assert graph_actions.attributes_problems(entry, {"points": "40"}) == []
     graphs.attributes["f1"] = graph_actions.Attributes(discrete=True, step=0.5)
     graph_actions.apply_attributes(graphs, "f1", {"weight": "2", "discrete": "1", "points": "40"})
     assert graphs.attributes["f1"].step == 0.5
