@@ -562,7 +562,13 @@ class LessonRun:
         self._act = self._showing or Key(key_name(binding))
         wanted = self.session.next_act
         if isinstance(wanted, Key) and HANDHELD.get(wanted.name) == binding:
-            self._act = self._showing or wanted  # by any key that does it: ctrl+K for ctrl+tab
+            self._act = self._showing or wanted  # by any key that does it
+        if wanted == Key("ctrl+tab") and binding == Binding("page_layout", "select"):
+            # Ctrl+K marks the application in use, and pressed again goes to the next one
+            if self.state.layout.mode is None:
+                self._verdict = Verdict.HARMLESS
+                return True
+            self._act = wanted
         if isinstance(wanted, Menu) and binding == HANDHELD[menu_key(self.state, wanted.path)]:
             self._verdict = Verdict.HARMLESS  # the menu, opened (again) to choose from
             return True

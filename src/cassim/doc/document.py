@@ -120,6 +120,12 @@ class Page:
         """The page's applications, leaving out empty panes."""
         return [pane for pane in self.panes if pane.type is not EMPTY] if self.panes else [self]
 
+    @property
+    def in_turn(self) -> list[Page]:
+        """The applications clockwise from the top left (`layouts.clockwise`)."""
+        panes = [self.panes[n] for n in layouts.clockwise(self.layout)] if self.panes else [self]
+        return [pane for pane in panes if pane.type is not EMPTY]
+
 
 @dataclass
 class Problem:
@@ -310,18 +316,21 @@ class Document:
         return layout != whole.layout and layouts.SIZES[layout] >= len(whole.apps)
 
     def set_layout(self, layout: int, *, remember: bool = True) -> None:
-        """Select layout: the applications keep their order, and new panes are empty."""
+        """Select layout: the applications go in clockwise, and new panes are empty."""
         if not self.layout_fits(layout):
             return
         if remember:
             self._remember()
         whole, in_use = self.whole, self.current
-        apps = whole.apps
-        size = layouts.SIZES[layout]
-        panes = [Page(EMPTY) for _ in range(size)]
-        for place, app in zip(layouts.places(layout, whole.layout, len(apps)), apps, strict=True):
+        self._arrange(layout, self._placed(layout, whole.in_turn), in_use, whole.split)
+
+    @staticmethod
+    def _placed(layout: int, apps: list[Page]) -> list[Page]:
+        """A layout's panes with these applications put in clockwise, the rest empty."""
+        panes = [Page(EMPTY) for _ in range(layouts.SIZES[layout])]
+        for place, app in zip(layouts.clockwise(layout), apps, strict=False):
             panes[place] = app
-        self._arrange(layout, panes, in_use, whole.split)
+        return panes
 
     def fill_pane(self, kind: str) -> Page:
         """Put a new application in the pane in use, which is empty."""
@@ -362,12 +371,17 @@ class Document:
             self.whole.focus = place
 
     def next_pane(self, step: int = 1) -> bool:
-        """The next pane, round to the first after the last. False on a page with one."""
+        """The next pane clockwise (emulator run 14, R14-BM2). False on a page with one."""
         whole = self.whole
         if not whole.panes:
             return False
-        whole.focus = (whole.focus + step) % len(whole.panes)
+        whole.focus = self.pane_after(whole.focus, step)
         return True
+
+    def pane_after(self, place: int, step: int = 1) -> int:
+        """The pane `step` places clockwise from one of a split page's."""
+        turn = layouts.clockwise(self.whole.layout)
+        return turn[(turn.index(place) + step) % len(turn)]
 
     def delete_application(self) -> None:
         """Take the pane in use off the page; its neighbour takes the room (emulator, H10). The
@@ -379,7 +393,10 @@ class Document:
         self._remember()
         panes = [pane for n, pane in enumerate(whole.panes) if n != whole.focus]
         layout = layouts.without(whole.layout, whole.focus)
-        self._arrange(layout, panes, panes[max(0, whole.focus - 1)], whole.split)
+        # the first left, clockwise, is in use then (emulator run 14, R14-BM5)
+        turn = [panes[n] for n in layouts.clockwise(layout)]
+        in_use = next((pane for pane in turn if pane.type is not EMPTY), turn[0])
+        self._arrange(layout, panes, in_use, whole.split)
 
     def swap_panes(self, place: int, other: int) -> None:
         """Swap two applications; the one in use stays in use."""
@@ -400,18 +417,27 @@ class Document:
         self._arrange(whole.layout, whole.panes, whole.shown, split)
 
     def can_group(self) -> bool:
-        """Two pages of one application each, this one and the next."""
+        """This page and the next, if they have no more than four applications between them
+        (emulator run 14, R14-BM6)."""
         pages = self.problems[self.problem].pages[self.page : self.page + 2]
-        return len(pages) == 2 and not any(page.panes for page in pages)  # noqa: PLR2004 (a pair)
+        count = sum(len(page.in_turn) for page in pages)
+        return len(pages) == 2 and 0 < count <= layouts.MOST  # noqa: PLR2004 (a pair)
 
     def group(self) -> None:
-        """Put the next page beside this one, on one page (emulator, R5-H17)."""
+        """Put the next page's applications beside this one's, on one page, clockwise (emulator,
+        R5-H17; run 14, R14-BM6). A page with none goes, and the other stays as it is."""
         if not self.can_group():
             return
         self._remember()
         pages = self.problems[self.problem].pages
         first, second = pages[self.page], pages.pop(self.page + 1)
-        self._arrange(layouts.for_count(2), [first, second], first, layouts.MIDDLE)
+        if not first.in_turn or not second.in_turn:
+            pages[self.page] = first if first.in_turn else second
+            return
+        apps = [*first.in_turn, *second.in_turn]
+        layout = layouts.for_count(len(apps))
+        in_use = first.shown if first.shown.type is not EMPTY else apps[0]
+        self._arrange(layout, self._placed(layout, apps), in_use, layouts.MIDDLE)
 
     def can_ungroup(self) -> bool:
         whole = self.whole
@@ -424,7 +450,7 @@ class Document:
             return
         self._remember()
         pages, whole = self.problems[self.problem].pages, self.whole
-        apps = whole.apps or [self.problems[self.problem].new_page(self.types.default.kind)]
+        apps = whole.in_turn or [self.problems[self.problem].new_page(self.types.default.kind)]
         at = next((n for n, app in enumerate(apps) if app is whole.shown), 0)
         pages[self.page : self.page + 1] = apps
         self.page += at

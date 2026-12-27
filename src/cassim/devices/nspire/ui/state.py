@@ -7,8 +7,10 @@ import re
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
 from enum import StrEnum
+from functools import partial
 from typing import TYPE_CHECKING, Protocol
 
+from cassim.app.cassim_menu import LOCK_MARK
 from cassim.app.keyboard import key_name
 from cassim.core.settings import (
     Angle,
@@ -34,6 +36,7 @@ from cassim.devices.nspire import statistics_menus
 from cassim.devices.nspire.document import Document as NspireDocument
 from cassim.devices.nspire.document import PageKind
 from cassim.devices.nspire.menus import (
+    DOC_COLOR,
     RECALL_DEFINITION,
     call_paste,
     entry_context,
@@ -41,6 +44,7 @@ from cassim.devices.nspire.menus import (
     notes_actions,
     notes_attributes,
     notes_context,
+    program_context,
     todo,
 )
 from cassim.devices.nspire.pages import (
@@ -86,6 +90,7 @@ from cassim.devices.nspire.pages.statistics_axis import key as statistics_axis_k
 from cassim.devices.nspire.pages.statistics_axis import perform as statistics_axis_tap
 from cassim.devices.nspire.pages.written import TextPage, WrittenPage, written_of
 from cassim.devices.nspire.screen import Screen, render
+from cassim.devices.nspire.statistics import counted_wizard
 from cassim.devices.nspire.ui.page_layout import FILL, PageLayout
 from cassim.doc.document import EMPTY, Document, Page
 from cassim.graph.sampling import Window
@@ -1044,6 +1049,8 @@ class AppState:
             (notes.typed if action == "box_text" else notes.caret)(binding.arg)
         elif isinstance(notes, Notes) and action in _NOTES_ACTIONS:
             self._notes_action(notes, binding)
+        elif action == "context_menu":  # a Program Editor's
+            self._open_menu("notes_context")
         elif action in ("copy", "cut"):
             self._notes_copy(notes, cut=action == "cut")
         elif action == "paste":
@@ -1197,7 +1204,7 @@ class AppState:
                     steps=lambda values: [
                         Binding("graphs", f"attributes:{argument}:{json.dumps(dict(values))}")
                     ],
-                    check=graph_actions.attributes_problems,
+                    check=partial(graph_actions.attributes_problems, entry),
                 )
             )
         elif kind == "conditions":
@@ -1586,7 +1593,7 @@ class AppState:
         if name == "menu_statistics" or name.startswith("statistics_"):
             return self._statistics_menu(name)
         built = {
-            "doc": lambda: self.layout.menu(self.document),
+            "doc": self._doc_menu,
             "graphs_history": self._graphs_history_menu,
             "menu_graphs": self._graphs_menu,
             "menu_notes": self._notes_menu,
@@ -1608,6 +1615,20 @@ class AppState:
         if self.sheet is not None and root is not None and name in SHEET_MENUS:
             root = self.sheet.adjust_menu(root)
         return root
+
+    def _doc_menu(self) -> MenuItem:
+        """Doc, its Edit ▸ Color live on a sheet (emulator run 14, R14-BV7)."""
+        root = self.layout.menu(self.document)
+        if self.sheet is None or self.sheet_table() is not None:
+            return root
+
+        def coloured(part: MenuItem) -> MenuItem:
+            if part.label != "Edit":
+                return part
+            items = (DOC_COLOR if each.label == "Color" else each for each in part.items)
+            return replace(part, items=tuple(items))
+
+        return replace(root, items=tuple(coloured(part) for part in root.items))
 
     def _profile_menu(self, name: str) -> MenuItem | None:
         root = self.profile.menus.get(name)
@@ -1660,16 +1681,17 @@ class AppState:
         return entry_context(selection=bool(calculator.editor.selection()), variables=listed)
 
     def _notes_context(self) -> MenuItem | None:
-        """The Notes page's context menu, for the Math Box or the text with the cursor (N3)."""
+        """The Notes page's context menu, for the Math Box or the text with the cursor (N3), or
+        the Program Editor's."""
         notes = self.notes
         if notes is None:
             return None
         variables = self._variables_menu()
-        return notes_context(
-            in_box=notes.in_box,
-            selection=bool(notes.selection()),
-            variables=variables.items if variables is not None else (),
-        )
+        listed = variables.items if variables is not None else ()
+        selected = bool(notes.selection())
+        if program_of(self.document.current) is not None:
+            return program_context(selection=selected, variables=listed)
+        return notes_context(in_box=notes.in_box, selection=selected, variables=listed)
 
     def _notes_menu(self) -> MenuItem | None:
         """The Notes page's Menu (emulator notes N1, check 6 run 5): what CASSim has, in the
@@ -2180,6 +2202,7 @@ class AppState:
         if session is None:
             return None
         rows = sorted(session.variables(), key=lambda row: row.name.casefold())
+        padlock = {row.name: LOCK_MARK for row in rows if row.locked}  # run 14, R14-BN6
         if (
             sheet is not None
             and sheet.cursor[1] == NAME_ROW
@@ -2190,13 +2213,20 @@ class AppState:
                 "Variables",
                 jump=True,
                 items=tuple(
-                    MenuItem(row.name, "sheet", f"link:{row.name}", hint=row.text)
+                    MenuItem(
+                        row.name,
+                        "sheet",
+                        f"link:{row.name}",
+                        hint=row.text,
+                        mark=padlock.get(row.name, ""),
+                    )
                     if row.text.startswith("{")
                     else MenuItem(
                         row.name,
                         "insert",
                         row.name,
                         hint="function" if row.is_function else row.text,
+                        mark=padlock.get(row.name, ""),
                     )
                     for row in rows
                 )
@@ -2224,9 +2254,21 @@ class AppState:
         # A function comes with both brackets and the cursor between them, `f9()`, as on a
         # Graphs entry line (emulator run 7, R7-B11) and as the menus paste functions (run 8)
         items = tuple(
-            MenuItem(row.text, "insert_linear", call_paste(row.name), hint="function")
+            MenuItem(
+                row.text,
+                "insert_linear",
+                call_paste(row.name),
+                hint="function",
+                mark=padlock.get(row.name, ""),
+            )
             if row.is_function
-            else MenuItem(row.name, "insert", row.name, hint=f"{row.name} = {row.text}")
+            else MenuItem(
+                row.name,
+                "insert",
+                row.name,
+                hint=f"{row.name} = {row.text}",
+                mark=padlock.get(row.name, ""),
+            )
             for row in rows
         )
         return MenuItem("Variables", jump=True, items=items or (MenuItem("(none)", "escape"),))
@@ -2241,9 +2283,12 @@ class AppState:
         elif graphs.slider_warning:
             graphs.slider_warning = False
             self._show_wizard(graph_sliders.warning_wizard())
+        elif graphs.slider_locked:
+            name, graphs.slider_locked = graphs.slider_locked, ""
+            self._show_wizard(graph_sliders.locked_wizard(name))
 
     def _open_wizard(self, name: str) -> None:
-        wizard = self.profile.wizards.get(name)
+        wizard = self.profile.wizards.get(name) or counted_wizard(name)
         if wizard is None:
             return
         fields = tuple(

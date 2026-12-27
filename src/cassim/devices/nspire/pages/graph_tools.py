@@ -197,8 +197,13 @@ def _here(graphs: Graphs, index: int, points: list[tuple[float, float, float]]) 
     return min(range(len(points)), key=lambda n: math.hypot(points[n][1] - x, points[n][2] - y))
 
 
-# Graphs traced by something other than x: t, θ, or a point's number
-_OWN_PARAMETER = ("parametric", "polar", "relation", "scatter", "custom")
+def _own_parameter(graphs: Graphs, index: int) -> bool:
+    """Whether a graph is traced by something other than x: t, θ, n or a point's number."""
+    from cassim.devices.nspire.pages import graph_curves  # noqa: PLC0415
+
+    entry = graphs.functions[index]
+    kinds = ("parametric", "polar", "relation", "scatter", "custom")
+    return entry.kind in kinds or graph_curves.as_web(graphs, entry)
 
 
 def _on_curve(graphs: Graphs, index: int, t: float) -> tuple[float, float, float] | None:
@@ -224,8 +229,8 @@ def trace_place(graphs: Graphs, index: int) -> tuple[float, float, float] | None
         return min(dots, key=lambda dot: abs(dot[1] - across)) if dots else None
     if (
         state.trace_at is not None
-        and graphs.functions[state.trace_index].kind in _OWN_PARAMETER
-        and graphs.functions[index].kind not in _OWN_PARAMETER
+        and _own_parameter(graphs, state.trace_index)
+        and not _own_parameter(graphs, index)
     ):
         at = state.trace_at[0]  # Trace All: the others are at the traced point's x
         points = trace_points(graphs, index)
@@ -270,7 +275,10 @@ def zoom(graphs: Graphs, kind: str) -> None:
     elif kind == "square":
         graphs.window = zoom_square(graphs.window, *graphs.viewport_size)
     elif kind == "data":
-        graphs.window = zoom_data(graphs.window, graphs.scatter_points())
+        from cassim.devices.nspire.pages.graph_curves import CUSTOM  # noqa: PLC0415
+
+        points = graphs.scatter_points() + graphs.sequence_points(CUSTOM)  # R14-CA4
+        graphs.window = zoom_data(graphs.window, points)
     else:
         start(graphs, Tool(kind))
 
@@ -638,6 +646,8 @@ def readout(graphs: Graphs) -> str:
     text = f"{name}: ({coordinate_text(x, digits)}, {coordinate_text(y, digits)})"
     if entry.variable in ("x", ""):  # a function, or a scatter plot's dot
         return text
+    if graph_curves.as_web(graphs, entry):
+        at = math.floor(at)  # a corner on the rule's line is at n + 1/2
     # `u1: ( 3 , 3.08 ), n= 3` (emulator run 12, R12-AF5)
     return f"{text}, {entry.variable}={coordinate_text(at, digits)}"
 
@@ -656,7 +666,7 @@ def shapes(graphs: Graphs, viewport: Viewport, colour: Callable[[str], str]) -> 
         if state.tool is Tool.REDEFINE and state.redefined is not None:
             from cassim.devices.nspire.pages import graph_actions  # noqa: PLC0415
 
-            words = "Redefine: click a graph"
+            words = "Redefine: click a graph, or an empty place"
             place = graph_actions.object_place(graphs, state.redefined)
             if place is not None:
                 found.append(Dots((place,), "cursor", 13))
@@ -848,7 +858,7 @@ def _action_result(graphs: Graphs, verb: str, rest: str) -> None:
     else:
         which, x, y = rest.split(",")
         if verb == "drag_point":
-            graph_actions.move_point(graphs, int(which), float(x))
+            graph_actions.move_point(graphs, int(which), float(x), float(y))
         elif verb == "drag_text":
             graph_actions.move_text(graphs, int(which), float(x), float(y))
         elif verb == "drag_pointlabel":

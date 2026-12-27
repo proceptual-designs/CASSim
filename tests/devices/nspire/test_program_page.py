@@ -161,6 +161,51 @@ def test_open_shows_a_stored_function_on_a_page_of_its_own() -> None:
     assert value(state, "f(-3)") == "3"
 
 
+def test_the_context_menu_is_the_devices() -> None:
+    """Emulator run 14, R14-CD14: Cut, Copy and Delete are greyed with nothing selected."""
+    state = new()
+    page = editor(state)
+    state.run_action("context_menu")
+    assert state.menu is not None
+    items = state.menu.root.items
+    assert [(item.key, item.label) for item in items] == [
+        ("1", "Cut"),
+        ("2", "Copy"),
+        ("3", "Paste"),
+        ("4", "Delete"),
+        ("5", "Check syntax & store"),
+        ("6", "Check syntax"),
+        ("7", "Select variable"),
+        ("8", "Symbols…"),
+        ("9", "Math templates…"),
+    ]
+    greyed = [item.label for item in items if not item.enabled]
+    assert greyed == ["Cut", "Copy", "Delete", "Math templates…"]  # the page is plain text
+    state.run_action("insert", "5")
+    assert state.menu is None
+    assert page.message == "Stored steps"
+    page.caret("0,7")
+    state.run_action("context_menu")
+    state.run_action("insert", "1")  # Cut
+    assert page.text.startswith("steps()=")
+    assert state.document.clipboard.text == "Define "
+
+
+def test_a_right_click_opens_the_context_menu() -> None:
+    """The view hears it from Flet's own menu, which has no items to show."""
+    said: list[tuple[str, str]] = []
+    view = ProgramView(THEMES["Dark"], lambda *action: said.append(action), lambda: 1.0)
+    view.refresh(editor(new()))
+    row = cast(Any, view.column.controls[1])
+    menu = row.controls[0].content
+    assert isinstance(menu, ft.ContextMenu)
+    assert not menu.secondary_items
+    assert menu.on_dismiss is not None
+    cast(Any, menu.on_dismiss)(None)
+    assert said == [("context_menu", "")]
+    assert view.box.mouse_cursor is ft.MouseCursor.CONTEXT_MENU
+
+
 def test_open_with_nothing_to_open_says_so() -> None:
     state = app()
     state.run_action("program", "choose")

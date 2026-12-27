@@ -163,3 +163,32 @@ def test_in_the_browser_it_is_drawn_once_its_sequences_are_compiled() -> None:
     graphs.update()
     assert entry.error == ""
     assert graph_curves.custom_points(graphs, entry)[2] == (3, 3, 9)
+
+
+def test_the_label_names_both_sequences_and_an_initial_terms_dot_is_green() -> None:
+    """Emulator run 14, R14-CA1 and the picture of R14-CA4."""
+    _, graphs = _page()
+    _enter(graphs, SEQUENCE, "0.8*u1(n-1)+1", "9")
+    _enter(graphs, SEQUENCE, "n^2", "")
+    entry = _enter(graphs, CUSTOM, "u2", "u1")
+    assert entry.latex == r"p1{:}(\mathbf{u2}(n),\mathbf{u1}(n))"
+    for number in (0, 1):
+        graphs.functions[number].visible = False
+    graph_tools.perform(graphs, "zoom:data")
+    shapes = [shape for layer in graphs.scene(400, 400).layers for shape in layer.shapes]
+    green = [s for s in shapes if isinstance(s, Dots) and s.colour == "graph_green"]
+    assert [len(dots.points) for dots in green] == [1]
+
+
+def test_zoom_data_fits_a_custom_plots_dots() -> None:
+    """Emulator run 14, R14-CA4."""
+    _, graphs = _page()
+    _two(graphs)
+    before = graphs.window
+    graph_tools.perform(graphs, "zoom:data")
+    assert graphs.window != before
+    points = graphs.sequence_points(CUSTOM)
+    assert points
+    for x, y in points:
+        assert graphs.window.x_min <= x <= graphs.window.x_max
+        assert graphs.window.y_min <= y <= graphs.window.y_max

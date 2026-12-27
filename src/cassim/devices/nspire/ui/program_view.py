@@ -63,6 +63,8 @@ class ProgramView:
             on_selection_change=self._selected,
             on_focus=lambda _: self._focused(),
             on_blur=lambda _: self.on_action("box_focus", "0"),
+            # the web page leaves a right-click here to CASSim (`cassim.app.context_menu`)
+            mouse_cursor=ft.MouseCursor.CONTEXT_MENU,
         )
 
     def _layers(self) -> ft.Control:
@@ -77,7 +79,10 @@ class ProgramView:
         even = ft.Theme(visual_density=ft.VisualDensity.STANDARD)
         typed = ft.Container(self.box, theme=even, dark_theme=even)
         both = ft.Stack([typed, cover], fit=ft.StackFit.PASS_THROUGH)  # as wide as the page
-        return ft.Row([ft.Container(both, expand=True)])
+        # The box takes every click a `GestureDetector` round it would. Flet's own menu hears a
+        # right-click all the same, and with no items only says so: the menu is the device's.
+        clicks = ft.ContextMenu(both, on_dismiss=lambda _: self.on_action("context_menu", ""))
+        return ft.Row([ft.Container(clicks, expand=True)])
 
     def _recolour(self, text: str) -> None:
         self.lines.draw(text, self.theme, 13 * self.scale())

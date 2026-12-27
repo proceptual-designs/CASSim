@@ -1253,7 +1253,7 @@
         {
           "say": "Choose Analyze graph, then Analyze conics again, then Asymptotes.",
           "do": [{"key": "menu"}, {"menu": ["Analyze graph", "Analyze conics", "Asymptotes"]}],
-          "why": "The asymptotes are y = ±(2/3)x. The labels here are to three figures, so 2/3 is 0.667."
+          "why": "The asymptotes are y = ±(2/3)x. The labels are exact because the equation has no decimals in it."
         }
       ],
       "challenge": {
@@ -2484,7 +2484,7 @@
           "say": "Press [ctrl] then [tab] to go to the right half.",
           "do": [{"key": "ctrl+tab"}],
           "done": {"holds": "page=empty"},
-          "why": "Or click or tap the half you want. On a computer keyboard, press Ctrl+K."
+          "why": "Or click or tap the half you want. On a computer keyboard, press Ctrl+K twice."
         },
         {
           "say": "Press [menu], then choose Add Graphs.",

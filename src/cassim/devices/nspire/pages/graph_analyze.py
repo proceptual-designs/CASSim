@@ -20,17 +20,20 @@ R5-D33).
 
 Analyze conics (menu 9, its items in run 13's order, AS10) asks only `graph?`, on a relation or
 a function whose graph is a conic. Each answer is an object of its own: a point with its
-coordinates, a dashed line with its equation, or a value such as `e=0.6`. How the device shows
-them has not been seen (evidence `simulator-todo.md`, BS).
+coordinates, a dashed line with its equation, a latus rectum's chord, or a value such as
+`e=4/5`, exact where the equation is (run 14, BS1 to BS5; what differs on purpose is in
+`docs/design/deliberate-differences.md`).
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+import re
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from cassim.core.settings import Calc
 from cassim.device.menu import MenuItem
 from cassim.devices.nspire.pages import graph_tools
 from cassim.devices.nspire.pages.graph_tools import Tool, coordinate_text, plotted, to_graph
@@ -68,6 +71,7 @@ ITEMS: tuple[tuple[str, str, int, int], ...] = (
     ("bounded", "Bounded Area", 2, 2),
 )
 # Menu > 6 > 9 Analyze Conics (run 13, AS10): argument, label, the feature it asks for
+FREE = "free"  # a point on no graph
 CONIC_ITEMS: tuple[tuple[str, str, str], ...] = (
     ("conic_center", "Center", conics.CENTER),
     ("conic_vertices", "Vertices", conics.VERTEX),
@@ -84,6 +88,7 @@ _SPEC = {name: (label, graphs, bounds) for name, label, graphs, bounds in ITEMS}
 _SPEC |= {name: (label, 1, 0) for name, label, _ in CONIC_ITEMS}
 # A point Enter leaves during a trace (R6-A3): kept like the results, not on the menu
 _SPEC["point"] = ("Point", 1, 1)
+_SPEC[FREE] = ("Point", 0, 2)  # on no graph, its bounds its x and y: Redefine onto empty space
 # The items for functions alone: the others work on parametric, polar and relation graphs too
 _FUNCTIONS_ONLY = frozenset(("inflection", "integral", "bounded", "point"))
 _POINTER_STEPS = 160  # 2 handheld px a press, as the zoom pointer (R6-A6)
@@ -168,6 +173,8 @@ class Result:
     value: float | None = None  # an integral, an area or a slope
     name: str = "dy/dx"  # what the value at a point is
     line: conics.Line | None = None  # a conic's line, `point` being where its label goes
+    chord: tuple[conics.Point, conics.Point] | None = None  # a conic's latus rectum
+    centre: conics.Point | None = None  # of a conic whose numbers are written exactly
 
 
 NEEDS_TWO = "Needs two graphs on the page"
@@ -203,17 +210,70 @@ def as_conic(graphs: Graphs, entry: FunctionEntry) -> conics.Conic | None:
 def _conic_result(graphs: Graphs, item: AnalysisObject) -> Result | None:
     entry = next((entry for entry in graphs.functions if entry.name == item.names[0]), None)
     shape = None if entry is None else as_conic(graphs, entry)
-    found = [] if shape is None else conics.features(shape, _FEATURE[item.kind])
-    if shape is None or item.part >= len(found):
+    if entry is None or shape is None:
+        return None
+    centre = shape.centre if _exactly(graphs, entry) else None
+    if item.kind == "conic_latus":  # its length, beside the chord
+        ends = conics.chords(shape)
+        return _chord_result(ends[item.part], centre) if item.part < len(ends) else None
+    found = _answers(shape, item.kind)
+    if item.part >= len(found):
         return None
     answer = found[item.part]
     if answer.line is not None:
-        return Result(_line_label_at(graphs, answer.line), line=answer.line)
+        return Result(_line_label_at(graphs, answer.line), line=answer.line, centre=centre)
     if answer.point is not None:
-        return Result(answer.point)
-    if item.kind == "conic_latus":  # a length: beside the focus it goes through
-        return Result(conics.features(shape, conics.FOCUS)[0].point, answer.value, "length")
-    return Result(shape.centre, answer.value, answer.name)
+        return Result(answer.point, centre=centre)
+    return Result(shape.centre, answer.value, answer.name, centre=centre)
+
+
+def _chord_result(chord: tuple[conics.Point, conics.Point], centre: conics.Point | None) -> Result:
+    (x1, y1), (x2, y2) = sorted(chord, key=lambda end: (end[1], end[0]))
+    # its label is part way to the upper end, clear of a focus's or a vertex's
+    beside = (x1 + 3 * x2) / 4, (y1 + 3 * y2) / 4
+    return Result(beside, math.dist(*chord), "length", chord=chord, centre=centre)
+
+
+def _answers(shape: conics.Conic, kind: str) -> list[conics.Answer]:
+    """An item's answers: of an ellipse's four vertices, the two on its longer axis (emulator run
+    14, R14-BS1)."""
+    found = conics.features(shape, _FEATURE[kind])
+    if kind == "conic_vertices" and shape.kind == conics.ELLIPSE:
+        far = shape.a - conics.ZERO
+        return [each for each in found if each.point and math.dist(each.point, shape.centre) >= far]
+    return found
+
+
+def _exactly(graphs: Graphs, entry: FunctionEntry) -> bool:
+    """Whether a conic's numbers are written exactly (`4/5`, `√(13)`: R14-BS1, BS2): not with a
+    decimal or a variable in its equation, nor in Approximate mode."""
+    text = " ".join(entry.texts)
+    names = set(re.findall(r"[^\W\d_]+", text)) - {"x", "y", "sqrt"}
+    approximate = graphs.session.settings.calc is Calc.APPROXIMATE
+    return not approximate and "." not in text and not names
+
+
+def _number(value: float, outcome: Result, axis: int, digits: str) -> str:
+    """A number of a conic's label, exact if it can be; `axis`: 0 an x, 1 a y, 2 neither."""
+    if outcome.centre is not None:
+        base = 0.0 if axis > 1 else outcome.centre[axis]
+        if (text := conics.exact(value, base)) is not None:
+            return text
+    return coordinate_text(value, digits)
+
+
+def _object_label(outcome: Result, digits: str) -> str:
+    """What is written beside a kept point, line or value."""
+    if outcome.line is not None:
+        axis = 0 if abs(outcome.line.b) <= conics.ZERO else 1
+        return conics.equation_of(outcome.line, lambda value: _number(value, outcome, axis, digits))
+    if outcome.value is not None:
+        return f"{outcome.name}={_number(outcome.value, outcome, 2, digits)}"
+    assert outcome.point is not None
+    if outcome.centre is None:
+        return _point_label(outcome.point, digits)
+    x, y = (_number(value, outcome, axis, digits) for axis, value in enumerate(outcome.point))
+    return f"({x},{y})"
 
 
 def _line_label_at(graphs: Graphs, line: conics.Line) -> tuple[float, float]:
@@ -337,7 +397,7 @@ def result(graphs: Graphs, item: AnalysisObject) -> Result | None:
     if item.kind in _FEATURE:
         return _conic_result(graphs, item)
     functions = [_function(graphs, name) for name in item.names]
-    if any(function is None for function in functions):
+    if item.kind == FREE or any(function is None for function in functions):
         return _curve_result(graphs, item)
     first = functions[0]
     assert first is not None
@@ -371,6 +431,8 @@ def _curve_result(graphs: Graphs, item: AnalysisObject) -> Result | None:
     Worked out again only when a graph or the window changes: every drawing asks for it."""
     from cassim.devices.nspire.pages import graph_curves  # noqa: PLC0415
 
+    if item.kind == FREE:
+        return Result((item.bounds[0], item.bounds[1]))
     entries = [entry for name in item.names for entry in graphs.functions if entry.name == name]
     if item.kind in _FUNCTIONS_ONLY or len(entries) != len(item.names):
         return None
@@ -440,14 +502,19 @@ def _mark_conic(graphs: Graphs) -> None:
     kind, (name,) = state.analysis, state.picked
     entry = next(entry for entry in graphs.functions if entry.name == name)
     shape = as_conic(graphs, entry)
-    found = [] if shape is None else conics.features(shape, _FEATURE[kind])
+    found: Sequence[object] = ()
+    if shape is not None:
+        found = conics.chords(shape) if kind == "conic_latus" else _answers(shape, kind)
     if not found:
         what = "This graph" if shape is None else f"This {shape.kind}"
         state.message = f"{what} has no {_SPEC[kind][0].lower()}"
         return
     items = [AnalysisObject(kind, (name,), (), part=part) for part in range(len(found))]
     graphs.objects.extend(item for item in items if item not in graphs.objects)
-    graph_tools.leave(graphs)
+    if len(usable(graphs, kind)) > 1:
+        state.picked = []  # stays on for the next one, until Esc (R14-BS5)
+    else:
+        graph_tools.leave(graphs)
 
 
 def start_waiting(graphs: Graphs) -> None:
@@ -695,7 +762,9 @@ def marked_points(graphs: Graphs) -> list[tuple[float, float]]:
     found = []
     for item in graphs.objects:
         outcome = result(graphs, item)
-        if outcome is not None and outcome.point is not None and outcome.line is None:
+        if outcome is None or outcome.point is None:
+            continue
+        if outcome.line is None and outcome.chord is None:
             found.append(outcome.point)
     return found
 
@@ -716,13 +785,7 @@ def point_labels(
         if outcome is None or outcome.point is None:
             continue
         x, y = window.to_screen(*outcome.point, width, height)
-        text = _point_label(outcome.point, graphs.label_digits)
-        if outcome.line is not None:
-            text = conics.equation_of(
-                outcome.line, lambda value: coordinate_text(value, graphs.label_digits)
-            )
-        elif outcome.value is not None:
-            text = f"{outcome.name}={coordinate_text(outcome.value, graphs.label_digits)}"
+        text = _object_label(outcome, graphs.label_digits)
         if item.place is not None:
             corner = window.to_screen(*item.place, width, height)
         else:
@@ -745,7 +808,12 @@ def object_shapes(graphs: Graphs, viewport: Viewport) -> tuple[Shape, ...]:
             point, corner, text = points[index]
             outcome = result(graphs, item)
             line = None if outcome is None else outcome.line
-            if line is None:
+            chord = None if outcome is None else outcome.chord
+            if chord is not None:
+                across = tuple(window.to_screen(*end, width, height) for end in chord)
+                found.append(Segments(across, Stroke("ink", 1, dotted=True)))
+                found.append(Dots(across, "ink", 7))
+            elif line is None:
                 found.append(Dots((point,), "ink", 7))
             elif (ends := _line_ends(graphs, line)) is not None:
                 shown = tuple(window.to_screen(*end, width, height) for end in ends)

@@ -1,6 +1,7 @@
 """Doc > Page layout: up to four applications on one page (FR-DOC-009; emulator part H and R5-H16,
 R5-H17). The document keeps the panes (`Document.set_layout` and what follows it); this is the
-menu and the two modes that take the keys until Enter: Custom split and Swap applications."""
+menu and the modes that take the keys: Custom split and Swap applications until Enter, Select app
+until the next key."""
 
 from __future__ import annotations
 
@@ -21,12 +22,13 @@ if TYPE_CHECKING:
     from cassim.doc.document import Page
 
 ACTION: Action = "page_layout"
-SPLIT, SWAP = "split", "swap"
+SPLIT, SWAP, SELECT = "split", "swap", "select"
 FILL: Action = "fill_pane"  # the list of applications for an empty pane
 PRESS_MENU = "Press menu"  # what an empty pane says
 HINTS = {
     SPLIT: "Arrows move the dividers, + or − chooses a layout, Enter ends",
     SWAP: "Choose the application to swap with, then press Enter",
+    SELECT: "Backspace deletes this application, Ctrl+K goes to the next",
 }
 # About five of the handheld's pixels, as parts of the page (H7)
 _STEPS = {"left": (-1 / 64, 0), "right": (1 / 64, 0), "up": (0, -1 / 42), "down": (0, 1 / 42)}
@@ -62,6 +64,9 @@ class PageLayout:
         if name == "swap_with":
             self._swap(document, int(rest))
             return
+        if name == SELECT:
+            self._select(document)
+            return
         self.mode = None
         if name == "layout":
             document.set_layout(int(rest))
@@ -78,8 +83,14 @@ class PageLayout:
         elif name == SPLIT:
             self.mode = Arranging(SPLIT)
         elif name == SWAP and document.whole.panes:
-            whole = document.whole
-            self.mode = Arranging(SWAP, (whole.focus + 1) % len(whole.panes))
+            self.mode = Arranging(SWAP, document.pane_after(document.whole.focus))
+
+    def _select(self, document: Document) -> None:
+        """Select app (Ctrl+K): the application in use is marked, for Backspace to delete
+        (emulator run 14, R14-BM2). Again goes to the next, as a browser keeps Ctrl+Tab."""
+        if self.mode is not None and self.mode.kind == SELECT:
+            document.next_pane()
+        self.mode = Arranging(SELECT) if document.whole.panes else None
 
     def key(self, document: Document, binding: Binding) -> bool:
         """A key while a mode is on. Any other key ends the mode and does what it does."""
@@ -87,6 +98,11 @@ class PageLayout:
         if mode is None or binding.action == ACTION:
             return False
         action, sign = binding.action, binding.arg if binding.action == "insert" else ""
+        if mode.kind == SELECT:
+            self.mode = None  # any other key ends it and does its work
+            if action in ("backspace", "delete"):
+                document.delete_application()
+            return action in ("backspace", "delete", "escape")
         if action in ("enter", "select", "escape"):
             if mode.kind == SWAP and action != "escape":
                 self._swap(document, mode.target)
@@ -122,9 +138,9 @@ class PageLayout:
     def _next_target(self, document: Document, way: int) -> None:
         mode, whole = self.mode, document.whole
         assert mode is not None
-        mode.target = (mode.target + way) % len(whole.panes)
+        mode.target = document.pane_after(mode.target, way)
         if mode.target == whole.focus:  # it does not swap with itself
-            mode.target = (mode.target + way) % len(whole.panes)
+            mode.target = document.pane_after(mode.target, way)
 
     def _swap(self, document: Document, other: int) -> None:
         whole = document.whole
@@ -150,7 +166,7 @@ class PageLayout:
         built = {
             "Custom split": item("Custom split", SPLIT, "1"),
             "Select layout": MenuItem("Select layout", items=choices, key="2"),
-            "Select app": item("Select app", "next", "3", "Ctrl+K", on=split),
+            "Select app": item("Select app", SELECT, "3", "Ctrl+K", on=split),
             "Swap applications": item("Swap applications", SWAP, "4", on=split),
             "Delete application": item("Delete application", "delete", "5"),
             "Group": item("Group", "group", "7", "Ctrl+4", on=document.can_group()),

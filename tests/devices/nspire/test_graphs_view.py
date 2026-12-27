@@ -689,7 +689,7 @@ def test_a_points_label_is_dragged_by_itself() -> None:
 
     assert offset() == pytest.approx((44.0, -28.0))
     assert AnalysisObject.load(graphs.objects[0].dump()) == graphs.objects[0]  # kept with the page
-    graph_actions.move_point(graphs, 0, 300.0)  # the point slides: its label goes with it
+    graph_actions.move_point(graphs, 0, 300.0, 0)  # the point slides: its label goes with it
     assert offset() == pytest.approx((44.0, -28.0))
 
 

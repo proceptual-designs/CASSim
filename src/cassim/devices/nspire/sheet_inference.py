@@ -17,7 +17,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from cassim.device.wizard import Field
-from cassim.devices.nspire.statistics import AT, GROUPS, LEVEL_ROW, VARIABLES
 
 RHO = chr(0x3C1)  # Greek rho, as the device writes it
 LIST = "{list}"  # a list field whose default is the cursor's column
@@ -95,10 +94,8 @@ def _two_lists() -> tuple[Field, ...]:
     )
 
 
-_VARIABLES = (Field("y", "Y List", LIST), *VARIABLES[1:])
-_GROUPS = (Field("list1", "List 1", LIST), *GROUPS[1:])
-
-MULTIPLE = Inference("Multiple Linear Regression", "MultReg", "F", _form(*_VARIABLES))
+# How many lists these take is asked first (`statistics.COUNTED`), and their boxes follow
+MULTIPLE = Inference("Multiple Linear Regression", "MultReg", "F", _form())
 
 INTERVALS = (
     Inference(
@@ -169,7 +166,7 @@ INTERVALS = (
             order=("x", "y", "freq", "=0", "level"),
         ),
     ),
-    Inference("Multiple Reg Intervals", "MultRegIntervals", "8", _form(*_VARIABLES, AT, _LEVEL)),
+    Inference("Multiple Reg Intervals", "MultRegIntervals", "8", _form()),
 )
 
 TESTS = (
@@ -263,9 +260,9 @@ TESTS = (
         ),
         save=True,
     ),
-    Inference("Multiple Reg Tests", "MultRegTests", "B", _form(*_VARIABLES)),
-    Inference("ANOVA", "ANOVA", "C", _form(*_GROUPS)),
-    Inference("ANOVA 2-Way", "ANOVA2way", "D", _form(*_GROUPS, LEVEL_ROW)),
+    Inference("Multiple Reg Tests", "MultRegTests", "B", _form()),
+    Inference("ANOVA", "ANOVA", "C", _form()),
+    Inference("ANOVA 2-Way", "ANOVA2way", "D", _form()),
 )
 
 

@@ -36,6 +36,7 @@ _WITHOUT = {
     7: (3, 2, 2),
     8: (4, 4, 5, 5),
 }
+_CLOCKWISE = {4: (0, 2, 1), 6: (0, 2, 1), 8: (0, 1, 3, 2)}  # the rest read so already
 _FOR = {1: 1, 2: 2, 3: 7, 4: 8}  # the layout for so many applications grouped
 
 
@@ -102,9 +103,8 @@ def moved(split: Split, across: float, down: float) -> Split:
     return held(split[0] + across), held(split[1] + down)
 
 
-def places(layout: int, before: int, count: int) -> Sequence[int]:
-    """Which panes of `layout` take the `count` applications of a page laid out as `before`, in
-    order. Two side by side keep their sides: the second stays at the right (H9)."""
-    if before == 2 and count == 2 and layout in (4, 6):  # noqa: PLR2004 (layout numbers)
-        return (0, 2)
-    return range(count)
+def clockwise(layout: int) -> Sequence[int]:
+    """The panes clockwise from the top left, the order the device goes in: Ctrl+Tab, choosing a
+    layout, Group and Ungroup (emulator run 14, R14-BM2, BM5, BM6). So the second of two side by
+    side stays at the right (H9)."""
+    return _CLOCKWISE.get(layout, range(SIZES[layout]))

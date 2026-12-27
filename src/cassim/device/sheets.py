@@ -11,11 +11,13 @@ This module loads SymPy through `cassim.sheet`, so only the engine imports it, l
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, cast
 
 from cassim.sheet import actions
 from cassim.sheet.refs import COLUMNS, Ref, Span
 from cassim.sheet.sheet import (
+    LOCKED,
     ColumnInfo,
     ConflictError,
     Content,
@@ -67,11 +69,20 @@ class ProblemSheets:
             self._relock()
             return
         sheet = self.pages.get(page)
+        opened = sheet is None  # a document's own sheet is taken as it was saved
         if sheet is None:
             sheet = self.pages[page] = Sheet(self.session)
         reply = _reply(replies, page)
+        guarded = bool(self.session.scope.locked) and not opened and op["action"] != "view"
+        columns = [replace(sheet.column(c)) for c in range(COLUMNS)] if guarded else []
+        contents = sheet.contents() if guarded else {}
+        sheet.refused = False
         try:
-            reply["notices"].extend([_notice(n) for n in self._act(sheet, op)])
+            notices = self._act(sheet, op)
+            if sheet.refused and guarded:  # a locked list in a column (run 14, R14-BN4)
+                sheet.restore(contents, columns)
+                raise SheetError("Error", LOCKED)
+            reply["notices"].extend([_notice(n) for n in notices])
         except SheetError as error:
             names = list(error.names) if isinstance(error, ConflictError) else []
             failed: SheetErrorPayload = {

@@ -17,6 +17,7 @@ MAX_TERMS = 1000
 _TERM = re.compile(r"\bu([1-9]\d?)\(\s*n\s*(?:([-−+])\s*(\d+)\s*)?\)", re.IGNORECASE)
 # a number typed straight before a term: 0.8u1(n-1)
 _NUMBER_BEFORE = re.compile(r"(?<![\w.])(\d+\.?\d*|\.\d+)(?=u[1-9]\d?\()", re.IGNORECASE)
+_LONE_N = re.compile(r"(?<![^\W\d])n(?!\w)", re.IGNORECASE)  # `n` or `2n`, not `sin` or `n1`
 _ANY_TERM = re.compile(r"\bu[1-9]\d?\(", re.IGNORECASE)
 
 
@@ -113,3 +114,28 @@ def _call(function: Callable[..., float], n: int, used: list[float | None]) -> f
     except ArithmeticError, TypeError, ValueError:
         return None
     return found if math.isfinite(found) else None
+
+
+def web(step: Callable[[float], float], start: float, strokes: int) -> list[tuple[float, float]]:
+    """The corners of a web (cobweb) diagram, one more for each stroke: from the first term on
+    the x-axis up or down to y = step(x), across to y = x, and so on. It ends early at a term
+    that has none after it (`step` raises ValueError, or gives no finite number)."""
+    points = [(start, 0.0)]
+    for at in range(strokes):
+        x, y = points[-1]
+        if at % 2:
+            points.append((y, y))
+            continue
+        try:
+            following = float(step(x))
+        except ArithmeticError, TypeError, ValueError:
+            break
+        if not math.isfinite(following):
+            break
+        points.append((x, following))
+    return points
+
+
+def web_rule(number: int, text: str, uses: tuple[tuple[int, int], ...]) -> bool:
+    """Whether a rule has a web plot: each term from the one before it alone, without n."""
+    return uses == ((number, 1),) and not _LONE_N.search(read_rule(number, text)[0])

@@ -203,6 +203,11 @@ def test_a_cubics_turning_points_by_g_solve(browser: Browser, site) -> None:
         assert app.wait(lambda: len(app.lines("DEFINED")) > before), app.logs
         assert app.lines("DEFINED")[-1] == "y1 ok"  # compiled: it is drawn
         page.get_by_role("button", name="Draw", exact=True).click()  # the graph is active
+        # Twice (2026-12) the menu never came, cause unknown: say what was there instead
+        menu = page.get_by_role("button", name="Analysis")
+        shown = app.wait(lambda: menu.count() > 0)
+        labels = "(all) => all.map((b) => b.getAttribute('aria-label') || b.innerText)"
+        assert shown, (app.logs, page.get_by_role("button").evaluate_all(labels))
         for item, expected in (("Max", "xc=-1   yc=2"), ("Min", "xc=1   yc=-2")):
             before = len(app.lines("GRAPH"))
             page.get_by_role("button", name="Analysis").click()

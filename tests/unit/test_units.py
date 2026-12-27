@@ -121,10 +121,20 @@ def test_units_are_upright():
         ("_acre", 4046.8564224),
         ("_tsp", 0.003785411784 / 768),
         ("_F", 1),
+        ("_dm", 0.1),
+        ("_Ang", 1e-10),
+        ("_PS", 735.49875),
+        ("_mbar", 100),
     ],
 )
 def test_sizes_of_units(name, size):
     assert math.isclose(float(units.UNITS[name].size), size, rel_tol=1e-9)
+
+
+def test_the_flux_quantum_is_written_as_the_device_writes_it():
+    """Emulator run 14, R14-BQ5; `_Φ0`, as CASSim had it at first, still reads."""
+    assert units.UNITS["_ϕ0"] == units.UNITS["_Φ0"]
+    assert "_Φ0" not in units.CONSTANT_NAMES
 
 
 def test_every_unit_in_a_kind_measures_the_same_thing():
@@ -137,7 +147,7 @@ def test_every_unit_in_a_kind_measures_the_same_thing():
 
 def test_the_catalogs_units_tab_types_every_unit():
     tab = CATALOG.items[2]
-    typed = {item.arg for kind in tab.items for item in kind.items}
+    typed = {item.arg for kind in tab.items for item in kind.items if item.action == "insert"}
     assert typed == {
         *units.CONSTANT_NAMES,
         *(name for names in units.KINDS.values() for name in names),
