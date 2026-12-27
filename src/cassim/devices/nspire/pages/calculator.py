@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import copy
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Literal
 
 from cassim.core.results import Kept, Question, Result
@@ -41,6 +41,7 @@ if TYPE_CHECKING:
 
     from cassim.core.session import Session
     from cassim.device.keys import Binding
+    from cassim.device.live import News, Said
     from cassim.doc.document import Page
 
 type Row = Literal["entry", "result"]
@@ -95,6 +96,20 @@ class Pending:
     traced: bool = False  # each statement its programs run is recorded (FR-PROG-003)
 
 
+@dataclass
+class LiveProgram:
+    """The entry's program as it runs: what it has shown so far, and whether it takes keys."""
+
+    tell: Callable[[Said], None]
+    lines: list[str] = field(default_factory=list)
+    reads_keys: bool = False
+    waits: bool = False  # for a key
+
+    def hear(self, news: News) -> None:
+        self.lines[news["start"] :] = news["lines"]
+        self.reads_keys, self.waits = news["reads_keys"], news["waits"]
+
+
 class Calculator:
     def __init__(
         self, session: Session | RemoteSession | None = None, clipboard: Clipboard | None = None
@@ -125,6 +140,7 @@ class Calculator:
         # What a program of an entry asks (`Request`), and that entry (FR-PROG-001)
         self.question: Question | None = None
         self._asking: Pending | None = None
+        self.live: LiveProgram | None = None  # the program running, while the person watches
         self.trace: ProgramTrace | None = None  # a traced entry's run, shown over the page
         self._draft: EditorRow = []  # what was being typed when a call was traced
         # While the page is loaded from a file, and what the entry's program had left
@@ -549,8 +565,23 @@ class Calculator:
         rows = self.session.variables()
         return next((listing(row.source) for row in rows if row.name == key and row.source), "")
 
+    def hear(self, news: News, tell: Callable[[Said], None]) -> None:
+        """What the running program has shown or asks; `tell` is how it is answered."""
+        if self.live is None:
+            self.live = LiveProgram(tell)
+        self.live.hear(news)
+        asks = news["asks"]
+        self.question = None if asks is None else Question(asks["prompt"], asks["wants_answer"])
+
+    def stop_live(self) -> None:
+        self.live = self.question = None
+
     def answer(self, text: str | None) -> None:
         """What the person typed in a program's dialog; None if it was cancelled."""
+        if self.live is not None:
+            self.question = None
+            self.live.tell({"kind": "answer", "text": text})
+            return
         entry, self.question, self._asking = self._asking, None, None
         if entry is None:
             return

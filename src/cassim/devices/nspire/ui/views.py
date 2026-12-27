@@ -499,6 +499,7 @@ class DragSteps:
         return steps
 
 
+LIVE_LINES = 60  # of a running program: more would make each redraw slow
 STATUS_FIELDS = ("angle", "calc", "domain")  # the order of the words in the status line
 
 
@@ -514,6 +515,7 @@ class CalculatorView:
 
     _strips: dict[str, Strip]  # long lines scrolled sideways: "entry", "recall"
     touch_screen = False  # fingers are used (the App says): plots get larger text and handles
+    on_stop: Callable[[], None] = staticmethod(lambda: None)  # a running program's Stop button
     in_pane = False  # this draws a split page's pane that is not in use: its body alone shows
     pointer_shape = ""  # the pointer's arrow, or what a drag from it does (`POINTER_SHAPES`)
 
@@ -777,6 +779,7 @@ class CalculatorView:
             ft.Container(height=self.state.px(6)),  # the first line is not cut off by the title bar
             *pairs,
             self.entry,
+            *self._live_program(),
             ft.Container(height=self.state.px(ENTRY_ROOM)),
         ]
         self._calculator_shown = True
@@ -785,7 +788,7 @@ class CalculatorView:
         # end, when the page, the history or the entry line has changed (a redraw for nothing
         # else leaves a history the user has scrolled back through where it is)
         shown = (id(self.state.document.current), len(screen.lines), screen.entry, picked)
-        self._to_end = picked is None and shown != self._last_drawn
+        self._to_end = picked is None and (shown != self._last_drawn or self._running())
         self._last_drawn = shown
         if picked is None:  # the view goes to its end, which Flet may not report
             self._scroll = None
@@ -1240,6 +1243,23 @@ class CalculatorView:
             on_secondary_tap_down=lambda _: self._context_entry(),
             mouse_cursor=ft.MouseCursor.CONTEXT_MENU,
         )
+
+    def _running(self) -> bool:
+        calculator = calculator_of(self.state.document.current)
+        return calculator is not None and calculator.live is not None
+
+    def _live_program(self) -> list[ft.Control]:
+        """Under the entry while its program runs: the lines shown so far, the last of them if
+        there are many, and a Stop button (FR-PROG-004)."""
+        calculator = calculator_of(self.state.document.current)
+        live = None if calculator is None else calculator.live
+        if live is None:
+            return []
+        said = "Press a key" if live.waits else "Running"
+        note = ft.Text(said, size=self.state.px(12), color=self.theme.screen_text, italic=True)
+        stop = ft.OutlinedButton("Stop", on_click=lambda _: self.on_stop(), tooltip="Ctrl+C")
+        row = ft.Row([note, stop], spacing=self.state.px(8), alignment=ft.MainAxisAlignment.END)
+        return [*(self._printed(text) for text in live.lines[-LIVE_LINES:]), row]
 
     def _taps(self, target: str) -> int:
         """How many clicks in a row this one is (1, 2, 3...): each at the same place and within

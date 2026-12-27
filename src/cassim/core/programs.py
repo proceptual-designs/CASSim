@@ -2,7 +2,8 @@
 
 The parser gives a program as a tree (`ast.Program`), and `Runner` walks it: each expression in
 it is worked out by the evaluator that called it, so a program can do what an entry can. Python's
-`exec` and `eval` are never used. A block ends early by returning a `Left`, which the blocks round
+`exec` and `eval` are never used. The walk is made of generators, so that a live run can pause
+between statements (`core.live`). A block ends early by returning a `Left`, which the blocks round
 it pass on until one of them knows what to do with it: a loop takes `Exit` and `Cycle`, and the
 program takes `Return` and `Stop`.
 
@@ -12,14 +13,16 @@ change them; a program can. `activation` is what one call has of its own.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from cassim.core import ast, errors
 from cassim.core.catalog.conversions import as_set
+from cassim.core.catalog.random_numbers import random_state, restore_random
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
+from cassim.core.live import Live, Needs, Pause, Signal, Steps, finished
 from cassim.core.parser import parse
 from cassim.core.results import Question
 from cassim.core.tracing import Recorder
@@ -94,25 +97,31 @@ class Runner:
         self._last: Value | None = None  # the last value worked out: what a Func gives
         self._loops = 0
         self._recorder = evaluator.dialogue.recorder
+        # A function is part of the statement that calls it, so only a program pauses
+        self._live = None if activation.is_function else evaluator.dialogue.live
         self._caught: list[TIError] = []  # the errors of the Try blocks being handled
 
     def run(self, program: ast.Program) -> Value:
+        """A function's call, or a program's that is not live."""
+        return finished(self.steps(program))
+
+    def steps(self, program: ast.Program) -> Steps[Value]:
         recorder = self._recorder
         if recorder is None:
-            return self._run(program)
+            return (yield from self._run(program))
         text = self._evaluator.text
         given = [(name, text(value)) for name, value in self._activation.names.items()]
         recorder.enter(self._activation.name, given, program)
         returned = ""
         try:
-            value = self._run(program)
+            value = yield from self._run(program)
             returned = "" if isinstance(value, Void) else text(value)
         finally:
             recorder.leave(returned)
         return value
 
-    def _run(self, program: ast.Program) -> Value:
-        left = self._block(program.body)
+    def _run(self, program: ast.Program) -> Steps[Value]:
+        left = yield from self._block(program.body)
         if left is not None and left.word == "Goto":
             raise TIError(errors.LABEL_NOT_FOUND, hint=f"Lbl {left.label}")
         if not self._activation.is_function:
@@ -122,10 +131,16 @@ class Runner:
             raise TIError(errors.NO_VALUE_RETURNED)
         return value
 
-    def _block(self, body: Sequence[ast.Step]) -> Left | None:
+    def _worked[T](self, work: Callable[[], T]) -> Steps[T]:
+        """A part of a statement; in a live run it may wait for a key or an answer."""
+        if self._live is None:
+            return work()
+        return (yield from self._evaluator.dialogue.worked(work))
+
+    def _block(self, body: Sequence[ast.Step]) -> Steps[Left | None]:
         at = 0
         while at < len(body):
-            left = self._statement(body[at])
+            left = yield from self._statement(body[at])
             at += 1
             if left is None:
                 continue
@@ -135,14 +150,17 @@ class Runner:
             at = place
         return None
 
-    def _statement(self, statement: ast.Step) -> Left | None:
-        self._evaluator.step()
+    def _statement(self, statement: ast.Step) -> Steps[Left | None]:
+        live = self._live
+        if live is not None and live.clock() >= live.due:
+            yield Pause()
+        self._evaluator.step(live=live is not None)
         recorder = self._recorder
         if recorder is None:
-            return self._done(statement)
+            return (yield from self._done(statement))
         recorder.reach(statement)
         try:
-            left = self._done(statement)
+            left = yield from self._done(statement)
         except TIError as error:
             recorder.failed(error, self._evaluator.message(error))
             raise
@@ -159,19 +177,19 @@ class Runner:
             recorder.done(kind)
         return left
 
-    def _done(self, statement: ast.Step) -> Left | None:
+    def _done(self, statement: ast.Step) -> Steps[Left | None]:
         left: Left | None = None
         match statement:
             case ast.If():
-                left = self._if(statement)
+                left = yield from self._if(statement)
             case ast.For():
-                left = self._for(statement)
+                left = yield from self._for(statement)
             case ast.Repeat():
-                left = self._repeat(statement)
+                left = yield from self._repeat(statement)
             case ast.Try():
-                left = self._try(statement)
+                left = yield from self._try(statement)
             case ast.Return():
-                left = self._return(statement)
+                left = yield from self._worked(lambda: self._return(statement))
             case ast.Jump():
                 left = self._jump(statement)
             case ast.Command(name="Local"):
@@ -184,7 +202,7 @@ class Runner:
                 if self._caught:
                     raise self._caught.pop()
             case _:
-                self._last = self._evaluator.statement(statement)
+                self._last = yield from self._evaluator.statement_steps(statement)
         return left
 
     def _local(self, statement: ast.Command) -> None:
@@ -193,12 +211,14 @@ class Runner:
                 raise TIError(errors.SYNTAX)
             self._activation.forget(self._evaluator.name_for_store(argument.text))
 
-    def _test(self, statement: ast.If | ast.Repeat, condition: ast.Expr, branch: int = 0) -> bool:
+    def _test(
+        self, statement: ast.If | ast.Repeat, condition: ast.Expr, branch: int = 0
+    ) -> Steps[bool]:
         """A test of an If or a While. In a trace it is a step of its own."""
         if self._recorder is None:
-            return self._holds(condition)
+            return (yield from self._worked(lambda: self._holds(condition)))
         self._recorder.reach(statement, branch)
-        holds = self._holds(condition)
+        holds = yield from self._worked(lambda: self._holds(condition))
         self._recorder.tested(str(condition), holds=holds)
         return holds
 
@@ -214,25 +234,31 @@ class Runner:
             return choices[raw] if raw in choices else not choices[opposite]
         raise Undecided(raw)
 
-    def _if(self, statement: ast.If) -> Left | None:
+    def _if(self, statement: ast.If) -> Steps[Left | None]:
         for branch, (condition, body) in enumerate(statement.branches):
-            if self._test(statement, condition, branch):
-                return self._block(body)
-        return self._block(statement.otherwise or ())
+            if (yield from self._test(statement, condition, branch)):
+                return (yield from self._block(body))
+        return (yield from self._block(statement.otherwise or ()))
 
-    def _loop_body(self, body: Sequence[ast.Step]) -> Left | None:
+    def _loop_body(self, body: Sequence[ast.Step]) -> Steps[Left | None]:
         """One pass. `Left("Exit")` ends the loop; anything else goes out through it."""
         self._loops += 1
         try:
-            left = self._block(body)
+            left = yield from self._block(body)
         finally:
             self._loops -= 1
         return None if left is not None and left.word == "Cycle" else left
 
-    def _for(self, statement: ast.For) -> Left | None:
+    def _for(self, statement: ast.For) -> Steps[Left | None]:
         evaluator = self._evaluator
-        low, high = evaluator.number(statement.low), evaluator.number(statement.high)
-        step = evaluator.number(statement.step) if statement.step is not None else cas.integer(1)
+        given = statement.step
+        low, high, step = yield from self._worked(
+            lambda: (
+                evaluator.number(statement.low),
+                evaluator.number(statement.high),
+                evaluator.number(given) if given is not None else cas.integer(1),
+            )
+        )
         rising = cas.truth(cas.relation("≥", step, cas.integer(0)))
         if step == cas.integer(0) or rising is None:
             raise TIError(errors.DOMAIN)
@@ -246,26 +272,35 @@ class Runner:
                 self._recorder.done("loop", note="" if inside else "the loop ends")
             if not inside:
                 return None
-            left = self._loop_body(statement.body)
+            left = yield from self._loop_body(statement.body)
             if left is not None:
                 return None if left.word == "Exit" else left
-            evaluator.step()
+            yield from self._breathe()
             if self._recorder is not None:
                 self._recorder.reach(statement)
             now = evaluator.number(statement.variable)  # the block may have changed it
             evaluator.assign_value(statement.variable, Expr(now + step))
 
-    def _repeat(self, statement: ast.Repeat) -> Left | None:
-        while statement.condition is None or self._test(statement, statement.condition):
-            self._evaluator.step()
-            left = self._loop_body(statement.body)
+    def _breathe(self) -> Steps[None]:
+        """A pass of a loop is a step, even with nothing in it, so an empty one can be stopped."""
+        live = self._live
+        if live is not None and live.clock() >= live.due:
+            yield Pause()
+        self._evaluator.step(live=live is not None)
+
+    def _repeat(self, statement: ast.Repeat) -> Steps[Left | None]:
+        while statement.condition is None or (
+            yield from self._test(statement, statement.condition)
+        ):
+            yield from self._breathe()
+            left = yield from self._loop_body(statement.body)
             if left is not None:
                 return None if left.word == "Exit" else left
         return None
 
-    def _try(self, statement: ast.Try) -> Left | None:
+    def _try(self, statement: ast.Try) -> Steps[Left | None]:
         try:
-            return self._block(statement.body)
+            return (yield from self._block(statement.body))
         except TIError as error:
             if error.code == errors.TOO_MANY_STEPS:
                 raise
@@ -273,7 +308,7 @@ class Runner:
             self._evaluator.set_error_code(max(error.code, 0))
         before = len(self._caught) - 1
         try:
-            return self._block(statement.handler)
+            return (yield from self._block(statement.handler))
         finally:
             del self._caught[before:]
 
@@ -298,10 +333,6 @@ class Runner:
                 self._recorder.done("other")
             raise Stopped
         return Left(statement.word, label=statement.label.casefold())
-
-
-class Signal(Exception):
-    """A program ends here for a reason that `Try` does not catch."""
 
 
 class Stopped(Signal):
@@ -336,9 +367,9 @@ class Dialogue:
     `choices` are the ways that undecided tests are taken to go (`Session.each_way`).
     `runs` says whether a program may be run: only from an entry. A graph, a cell or a Math Box
     is worked out again unasked, so it may call a function but not a program. `ran` is set when
-    one has been."""
+    one has been, or a key read. `live` is there while the person watches the run."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 (each kind of run names what it allows)
         self,
         answers: Sequence[str | None] | None = None,
         choices: Mapping[Raw, bool] | None = None,
@@ -346,28 +377,85 @@ class Dialogue:
         runs: bool = False,
         opening: bool = False,
         recorder: Recorder | None = None,
+        live: Live | None = None,
     ) -> None:
+        self.live = live
+        self._sleep = 0.0  # what a `Wait` just run asks for
         self.runs, self._opening = runs, opening  # `runs`: an entry someone has typed
         self.recorder = recorder  # takes down each statement of a traced entry
         self.ran = False
         self.choices = choices
         self._answers = None if answers is None else list(answers)
-        self.printed: list[str] = []
+        self.printed: list[str] = [] if live is None else live.printed
 
-    def run_program(self, name: str) -> None:
+    def run_program(self, name: str, *, reads_keys: bool = False) -> None:
         """A program is about to run: refuse it where it may not."""
         if self._opening:
             raise Held(name)
         if not self.runs:
             raise TIError(errors.INVALID_IN_FUNCTION, hint=f"run {name} on a Calculator page")
         self.ran = True
+        if self.live is not None:
+            self.live.running = True
+            self.live.reads_keys |= reads_keys
 
     def show(self, line: str) -> None:
-        self.printed.append(line)
+        self.show_at(len(self.printed), line)
+
+    def show_at(self, at: int, line: str) -> None:
+        """Write on line `at`, from 0, of what has been shown; it may be the next new one."""
+        self.printed.extend([""] * (at + 1 - len(self.printed)))
+        self.printed[at] = line
+        if self.live is not None:
+            self.live.line_changed(at)
         if self.recorder is not None:
             self.recorder.say(line)
 
+    def worked[T](self, work: Callable[[], T]) -> Steps[T]:
+        """A statement of a live run, or a part of one: dropped and run again when what it needs
+        has come. A `Wait` in it is waited for."""
+        live = self.live
+        if live is None:
+            return work()
+        random, traced = random_state(), 0 if self.recorder is None else self.recorder.mark()
+        while True:
+            live.start_statement()
+            try:
+                value = work()
+                break
+            except Needs as needs:
+                live.put_back()
+                restore_random(random)
+                if self.recorder is not None:
+                    self.recorder.rewind(traced)
+                pause = needs.pause
+            yield pause
+        ends = live.clock() + self._sleep
+        self._sleep = 0.0
+        while (left := ends - live.clock()) > 0:
+            yield Pause(seconds=left)
+        return value
+
+    def sleep(self, seconds: float) -> None:
+        self._sleep = seconds if self.live is not None else 0.0
+
+    def key(self, *, wait: bool) -> str:
+        """`getKey`: a key pressed while the entry runs."""
+        if self._opening:
+            raise Held("getKey")
+        if not self.runs:
+            raise TIError(errors.INVALID_IN_FUNCTION, hint="use getKey on a Calculator page")
+        if self.live is None:
+            if wait:
+                raise TIError(errors.CANNOT_ASK)
+            return ""
+        key = self.live.key(wait=wait)
+        self.ran = True  # another run would not be given the same keys
+        return key
+
     def ask(self, question: Question) -> str | None:
+        if self.live is not None:
+            return self.live.answer(question)
         if self._answers is None:
             raise TIError(errors.CANNOT_ASK)
         if not self._answers:
@@ -412,22 +500,20 @@ def show_at(evaluator: Evaluator, args: Sequence[ast.Expr]) -> None:
     if line is None:
         raise TIError(errors.DISPLAY_LINE)
     text = shown(evaluator, args[1:])
-    printed = evaluator.dialogue.printed
-    printed.extend([""] * (line - len(printed)))
-    printed[line - 1] = text
-    if evaluator.dialogue.recorder is not None:
-        evaluator.dialogue.recorder.say(text)
+    evaluator.dialogue.show_at(line - 1, text)
 
 
 def wait(evaluator: Evaluator, args: Sequence[ast.Expr]) -> None:
-    """`Wait seconds`, 0 to 100. The time is checked and not waited for: what a program shows
-    appears when it ends, so a pause would only make its answer late."""
+    """`Wait seconds`, 0 to 100. Only a live run waits: any other shows its lines when it ends,
+    so a pause would only make its answer late."""
     if len(args) != 1:
         raise TIError(errors.TOO_MANY_ARGUMENTS if args else errors.TOO_FEW_ARGUMENTS)
     seconds = evaluator.number(args[0])
     for relation, bound in (("≥", 0), ("≤", _LONGEST_WAIT)):
         if not cas.truth(cas.relation(relation, seconds, cas.integer(bound))):
             raise TIError(errors.DOMAIN)
+    length = cas.number_value(seconds)
+    evaluator.dialogue.sleep(0.0 if length is None else length.real)
 
 
 _MOST_REQUEST = 4  # Request prompt, var, flag, status

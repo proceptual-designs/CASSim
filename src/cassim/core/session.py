@@ -11,7 +11,8 @@ from cassim.core.compat.sympy_adapter import Raw
 from cassim.core.dialect import Dialect, default_dialect
 from cassim.core.errors import TIError
 from cassim.core.evaluator import Evaluator
-from cassim.core.programs import MOST_WAYS, Dialogue, Held, NeedAnswer, Signal, Undecided
+from cassim.core.live import Live, Signal, Steps, finished
+from cassim.core.programs import MOST_WAYS, Dialogue, Held, NeedAnswer, Undecided
 from cassim.core.results import Kept, Result, VariableInfo
 from cassim.core.scope import Function, Scope, definition
 from cassim.core.settings import Ascii, Calc, Case, Logic, Settings, updated, variable_key
@@ -86,6 +87,21 @@ class Session:
             self.scope.restore(before)
             restore_random(random)
             return Result("", "", None, None, asks=asked.question)
+        if recorder is not None:
+            done = replace(done, trace=recorder.trace())
+        return replace(done, ran=self._changes(start)) if dialogue.ran else done
+
+    def live(
+        self, line: str, live: Live, *, approximate: bool = False, traced: bool = False
+    ) -> Steps[Result]:
+        """`eval`, while the person watches: it pauses for keys, answers and times, and to let
+        what has been shown be seen (`core.live`). `Interrupted` thrown in at a pause stops it,
+        and what it had done by then stays done, as on the calculator."""
+        recorder = Recorder() if traced else None
+        dialogue, start = Dialogue(runs=True, recorder=recorder, live=live), self.scope.revision
+        done = yield from self._evaluating(
+            line, approximate=approximate, remember=True, dialogue=dialogue
+        )
         if recorder is not None:
             done = replace(done, trace=recorder.trace())
         return replace(done, ran=self._changes(start)) if dialogue.ran else done
@@ -190,6 +206,21 @@ class Session:
         based: bool = True,
         dialogue: Dialogue | None = None,
     ) -> Result:
+        return finished(
+            self._evaluating(
+                line, approximate=approximate, remember=remember, based=based, dialogue=dialogue
+            )
+        )
+
+    def _evaluating(
+        self,
+        line: str,
+        *,
+        approximate: bool,
+        remember: bool,
+        based: bool = True,
+        dialogue: Dialogue | None = None,
+    ) -> Steps[Result]:
         if approximate and not line.strip():
             if self._ans is None:
                 return Result("", "", None, None)
@@ -210,7 +241,7 @@ class Session:
                 dialogue=dialogue,
             )
             with cas.arbitrary_constants(counters):
-                value = evaluator.line(tree)
+                value = yield from evaluator.steps(tree)
             if value is None:
                 return Result("", "", None, None)
             if approximate:

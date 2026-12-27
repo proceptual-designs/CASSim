@@ -1496,6 +1496,58 @@
       }
     },
     {
+      "id": "watch-a-program-run",
+      "title": "Watch a program run",
+      "topic": "Programs",
+      "course": ["methods", "specialist", "general"],
+      "problem": "Halve a number again and again, and watch it get close to 0.",
+      "steps": [
+        {
+          "say": "Type the program, with [⏎] at the end of each line, and press [enter].",
+          "do": [
+            {"type": "Define h()=Prgm:Local i:For i,1,5:Disp 1/2^i:Wait 1:EndFor:EndPrgm"},
+            {"key": "enter"}
+          ],
+          "expect": "Done",
+          "why": "Wait 1 pauses for a second, so there is time to read each line."
+        },
+        {
+          "say": "Type h() and press [enter]. Watch the lines appear.",
+          "do": [{"type": "h()"}, {"key": "enter"}],
+          "expect": "Done",
+          "why": "Each line is half the one before. Stop, under the lines, ends a program early."
+        },
+        {
+          "say": "Type DispAt 1,1/2^i in place of Disp 1/2^i in a new program, g(), and press [enter].",
+          "do": [
+            {"type": "Define g()=Prgm:Local i:For i,1,5:DispAt 1,1/2^i:Wait 1:EndFor:EndPrgm"},
+            {"key": "enter"}
+          ],
+          "expect": "Done",
+          "why": "DispAt 1 writes on line 1 each time, over what was there."
+        },
+        {
+          "say": "Type g() and press [enter].",
+          "do": [{"type": "g()"}, {"key": "enter"}],
+          "expect": "Done",
+          "why": "One line changes in place, and 1/32 is left. A game or a counter is made this way."
+        }
+      ],
+      "challenge": {
+        "problem": "Write a program q() that counts down from 3 to 1, a second apart, and then stores 10 in s. Run it, then show s.",
+        "check": "ans=10",
+        "answer": [
+          {"type": "Define q()=Prgm:Local i:For i,3,1,-1:Disp i:Wait 1:EndFor:s:=10:EndPrgm"},
+          {"key": "enter"},
+          {"type": "q()"},
+          {"key": "enter"},
+          {"type": "s"},
+          {"key": "enter"}
+        ],
+        "hint": "A fourth value in For is the step: For i,3,1,-1."
+      }
+    },
+    {
       "id": "step-through-a-loop",
       "title": "Step through a loop",
       "topic": "Programs",

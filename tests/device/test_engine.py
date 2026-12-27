@@ -2,12 +2,14 @@
 """The engine split: a RemoteSession, the Runner and Cancel (decisions 0005, 0016)."""
 
 import asyncio
+from collections.abc import Callable
 
 import pytest
 
 from cassim.core.settings import Settings
 from cassim.device.engine import EngineCore, LocalEngine, Op, RemoteSession, Reply
 from cassim.device.keys import Binding
+from cassim.device.live import News, Said
 from cassim.devices.nspire.document import Document, loads
 from cassim.devices.nspire.pages import PAGES
 from cassim.devices.nspire.pages.calculator import calculator_of
@@ -154,6 +156,12 @@ class StuckEngine:
             await asyncio.Event().wait()
         return self.core.apply(problem, ops)
 
+    async def live(self, problem: int, ops: list[Op], heard: Callable[[News], None]) -> Reply:
+        return await self.run(problem, ops)
+
+    def say(self, said: Said) -> None:
+        pass
+
     async def reset(self, journals: dict[int, list[Op]]) -> None:
         self.resets.append(journals)
         self.core.reset(journals)
@@ -270,6 +278,13 @@ class WorkerLikeEngine(LocalEngine):
         await asyncio.sleep(0.01)
         self.ops += [op["op"] for op in ops]
         reply = await super().run(problem, ops)
+        await asyncio.sleep(0.01)
+        return reply
+
+    async def live(self, problem: int, ops: list[Op], heard: Callable[[News], None]) -> Reply:
+        await asyncio.sleep(0.01)
+        self.ops += [op["op"] for op in ops]
+        reply = await super().live(problem, ops, heard)
         await asyncio.sleep(0.01)
         return reply
 

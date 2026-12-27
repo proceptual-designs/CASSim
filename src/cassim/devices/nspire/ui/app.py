@@ -54,7 +54,13 @@ from cassim.device.pointer import Pointer
 from cassim.device.wizard import Wizard
 from cassim.devices.nspire.document import check_app, loads
 from cassim.devices.nspire.pages import PAGES, graph_drag, graph_sliders, graph_tools
-from cassim.devices.nspire.pages.calculator import Calculator, Pending, calculator_of
+from cassim.devices.nspire.pages.calculator import (
+    Calculator,
+    LiveProgram,
+    Pending,
+    calculator_of,
+)
+from cassim.devices.nspire.program_keys import computer_text, keypad_text, typed_text
 from cassim.devices.nspire.runner import Runner, Status
 from cassim.devices.nspire.ui import tutorials
 from cassim.devices.nspire.ui.keypad import STICK_KEY, Keypad
@@ -152,6 +158,14 @@ AUTOSAVE_DELAY = 0.5  # seconds
 SETTLE_DELAY = 0.25  # seconds after the last gesture or resize step, graphs are drawn in full
 # Keys the hidden text box takes itself while it has the focus. ctrl with Backspace or Delete
 # is the box's too: run here as well, the word went and then one more character.
+_SINK_TEXTS = {"backspace": "del", "enter": "enter"}
+
+
+def _sink_text(key: Binding) -> str:
+    """What `getKey` gives for a key of the on-screen keyboard."""
+    return typed_text(key.arg) if key.action == "insert" else _SINK_TEXTS.get(key.action, "")
+
+
 _SINK_KEYS = frozenset({"insert", "backspace", "enter", "delete_word_left", "delete_word_right"})
 # Keys a Notes page's text box takes itself while it has the focus: typing, moving, selecting
 # and its own undo. Others (pages, menus, documents) are still the app's.
@@ -384,6 +398,7 @@ class App:
         page.bgcolor = self.theme.background
         page.padding = 0
         page.on_keyboard_event = self.on_key
+        self.watch_programs()
         self.steady = steady(page, self.on_resize, self.shell)
         page.on_resize = self.steady.handle
         page.on_app_lifecycle_state_change = self.on_lifecycle
@@ -776,6 +791,41 @@ class App:
         await self.runner.sync(self.state.document)
         self.refresh()
 
+    def watch_programs(self) -> None:
+        """Draw what a running program shows as it runs."""
+        if self.runner is not None:
+            self.runner.on_news = self.live_news
+
+    @property
+    def live(self) -> LiveProgram | None:
+        """The program running now, if the engine has come to one."""
+        calculator = calculator_of(self.state.document.current)
+        return calculator.live if calculator is not None and self.running else None
+
+    def live_news(self) -> None:
+        """The running program has shown something, or waits."""
+        live = self.live
+        if live is not None:
+            self.status.value = "Running... Ctrl+C stops" if live.reads_keys else "Running..."
+            if self.debug:
+                print(f"CASSIM: LIVE {len(live.lines)} {(live.lines or [''])[-1]}", flush=True)
+        self.refresh()
+
+    def tell_program(self, key: str) -> bool:
+        """Give the running program a key, by its `getKey` text. False when it reads none."""
+        live = self.live
+        if live is None or not live.reads_keys:
+            return False
+        if key:
+            live.tell({"kind": "key", "text": key})
+        return True
+
+    def stop_program(self) -> None:
+        """The Stop button, Ctrl+C, and Esc in a program that does not read keys."""
+        if self.runner is not None and self.running:
+            self.typeahead.clear()
+            self.page.run_task(self.runner.stop)
+
     async def cancel(self) -> None:
         assert self.runner is not None
         self.say("Cancelling... restarting the calculator")
@@ -790,9 +840,17 @@ class App:
             self.refresh()  # [ctrl] lights at once while the engine works: it runs nothing
             return
         if self.busy:
-            if name == "esc":
+            layer = self.state.pending or ""
+            if self.live is not None and layer == "ctrl" and name == "c":
+                self.state.clear_pending()
+                self.stop_program()
+            elif self.tell_program(keypad_text(name, layer)):
+                self.state.clear_pending()
+            elif name == "esc":
                 self.typeahead.clear()
-                if self.running:
+                if self.live is not None:
+                    self.stop_program()
+                elif self.running:
                     self.page.run_task(self.cancel)
             else:
                 self.keep(name)  # a keypad key, run when the engine is free
@@ -1048,17 +1106,30 @@ class App:
             if notes.takes(binding):
                 self.refresh()
             return  # typed into the Notes page's text box, which keeps it itself
-        if self.busy:  # Esc cancels the run and what was typed after it; other keys wait
-            if binding.action == "escape":
-                self.typeahead.clear()
-                if self.running:
-                    await self.cancel()
-                else:
-                    self.refresh()
-            else:
-                self.keep(binding)
+        if self.busy:
+            await self._key_while_busy(binding, e)
             return
         await self.run_binding(binding)
+
+    async def _key_while_busy(self, binding: Binding, e: ft.KeyboardEvent) -> None:
+        """Ctrl+C stops a program, and one that reads keys has the others. Otherwise Esc cancels
+        the run and what was typed after it, and other keys wait."""
+        name = key_name(e.key, shift=e.shift, ctrl=e.ctrl, alt=e.alt, meta=e.meta)
+        text = computer_text(name or "")
+        live = self.live is not None
+        escape = binding.action == "escape"
+        if live and (binding.action == "copy" or (escape and not self.tell_program(text))):
+            self.stop_program()
+        elif live and (escape or self.tell_program(text)):
+            pass  # it is the program's
+        elif not escape:
+            self.keep(binding)
+        else:
+            self.typeahead.clear()
+            if self.running:
+                await self.cancel()
+            else:
+                self.refresh()
 
     async def run_binding(self, binding: Binding) -> None:
         """One key, typed now or kept while the engine worked."""
@@ -1089,7 +1160,8 @@ class App:
         self.sink.value = SENTINEL
         if self.busy:
             for key in keys:
-                self.keep(key)
+                if not self.tell_program(_sink_text(key)):
+                    self.keep(key)
             return
         for binding in keys:
             if binding.action in ("undo", "redo") and self.variable_history_action(binding.action):
@@ -1100,7 +1172,8 @@ class App:
     def on_sink_submit(self, _: object = None) -> None:
         self.on_sink()
         if self.busy:
-            self.keep(Binding("enter"))  # after the characters it follows
+            if not self.tell_program("enter"):
+                self.keep(Binding("enter"))  # after the characters it follows
         else:
             self.state.run(Binding("enter"))
             self.refresh()
@@ -1309,6 +1382,7 @@ class App:
             self.state, self.theme, self.act, lambda: self.shift, self.cycle_setting
         )
         view.body_size = self.body_size
+        view.on_stop = self.stop_program
         view.touch_screen = self.shell.offers.touch
         return view
 

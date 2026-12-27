@@ -136,10 +136,11 @@ def test_the_places_match_the_order_the_run_numbers_them() -> None:
     assert len(statement.body.places) == len(list(numbered(statement.body.body)))
 
 
-def test_get_key_says_it_is_not_in_cassim_yet() -> None:
-    result = _session("Define k()=Prgm:Disp getKey():EndPrgm").eval("k()", answers=())
-    assert result.error is not None
-    assert "getKey" in str(result.error)
+def test_get_key_finds_no_key_in_a_run_that_nobody_watches() -> None:
+    """A live run: `tests/device/test_live_programs.py`."""
+    session = _session("Define k(n)=Prgm:Disp getKey(n):EndPrgm")
+    assert session.eval("k(0)", answers=()).printed == ("",)
+    assert session.eval("k(1)", answers=()).error is not None
 
 
 # ---- to the engine and back ---------------------------------------------------------------------
