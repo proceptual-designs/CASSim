@@ -28,10 +28,19 @@ DIFFEQ, IC, GRAPHS = "DiffEq", "IC", "Graphs"
 TABS = (DIFFEQ, IC, GRAPHS)
 FIRST, SECOND, NTH = "1st", "2nd", "Nth"
 TYPES = {FIRST: "1st (Slope Field)", SECOND: "2nd (Phase Plane)", NTH: "Nth (No Field)"}
-HEADS = {FIRST: ("y'",), SECOND: ("x'", "y'"), NTH: ("y1'", "y2'", "y3'", "y4'")}
-STARTS = {FIRST: ("xi", "yi"), SECOND: ("xi", "yi"), NTH: ("xi", "y1i", "y2i", "y3i", "y4i")}
+_ORDERS = range(1, 11)  # Nth's ten lines (check 7, BF1)
+HEADS = {FIRST: ("y'",), SECOND: ("x'", "y'"), NTH: tuple(f"y{n}'" for n in _ORDERS)}
+STARTS = {
+    FIRST: ("xi", "yi"),
+    SECOND: ("xi", "yi"),
+    NTH: ("xi", *(f"y{n}i" for n in _ORDERS)),
+}
 # Each type's independent variable, then the names its equations may use
-VARIABLES = {FIRST: ("x", "y"), SECOND: ("t", "x,y"), NTH: ("x", "y1,y2,y3,y4")}
+VARIABLES = {
+    FIRST: ("x", "y"),
+    SECOND: ("t", "x,y"),
+    NTH: ("x", ",".join(f"y{n}" for n in _ORDERS)),
+}
 FUNCTIONS = ("y1", "y2", "y3")  # the Graphs tab's lines
 ARROWS, LINE, NO_FIELD = "arrows", "line", "none"
 FIELDS = {LINE: "Line", ARROWS: "Arrows", NO_FIELD: "None"}
@@ -70,9 +79,18 @@ class Editor:
     shown: list[bool] = field(default_factory=lambda: [False] * len(FUNCTIONS))
     window: tuple[float, float, float, float] = DEFAULT_WINDOW
     field: str = ARROWS
+    unit: bool = False  # Edit ▸ Unit Vectors: a phase plane's arrows all one length
     steps: int = 12
     direction: str = BOTH
     times: tuple[float, float, float] = (0.0, -7.7, 7.7)  # 2nd: t0, tmin and tmax
+
+    def lines(self) -> int:
+        """How many equation lines show: for Nth, one more than are filled."""
+        texts = self.equations[self.kind]
+        if self.kind != NTH:
+            return len(texts)
+        filled = max((at + 1 for at, text in enumerate(texts) if text.strip()), default=0)
+        return min(filled + 1, len(texts))
 
     def order(self) -> int:
         """How many equations are in use: those before the first empty one."""
@@ -106,6 +124,7 @@ class Editor:
             "shown": list(self.shown),
             "window": list(self.window),
             "field": self.field,
+            "unit": self.unit,
             "steps": self.steps,
             "direction": self.direction,
             "times": list(self.times),
@@ -140,6 +159,7 @@ class Editor:
             found.times = (times[0], times[1], times[2])
         if raw.get("field") in FIELDS:
             found.field = str(raw["field"])
+        found.unit = raw.get("unit") is True
         if raw.get("direction") in DIRECTIONS:
             found.direction = str(raw["direction"])
         steps = raw.get("steps")
@@ -254,25 +274,29 @@ def solution(
 
 _LENGTH = 0.7  # a field arrow's length, as a share of the space between them
 _HEAD = 0.3  # its head's, as a share of the arrow
+_LONGEST = 0.95  # by speed, the length of the fastest, as a share of the space
+_SHORTEST = 0.15  # and of the slowest, so that its way still shows
+_FASTEST = 0.9  # the share of the arrows no faster than the longest one is drawn for
 _BEYOND = 1.0  # how many windows past the edge a curve is still drawn
 
 
-def vectors(
+def vectors(  # noqa: PLR0913 (the field, the graph, and how its arrows look)
     direction: Callable[[float, float], Point | None],
     viewport: Viewport,
     steps: int,
     stroke: Stroke,
     *,
     heads: bool,
+    unit: bool = True,
 ) -> list[Segments]:
     """The field: `steps` arrows (or plain lines) across and as far apart down, each centred on
-    its place; none where the direction is undefined or zero."""
+    its place; none where the direction is undefined or zero. All are one length on the screen,
+    or without `unit` longer the faster the point there moves (check 7, BF1)."""
     window, width, height = viewport.window, viewport.width, viewport.height
     space = width / steps
     x_scale = width / (window.x_max - window.x_min)
     y_scale = height / (window.y_max - window.y_min)
-    half = _LENGTH * space / 2
-    points: list[Point] = []
+    found_at: list[tuple[Point, Point, float]] = []  # the place, the way on the screen, the speed
     rows = max(1, round(height / space))
     for row in range(rows):
         for column in range(steps):
@@ -284,17 +308,20 @@ def vectors(
             length = math.hypot(across, down)
             if length == 0 or not math.isfinite(length):
                 continue
-            ux, uy = across / length, down / length
-            tip = (px + ux * half, py + uy * half)
-            points += [(px - ux * half, py - uy * half), tip]
-            if heads:
-                back = 2 * half * _HEAD
-                for side in (0.5, -0.5):
-                    corner = (
-                        tip[0] - back * (ux + side * uy),
-                        tip[1] - back * (uy - side * ux),
-                    )
-                    points += [tip, corner]
+            found_at.append(((px, py), (across / length, down / length), math.hypot(*found)))
+    speeds = sorted(speed for _, _, speed in found_at)
+    fast = speeds[int(_FASTEST * (len(speeds) - 1))] if speeds else 1.0
+    points: list[Point] = []
+    for (px, py), (ux, uy), speed in found_at:
+        share = _LENGTH if unit else _LONGEST * min(max(speed / fast, _SHORTEST), 1.0)
+        half = share * space / 2
+        tip = (px + ux * half, py + uy * half)
+        points += [(px - ux * half, py - uy * half), tip]
+        if heads:
+            back = 2 * half * _HEAD
+            for side in (0.5, -0.5):
+                corner = (tip[0] - back * (ux + side * uy), tip[1] - back * (uy - side * ux))
+                points += [tip, corner]
     return [Segments(tuple(points), stroke)] if points else []
 
 

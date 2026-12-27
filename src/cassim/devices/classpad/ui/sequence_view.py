@@ -87,7 +87,8 @@ class SequenceView:
         self.editor = model.SequenceEditor()
         self.graph = model.SequenceGraph()
         self.graph_on = False  # the graph in place of the editor
-        self.cobweb: cobweb.Cobweb | None = None  # the graph is this cobweb diagram
+        self.cobweb: cobweb.Cobweb | None = None  # the graph is a cobweb diagram, this line's
+        self.cobwebs: list[cobweb.Cobweb] = []  # every ticked line's
         self.table_on = False  # the table made, under the editor
         self.table_active = False  # the table has the cursor keys (a tap on it)
         self.cursor = number_table.TableCursor()
@@ -177,6 +178,8 @@ class SequenceView:
             found.insert(5, Tool("Zoom Auto", self.zoom_auto, ft.Icons.FIT_SCREEN))
             if self.cobweb is not None:  # as EXE, for a computer or a finger
                 found.insert(0, Tool("Next step", self.next_stroke, text="Step"))
+                if len(self.cobwebs) > 1:  # as ▼
+                    found.insert(1, Tool("Next sequence", self.next_cobweb, text="▼"))
             if not self.host.device:
                 found.append(Tool("Close graph", self.close_graph, ft.Icons.CLOSE))
         return found
@@ -307,7 +310,8 @@ class SequenceView:
         size = self.host.plan.px(12) if self.host.device else 13
         if self.cobweb is not None:
             window, scales = self.graph.window, self.graph.scales
-            scene = self.cobweb.scene(window, scales, width, height, size)
+            others = [each for each in self.cobwebs if each is not self.cobweb]
+            scene = self.cobweb.scene(window, scales, width, height, size, others)
         else:
             points = self.editor.points(sigma=self.graph_sigma)
             scene = self.graph.scene(points, width, height, label_size=size)
@@ -428,6 +432,9 @@ class SequenceView:
         if action == kb.EXE and self.graph_on and self.cobweb is not None:
             self.next_stroke()
             return True
+        if action in (kb.UP, kb.DOWN) and self.graph_on and self.cobweb is not None:
+            self.next_cobweb(-1 if action == kb.UP else 1)
+            return True
         steps = {kb.UP: (-1, 0), kb.DOWN: (1, 0), kb.LEFT: (0, -1), kb.RIGHT: (0, 1)}
         if action in steps and self.table_on and self.table_active:
             down, across = steps[action]
@@ -476,6 +483,9 @@ class SequenceView:
             return True
         if name in {"Enter", "Numpad Enter"} and self.graph_on and self.cobweb is not None:
             self.next_stroke()
+            return True
+        if name in {"Arrow Up", "Arrow Down"} and self.graph_on and self.cobweb is not None:
+            self.next_cobweb(-1 if name == "Arrow Up" else 1)
             return True
         steps = {
             "Arrow Up": (-1, 0),
@@ -646,15 +656,22 @@ class SequenceView:
         self.host.refresh()
 
     def draw_cobweb(self) -> None:
-        """The cobweb diagram of the first ticked line, at its first term: each EXE draws a
-        stroke (check 6 AX8)."""
+        """The cobweb diagram of the ticked lines, the pointer at the first one's first term:
+        each EXE draws a stroke (check 6 AX8; check 7, BD1)."""
         try:
-            self.cobweb = cobweb.cobweb_of(self.editor)
+            self.cobwebs = cobweb.cobwebs_of(self.editor)
         except ValueError as error:
             self.host.shell.notice(gsolve.ERROR_TITLE, str(error))
             return
-        self.graph_on = True
+        self.graph_on, self.cobweb = True, self.cobwebs[0]
         self.host.refresh()
+
+    def next_cobweb(self, step: int = 1) -> None:
+        """▼ ▲: the pointer to another ticked line's diagram."""
+        if self.cobweb is not None:
+            at = self.cobwebs.index(self.cobweb) + step
+            self.cobweb = self.cobwebs[at % len(self.cobwebs)]
+            self.host.refresh()
 
     def next_stroke(self) -> None:
         if self.cobweb is not None:
@@ -675,7 +692,7 @@ class SequenceView:
 
     def zoom_auto(self) -> None:
         if self.cobweb is not None:
-            self.graph.fit([(1, self.cobweb.to_fit())])
+            self.graph.fit([(1, each.to_fit()) for each in self.cobwebs])
         else:
             self.graph.fit(self.editor.points(sigma=self.graph_sigma))
         self.host.refresh()

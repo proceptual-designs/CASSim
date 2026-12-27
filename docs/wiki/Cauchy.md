@@ -76,7 +76,7 @@ Open it from **Menu ▸ Sequence**. The **Sequence Editor** has two tabs.
 - **Edit ▸ Clear All** empties both tabs; **◆ ▸ Clear Sheet** empties the tab shown. The lines are kept in the document.
 - The Sequence RUN window is Main: `rSolve(aₙ₊₁=aₙ+2,a₁=1)` and `Σ(n^2+2n-1,n,2,10)` work there.
 
-- **The cobweb diagram.** The staircase button draws the first ticked line as y = f(x) with the line y = x, and a pointer on the x-axis at the first term. Each **EXE** (or the toolbar's **Step**) draws the next stroke, to the curve and then across to y = x; the pointer's coordinates are at the foot. It needs an `aₙ₊₁` formula in `aₙ` alone, such as `0.5aₙ+2`. **Zoom Auto** fits the window to the steps.
+- **The cobweb diagram.** The staircase button draws each ticked line as y = f(x) with the line y = x, and a pointer on the x-axis at the first line's first term; ▼ and ▲ (or the toolbar's **Next sequence**) move the pointer to another line. Each **EXE** (or the toolbar's **Step**) draws the next stroke, to the curve and then across to y = x; the pointer's coordinates are at the foot. It needs an `aₙ₊₁` formula in `aₙ` alone, such as `0.5aₙ+2`. **Zoom Auto** fits the window to the steps.
 - **◆ ▸ Table to List** stores the table column the cursor is in as a list, under a name you give, for Main or Statistics.
 
 Not built yet: Set Sequence and Link Trace.
@@ -141,9 +141,11 @@ Open it from **Menu ▸ DiffEq-Graph** (Differential Equation Graph). It draws s
 2. On the **IC** tab, type a start point (xi, yi). **Add condition** gives another, and a tick chooses which curves are drawn.
 3. Tap **Draw**.
 
-- **Type** chooses the kind of equation: **1st** has a slope field; **2nd** takes x' and y' and has a phase plane; **Nth** takes y1', y2' and so on, and draws curves only. A second-order equation goes in as a system: for y'' = -y, type y1' = `y2` and y2' = `-y1`.
+- **Type** chooses the kind of equation: **1st** has a slope field; **2nd** takes x' and y' and has a phase plane; **Nth** takes y1', y2' and so on, and draws curves only; each line you fill brings another, up to ten. A second-order equation goes in as a system: for y'' = -y, type y1' = `y2` and y2' = `-y1`.
 - **Graphs** draws functions over the field, such as your own solution, to compare with the curve.
 - On the graph, drag to move the window. **Analysis ▸ Modify**, then a tap, adds a start point; **Select** drags one, and its curve follows; **Trace** reads points with the arrow keys.
+- **Zoom** has Box (drag a rectangle), Zoom In and Out, Original (the window you last set in View Window), Square, Previous and Quick Initialize (the first window).
+- On a phase plane an arrow is longer where the point moves faster. **Edit ▸ Unit Vectors** makes them all one length, and **Edit ▸ Arrows** changes between arrows and plain lines.
 - **View Window** sets the window, the field (arrows, lines or none), how many arrows there are, and which way the curves run.
 - A curve stops where the solution does, such as at an asymptote. The curves are worked out numerically, so a traced value is approximate.
 

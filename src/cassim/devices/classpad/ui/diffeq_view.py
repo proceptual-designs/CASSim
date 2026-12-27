@@ -3,7 +3,9 @@
 The editor's three tabs hold the equations, the initial conditions and functions to draw over
 them (such as the exact solution); the graph is drawn under the editor. A finger pans the graph;
 with Analysis ▸ Modify a tap adds a start point, and with Select a start point can be dragged,
-its curve following. The maths is in `cassim.devices.classpad.diffeq_graph`.
+its curve following. The device changes its menus between the editor's and the graph's (check 7,
+BF4); here both are on the screen, and one set of menus has the items of both. The maths is in
+`cassim.devices.classpad.diffeq_graph`.
 """
 
 from __future__ import annotations
@@ -11,7 +13,7 @@ from __future__ import annotations
 import asyncio
 import math
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 import flet as ft
@@ -21,7 +23,7 @@ from cassim.app.scene_canvas import layer_shapes
 from cassim.core.compat.math_source import compile_many_source
 from cassim.device.wizard import Field
 from cassim.devices.classpad import diffeq_graph as model
-from cassim.devices.classpad import gsolve
+from cassim.devices.classpad import gsolve, zooms
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import statistics as stats
 from cassim.devices.classpad.graph_table import Scales, axes
@@ -29,13 +31,16 @@ from cassim.devices.classpad.menus import Choice
 from cassim.devices.classpad.ui.box_view import INVALID, BoxView
 from cassim.devices.classpad.ui.statistics_view import computer_dialog
 from cassim.graph.sampling import Viewport, automatic_tick_step, sample_function
-from cassim.graph.scene import Align, Dots, Label, Layer, Scene, Segments, Shape, Stroke
+from cassim.graph.scene import Align, Dots, Label, Layer, Polyline, Scene, Segments, Shape, Stroke
 
 if TYPE_CHECKING:
     from cassim.devices.classpad.ui.app import ClassPadApp, Tool
 
 VIEW_WINDOW = "View Window"
-PAN, SELECT, MODIFY, TRACE = "pan", "select", "modify", "trace"
+PAN, SELECT, MODIFY, TRACE, BOX = "pan", "select", "modify", "trace", "box"
+_UNIT = "unit"
+_ZOOM_FACTOR = 2.0
+_LEAST_BOX = 8.0  # px: a drag shorter than this across or down is not a box
 _NOTHING = "Type an equation on the DiffEq tab first, such as y'=0.5y."
 _REACH = 28.0  # px: how near a start point a finger must be to pick it up
 _WAIT = 0.05  # s: how often a graph wanted looks whether the engine is free
@@ -46,7 +51,7 @@ type Compiled = Callable[..., float]
 
 
 def menu_bar() -> tuple[tuple[str, tuple[Choice, ...]], ...]:
-    """The menus after ⚙ (UG pp. 118-119)."""
+    """The menus after ⚙ (UG pp. 118-119; check 7, BF4)."""
     return (
         (
             "Edit",
@@ -54,11 +59,26 @@ def menu_bar() -> tuple[tuple[str, tuple[Choice, ...]], ...]:
                 Choice("Cut", "cut"),
                 Choice("Copy", "copy"),
                 Choice("Paste", "paste"),
-                Choice("Delete", "delete_condition"),
-                Choice("Clear All", "clear_all", rule=True),
+                Choice("Delete Line", "delete_condition"),
+                Choice("Clear All", "clear_all"),
+                Choice("Arrows", model.ARROWS, rule=True),
+                Choice("Unit Vectors", _UNIT),
+                Choice("ReDraw", "redraw"),
             ),
         ),
         ("Type", tuple(Choice(label, f"type:{kind}") for kind, label in model.TYPES.items())),
+        (
+            "Zoom",
+            (
+                Choice("Box", BOX),
+                Choice("Zoom In", "zoom_in"),
+                Choice("Zoom Out", "zoom_out"),
+                Choice("Original", "original"),
+                Choice("Square", "square"),
+                Choice("Previous", "previous"),
+                Choice("Quick Initialize", "quick"),
+            ),
+        ),
         (
             "Analysis",
             (
@@ -97,6 +117,10 @@ class DiffEqView(BoxView):
         self.trace: tuple[int, int] | None = None  # the curve, and the point along it
         self.dragging: int | None = None  # the start point under the finger
         self.finger: tuple[float, float] | None = None
+        self.corner: tuple[float, float] | None = None  # Zoom ▸ Box: where the drag has got to
+        self.original = self.editor.window  # as last set in View Window
+        self.previous: tuple[float, float, float, float] | None = None  # before the last zoom
+        self.ticks: tuple[bool, bool] | None = None  # Edit's, as last drawn
         self.stack = ft.Stack()
         self.graph_box = ft.Container(
             ft.GestureDetector(
@@ -116,7 +140,7 @@ class DiffEqView(BoxView):
         """The boxes of the tab shown, in order: `eq:0`, `ic:0:1` or `fn:0`."""
         editor = self.editor
         if editor.tab == model.DIFFEQ:
-            return [f"eq:{at}" for at in range(len(model.HEADS[editor.kind]))]
+            return [f"eq:{at}" for at in range(editor.lines())]
         if editor.tab == model.GRAPHS:
             return [f"fn:{at}" for at in range(len(model.FUNCTIONS))]
         rows = len(editor.conditions[editor.kind])
@@ -154,6 +178,13 @@ class DiffEqView(BoxView):
     def _typed(self, name: str, text: str | None) -> None:
         texts, at = self._where(name)
         texts[at] = text or ""
+        shown = [each for each in self.names() if each.startswith("eq:")]
+        if name.startswith("eq:") and len(shown) != sum(e.startswith("eq:") for e in self.boxes):
+            for each in shown:  # Nth: a line filled brings another; the box typed in is kept
+                if each not in self.boxes:
+                    self.boxes[each] = self.box(each, "")
+            self.boxes = {each: self.boxes[each] for each in shown}
+            self.host.refresh()
         self.host.lesson_moved()
 
     # ---- drawing ------------------------------------------------------------------------------
@@ -212,7 +243,7 @@ class DiffEqView(BoxView):
         rows: list[ft.Control] = [tabs]
         if editor.tab == model.DIFFEQ:
             rows.append(words(model.TYPES[editor.kind]))
-            for at, head in enumerate(model.HEADS[editor.kind]):
+            for at, head in enumerate(model.HEADS[editor.kind][: editor.lines()]):
                 rows.append(ft.Row([words(f"{head}="), self.boxes[f"eq:{at}"]], spacing=4))
         elif editor.tab == model.IC:
             rows += self._condition_rows(words)
@@ -224,9 +255,25 @@ class DiffEqView(BoxView):
                 )
                 rows.append(ft.Row([tick, words(f"{name}="), self.boxes[f"fn:{at}"]], spacing=4))
         self.body.controls = rows
+        self._draw_ticks()
         self.graph_box.visible = self.drawn is not None
         if self.drawn is not None:
             self._draw_graph(self.drawn)
+
+    def _draw_ticks(self) -> None:
+        """Edit's Arrows and Unit Vectors with their ticks, built again when one changes."""
+        ticks = (self.editor.field == model.ARROWS, self.editor.unit)
+        if ticks == self.ticks:
+            return
+        self.ticks = ticks
+        marked = dict(zip((model.ARROWS, _UNIT), ticks, strict=True))
+        choices = tuple(
+            replace(choice, label=f"{'☑' if marked[choice.action] else '☐'} {choice.label}")
+            if choice.action in marked
+            else choice
+            for choice in dict(self.bar)["Edit"]
+        )
+        self.menus[0].controls = self.host.menu_choices(choices, self.menu)
 
     def _condition_rows(self, words: Callable[[str], ft.Text]) -> list[ft.Control]:
         editor = self.editor
@@ -277,6 +324,7 @@ class DiffEqView(BoxView):
                 editor.steps,
                 Stroke("curve3", 1),
                 heads=editor.field == model.ARROWS,
+                unit=editor.unit or drawn.kind == model.FIRST,
             )
         for at, function in drawn.functions:
             shapes += sample_function(function, viewport, stroke=Stroke(f"curve{at + 1}", 1.5))
@@ -287,6 +335,10 @@ class DiffEqView(BoxView):
             shapes.append(Dots(starts, "curve4", 5))
         if self.trace is not None:
             shapes += self._pointer(drawn, viewport, size)
+        if self.finger is not None and self.corner is not None:
+            (x0, y0), (x1, y1) = self.finger, self.corner
+            box = ((x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0))
+            shapes.append(Polyline(box, Stroke("ink", 1)))
         ticks = Scales(
             automatic_tick_step(window.x_min, window.x_max),
             automatic_tick_step(window.y_min, window.y_max),
@@ -467,6 +519,10 @@ class DiffEqView(BoxView):
     def drag(self, x: float, y: float) -> None:
         if self.drawn is None or self.finger is None:
             return
+        if self.mode == BOX:
+            self.corner = (x, y)
+            self.host.refresh()
+            return
         if self.dragging is not None:
             row, start = self.drawn.starts[self.dragging]
             place = self._at((x, y))
@@ -490,7 +546,16 @@ class DiffEqView(BoxView):
         self.drag_end()
 
     def drag_end(self) -> None:
-        """A start point let go: its condition's boxes take the place."""
+        """A start point let go: its condition's boxes take the place. Or a box drawn: the
+        window is what was in it."""
+        if self.finger is not None and self.corner is not None:
+            finger, corner = self.finger, self.corner
+            self.finger = self.corner = None
+            self.mode = PAN
+            if min(abs(a - b) for a, b in zip(finger, corner, strict=True)) >= _LEAST_BOX:
+                (x0, y0), (x1, y1) = self._at(finger), self._at(corner)
+                self._zoom_to((min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)))
+            self.host.refresh()
         if self.drawn is not None and self.dragging is not None:
             row, start = self.drawn.starts[self.dragging]
             values = self.editor.conditions[self.drawn.kind][row].values
@@ -618,11 +683,49 @@ class DiffEqView(BoxView):
             self._delete()
         elif action == TRACE:
             self._start_trace()
-        elif action in {PAN, SELECT, MODIFY}:
+        elif action in {PAN, SELECT, MODIFY, BOX}:
             self.mode, self.trace = action, None
+        elif action == model.ARROWS:  # off, plain lines
+            arrows = editor.field == model.ARROWS
+            editor.field = model.LINE if arrows else model.ARROWS
+        elif action == _UNIT:
+            editor.unit = not editor.unit
+        elif action == "redraw":
+            self.draw_graph()
+        elif action in {"zoom_in", "zoom_out", "original", "square", "previous", "quick"}:
+            self.zoom(action)
         else:
             self.edit(action)
         self.host.refresh()
+
+    def zoom(self, action: str) -> None:
+        """An item of Zoom: In and Out by 2 about the middle; Original, the window last set in
+        View Window; Square keeps x; Previous, the window before the last zoom; Quick
+        Initialize, the one there was at first."""
+        window = model.window_of(self.editor)
+        if action == "original":
+            found = self.original
+        elif action == "quick":
+            found = model.DEFAULT_WINDOW
+        elif action == "previous":
+            found = self.previous
+        elif action == "square":
+            width, height = self._size()
+            middle = (window.y_min + window.y_max) / 2
+            half = (window.x_max - window.x_min) / 2 * height / width
+            found = (window.x_min, window.x_max, middle - half, middle + half)
+        else:
+            to = zooms.by_factor(window, _ZOOM_FACTOR, _ZOOM_FACTOR, zoom_in=action == "zoom_in")
+            found = (to.x_min, to.x_max, to.y_min, to.y_max)
+        if found is not None:
+            self._zoom_to(found)
+
+    def _zoom_to(self, window: tuple[float, float, float, float]) -> None:
+        if model.window_error(*window):
+            return
+        self.previous, self.editor.window = self.editor.window, window
+        if self.drawn is not None:
+            self._follow(self.drawn)
 
     def _delete(self) -> None:
         """Edit ▸ Delete: the condition the cursor is in, or the box's text."""
@@ -687,6 +790,7 @@ class DiffEqView(BoxView):
 
             def use() -> None:
                 editor.window, editor.steps, editor.times = window, int(steps), times
+                self.original = window
                 editor.field, editor.direction = values["field"], values["direction"]
                 if self.drawn is not None:
                     self._follow(self.drawn)
@@ -707,7 +811,8 @@ class DiffEqView(BoxView):
 
     async def load(self, raw: object) -> None:
         self.editor = model.Editor.from_dict(raw)
-        self.drawn = self.trace = None
+        self.drawn = self.trace = self.previous = None
+        self.original = self.editor.window
         self.mode = PAN
         self._make_boxes()
         self.host.refresh()

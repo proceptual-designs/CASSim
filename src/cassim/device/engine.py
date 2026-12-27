@@ -665,7 +665,7 @@ def reopen_op(line: str, *, approximate: bool, kept: Kept | None) -> EvalOp:
 # or θ (r=)
 GRAPH_VARIABLES = frozenset({"x", "y", "t", "θ", "n"})  # n: a ClassPad sequence's
 # A relation's y, or a sequence's terms: up to seven names after the first variable
-_SECONDS = re.compile(r"[A-Za-z]\w{0,15}(?:,[A-Za-z]\w{0,15}){0,6}")
+_SECONDS = re.compile(r"[A-Za-z]\w{0,15}(?:,[A-Za-z]\w{0,15}){0,9}")
 
 
 def graph_compile_op(
