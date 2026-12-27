@@ -38,7 +38,7 @@ This page lists Noether's keys: the computer keyboard first, then the on-screen 
 | Shift+Home, Shift+End | Select to the start, end of the entry |
 | Ctrl+Space | Insert an underscore |
 | Ctrl+= | Insert ≠ |
-| Caps Lock | Capital letters |
+| Caps Lock | Capital letters, also when it was on before CASSim opened |
 
 CASSim takes its own shortcuts before the browser can use them, for example Ctrl+O, Ctrl+S,
 Ctrl+L, Ctrl+G, Ctrl+R, Alt+Left, Alt+Right, F1 and Shift+F10. The Mac Command key is treated as

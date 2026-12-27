@@ -151,6 +151,7 @@ class Bridge:
         # `cassim.app.fold`
         self.segments: tuple[tuple[float, float, float, float], ...] = ()
         self.posture = ""
+        self.caps_lock: bool | None = None  # the computer's, once there has been a key or tap
         self.offline_state = "checking"
         self.offline_message = "Checking offline availability..."
         self.offline_retry = False
@@ -214,6 +215,8 @@ class Bridge:
             if self.offline_state == "update_failed":
                 self.update_fetching = False
             self._changed()
+        elif op == "caps":
+            self.caps_lock = bool(event.data.on)
         elif op == "activated":
             self.on_activated()
 

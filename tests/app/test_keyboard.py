@@ -3,14 +3,14 @@
 import asyncio
 from collections.abc import Callable
 from types import SimpleNamespace
-from typing import cast
+from typing import Any, cast
 
 import flet as ft
 import pytest
 from tests.devices.nspire.test_splitter_drag import handheld_app
 
 from cassim.app.appearance import Appearance
-from cassim.app.keyboard import key_name, repeat_interval
+from cassim.app.keyboard import in_case, key_name, repeat_interval
 from cassim.devices.nspire.pages.calculator import calculator_on
 from cassim.devices.nspire.ui import app as app_module
 
@@ -245,3 +245,56 @@ def test_a_held_arrow_does_not_pile_up_while_the_engine_works(
     assert len(app.typeahead) == 1
     press(0.3)  # a second tap is kept
     assert len(app.typeahead) == 2
+
+
+def test_caps_lock_swaps_the_case_of_a_typed_letter_only() -> None:
+    assert in_case("a", caps=True) == "A"
+    assert in_case("A", caps=True) == "a"  # Shift with the lock on
+    assert in_case("a", caps=False) == "a"
+    for name in ("ctrl+z", "Enter", "^", "2", None):
+        assert in_case(name, caps=True) == name
+
+
+def _caps_app(monkeypatch: pytest.MonkeyPatch) -> tuple[Any, SimpleNamespace, Callable[..., None]]:
+    """The Nspire app, the page's bridge, and a key: what the page says of the lock, then it."""
+    app, page = handheld_app()
+    bridge = SimpleNamespace(caps_lock=None, touch=False)
+    monkeypatch.setattr(app, "refresh", lambda: None)
+    monkeypatch.setattr(type(app.shell), "caps_lock", property(lambda _: bridge.caps_lock))
+
+    def press(key: str, *, lock: bool | None) -> None:
+        bridge.caps_lock = lock
+        event = ft.KeyboardEvent(
+            "keyboard_event", cast("ft.Page", page), key, False, False, False, False
+        )
+        asyncio.run(app.on_key(event))
+
+    return app, bridge, press
+
+
+def test_a_caps_lock_that_was_on_before_the_app_opened_counts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """FR-CALC-004, decision 0024: the page says whether the lock is on."""
+    app, _, press = _caps_app(monkeypatch)
+    calculator = calculator_on(app.state.document.current)
+    press("A", lock=True)
+    assert app.state.caps
+    press("Caps Lock", lock=False)  # the page has said it is off: not turned over again
+    assert not app.state.caps
+    press("B", lock=False)
+    press("C", lock=True)  # turned on in another window
+    app.state.press_keypad("ctrl")
+    app.state.press_keypad("shift")  # the keypad's own lock stands until the computer's changes
+    press("D", lock=True)
+    assert calculator.editor.linear() == "AbCd"
+
+
+def test_without_a_page_to_ask_the_caps_lock_key_is_followed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app, _, press = _caps_app(monkeypatch)
+    press("Caps Lock", lock=None)
+    assert app.state.caps
+    press("Caps Lock", lock=None)
+    assert not app.state.caps

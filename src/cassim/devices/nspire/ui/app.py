@@ -34,6 +34,7 @@ from cassim.app.fit import Fitted, fits, reported
 from cassim.app.keyboard import (
     ARROW_KEYS,
     REPEAT_DELAY,
+    in_case,
     key_name,
     repeat_interval,
 )
@@ -64,7 +65,7 @@ from cassim.devices.nspire.pages.notes import Notes, Words
 from cassim.devices.nspire.pages.written import WrittenPage
 from cassim.devices.nspire.program_keys import computer_text, keypad_text, typed_text
 from cassim.devices.nspire.runner import Runner, Status
-from cassim.devices.nspire.ui import tutorials
+from cassim.devices.nspire.ui import soft_keys, tutorials
 from cassim.devices.nspire.ui.keypad import STICK_KEY, Keypad
 from cassim.devices.nspire.ui.layout import (
     COMPUTER_COLUMN_PADDING,
@@ -96,7 +97,7 @@ from cassim.devices.nspire.ui.layout import (
     tablet_width_for,
 )
 from cassim.devices.nspire.ui.sidebar import Sidebar
-from cassim.devices.nspire.ui.soft_keys import SENTINEL, TYPING_ACTIONS, keys_for
+from cassim.devices.nspire.ui.soft_keys import TYPING_ACTIONS
 from cassim.devices.nspire.ui.state import (
     COMPUTER_MAX_SIDEBAR,
     COMPUTER_MIN_SIDEBAR,
@@ -168,7 +169,6 @@ def _sink_text(key: Binding) -> str:
     return typed_text(key.arg) if key.action == "insert" else _SINK_TEXTS.get(key.action, "")
 
 
-_SINK_KEYS = frozenset({"insert", "backspace", "enter", "delete_word_left", "delete_word_right"})
 # Keys the Program Editor's text box takes itself while it has the focus: typing, moving, selecting
 # and its own undo. Others (pages, menus, documents) are still the app's.
 _NOTE_KEYS = frozenset(
@@ -316,14 +316,8 @@ class App:
         self.typeahead: deque[Binding | str] = deque()
         # Computer view on a phone or tablet: a hidden text box in the toolbar row takes the
         # focus when typing is expected, so the on-screen keyboard opens (see soft_keys)
-        self.sink = ft.TextField(
-            value=SENTINEL,
-            autocorrect=False,
-            enable_suggestions=False,
-            on_change=self.on_sink,
-            on_submit=self.on_sink_submit,
-            on_focus=lambda _: setattr(self, "sink_focused", True),
-            on_blur=lambda _: setattr(self, "sink_focused", False),
+        self.typing, self.sink = soft_keys.box(
+            self.on_sink, lambda has: setattr(self, "sink_focused", has)
         )
         self.sink_focused = False
         # Not quite invisible: Flutter leaves a control with no opacity at all out of the
@@ -1113,8 +1107,17 @@ class App:
         if self.arrow_event is e:
             self.page.run_task(self.repeat_arrow, e)
 
+    def _caps_key(self, binding: Binding) -> bool:
+        """Whether this was the Caps Lock key and the page has said which way it went, so the
+        app is not to turn the lock over itself: only CAPS in the title bar changes."""
+        if binding.action != "caps" or self.shell.caps_lock is None:
+            return False
+        self.refresh()
+        return True
+
     async def _handle_key(self, e: ft.KeyboardEvent) -> None:
         state = self.state
+        state.caps_heard(self.shell.caps_lock)
         if self.typing_dialog is not None and self.typing_dialog.open:
             return  # keys typed into a dialog's boxes are not calculator keys
         form = state.screen_form
@@ -1122,11 +1125,12 @@ class App:
             return  # the on-screen dialog's box is a text field for now: it has the keys
         self.shift = e.shift
         binding = state.binding_for(e.key, shift=e.shift, ctrl=e.ctrl, alt=e.alt, meta=e.meta)
-        if binding is None:
+        if binding is None or self._caps_key(binding):
             return
         if binding.action == "escape":
             state.clear_pending()
-        if self.sink_focused and self.soft_keyboard and binding.action in _SINK_KEYS:
+        in_sink = self.sink_focused and self.soft_keyboard
+        if in_sink and soft_keys.takes(self.sink, self.typing, binding.action):
             return  # typed into the hidden box: on_sink turns it into keys
         notes = state.notes
         covered = state.covered  # a dialog or a menu over the page has the keys
@@ -1148,6 +1152,7 @@ class App:
         """Ctrl+C stops a program, and one that reads keys has the others. Otherwise Esc cancels
         the run and what was typed after it, and other keys wait."""
         name = key_name(e.key, shift=e.shift, ctrl=e.ctrl, alt=e.alt, meta=e.meta)
+        name = in_case(name, caps=self.state.caps)
         text = computer_text(name or "")
         live = self.live is not None
         escape = binding.action == "escape"
@@ -1187,10 +1192,9 @@ class App:
     def soft_keyboard(self) -> bool:
         return self.state.mode is Mode.COMPUTER and self.shell.offers.touch
 
-    def on_sink(self, _: object = None) -> None:
+    def on_sink(self, event: ft.Event[ft.TextField] | None = None) -> None:
         """Keys typed on the on-screen keyboard reach the calculator."""
-        keys = keys_for(self.sink.value or "")
-        self.sink.value = SENTINEL
+        keys = soft_keys.heard(self.sink, self.typing, event)
         if self.busy:
             for key in keys:
                 if not self.tell_program(_sink_text(key)):
@@ -1210,16 +1214,6 @@ class App:
             else:
                 self.state.run(key)
         self.refresh()
-
-    def on_sink_submit(self, _: object = None) -> None:
-        self.on_sink()
-        if self.busy:
-            if not self.tell_program("enter"):
-                self.keep(Binding("enter"))  # after the characters it follows
-        else:
-            self.state.run(Binding("enter"))
-            self.refresh()
-        self.page.run_task(self.sink.focus)  # Enter would otherwise close the keyboard
 
     def offer_keyboard(self, action: str) -> None:
         """After a tap where typing goes, open the on-screen keyboard."""

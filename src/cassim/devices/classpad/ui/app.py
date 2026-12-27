@@ -67,7 +67,7 @@ from cassim.app.cassim_menu import (
     fill_cassim_menu,
 )
 from cassim.app.fit import Fitted, fits
-from cassim.app.keyboard import key_name
+from cassim.app.keyboard import in_case, key_name
 from cassim.app.math_canvas import MathLine, draw
 from cassim.app.orientation import SettingField, cassim_settings_dialog
 from cassim.app.press import pressable
@@ -4082,6 +4082,11 @@ class ClassPadApp:
                 text = text[: len(text) - key.back] + MARK + text[len(text) - key.back :]
             self.form_key(Binding("insert", text))
 
+    def _typed_name(self, key: str, event: ft.KeyboardEvent) -> str | None:
+        """The name of a computer's key, its letters in the case typed (`A` is not `a` here)."""
+        name = key_name(key, shift=event.shift, ctrl=event.ctrl, alt=event.alt, meta=event.meta)
+        return in_case(name, caps=bool(self.shell.caps_lock))
+
     def _form_computer_key(self, event: ft.KeyboardEvent) -> None:
         """A computer's key for the dialog on the screen (SDD-15 section 9.6): Tab and
         shift+Tab go round it, Enter is OK, Esc is Cancel, and a character types."""
@@ -4091,7 +4096,7 @@ class ClassPadApp:
         key = event.key
         if key.startswith("Numpad ") and key[7:].isdigit():
             key = key[7:]
-        name = key_name(key, shift=event.shift, ctrl=event.ctrl, alt=event.alt, meta=event.meta)
+        name = self._typed_name(key, event)
         if name is None:
             return
         if name in _FORM_COMPUTER_KEYS:
@@ -5019,7 +5024,7 @@ class ClassPadApp:
         key = event.key
         if key.startswith("Numpad ") and key[7:].isdigit():
             key = key[7:]  # the numeric keypad's digits have no name of their own
-        name = key_name(key, shift=event.shift, ctrl=event.ctrl, alt=event.alt, meta=event.meta)
+        name = self._typed_name(key, event)
         if name == "ctrl+z" and event.shift:
             name = "ctrl+y"  # `key_name` drops Shift from a command letter: this one is redo
         entry = self.line2d

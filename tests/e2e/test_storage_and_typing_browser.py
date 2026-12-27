@@ -62,4 +62,15 @@ def test_typing_after_a_tap_with_the_accessibility_tree_on(
     app.page.keyboard.type("7*6", delay=60)
     app.page.keyboard.press("Enter")
     app.wait(lambda: app.results[-1:] == ["42"], "the answer to what was typed", 30)
+    # Faster than anyone types: each key comes before the box can have been started again
+    app.page.keyboard.type("123456789+1", delay=5)
+    app.page.keyboard.press("Backspace")
+    app.page.keyboard.type("2", delay=5)
+    app.page.keyboard.press("Enter")
+    app.wait(lambda: app.results[-1:] == ["123456791"], "fast typing", 30)
+    app.page.keyboard.type("1/4", delay=5)
+    app.page.keyboard.press("Control+Enter")  # the app's: the box does not report it as well
+    app.wait(lambda: app.results[-1:] == ["0.25"], "the approximate answer", 30)
+    app.page.wait_for_timeout(500)
+    assert len(app.results) == 3
     context.close()
