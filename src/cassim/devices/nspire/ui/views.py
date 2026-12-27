@@ -21,6 +21,7 @@ from cassim.app.code_text import CODE_FONT, CODE_FONT_FILE, CODE_FONT_SOURCE
 from cassim.app.math_canvas import PAD, MathLine, draw
 from cassim.app.orientation import SettingField
 from cassim.app.press import pressable
+from cassim.app.screen_form import choice_style
 from cassim.app.theme import DARK, Theme
 from cassim.app.warning import warning_mark
 from cassim.core.results import latex_for_markdown
@@ -2124,9 +2125,15 @@ def field_box(
             label=field.label,
             value=field.default,
             options=[
-                ft.DropdownOption(key=value, text=text, disabled=value in field.greyed)
+                ft.DropdownOption(
+                    key=value,
+                    text=text,
+                    disabled=value in field.greyed,
+                    style=ft.ButtonStyle(text_style=choice_style(text)),
+                )
                 for value, text in field.choices
             ],
+            text_style=choice_style(*(text for _, text in field.choices)),
             width=280,
         )
     return ft.TextField(

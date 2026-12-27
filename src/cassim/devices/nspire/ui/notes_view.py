@@ -24,14 +24,14 @@ from cassim.app.theme import Theme
 from cassim.device import math_layout as ml
 from cassim.device import text_flow as tf
 from cassim.device.keys import Action, Binding
-from cassim.device.typing_box import TypingBox
+from cassim.device.typing_box import Reset, TypingBox
 from cassim.devices.nspire.pages.notes import Notes, Words
 
 TEXT = 14.0  # the size of the text, before the page's scale
 CLICKS = 0.4  # seconds within which a second click at the same place is a double click
 _TYPED = frozenset({"insert", "backspace", "enter"})  # keys the hidden box reports
 # The page does these, and the hidden box does something else with the same key
-_DEAF = frozenset({"paste", "cut", "undo", "redo", "delete_word_left", "delete_word_right"})
+_DONE = frozenset({"paste", "cut", "undo", "redo", "delete_word_left", "delete_word_right"})
 
 
 @ft.control(isolated=True)
@@ -135,11 +135,11 @@ class NotesView:
         cursor may have moved, so it starts again."""
         if action in _TYPED:
             return True
-        self._reset(deaf=action in _DEAF)
+        self._reset("done" if action in _DONE else "moved")
         return False
 
-    def _reset(self, *, deaf: bool = False) -> None:
-        self.sink.value = value = self.typing.reset(deaf=deaf)
+    def _reset(self, why: Reset = "room") -> None:
+        self.sink.value = value = self.typing.reset(why)
         self.sink.selection = ft.TextSelection(base_offset=len(value), extent_offset=len(value))
 
     def take_keyboard(self) -> None:

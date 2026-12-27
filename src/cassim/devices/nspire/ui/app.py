@@ -60,7 +60,7 @@ from cassim.devices.nspire.pages.calculator import (
     Pending,
     calculator_of,
 )
-from cassim.devices.nspire.pages.notes import ARROW, Notes, Words
+from cassim.devices.nspire.pages.notes import Notes, Words
 from cassim.devices.nspire.pages.written import WrittenPage
 from cassim.devices.nspire.program_keys import computer_text, keypad_text, typed_text
 from cassim.devices.nspire.runner import Runner, Status
@@ -728,12 +728,13 @@ class App:
         notes = self.state.notes
         if not isinstance(notes, Notes):
             return
-        shown = "".join(
-            repr(block.text)
-            if isinstance(block, Words)
-            else f"[{block.line}{f' {ARROW} {block.output}' if block.output else ''}]"
-            for block in notes.blocks
-        )
+        shown = ""
+        for block in notes.blocks:
+            if isinstance(block, Words):
+                shown += repr(block.text)
+                continue
+            answer = f" {block.attributes.symbol} {block.output}" if block.output else ""
+            shown += f"[{block.line}{answer}]"
         line = f"{notes.current}:{notes.place.pos} {shown}"
         if line != self.notes_line:
             self.notes_line = line
@@ -1236,6 +1237,11 @@ class App:
         self.refresh()
 
     def act(self, action: Action, arg: str = "") -> None:
+        if action == "box_focus" and self.state.notes is not None and self.state.covered:
+            # A press on the dialog over the page took the keyboard from its text box. Drawn again
+            # now, the dialog would have a new button under the finger, and the press would be lost
+            self.state.notes.focus(arg)
+            return
         # A Notes box's reports only record what the box already shows: dropping them while the
         # engine works would lose typing when an answer comes back and the boxes are redrawn.
         if self.busy and action not in _NOTE_REPORTS:

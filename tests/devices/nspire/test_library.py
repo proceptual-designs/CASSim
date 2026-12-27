@@ -286,6 +286,23 @@ def test_choosing_a_new_documents_first_page_leaves_it_saved() -> None:
     assert not app.state.doc_title.startswith("*")
 
 
+def test_a_dialog_is_not_drawn_again_as_a_press_on_it_takes_the_keyboard(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The first press on Math box attributes was lost (found in Chromium, 2026-12-27)."""
+    app, _, _ = library_app()
+    app.state.run_action("add_page", "notes")
+    notes = app.state.notes
+    assert notes is not None
+    app.act("box_focus", "1")
+    app.state.run_action("open_menu", "menu")
+    drawn: list[bool] = []
+    monkeypatch.setattr(app, "refresh", lambda: drawn.append(True))
+    app.act("box_focus", "0")
+    assert not notes.focused  # so the page takes the keyboard back when the dialog closes
+    assert not drawn
+
+
 def test_typing_on_a_written_page_is_kept_while_the_engine_works() -> None:
     """Review 2026-12-01: typing in a Notes box while an answer is on its way is kept."""
     app, _, _ = library_app()

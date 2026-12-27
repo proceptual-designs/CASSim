@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import Literal
 
 from cassim.device.keys import Binding
 
@@ -24,6 +25,9 @@ FILL = GAP * 40  # as many Backspaces as could be held down before a reset
 # Before them, which reset a report comes after, as in `-12`
 MARKED = re.compile(rf"-(\d+)(?={GAP})")
 LONGEST = 2000  # characters held before the box is reset anyway
+# Why a box is reset: for `room`, or its cursor's place; a key that `moved` the page's cursor or
+# selected; or one the page has `done` that changes the box as well (a paste, Ctrl+Backspace)
+type Reset = Literal["room", "moved", "done"]
 
 
 @dataclass(frozen=True)
@@ -38,9 +42,9 @@ class _Held:
 class TypingBox:
     def __init__(self) -> None:
         self._now = _Held()
-        # what it held at each reset it may not have had yet, oldest first, by its mark; and
-        # whether a change from before that reset is not typing (a paste the page did)
-        self._old: dict[int, tuple[_Held, bool]] = {}
+        # what it held at each reset it may not have had yet, oldest first, by its mark; and why
+        # it was reset
+        self._old: dict[int, tuple[_Held, Reset]] = {}
         self._late = False
 
     @property
@@ -48,10 +52,9 @@ class TypingBox:
         """What the box holds, as far as is known here."""
         return f"{self._now.front}-{self._now.mark}{self._now.body}"
 
-    def reset(self, *, deaf: bool = False) -> str:
-        """What the box is to hold now. With `deaf`, a report from before then is not typing: the
-        page has done what the key did to the box."""
-        self._old[self._now.mark] = (self._now, deaf)
+    def reset(self, why: Reset = "room") -> str:
+        """What the box is to hold now, and `why`, for the reports still to come from before it."""
+        self._old[self._now.mark] = (self._now, why)
         turn = self._now.mark + 1
         # one longer every other time, so that its cursor's new place is never the last one, and
         # is always sent
@@ -73,29 +76,34 @@ class TypingBox:
     def changed(self, value: str) -> list[Binding]:
         """The keys that made the box hold `value`."""
         found = MARKED.search(value)
-        if found is None:  # everything in it was taken: a deletion, or a selection typed over
-            held = _Held(self._now.mark, value.removeprefix(f"-{self._now.mark}"))
+        if found is None:  # everything in it was taken: a selection of it all, typed over
+            mark = max(self._old, default=self._now.mark)
+            held = _Held(mark, value.removeprefix(f"-{mark}"))
         else:
             held = _Held(int(found[1]), value[found.end() :], value[: found.start()])
-        self._late = late = held.mark != self._now.mark
-        deaf = False
-        if late:
-            if held.mark not in self._old:  # none that is waited for
-                return []
-            before, deaf = self._old[held.mark]
-            self._old[held.mark] = (held, deaf)
-        else:
+        self._late = held.mark != self._now.mark
+        why: Reset = "room"
+        if not self._late:
             before, self._now = self._now, held
+        elif held.mark in self._old:
+            before, why = self._old[held.mark]
+            # the key's own change is one report: what comes after it was typed
+            self._old[held.mark] = (held, "moved" if why == "done" else why)
+        else:  # none that is waited for
+            return []
         for mark in list(self._old):  # the box has had every reset before this one
             if mark == held.mark:
                 break
             del self._old[mark]
         taken, typed = _difference(before.body, held.body)
         ahead, front = _difference(before.front, held.front)
-        if deaf:
+        if why == "done":
             return []
-        if late and not typed:
-            taken = 0  # a key such as Ctrl+Backspace, which the page did itself
+        if why == "moved":
+            # The box moved or selected too. What it took is one Backspace, or its selection
+            # typed over, as the page does with its own
+            taken = 0 if typed or front else min(taken + ahead, 1)
+            ahead = 0
         return [*_keys(taken, typed), *_keys(ahead, front)]
 
 

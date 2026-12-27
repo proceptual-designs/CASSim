@@ -53,12 +53,13 @@ def test_what_the_page_did_itself_is_not_done_again() -> None:
     box = TypingBox()
     old = box.value + "one two"
     box.changed(old)
-    box.reset(deaf=True)
+    box.reset("done")
     assert box.changed(old + "pasted") == []  # Ctrl+V: the page has pasted
+    assert _said(box.changed(old + "pasted!")) == "!"  # typed before the box was reset
     box = TypingBox()
     old = box.value + "one two"
     box.changed(old)
-    box.reset()
+    box.reset("done")
     assert box.changed(old[:-3]) == []  # Ctrl+Backspace: the page has taken the word
 
 
@@ -104,3 +105,33 @@ def test_typing_far_ahead_of_the_page() -> None:
         assert _said(box.changed(start + "x" * count)) == "x"
         box.reset()
     assert _said(box.changed(box.value + "-5")) == "-5"
+
+
+def test_a_key_straight_after_a_move_counts() -> None:
+    """A busy computer: the box has not had its reset yet (a Backspace was lost, 2026-12-27)."""
+    box = TypingBox()
+    old = box.value + "ok"
+    box.changed(old)
+    box.reset("moved")
+    box.reset("moved")
+    assert _said(box.changed(old[:-1])) == "<"
+    assert _said(box.changed(old[:-1] + "n")) == "n"
+
+
+def test_typing_over_a_selection_leaves_the_taking_to_the_page() -> None:
+    box = TypingBox()
+    old = box.value + "one two"
+    box.changed(old)
+    box.reset("moved")  # Shift+Left, three times
+    assert _said(box.changed(old[:-3] + "x")) == "x"
+    box = TypingBox()
+    old = box.value + "one two"
+    box.changed(old)
+    box.reset("moved")
+    assert _said(box.changed(old[:-3])) == "<"
+    box = TypingBox()
+    box.changed(box.value + "one two")
+    box.reset("moved")  # Ctrl+A
+    assert _said(box.changed("x")) == "x"
+    assert _said(box.changed("xy")) == "y"
+    assert _said(box.changed(box.value + "z")) == "z"

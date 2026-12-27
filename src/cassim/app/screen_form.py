@@ -64,6 +64,14 @@ GLYPH = 0.55  # a character's width, as a share of its text size (for wrapping l
 BORDER = 1  # the dialog's edge, in window pixels (not scaled)
 
 
+def choice_style(*labels: str) -> ft.TextStyle | None:
+    """For a choice that is a sign (≡, ⇒): left to Flutter, it asks for a font the site does not
+    ship. Words keep the app's font, which a style with these would change."""
+    if all(label.isascii() for label in labels):
+        return None
+    return ft.TextStyle(font_family_fallback=[*MARK_FONTS, "Math", "CASSim Math"])
+
+
 @dataclass
 class FormScroll:
     """Where a dialog's rows are scrolled to, in window pixels, kept by the device between
@@ -584,6 +592,7 @@ def _box(
                     no_wrap=True,
                     overflow=ft.TextOverflow.ELLIPSIS,
                     expand=True,
+                    style=choice_style(form.choice_label(box)),
                 ),
                 ft.Text(
                     ("▼" if look.plain else "▴")
@@ -662,7 +671,11 @@ def _options(
         colour = theme.menu_disabled if greyed else theme.screen_text
         row = ft.Container(
             ft.Text(
-                label, size=px(VALUE), color=theme.accent_text if chosen else colour, no_wrap=True
+                label,
+                size=px(VALUE),
+                color=theme.accent_text if chosen else colour,
+                no_wrap=True,
+                style=choice_style(label),
             ),
             bgcolor=theme.accent if chosen else theme.screen,
             padding=ft.Padding.symmetric(horizontal=px(4)),

@@ -29,13 +29,24 @@ class NotesPage(AppPage):
     def shows(self, wanted: str) -> None:
         self.wait(lambda: self.notes == wanted, wanted, seconds=20)
 
+    def has_keyboard(self) -> None:
+        """Wait until the hidden box has the keyboard. Playwright types `(` or `D` without Shift,
+        which only a text box takes as it is."""
+        inner = """() => { let at = document.activeElement;
+            while (at && at.shadowRoot) at = at.shadowRoot.activeElement;
+            return !!at && ["TEXTAREA", "INPUT"].includes(at.tagName); }"""
+        self.wait(lambda: bool(self.page.evaluate(inner)), "the hidden box", seconds=20)
+
     def type(self, text: str) -> None:
         self.page.keyboard.type(text, delay=20)  # characters, faster than anyone types
 
 
 def test_a_page_typed_on_a_computers_keyboard(browser: Browser, site: tuple[Path, str]) -> None:
     app = NotesPage(browser.new_page(viewport={"width": 1100, "height": 700}), site[1])
-    app.type("Don't stop, café. ")
+    app.page.keyboard.press("Shift+D")  # at once: before the hidden box has the keyboard, or after
+    app.page.keyboard.type("on't", delay=20)
+    app.has_keyboard()
+    app.type(" stop, café. ")
     shown = "Don't stop, café. "
     app.shows(f"0:18 {shown!r}")
     app.press("ctrl+m")
@@ -63,6 +74,7 @@ def test_a_page_typed_on_a_computers_keyboard(browser: Browser, site: tuple[Path
 
 def test_typing_while_answers_come_loses_nothing(browser: Browser, site: tuple[Path, str]) -> None:
     app = NotesPage(browser.new_page(viewport={"width": 1100, "height": 700}), site[1], "handheld")
+    app.has_keyboard()
     app.press("ctrl+m")
     lines = ["expand((x+y)*(x-y))", "12345678*87654321", "factor(2*x+4*x*y)", "1/2+1/3"] * 2
     for line in lines:
@@ -86,3 +98,33 @@ def test_a_phones_keyboard_types_after_a_tap(browser: Browser, site: tuple[Path,
         app.page.wait_for_timeout(100)
     app.shows("0:13 'The answer is'")
     context.close()
+
+
+def test_the_first_press_on_a_dialog_over_the_page(
+    browser: Browser, site: tuple[Path, str]
+) -> None:
+    """It takes the keyboard from the page's hidden box, and must still count. The list's signs are
+    drawn with fonts the site ships (conftest's check)."""
+    app = NotesPage(browser.new_page(viewport={"width": 1100, "height": 700}), site[1], "handheld")
+    app.has_keyboard()
+    app.type("2 ")
+    app.press("ctrl+m")
+    app.type("2*3")
+    app.press("Enter")
+    app.press("Escape")
+    app.shows("2:0 '2 '[2*3 ▶ 6]''")
+    app.press("Left")
+    app.press("Left")
+    app.shows("1:0 '2 '[2*3 ▶ 6]''")  # the start of the answer
+    app.page.mouse.click(438, 62, button="right")  # on the maths
+    app.page.wait_for_timeout(1000)
+    app.page.keyboard.press("8")  # Math box attributes
+    app.page.wait_for_timeout(1000)
+    app.page.mouse.click(600, 122)  # Insert symbol
+    app.page.wait_for_timeout(1000)
+    app.page.keyboard.press("ArrowDown")
+    app.page.keyboard.press("Enter")
+    app.page.wait_for_timeout(500)
+    app.page.mouse.click(599, 195)  # OK
+    app.wait(lambda: "[2*3 = 6]" in app.notes, "the sign chosen", seconds=20)
+    app.page.close()
