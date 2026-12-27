@@ -366,11 +366,12 @@ def test_normal_and_a_systems_order_as_the_emulator_gives_them() -> None:
 
 
 def test_a_letter_before_brackets_is_a_function_call() -> None:
-    """`x(x-3)` is the function x at x-3, not a product, and stays as typed: `ans|x=1` gives
-    `x(-2)` (the owner's emulator screenshot, 2026-12-02)."""
+    """`a(a-3)` is the function a at a-3, not a product, and stays as typed: `ans|a=1` gives
+    `a(-2)` (the owner's emulator screenshot, 2026-12-02, of x from a computer's keyboard). x, y
+    and z multiply (Simon, 2026-12-27): `test_classpad_products.py`."""
     session = Session(basic_format.default_settings(), dialect=CLASSPAD)
-    assert session.eval("x(x-3)").text == "x(x-3)"
-    assert session.eval("ans|x=1").text == "x(-2)"
+    assert session.eval("a(a-3)").text == "a(a-3)"
+    assert session.eval("ans|a=1").text == "a(-2)"
 
 
 def test_a_family_with_a_parameter_in_its_step_and_an_empty_list_with_a_condition() -> None:

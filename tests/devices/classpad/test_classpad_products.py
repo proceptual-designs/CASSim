@@ -1,11 +1,14 @@
 # Requirements traced here: FR-CPD-001
 """Whether a letter before a bracket multiplies it (ClassPad check 7, BG1; Simon, 2026-12-27)."""
 
+import asyncio
+
 import pytest
 from tests.devices.classpad.test_classpad_main import press, started
 
 from cassim.core.session import Session
 from cassim.devices.classpad.dialect import CLASSPAD
+from cassim.devices.classpad.ui.app import ClassPadApp
 
 
 def last(*lines: str) -> str:
@@ -52,3 +55,30 @@ def test_a_letter_from_the_var_keyboard_multiplies(two_d: bool) -> None:
     press(app, "a", "( )", "b")
     line = app.line2d.text() if app.two_d else app.field.value
     assert line == "a*(b)"
+
+
+def typing_2d() -> ClassPadApp:
+    app = started()
+    if not app.two_d:
+        app.toggle_line_input()
+    app.show_keyboard("Var")
+    return app
+
+
+def test_a_function_spelt_on_the_var_keyboard_is_still_called() -> None:
+    app = typing_2d()
+    press(app, "a", "b", "s", "( )", "x")
+    assert app.line2d.text() == "abs(x)"
+    app.line2d.clear()
+    press(app, "d", "o", "t", "CAPS", "P", "( )")
+    assert app.line2d.text() == "dotP()"
+
+
+def test_a_defined_function_and_a_define_are_left_alone() -> None:
+    app = typing_2d()
+    asyncio.run(app.calculator.evaluate("Define f(x)=x^2", keep_ans=True))
+    press(app, "f", "( )", "y")
+    assert app.line2d.text() == "f(y)"
+    app.line2d.load("Define ")
+    press(app, "g", "( )", "x")
+    assert app.line2d.text() == "Define g(x)"

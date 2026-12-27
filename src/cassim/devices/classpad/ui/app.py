@@ -312,6 +312,7 @@ class ClassPadApp:
         self.stored: set[str] = set()
         self.selection = (0, 0)  # the entry line's selection, as its last event reported it
         self.keyboard_name = "Math1"
+        self.letters_typed = 0  # how many letter keys have been pressed in a row
         self.var_letter = ""  # the Var keyboard's letter just typed, or nothing
         self.capitals = False  # CAPS on the Var and abc keyboards
         self.catalog_form = catalog_list.FORMS[0]  # the Catalog keyboard's Form
@@ -6107,9 +6108,15 @@ class ClassPadApp:
     def _multiplied(self, key: kb.Key) -> kb.Key:
         """A letter from the Var keyboard is a variable, so the bracket after it multiplies:
         `a(b+c)` is typed as `a*(b+c)` (ClassPad check 7, BG1). Not where Main has a function of
-        that name, nor in the name a Define is giving."""
-        letter, self.var_letter = self.var_letter, key.text if key.italic else ""
-        if not letter or not key.text.startswith("("):
+        that name, nor in the name a Define is giving, nor at the end of a longer name spelt
+        with these keys (`angle(`)."""
+        if key.action == kb.CAPS:  # the next letter is still the same name's: `dotP(`
+            return key
+        letter, spelt = self.var_letter, self.letters_typed
+        single = len(key.text) == 1 and key.text.isalpha()
+        self.letters_typed = spelt + 1 if single else 0
+        self.var_letter = key.text if key.italic else ""
+        if not letter or spelt != 1 or not key.text.startswith("("):
             return key
         line = self.line2d.text() if self.two_d else self.field.value or ""
         if line.lstrip().startswith("Define ") and "=" not in line:
