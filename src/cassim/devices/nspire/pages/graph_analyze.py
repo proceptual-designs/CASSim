@@ -71,6 +71,7 @@ ITEMS: tuple[tuple[str, str, int, int], ...] = (
     ("bounded", "Bounded Area", 2, 2),
 )
 # Menu > 6 > 9 Analyze Conics (run 13, AS10): argument, label, the feature it asks for
+FREE = "free"  # a point on no graph
 CONIC_ITEMS: tuple[tuple[str, str, str], ...] = (
     ("conic_center", "Center", conics.CENTER),
     ("conic_vertices", "Vertices", conics.VERTEX),
@@ -87,6 +88,7 @@ _SPEC = {name: (label, graphs, bounds) for name, label, graphs, bounds in ITEMS}
 _SPEC |= {name: (label, 1, 0) for name, label, _ in CONIC_ITEMS}
 # A point Enter leaves during a trace (R6-A3): kept like the results, not on the menu
 _SPEC["point"] = ("Point", 1, 1)
+_SPEC[FREE] = ("Point", 0, 2)  # on no graph, its bounds its x and y: Redefine onto empty space
 # The items for functions alone: the others work on parametric, polar and relation graphs too
 _FUNCTIONS_ONLY = frozenset(("inflection", "integral", "bounded", "point"))
 _POINTER_STEPS = 160  # 2 handheld px a press, as the zoom pointer (R6-A6)
@@ -211,7 +213,7 @@ def _conic_result(graphs: Graphs, item: AnalysisObject) -> Result | None:
     if entry is None or shape is None:
         return None
     centre = shape.centre if _exactly(graphs, entry) else None
-    if item.kind == "conic_latus":  # its length, beside the focus it goes through
+    if item.kind == "conic_latus":  # its length, beside the chord
         ends = conics.chords(shape)
         return _chord_result(ends[item.part], centre) if item.part < len(ends) else None
     found = _answers(shape, item.kind)
@@ -226,9 +228,10 @@ def _conic_result(graphs: Graphs, item: AnalysisObject) -> Result | None:
 
 
 def _chord_result(chord: tuple[conics.Point, conics.Point], centre: conics.Point | None) -> Result:
-    (x1, y1), (x2, y2) = chord
-    focus = (x1 + x2) / 2, (y1 + y2) / 2
-    return Result(focus, math.dist(*chord), "length", chord=chord, centre=centre)
+    (x1, y1), (x2, y2) = sorted(chord, key=lambda end: (end[1], end[0]))
+    # its label is part way to the upper end, clear of a focus's or a vertex's
+    beside = (x1 + 3 * x2) / 4, (y1 + 3 * y2) / 4
+    return Result(beside, math.dist(*chord), "length", chord=chord, centre=centre)
 
 
 def _answers(shape: conics.Conic, kind: str) -> list[conics.Answer]:
@@ -394,7 +397,7 @@ def result(graphs: Graphs, item: AnalysisObject) -> Result | None:
     if item.kind in _FEATURE:
         return _conic_result(graphs, item)
     functions = [_function(graphs, name) for name in item.names]
-    if any(function is None for function in functions):
+    if item.kind == FREE or any(function is None for function in functions):
         return _curve_result(graphs, item)
     first = functions[0]
     assert first is not None
@@ -428,6 +431,8 @@ def _curve_result(graphs: Graphs, item: AnalysisObject) -> Result | None:
     Worked out again only when a graph or the window changes: every drawing asks for it."""
     from cassim.devices.nspire.pages import graph_curves  # noqa: PLC0415
 
+    if item.kind == FREE:
+        return Result((item.bounds[0], item.bounds[1]))
     entries = [entry for name in item.names for entry in graphs.functions if entry.name == name]
     if item.kind in _FUNCTIONS_ONLY or len(entries) != len(item.names):
         return None
@@ -757,7 +762,9 @@ def marked_points(graphs: Graphs) -> list[tuple[float, float]]:
     found = []
     for item in graphs.objects:
         outcome = result(graphs, item)
-        if outcome is not None and outcome.point is not None and outcome.line is None:
+        if outcome is None or outcome.point is None:
+            continue
+        if outcome.line is None and outcome.chord is None:
             found.append(outcome.point)
     return found
 

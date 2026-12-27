@@ -144,7 +144,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-GRAPH-002 | Must | `tests/devices/classpad/test_classpad_conics.py`, `tests/devices/classpad/test_classpad_examples.py`, `tests/devices/classpad/test_classpad_graph_check2.py` and 25 more |
 | FR-GRAPH-003 | Must | `tests/devices/classpad/test_classpad_examples.py`, `tests/devices/classpad/test_classpad_graph_check2.py`, `tests/devices/classpad/test_classpad_graph_feedback.py` and 13 more |
 | FR-GRAPH-004 | Must | `tests/unit/test_batch_c_review2.py`, `tests/unit/test_graph_breaks.py`, `tests/unit/test_graph_page.py` and 1 more |
-| FR-GRAPH-005 | Should | `tests/app/test_flet_events.py`, `tests/devices/classpad/test_classpad_dynamic.py`, `tests/devices/classpad/test_classpad_graph_check2.py` and 10 more |
+| FR-GRAPH-005 | Should | `tests/app/test_flet_events.py`, `tests/devices/classpad/test_classpad_dynamic.py`, `tests/devices/classpad/test_classpad_graph_check2.py` and 11 more |
 | FR-GRAPH-006 | Must | `tests/device/test_sheet_scene.py`, `tests/devices/nspire/test_computer_columns.py`, `tests/unit/test_graph_page.py` and 2 more |
 | FR-GRAPH-008 | Should | `tests/app/test_flet_events.py`, `tests/devices/classpad/test_classpad_graph_feedback.py`, `tests/devices/nspire/test_graphs_view.py` and 7 more |
 | FR-NOTE-001 | Should | `tests/devices/nspire/test_notes_page.py`, `tests/e2e/test_notes_browser.py`, `tests/unit/test_text_flow.py` and 1 more |

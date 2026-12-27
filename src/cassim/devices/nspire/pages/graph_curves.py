@@ -343,8 +343,12 @@ def _dotted(
     elif attributes is not None and attributes.joined:
         found += diffeq.curve([(x, y) for _, x, y in points], viewport, stroke)
     size = 4 + 2 * stroke.width
+    if entry.kind == CUSTOM:  # where either sequence has an initial term (R14-CA4's shot)
+        known = _sequences(graphs)
+        used = [known[number] for number in plotted_sequences(entry) if number in known]
+        first = 1 + max((len(each.initial) for each in used), default=0)
     given = tuple((x, y) for n, x, y in placed if n < first)
-    if given and entry.kind == SEQUENCE:
+    if given:
         found.append(Dots(given, "graph_green", size + 3))
     found.append(Dots(tuple((x, y) for _, x, y in placed), stroke.colour, size))
     return tuple(found)

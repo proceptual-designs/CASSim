@@ -12,7 +12,7 @@ range; the slider's place is a share of the plot. A value outside the range keep
 warning says so and no knob is drawn (emulator run 12, AE2).
 Animate runs the value a step at a time to one end and back again until Stop animate (graphs3
 D16: from 1 toward -5 and back); its pace is CASSim's. Style Vertical stands the track up, its
-maximum at the top (a guess: the device's was greyed in run 12). Not built: Move by keys or menu.
+maximum at the top and its ends to the left (run 14, R14-CB2). Not built: Move by keys or menu.
 """
 
 from __future__ import annotations

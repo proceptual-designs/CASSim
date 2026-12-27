@@ -18,6 +18,8 @@ from dataclasses import dataclass, replace
 from itertools import combinations
 from typing import TYPE_CHECKING, Any
 
+from cassim.core.errors import TIError
+from cassim.core.parser import parse_expression
 from cassim.device.wizard import Field, Wizard
 from cassim.graph.sampling import Viewport
 
@@ -276,13 +278,20 @@ def point_at(graphs: Graphs, x: float, y: float) -> int | None:
     return None if found is None else int(found.which)
 
 
-def move_point(graphs: Graphs, index: int, x: float) -> None:
-    """Slide kept point `index` along its curve to screen x."""
+def move_point(graphs: Graphs, index: int, x: float, y: float) -> None:
+    """Slide kept point `index` along its curve to screen x; a free one goes to (x, y)."""
     from cassim.devices.nspire.pages import graph_analyze  # noqa: PLC0415
 
-    if not 0 <= index < len(graphs.objects) or len(graphs.objects[index].bounds) != 1:
+    if not 0 <= index < len(graphs.objects):
         return
     item = graphs.objects[index]
+    if item.kind == graph_analyze.FREE:
+        width, height = graphs.viewport_size
+        place = _graph_point(graphs, max(0.0, min(x, width)), max(0.0, min(y, height)))
+        graphs.objects[index] = _label_with_it(graphs, item, replace(item, bounds=place))
+        return
+    if len(item.bounds) != 1:
+        return
     width, _ = graphs.viewport_size
     gx, _ = _graph_point(graphs, max(0.0, min(x, width)), 0)  # not off the plot
     moved = graph_analyze.AnalysisObject(item.kind, item.names, (gx,), item.label, item.place)
@@ -310,15 +319,17 @@ def object_place(graphs: Graphs, index: int) -> tuple[float, float] | None:
     if not 0 <= index < len(graphs.objects):
         return None
     outcome = graph_analyze.result(graphs, graphs.objects[index])
-    if outcome is None or outcome.point is None or outcome.line is not None:
+    if outcome is None or outcome.point is None:
+        return None
+    if outcome.line is not None or outcome.chord is not None:
         return None
     view = _viewport(graphs)
     return view.window.to_screen(*outcome.point, view.width, view.height)
 
 
 def redefine_click(graphs: Graphs, x: float, y: float) -> None:
-    """A click with Redefine on: the point to move, then where it goes. A click that is on
-    neither does nothing."""
+    """A click with Redefine on: the point to move (a click on none does nothing), then where it
+    goes."""
     state = graphs.tools
     if state.redefined is None or object_place(graphs, state.redefined) is None:
         state.redefined = _point_near(graphs, x, y)
@@ -343,16 +354,19 @@ def _point_near(graphs: Graphs, x: float, y: float) -> int | None:
 
 
 def _redefined(graphs: Graphs, item: AnalysisObject, x: float, y: float) -> AnalysisObject | None:
-    """`item` on the graph at screen point (x, y), or where two cross there; None if neither."""
+    """`item` on the graph at screen point (x, y), or where two cross there; on neither, a free
+    point there (emulator run 14, R14-BZ1). None for a slope, which needs a graph."""
     from cassim.devices.nspire.pages import graph_analyze, graph_pick  # noqa: PLC0415
 
     reach = replace(graph_pick.MOUSE, curve=NEAR_PIXELS)
     want = graph_pick.Want(frozenset((graph_pick.CURVE,)), functions=True)
     near = sorted(graph_pick.candidates(graphs, x, y, reach, want), key=graph_pick.Target.key)
     names = [graphs.functions[int(target.which)].name for target in near]
-    if not names:
-        return None
     kept = graph_analyze.AnalysisObject
+    if not names:
+        if item.kind == "dydx":
+            return None
+        return kept(graph_analyze.FREE, (), _graph_point(graphs, x, y), item.label)
     if item.kind != "dydx":  # a slope belongs to one graph
         for pair in combinations(names, 2):
             crossing = _crossing(graphs, pair, x)
@@ -532,7 +546,21 @@ def conditions_wizard(entry: FunctionEntry, found: Attributes) -> Wizard:
             "1 and 2 blue, 3 light blue, 4 green, 5 brown, 6 magenta, 7 red, 8 orange, "
             "9 yellow, 10 white, 11 to 14 gray, 15 black."
         ),
+        check=_condition_problems,
     )
+
+
+def _condition_problems(values: Mapping[str, str]) -> list[str]:
+    """What is wrong with the conditions typed, one line a box (emulator run 14, R14-BW4)."""
+    labels = {"show_when": "Show when", "line_colour": "Line color", "fill_colour": "Fill color"}
+    found = []
+    for name, label in labels.items():
+        if text := values.get(name, ""):
+            try:
+                parse_expression(text)
+            except TIError:
+                found.append(f"{label}: {text} is not a complete expression")
+    return found
 
 
 def apply_conditions(graphs: Graphs, name: str, values: Mapping[str, str]) -> None:

@@ -2,7 +2,7 @@
 
 import math
 from collections.abc import Callable
-from typing import cast
+from typing import Any, cast
 
 import flet as ft
 
@@ -585,7 +585,7 @@ def test_style_vertical_stands_the_track_up_and_is_kept() -> None:
     assert controls.track is not None
     turned = view._slider_track(graphs.sliders[0], controls.track, 1.0)[0]
     assert isinstance(turned, ft.Row)
-    box, ends = turned.controls
+    ends, box = turned.controls  # the ends to the left (emulator run 14, R14-CB2)
     assert isinstance(box, ft.RotatedBox)
     assert box.quarter_turns == 3
     assert isinstance(ends, ft.Column)
@@ -594,6 +594,30 @@ def test_style_vertical_stands_the_track_up_and_is_kept() -> None:
     length = view._slider_length(graphs.sliders[0], 1.0)
     height = 12 * 1.35 + 6 + 2 + length
     assert cast("float", controls.placed.top) + height <= view._plot_height
+
+
+def test_a_minimized_vertical_slider_has_its_arrows_one_above_the_other() -> None:
+    """FR-GRAPH-005 (emulator run 14, R14-CB3): up over down; a horizontal one's side by side."""
+    done: list[tuple[str, str]] = []
+    view = GraphsView(DARK, lambda action, arg: done.append((action, arg)), lambda: 1.0)
+    graphs = Graphs(Session())
+    slider = Slider("a", place=(0.5, 0.25), minimized=True, vertical=True)
+    graph_sliders.add(graphs, slider)
+    view.refresh(graphs, 600, 400)
+    head = view._slider_head(slider, ft.Container(), 1.0)
+    assert isinstance(head, ft.Row)
+    arrows = head.controls[0]
+    assert isinstance(arrows, ft.Column)
+    for turned in arrows.controls:
+        assert isinstance(turned, ft.RotatedBox)
+        assert turned.quarter_turns == 3
+        button = cast("ft.GestureDetector", turned.content)
+        cast("Any", button.on_tap)(None)
+    assert done == [("graphs", "slider_step:a:1"), ("graphs", "slider_step:a:-1")]
+    slider.vertical = False
+    head = view._slider_head(slider, ft.Container(), 1.0)
+    assert isinstance(head, ft.Row)
+    assert len(head.controls) == 3
 
 
 def _with_slider() -> tuple[AppState, Graphs, Slider]:

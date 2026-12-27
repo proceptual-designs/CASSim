@@ -567,7 +567,8 @@ class GraphsView:
     ) -> ft.Control:
         """A slider over the plot where it was put, fixed while the plot pans (graphs3 D16): a
         box with `a =1.`, its track, and the ends by it; minimized, one line with `<` and `>`
-        buttons that step the value, then the name and value (emulator run 12, AE4). A drag on
+        buttons (one above the other if it is vertical) that step the value, then the name and
+        value (emulator run 12, AE4; run 14, R14-CB3). A drag on
         its name moves it; a right click or a long press opens its menu."""
         scale = self.scale()
         name = slider.variable
@@ -723,8 +724,16 @@ class GraphsView:
         ends = [end(*part) for part in parts] if slider.show_scale else []
         apart = ft.MainAxisAlignment.SPACE_BETWEEN
         if slider.vertical:  # stood on its left end, so the maximum is at the top
-            beside = ft.Column(ends[::-1], alignment=apart, height=length, spacing=0)
-            return [ft.Row([ft.RotatedBox(3, track), beside], spacing=0, tight=True)]
+            # its ends to the left of the track (emulator run 14, R14-CB2)
+            right = ft.CrossAxisAlignment.END
+            beside = ft.Column(
+                ends[::-1],
+                alignment=apart,
+                horizontal_alignment=right,
+                height=length,
+                spacing=0,
+            )
+            return [ft.Row([beside, ft.RotatedBox(3, track)], spacing=0, tight=True)]
         return [track, ft.Row(ends, alignment=apart, width=length)] if ends else [track]
 
     def _slider_length(self, slider: graph_sliders.Slider, scale: float) -> float:
@@ -747,6 +756,8 @@ class GraphsView:
                 return max(0.0, min(top, self._plot_height - height))
         elif left > 2 + side:
             return top
+        elif slider.vertical:
+            height += text  # its two arrows, one above the other
         elif not slider.minimized:
             height += _TRACK + (10 * scale * _LINE if slider.show_scale else 0.0)
         return max(0.0, min(top, self._plot_height - side - 4 - height))
@@ -758,6 +769,9 @@ class GraphsView:
         if not slider.minimized:
             return handle
         buttons = [self._slider_step(slider.variable, way, scale) for way in (-1, 1)]
+        if slider.vertical:  # up over down: `<` and `>` turned
+            turned: list[ft.Control] = [ft.RotatedBox(3, button) for button in buttons[::-1]]
+            buttons = [ft.Column(turned, spacing=0, tight=True)]
         return ft.Row([*buttons, handle], spacing=2 * scale, tight=True)
 
     def _slider_step(self, name: str, way: int, scale: float) -> ft.Control:

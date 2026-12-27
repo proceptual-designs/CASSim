@@ -275,7 +275,10 @@ def zoom(graphs: Graphs, kind: str) -> None:
     elif kind == "square":
         graphs.window = zoom_square(graphs.window, *graphs.viewport_size)
     elif kind == "data":
-        graphs.window = zoom_data(graphs.window, graphs.scatter_points())
+        from cassim.devices.nspire.pages.graph_curves import CUSTOM  # noqa: PLC0415
+
+        points = graphs.scatter_points() + graphs.sequence_points(CUSTOM)  # R14-CA4
+        graphs.window = zoom_data(graphs.window, points)
     else:
         start(graphs, Tool(kind))
 
@@ -663,7 +666,7 @@ def shapes(graphs: Graphs, viewport: Viewport, colour: Callable[[str], str]) -> 
         if state.tool is Tool.REDEFINE and state.redefined is not None:
             from cassim.devices.nspire.pages import graph_actions  # noqa: PLC0415
 
-            words = "Redefine: click a graph"
+            words = "Redefine: click a graph, or an empty place"
             place = graph_actions.object_place(graphs, state.redefined)
             if place is not None:
                 found.append(Dots((place,), "cursor", 13))
@@ -855,7 +858,7 @@ def _action_result(graphs: Graphs, verb: str, rest: str) -> None:
     else:
         which, x, y = rest.split(",")
         if verb == "drag_point":
-            graph_actions.move_point(graphs, int(which), float(x))
+            graph_actions.move_point(graphs, int(which), float(x), float(y))
         elif verb == "drag_text":
             graph_actions.move_text(graphs, int(which), float(x), float(y))
         elif verb == "drag_pointlabel":

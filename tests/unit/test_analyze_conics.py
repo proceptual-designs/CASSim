@@ -8,7 +8,7 @@ import pytest
 from cassim.core.settings import Calc
 from cassim.device.keys import Binding
 from cassim.devices.nspire.document import loads
-from cassim.devices.nspire.pages import graph_analyze, graph_context, graph_pick
+from cassim.devices.nspire.pages import graph_actions, graph_analyze, graph_context, graph_pick
 from cassim.devices.nspire.pages.graphs import Graphs, graphs_of
 from cassim.devices.nspire.ui.state import AppState
 from cassim.doc.serialize import dumps
@@ -178,6 +178,12 @@ def test_the_latus_rectum_is_drawn_through_each_focus() -> None:
     ends = [graphs.window.to_screen(5, y, *SIZE) for y in (-0.2, -3.8)]
     for found, wanted in zip(sorted(drawn[0].points), sorted(ends), strict=True):
         assert found == pytest.approx(wanted)
+    # the length is above the focus, so a focus or a vertex marked too can be read; it is no point
+    result = graph_analyze.result(graphs, graphs.objects[0])
+    assert result is not None
+    assert result.point == pytest.approx((5, -1.1))
+    assert graph_analyze.marked_points(graphs) == []
+    assert graph_actions.object_place(graphs, 0) is None
 
 
 @pytest.mark.parametrize(

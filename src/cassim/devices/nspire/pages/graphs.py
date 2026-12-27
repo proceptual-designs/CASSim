@@ -194,9 +194,9 @@ def curve_latex(entry: FunctionEntry, is_defined: Callable[[str], bool]) -> str:
         if all(text.strip().isidentifier() for text in entry.texts):
             return f"({bodies[0]},{bodies[1]})"
         return rf"\mathbf{{{entry.name}}}\text{{:user-defined}}"
-    if entry.kind == CUSTOM:  # as a scatter plot's (a guess: check list)
+    if entry.kind == CUSTOM:  # emulator run 14, R14-CA1
         one, two = graph_curves.plotted_sequences(entry)
-        return rf"(\mathbf{{u{one}}},\mathbf{{u{two}}})"
+        return rf"{entry.name}{{:}}(\mathbf{{u{one}}}(n),\mathbf{{u{two}}}(n))"
     if entry.kind in (RELATION, SEQUENCE):
         return label_latex(entry.parts[0].editor.root, is_defined)
     variable = r"\theta" if entry.kind == POLAR else entry.variable
@@ -1356,12 +1356,13 @@ class Graphs:
                 return x, y
         return None
 
-    def sequence_points(self) -> list[tuple[float, float]]:
-        """The shown sequences' and custom plots' points, for Zoom - Fit."""
+    def sequence_points(self, *kinds: str) -> list[tuple[float, float]]:
+        """The shown sequences' and custom plots' points (or those of `kinds`), for Zoom - Fit
+        and Zoom - Data."""
         return [
             (x, y)
             for entry in self.functions
-            if self.shown(entry) and entry.kind in (SEQUENCE, CUSTOM)
+            if self.shown(entry) and entry.kind in (kinds or (SEQUENCE, CUSTOM))
             for _, x, y in graph_curves.trace_points(self, entry)
         ]
 
