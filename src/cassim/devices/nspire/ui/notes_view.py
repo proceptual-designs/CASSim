@@ -24,14 +24,11 @@ from cassim.app.theme import Theme
 from cassim.device import math_layout as ml
 from cassim.device import text_flow as tf
 from cassim.device.keys import Action, Binding
-from cassim.device.typing_box import Reset, TypingBox
 from cassim.devices.nspire.pages.notes import Notes, Words
+from cassim.devices.nspire.ui import soft_keys
 
 TEXT = 14.0  # the size of the text, before the page's scale
 CLICKS = 0.4  # seconds within which a second click at the same place is a double click
-_TYPED = frozenset({"insert", "backspace", "enter"})  # keys the hidden box reports
-# The page does these, and the hidden box does something else with the same key
-_DONE = frozenset({"paste", "cut", "undo", "redo", "delete_word_left", "delete_word_right"})
 
 
 @ft.control(isolated=True)
@@ -60,16 +57,8 @@ class NotesView:
         self.flow = tf.flow([tf.Piece(0)], 60)
         self.lines = ft.Column(spacing=0)
         self.under, self.over = cv.Canvas(), cv.Canvas()
-        self.typing = TypingBox()
-        self.sink = ft.TextField(
-            value=self.typing.value,
-            multiline=True,  # so that Enter does not put a phone's keyboard down
-            max_lines=2,
-            autocorrect=False,
-            enable_suggestions=False,
-            on_change=self._reported,
-            on_focus=lambda _: self.on_action("box_focus", "1"),
-            on_blur=lambda _: self.on_action("box_focus", "0"),
+        self.typing, self.sink = soft_keys.box(
+            self._reported, lambda has: self.on_action("box_focus", "1" if has else "0")
         )
         # Not quite invisible, or a screen reader's keyboard could not type in it
         self.sink_box = ft.Container(self.sink, width=1, height=1, opacity=0.01, left=0, top=0)
@@ -119,28 +108,13 @@ class NotesView:
             self.on_action(key.action, key.arg)
 
     def _reported(self, event: ft.Event[ft.TextField]) -> None:
-        # The event's own text: the control's may be a later one already, or a reset's
-        self._changed(event.data if isinstance(event.data, str) else event.control.value or "")
-
-    def _changed(self, value: str) -> None:
-        keys = self.typing.changed(value)
-        # A report from before a reset may have taken the reset's place before it was sent
-        if self.typing.full or (self.typing.behind and self.sink.value != self.typing.value):
-            self._reset()
+        keys = soft_keys.heard(self.sink, self.typing, event)
         if keys and self.types:
             self.on_keys(keys)
 
     def takes(self, action: str) -> bool:
-        """A key the hidden box has: it is not to be typed twice. After any other the box's own
-        cursor may have moved, so it starts again."""
-        if action in _TYPED:
-            return True
-        self._reset("done" if action in _DONE else "moved")
-        return False
-
-    def _reset(self, why: Reset = "room") -> None:
-        self.sink.value = value = self.typing.reset(why)
-        self.sink.selection = ft.TextSelection(base_offset=len(value), extent_offset=len(value))
+        """Whether the hidden box has this key, so it is not to be typed twice."""
+        return soft_keys.takes(self.sink, self.typing, action)
 
     def take_keyboard(self) -> None:
         """Give the hidden box the focus, once it is on the page."""

@@ -556,11 +556,15 @@ def test_the_page_is_drawn_and_a_line_that_stays_is_kept() -> None:
     assert view.notes_view.read.label == notes.text
 
 
+def typed(value: str) -> Any:
+    return SimpleNamespace(data=value)
+
+
 def test_what_the_hidden_box_reports_is_typed_and_a_key_is_not_typed_twice() -> None:
     state, notes = _notes_page()
     view = _view(state).notes_view
     start = view.typing.value
-    view._changed(start + "é'")
+    view._reported(typed(start + "é'"))
     assert notes.text == "é'"
     assert view.takes("insert")
     assert not view.takes("left")
@@ -569,7 +573,7 @@ def test_what_the_hidden_box_reports_is_typed_and_a_key_is_not_typed_twice() -> 
     assert notes.focused
     state.run_action("open_menu", "menu")
     view.refresh(notes, 300, 200, covered=True)
-    view._changed(view.typing.value + "3")  # it is for the menu
+    view._reported(typed(view.typing.value + "3"))  # it is for the menu
     assert notes.text == "é'"
 
 

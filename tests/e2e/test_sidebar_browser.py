@@ -116,9 +116,8 @@ def test_column_controls_can_be_enabled_from_system_settings(
     before = button(page, "Hide pages Pages").bounding_box()
     assert before
     resize = page.get_by_role("button", name=re.compile(r"^Widen the column on the left")).last
-    resize.focus()
-    page.keyboard.press("Enter")
-    app.wait(
+    app.until(
+        lambda: (resize.focus(), page.keyboard.press("Enter")),
         lambda: (
             (box := button(page, "Hide pages Pages").bounding_box()) is not None
             and box["width"] > before["width"] + 10
@@ -126,9 +125,8 @@ def test_column_controls_can_be_enabled_from_system_settings(
         "keyboard column resize",
         seconds=8,
     )
-    move.focus()
-    page.keyboard.press("Enter")
-    app.wait(
+    app.until(
+        lambda: (move.focus(), page.keyboard.press("Enter")),
         lambda: (
             (box := button(page, "Hide pages Pages").bounding_box()) is not None
             and box["x"] > before["x"] + 100
