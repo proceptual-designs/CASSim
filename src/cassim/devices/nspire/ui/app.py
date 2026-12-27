@@ -731,7 +731,7 @@ class App:
         shown = "".join(
             repr(block.text)
             if isinstance(block, Words)
-            else f"[{block.line}{f' {ARROW} {block.result}' if block.result else ''}]"
+            else f"[{block.line}{f' {ARROW} {block.output}' if block.output else ''}]"
             for block in notes.blocks
         )
         line = f"{notes.current}:{notes.place.pos} {shown}"

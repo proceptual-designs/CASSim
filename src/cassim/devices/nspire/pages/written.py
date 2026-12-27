@@ -40,15 +40,25 @@ class WrittenPage:
 
     # ---- lines for the Problem ------------------------------------------------------------
 
-    def _work_out(self, key: int, line: str, *, approximate: bool = False) -> None:
-        """Have the Problem work `line` out: `_placed` is told the answer, now or later."""
+    def _work_out(
+        self,
+        key: int,
+        line: str,
+        *,
+        approximate: bool = False,
+        settings: dict[str, str] | None = None,
+    ) -> None:
+        """Have the Problem work `line` out: `_placed` is told the answer, now or later.
+        `settings` hold for this line alone."""
         session = self.session
         if session is None:
             return
         if isinstance(session, RemoteSession):
-            session.outbox.append(graph_calc_op(REPLY_BASE + key, line, approximate=approximate))
+            session.outbox.append(
+                graph_calc_op(REPLY_BASE + key, line, approximate=approximate, settings=settings)
+            )
             return
-        done = session.preview(line, approximate=approximate, based=True)
+        done = session.preview(line, approximate=approximate, based=True, changes=settings)
         failed = done.error is not None
         self._placed(key, done.error if done.error is not None else done.text, failed=failed)
 

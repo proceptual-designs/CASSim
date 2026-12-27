@@ -13,9 +13,17 @@ import pytest
 from cassim.device.engine import EngineCore, RemoteSession, check_reply, graph_calc_op
 from cassim.device.keys import Binding
 from cassim.device.menu import MenuItem
+from cassim.device.screen_form import OK
 from cassim.device.text_flow import Place
 from cassim.devices.nspire.document import PageKind, loads
-from cassim.devices.nspire.pages.notes import ARROW, MathBox, Notes, Words
+from cassim.devices.nspire.pages.notes import (
+    ARROW,
+    Attributes,
+    MathBox,
+    Notes,
+    Words,
+    attributes_from,
+)
 from cassim.devices.nspire.pages.written import MAX_LENGTH, REPLY_BASE, written_of
 from cassim.devices.nspire.ui.app import _NOTE_KEYS
 from cassim.devices.nspire.ui.state import AppState, Mode
@@ -658,7 +666,8 @@ def test_the_context_menus_are_the_devices() -> None:
         ("8", "Math box attributes…"),
         ("9", "Actions"),
     ]
-    assert [item.label for item in box if item.enabled] == ["Paste", "Delete", "Actions"]
+    live = [item.label for item in box if item.enabled]
+    assert live == ["Paste", "Delete", "Math box attributes…", "Actions"]
     assert box[8].items[0].enabled  # Evaluate
     text = _context(state, _at(notes, Place(0)))
     assert [(item.key, item.label) for item in text] == [
@@ -673,8 +682,115 @@ def test_the_context_menus_are_the_devices() -> None:
         ("9", "Actions"),
         ("A", "Select variable"),
         ("B", "Symbols…"),
+        ("C", "Math templates…"),
+        ("D", "Shapes"),
     ]
     assert not text[8].items[0].enabled
+
+
+def _attributes(state: AppState, **values: str) -> None:
+    """Choose Math box attributes from the box's context menu, and press OK."""
+    state.run_action("context_menu", "")
+    state.key_event("8")
+    form = state.screen_form
+    assert form is not None
+    assert form.title == "Math box attributes"
+    for name, value in values.items():
+        form.set(name, value)
+    form.press(OK)
+    assert state.screen_form is None
+
+
+def test_a_boxs_own_angle_and_digits() -> None:
+    """CD13: in place of the document's, for this box alone, and saved with it."""
+    state, notes = _notes_page()
+    state.mode = Mode.HANDHELD
+    _worked_out(state, "sin(90)*1.")
+    before = _box(notes, 1).result
+    notes.put(Place(1, "input", 2))
+    _attributes(state, angle="degree", digits="fix2")
+    assert _box(notes, 1).result == "1.00"
+    assert state.document.settings.angle.value == "radian"
+    _worked_out(state, "sin(90)*1.")
+    assert _box(notes, 3).result == before
+    again = _reopened(state)
+    assert (_box(again, 1).result, _box(again, 3).result) == ("1.00", before)
+    notes.put(Place(1, "input", 2))
+    _attributes(state, angle="auto")
+    state.run_action("undo")
+    assert _box(notes, 1).attributes.angle == "degree"
+
+
+def test_in_the_browser_the_engine_has_a_boxs_own_settings() -> None:
+    notes, remote, engine = _remote_notes()
+    _entered(notes, "sin(90)")
+    notes.put(Place(1, "input"))
+    notes.set_attributes({"angle": "degree"})
+    _entered(notes, "sin(0)+cos(0)")
+    _answer(remote, engine)
+    notes.take_replies()
+    assert _box(notes, 1).result == "1"
+
+
+def test_a_box_hides_its_input_or_its_answer_or_is_not_worked_out() -> None:
+    state, notes = _notes_page()
+    state.mode = Mode.HANDHELD
+    _type(state, "It is ")
+    _worked_out(state)
+    state.run_action("escape")
+    notes.put(Place(1, "input", 1))
+    _attributes(state, show="output")
+    assert {run.part for run in notes.flow().runs if run.block == 1} == {"input", "answer"}
+    _keys(state, *["right"] * 5)  # out of it: the input goes
+    assert notes.current == 2
+    assert {run.part for run in notes.flow().runs if run.block == 1} == {"answer"}
+    assert notes.text == "It is 5"
+    state.run_action("left")
+    assert notes.answering
+    _attributes(state, show="input")
+    assert notes.text == "It is 2+3"
+    _keys(state, "end", "right")
+    assert notes.current == 2  # no answer to go through
+    notes.put(Place(1, "input", 1))
+    _attributes(state, show="none")
+    assert _box(notes, 1).result == ""
+    _attributes(state, show="both")
+    assert _box(notes, 1).result == "5"
+
+
+@pytest.mark.parametrize("symbol", ["", "=", "≠", "≈", "≡", "⇒"])
+def test_the_sign_before_an_answer(symbol: str) -> None:
+    state, notes = _notes_page()
+    state.mode = Mode.HANDHELD
+    _worked_out(state)
+    notes.put(Place(1, "input", 1))
+    _attributes(state, symbol=symbol)
+    assert notes.text.split("\n")[0] == " ".join(part for part in ("2+3", symbol, "5") if part)
+    runs = [run for run in notes.flow().runs if run.block == 1]
+    assert runs[1].x + runs[1].inset > runs[0].x + runs[0].width  # room between them
+    _view(state)
+
+
+def test_a_file_with_attributes_that_will_not_do_opens() -> None:
+    wrong = {"show": 3, "symbol": "x", "digits": "float99", "angle": "turns", "more": []}
+    assert attributes_from(wrong) == Attributes()
+    assert attributes_from([1]) == Attributes()
+
+
+def test_a_template_chosen_in_text_goes_in_a_box() -> None:
+    state, notes = _notes_page()
+    _type(state, "half ")
+    state.run_action("context_menu", "")
+    state.key_event("c")
+    assert state.menu is not None
+    state.run_action("escape")
+    state.run_action("template", "fraction")
+    _type(state, "1")
+    _keys(state, "down")
+    _type(state, "2")
+    assert notes.in_box
+    state.run_action("enter")
+    assert _box(notes, 1).result == "1/2"
 
 
 def test_cut_copy_and_paste_from_the_context_menu() -> None:

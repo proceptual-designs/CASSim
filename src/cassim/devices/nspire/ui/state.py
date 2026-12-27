@@ -39,6 +39,7 @@ from cassim.devices.nspire.menus import (
     entry_context,
     history_context,
     notes_actions,
+    notes_attributes,
     notes_context,
     todo,
 )
@@ -1081,6 +1082,10 @@ class AppState:
             self._open_menu("notes_context")
         elif argument == "math_box":
             notes.insert_math_box()
+        elif argument == "attributes" and notes.box is not None:
+            self._show_wizard(notes_attributes(notes.box.attributes, _DIGITS))
+        elif argument.startswith("attributes:"):
+            notes.set_attributes(json.loads(argument.removeprefix("attributes:")))
         elif argument in ("evaluate", "approximate", "replace"):
             notes.evaluate(approximate=argument == "approximate", replace=argument == "replace")
 
@@ -1705,7 +1710,12 @@ class AppState:
                         grey("Text color", "4"),
                     ),
                 ),
-                grey("Math box options", "5"),
+                MenuItem(
+                    "Math box options",
+                    key="5",
+                    enabled=notes.in_box,
+                    items=(MenuItem("Math box attributes…", "notes", "attributes", key="1"),),
+                ),
                 grey("Calculations", "6"),
             ),
         )

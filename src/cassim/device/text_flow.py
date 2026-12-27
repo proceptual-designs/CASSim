@@ -27,7 +27,9 @@ type Path = tuple[tuple[int, int], ...]
 type Rect = tuple[float, float, float, float]  # x, y (top), width, height
 
 MATHS = 1.2  # maths is set this much larger, or its letters look smaller than the text's
+ARROW = "▶"
 ARROW_WIDTH = 1.15  # the triangle between a Math Box's input and its answer, with its space
+_GAP = 0.3  # either side of another mark
 GAP = 0.18  # clear space above and below each line's tallest thing
 _UNKNOWN = 0.6  # a character the font has not: drawn from another font
 _WIDE = 0x2E80  # from here up (Chinese, Japanese, Korean) such a character is a whole em
@@ -54,6 +56,13 @@ def text_width(text: str) -> float:
     return sum(advances.get(ord(char), 1.0 if ord(char) >= _WIDE else _UNKNOWN) for char in text)
 
 
+def mark_width(mark: str | None) -> float:
+    """The room a mark has, with the space either side."""
+    if not mark:
+        return 0.0 if mark is None else _GAP
+    return ARROW_WIDTH if mark == ARROW else ml.layout([mark]).width * MATHS + 2 * _GAP
+
+
 @dataclass(frozen=True)
 class Place:
     """Where the cursor can be: in a part of a block, at `pos` in its text or its maths row."""
@@ -72,6 +81,9 @@ class Piece:
     part: Part = "text"
     text: str = ""
     row: Row | None = None
+    # Between a Math Box's input and its answer, before the answer: ARROW, another sign, "" for a
+    # space, or None for nothing
+    mark: str | None = None
     closers: str = ""  # brackets Enter will add, drawn faintly after maths being typed
 
 
@@ -90,13 +102,13 @@ class Run:
     down: float
     text: str = ""
     layout: ml.Layout | None = None
-    arrow: bool = False  # the triangle comes first, in this run's width
+    mark: str | None = None  # its piece's mark comes first, in this run's width
     line: int = 0
     baseline: float = 0.0
 
     @property
     def inset(self) -> float:
-        return ARROW_WIDTH if self.arrow else 0.0
+        return mark_width(self.mark)
 
     def x_at(self, pos: int) -> float:
         """Where gap `pos` of a word is."""
@@ -132,11 +144,11 @@ class _Setter:
         self.lines[-1].append(run)
 
 
-def _word(piece: Piece, start: int, text: str, *, arrow: bool = False) -> Run:
+def _word(piece: Piece, start: int, text: str, *, mark: str | None = None) -> Run:
     up, down, _ = _metrics()
-    width = text_width(text) + (ARROW_WIDTH if arrow else 0.0)
+    width = text_width(text) + mark_width(mark)
     end = start + len(text)
-    return Run(piece.block, piece.part, start, end, 0.0, width, up, down, text, arrow=arrow)
+    return Run(piece.block, piece.part, start, end, 0.0, width, up, down, text, mark=mark)
 
 
 def _pieces_of_word(word: str, width: float) -> Iterator[str]:
@@ -151,8 +163,8 @@ def _pieces_of_word(word: str, width: float) -> Iterator[str]:
 
 
 def _set_text(setter: _Setter, piece: Piece) -> None:
-    arrow = piece.part == "answer"
-    pattern = _ANSWER_TOKEN if arrow else _TOKEN
+    mark = piece.mark
+    pattern = _ANSWER_TOKEN if piece.part == "answer" else _TOKEN
     at = 0
     for number, line in enumerate(piece.text.split("\n")):
         if number:
@@ -160,17 +172,17 @@ def _set_text(setter: _Setter, piece: Piece) -> None:
             at += 1
         words = list(pattern.finditer(line))
         if not words:
-            setter.put(_word(piece, at, "", arrow=arrow), hangs=True)
-            arrow = False
+            setter.put(_word(piece, at, "", mark=mark), hangs=True)
+            mark = None
         for found in words:
             start, word = at + found.start(), found.group()
             if word.isspace():
                 setter.put(_word(piece, start, word), hangs=True)
                 continue
-            for cut in _pieces_of_word(word, setter.width - ARROW_WIDTH):
-                setter.put(_word(piece, start, cut, arrow=arrow))
+            for cut in _pieces_of_word(word, setter.width - mark_width(piece.mark)):
+                setter.put(_word(piece, start, cut, mark=mark))
                 start += len(cut)
-                arrow = False
+                mark = None
         at += len(line)
 
 
@@ -213,8 +225,8 @@ def _cuts(row: Row, width: float) -> list[tuple[int, int]]:
 
 
 def _set_maths(setter: _Setter, piece: Piece, row: Row, is_defined: Callable[[str], bool]) -> None:
-    arrow = piece.part == "answer"
-    room = setter.width - (ARROW_WIDTH if arrow else 0.0)
+    mark = piece.mark
+    room = setter.width - mark_width(mark)
     whole = _layout(row, is_defined, piece.closers)
     spans = _cuts(row, room) if whole.width * MATHS > room and len(row) > 1 else [(0, len(row))]
     for start, end in spans:
@@ -224,11 +236,11 @@ def _set_maths(setter: _Setter, piece: Piece, row: Row, is_defined: Callable[[st
             out = _layout(row[start:end], is_defined, closers)
         up = max(out.height, ml.LINE_ASCENT) * MATHS
         down = max(out.depth, ml.LINE_DESCENT) * MATHS
-        width = max(out.width * MATHS, 0.0 if row else 0.6) + (ARROW_WIDTH if arrow else 0.0)
+        width = max(out.width * MATHS, 0.0 if row else 0.6) + mark_width(mark)
         run = Run(piece.block, piece.part, start, end, 0.0, width, up, down)
-        run.layout, run.arrow = out, arrow
+        run.layout, run.mark = out, mark
         setter.put(run)
-        arrow = False
+        mark = None
 
 
 class Flow:

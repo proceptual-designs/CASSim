@@ -15,7 +15,7 @@ Each kind of page has its own Menu, with the handheld's sections in the handheld
 | Graphs, with the table selected | Actions (greyed), Table: Remove table, Delete column, Choose…, Edit table settings… |
 | Lists & Spreadsheet | Actions, Insert, Data, Statistics (Table is greyed) |
 | Data & Statistics | Plot type, Plot properties, Actions, Analyze, Window/zoom |
-| Notes | Actions (Evaluate, Approximate, Evaluate & replace), Templates, Insert (Math box), Format; the templates, formatting, the other Insert items, Math box options and Calculations are greyed |
+| Notes | Actions (Evaluate, Approximate, Evaluate & replace), Templates, Insert (Math box), Format, Math box options (Math box attributes); the templates, formatting, the other Insert items and Calculations are greyed |
 | Program Editor | Actions (New…, Open…), Check syntax & store, Define variables, Control, Transfer, I/O, Mode; Import and View are greyed |
 
 Some items open a small form instead of expecting you to type the command, for example the distributions, regressions, creating a matrix, systems of equations, polynomial roots and the Finance solver.

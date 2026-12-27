@@ -236,4 +236,12 @@ A Math Box sits in its line of text, and its maths is drawn as you would write i
 
 Right-click for a menu of what you can do there (Ctrl then menu on the on-screen keypad): one for text and one for a Math Box, with Paste, Delete, Actions and more, and Cut and Copy when something is selected.
 
+**Math box attributes…**, in a box's right-click menu or **Menu ▸ Math box options**, changes the box with the cursor:
+
+- **Input & output** shows both, or hides one of them. A hidden input is seen again while the cursor is in the box. **No calculation** leaves the maths as written, with no answer.
+- **Insert symbol** is the sign before the answer: `▶`, `=`, `≈` and others, or none.
+- **Display digits** and **Angle** are for this box alone. **Auto** follows the document's settings.
+
+Choosing a maths template while the cursor is in text opens a Math Box for it.
+
 Math Boxes use the Problem's variables, and are worked out again each time the page is shown, so they follow changes made on other pages.

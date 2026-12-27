@@ -8,13 +8,13 @@ from tools import text_metrics
 
 from cassim.device.editor import Row
 from cassim.device.editor_ast import row_from_text
-from cassim.device.text_flow import Flow, Piece, Place, flow, text_width
+from cassim.device.text_flow import ARROW, Flow, Piece, Place, flow, text_width
 
 
 def _maths(block: int, text: str, answer: str = "") -> list[Piece]:
     pieces = [Piece(block, "input", row=row_from_text(text))]
     if answer:
-        pieces.append(Piece(block, "answer", row=row_from_text(answer)))
+        pieces.append(Piece(block, "answer", row=row_from_text(answer), mark=ARROW))
     return pieces
 
 
@@ -66,13 +66,13 @@ def test_a_box_that_does_not_fit_goes_whole_to_the_next_line_and_breaks_at_the_a
     )
     assert _lines(page)[:2] == ["This text runs to here so ", "[input]"]
     assert page.lines[2].runs[0].part == "answer"
-    assert page.lines[2].runs[0].arrow
+    assert page.lines[2].runs[0].mark
 
 
 def test_a_long_answer_wraps_after_its_operators() -> None:
     """Ours, not the device's, which cuts it off (CD5)."""
     row = row_from_text("+".join(f"a{n}" for n in range(30)))
-    page = flow([Piece(0, "answer", row=row)], 20)
+    page = flow([Piece(0, "answer", row=row, mark=ARROW)], 20)
     runs = page.runs
     assert len(runs) > 2
     assert all(run.width <= 20 for run in runs)

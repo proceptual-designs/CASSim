@@ -233,8 +233,12 @@ class NotesView:
         shapes: list[cv.Shape] = []
         for run in line.runs:
             ink = self._inks[run.part]
-            if run.arrow:
+            if run.mark == tf.ARROW:
                 shapes.append(self._arrow(run.x * size, baseline * size, ink.screen_text))
+            elif run.mark:
+                sign = ml.layout([run.mark])
+                x = run.x + (run.inset - sign.width * tf.MATHS) / 2
+                shapes += content_shapes(sign, size * tf.MATHS, (x * size, baseline * size), ink)
             left = (run.x + run.inset) * size
             if run.layout is not None:
                 shapes += content_shapes(run.layout, size * tf.MATHS, (left, baseline * size), ink)
@@ -341,10 +345,10 @@ class NotesView:
 def _seen(run: tf.Run) -> object:
     """What a run looks like, to tell whether its line must be drawn again."""
     if run.layout is None:
-        return run.part, run.x, run.arrow, run.text
+        return run.part, run.x, run.mark, run.text
     glyphs = [
         (item.font, item.text, item.x, item.y, item.faint, item.kind)
         for item in run.layout.items
         if isinstance(item, ml.Glyphs)
     ]
-    return run.part, run.x, run.arrow, len(run.layout.items), run.width, tuple(glyphs)
+    return run.part, run.x, run.mark, len(run.layout.items), run.width, tuple(glyphs)

@@ -159,11 +159,25 @@ class Session:
         if value is not None and not isinstance(value, Void):
             scope.define(name, parts_of(value))
 
-    def preview(self, line: str, *, approximate: bool = False, based: bool = False) -> Result:
+    def preview(
+        self,
+        line: str,
+        *,
+        approximate: bool = False,
+        based: bool = False,
+        changes: dict[str, str] | None = None,
+    ) -> Result:
         """Evaluate a line without changing Ans: graph compilation, Calculate on a graph's text,
         a Notes page's Math Box. `approximate` works it out as ctrl+Enter does; `based`
-        shows whole numbers in the document's Base, for a result that is read by a person."""
-        return self._evaluate(line, approximate=approximate, remember=False, based=based)
+        shows whole numbers in the document's Base, for a result that is read by a person.
+        `changes` are settings for this line alone (a Math Box's own Angle)."""
+        kept = self._settings
+        if changes:
+            self._settings = updated(kept, changes)
+        try:
+            return self._evaluate(line, approximate=approximate, remember=False, based=based)
+        finally:
+            self._settings = kept
 
     def each_way(self, line: str) -> Result:
         """`preview`, for a graph: a `Func` that tests a variable with no value (`If x<0`) is

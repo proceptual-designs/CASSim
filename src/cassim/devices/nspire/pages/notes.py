@@ -18,23 +18,32 @@ from __future__ import annotations
 
 import copy
 import re
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from cassim.core.settings import Angle
 from cassim.device.clipboard import Clipboard
 from cassim.device.editor import MARK, Editor, Kind, Row, Template, linear_text
 from cassim.device.editor_ast import result_row, row_from_text
 from cassim.device.entry_session import EntryRules, EntrySession
-from cassim.device.text_flow import Flow, Piece, Place, flow
+from cassim.device.keys import Binding
+from cassim.device.text_flow import ARROW, Flow, Piece, Place, flow
 from cassim.devices.nspire.pages.written import MAX_LENGTH, WrittenPage, take_id
 
 if TYPE_CHECKING:
     from collections.abc import Generator
 
-    from cassim.device.keys import Binding
     from cassim.doc.document import PageType, Problem
 
-ARROW = "▶"  # between a Math Box and its result, in the page as plain text
+AUTO = "auto"  # as the document has it
+_DIGITS = re.compile(r"float(?:[1-9]|1[0-2])?|fix(?:[0-9]|1[0-2])")
+SHOWN = (
+    ("both", "Show input & output"),
+    ("output", "Hide input"),
+    ("input", "Hide output"),
+    ("none", "No calculation"),
+)
+SIGNS = (("", "None"), *((sign, sign) for sign in (ARROW, "=", "≠", "≈", "≡", "⇒")))
 UNDO_STEPS = 200
 _WORD = re.compile(r"\w+|[^\w\s]+")
 _ENDS = {"home": False, "home_key": False, "end": True}
@@ -47,6 +56,43 @@ class Words:
     text: str = ""
 
 
+@dataclass(frozen=True)
+class Attributes:
+    """A Math Box's own settings (Math box attributes, CD13)."""
+
+    show: str = "both"  # one of SHOWN
+    symbol: str = ARROW  # before the answer: one of SIGNS
+    digits: str = AUTO  # Display digits and Angle, or the document's
+    angle: str = AUTO
+
+    @property
+    def settings(self) -> dict[str, str]:
+        """What the box is worked out with in place of the document's settings."""
+        own = {"digits": self.digits, "angle": self.angle}
+        return {name: value for name, value in own.items() if value != AUTO}
+
+    def changed(self) -> dict[str, str]:
+        """Those that are not as in a new box, to be saved."""
+        plain = asdict(Attributes())
+        return {name: value for name, value in asdict(self).items() if value != plain[name]}
+
+
+def attributes_from(values: object) -> Attributes:
+    """From a dialog or a file: anything that will not do is as in a new box."""
+    if not isinstance(values, dict):
+        return Attributes()
+    allowed = {
+        "show": {name for name, _ in SHOWN},
+        "symbol": {name for name, _ in SIGNS},
+        "angle": {angle.value for angle in Angle},
+    }
+    good = {name: values[name] for name in allowed if values.get(name) in allowed[name]}
+    digits = values.get("digits")
+    if isinstance(digits, str) and _DIGITS.fullmatch(digits):
+        good["digits"] = digits
+    return Attributes(**good)
+
+
 @dataclass
 class MathBox:
     entry: EntrySession
@@ -56,6 +102,7 @@ class MathBox:
     replacing: bool = False  # Evaluate & Replace is waiting for the engine's answer
     entered: str | None = None  # the input when Enter was last pressed in it
     typed: str = ""  # and as it was typed: 1/2, where the stacked fraction is ((1)/(2))
+    attributes: Attributes = Attributes()
     shown: Editor = field(default_factory=Editor)  # the answer's maths, with a cursor to copy by
 
     @property
@@ -66,6 +113,11 @@ class MathBox:
     def line(self) -> str:
         """The input as one would type it."""
         return self.typed if self.settled else self.text
+
+    @property
+    def output(self) -> str:
+        """The answer, unless its attributes hide it."""
+        return self.result if self.attributes.show in ("both", "output") else ""
 
     @property
     def settled(self) -> bool:
@@ -132,12 +184,8 @@ class Notes(WrittenPage):
     def text(self) -> str:
         """The page as plain text: each Math Box with its result."""
         return "".join(
-            block.text
-            if isinstance(block, Words)
-            else f"{block.line} {ARROW} {block.result}"
-            if block.result
-            else block.line
-            for block in self.blocks
+            block.text if isinstance(block, Words) else self._box_text(index, block)
+            for index, block in enumerate(self.blocks)
         )
 
     @property
@@ -186,6 +234,16 @@ class Notes(WrittenPage):
         other = self.pos if self.anchor is None else self.anchor
         return min(self.pos, other), max(self.pos, other)
 
+    def _input_hidden(self, index: int, box: MathBox) -> bool:
+        """Hide input: seen again while the cursor is in the box, so that it can be changed."""
+        return box.attributes.show == "output" and bool(box.output) and index != self.current
+
+    def _box_text(self, index: int, box: MathBox) -> str:
+        if self._input_hidden(index, box):
+            return box.output
+        parts = [box.line, box.attributes.symbol, box.output] if box.output else [box.line]
+        return " ".join(part for part in parts if part)
+
     def flow(self) -> Flow:
         """The page laid out."""
         pieces: list[Piece] = []
@@ -196,14 +254,16 @@ class Notes(WrittenPage):
             editor = block.entry.editor
             here = index == self.current and not self.answering
             closers = editor.missing_closers() if here else ""
-            pieces.append(Piece(index, "input", row=editor.root, closers=closers))
-            if block.result and all(isinstance(node, str) for node in block.shown.root):
-                plain = block.failed or result_row(block.result) is None
-                if plain:
-                    pieces.append(Piece(index, "answer", block.result))
-                    continue
-            if block.result:
-                pieces.append(Piece(index, "answer", row=block.shown.root))
+            mark = None if self._input_hidden(index, block) else block.attributes.symbol
+            if mark is not None:
+                pieces.append(Piece(index, "input", row=editor.root, closers=closers))
+            if not block.output:
+                continue
+            letters = all(isinstance(node, str) for node in block.shown.root)
+            if letters and (block.failed or result_row(block.result) is None):
+                pieces.append(Piece(index, "answer", block.result, mark=mark))
+            else:
+                pieces.append(Piece(index, "answer", row=block.shown.root, mark=mark))
         defined = self.session.is_defined if self.session is not None else lambda _: False
         return flow(pieces, self.width, defined)
 
@@ -286,12 +346,12 @@ class Notes(WrittenPage):
         """Left or Right out of the block, or out of a box's input into its answer (CD7)."""
         box = self.box
         self._let_go()
-        if box is not None and (step > 0) != self.answering and box.result:
+        if box is not None and (step > 0) != self.answering and box.output:
             self.answering = not self.answering
         elif 0 <= self.current + step < len(self.blocks):
             self.current += step
             into = self.box
-            self.answering = into is not None and step < 0 and bool(into.result)
+            self.answering = into is not None and step < 0 and bool(into.output)
         else:
             return
         editor = self.editor
@@ -454,7 +514,7 @@ class Notes(WrittenPage):
             self.current -= 1
             box = self.box
             assert box is not None
-            answered = bool(box.result)
+            answered = bool(box.output)
             self._back_into(box)
             if not answered and not self._backspace_in_maths():
                 box.entry.backspace()
@@ -484,9 +544,26 @@ class Notes(WrittenPage):
             return True  # nothing to replace
         if not replace:
             self._go_on()
-        if box.entered is not None:
-            self._work_out(box.id, box.typed, approximate=approximate)
+        self._answer(box, approximate=approximate)
         return True
+
+    def _answer(self, box: MathBox, *, approximate: bool = False) -> None:
+        """Have a box worked out, if Enter has been pressed in it and it is to be."""
+        if box.settled and box.entered and box.attributes.show != "none":
+            own = box.attributes.settings
+            self._work_out(box.id, box.typed, approximate=approximate, settings=own)
+
+    def set_attributes(self, values: object) -> None:
+        """Math box attributes' OK, for the box with the cursor."""
+        box = self.box
+        if box is None:
+            return
+        self._remember("attributes")
+        box.attributes = attributes_from(values)
+        self._let_go()
+        self.answering = False
+        box.result, box.failed = "", False
+        self._answer(box)
 
     def _go_on(self) -> None:
         """After Enter: to the text that follows, or to a new box below."""
@@ -532,8 +609,8 @@ class Notes(WrittenPage):
     def recalculate(self) -> None:
         """Every Math Box again (N5: `xs` shows its new value)."""
         for block in list(self.blocks):
-            if isinstance(block, MathBox) and block.settled and block.entered:
-                self._work_out(block.id, block.typed)
+            if isinstance(block, MathBox):
+                self._answer(block)
 
     def written(self) -> str:
         return self.text
@@ -633,6 +710,9 @@ class Notes(WrittenPage):
         elif action == "clear":  # the words with the cursor only, not the whole page
             self._remember(action)
             self._words(self.current).text, self.pos, self.anchor = "", 0, None
+        elif action == "template":  # maths among words needs a box (a guess: CH3)
+            self.insert_math_box()
+            return self._maths_key(Binding("template", arg))
         else:
             return False
         return True
@@ -679,7 +759,9 @@ def dump_notes(notes: Notes) -> dict[str, Any]:
             blocks.append({"text": block.text})
             continue
         changed = {"changed": True} if block.text.strip() and not block.settled else {}
-        blocks.append({"text": block.line, "math": True, **changed})
+        own = block.attributes.changed()
+        held = {"attributes": own} if own else {}
+        blocks.append({"text": block.line, "math": True, **changed, **held})
     return {"text": notes.text, "blocks": blocks, "inline": True}
 
 
@@ -706,6 +788,7 @@ def _saved_blocks(notes: Notes, data: dict[str, Any]) -> list[Block]:
             words.text += text
             continue
         box = notes._box(text)
+        box.attributes = attributes_from(item.get("attributes"))
         if item.get("changed") is not True:
             box.entered, box.typed = box.text, text
         blocks += [box, Words()]
