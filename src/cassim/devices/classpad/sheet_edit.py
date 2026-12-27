@@ -243,10 +243,13 @@ def _for_file(cell: Cell) -> str:
     return str(int(value)) if value == int(value) else f"{size:.15g}"
 
 
+EMPTY = "Undefined"  # what an empty cell is in a list or a matrix
+
+
 def exported(sheet: Spreadsheet, start: Key, end: Key, kind: str) -> str:
     """The range as a list, column by column, a matrix, or its first cell alone (AX4). An
-    empty cell is left out of a list and is 0 in a matrix (a guess: BB4). Raises ValueError
-    for a cell showing an error."""
+    empty cell is `Undefined`, so that the values after it keep their places (check 7, BB4).
+    Raises ValueError for a cell showing an error, or text in a matrix."""
 
     def value(key: Key) -> str | None:
         cell = sheet.cell(key)
@@ -254,6 +257,8 @@ def exported(sheet: Spreadsheet, start: Key, end: Key, kind: str) -> str:
             raise ValueError("Invalid data")
         if not cell.entry.strip():
             return None
+        if cell.value is None and kind == MATRIX:
+            raise ValueError("A matrix cannot hold text")
         return cell.value if cell.value is not None else f'"{cell.shown}"'
 
     if kind == EXPR:
@@ -263,11 +268,11 @@ def exported(sheet: Spreadsheet, start: Key, end: Key, kind: str) -> str:
         return found
     if kind == MATRIX:
         rows = (
-            ",".join(value((column, row)) or "0" for column in range(start[0], end[0] + 1))
+            ",".join(value((column, row)) or EMPTY for column in range(start[0], end[0] + 1))
             for row in range(start[1], end[1] + 1)
         )
         return "[" + "".join(f"[{row}]" for row in rows) + "]"
-    items = [found for key in cells_in(start, end) if (found := value(key)) is not None]
-    if not items:
+    items = [value(key) for key in cells_in(start, end)]
+    if not any(items):
         raise ValueError("Invalid data")
-    return "{" + ",".join(items) + "}"
+    return "{" + ",".join(item or EMPTY for item in items) + "}"

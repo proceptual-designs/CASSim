@@ -14,6 +14,10 @@ CASSim aims to be close enough not to confuse a student or teacher (decision 002
 | Conics' letters | In the equation (how they get values is to check, BH1) | A box for each letter, and a first window that shows the whole curve | simulator-todo BH1 |
 | The Summary Table's arrows | Right-angled hooks | Curves, which show whether the graph is concave up or down | check 6, AV14 |
 | G-Plot and G-Connect from a table | The graph above, the table still below | The graph alone, with the Graph Editor above it; ◆ ▸ Link shows a graph and its table together | check 6, AV15 |
+| A letter before a bracket | A product when the letter comes from the *x* key or the Var keyboard, a function from the abc or a computer's keyboard, though the two look nearly the same | `x(x+1)`, and y and z, multiply from any keyboard; any letter does from the Var keyboard, with a × shown; another letter is a function. A stored function is always a function (Simon, 2026-12-27) | check 7, BG1 |
+| NumSolve sets Main's variables | Without saying so | The result names the ones that changed, as a value left in x changes later answers | check 7, BE2 |
+| Conics' first window | Stays as it was, so a far curve is out of sight | Shows the whole curve | check 7, BH4 |
+| The cobweb after Zoom Auto | EXE no longer steps, until Analysis ▸ Trace | EXE goes on stepping | check 7, CT75 |
 | CSV files | None on the calculator | Import and Export CSV under the Spreadsheet's File menu | decision 0033 |
 
 ## Noether (TI-Nspire)

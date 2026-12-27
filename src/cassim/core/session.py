@@ -199,7 +199,7 @@ class Session:
         unread = True
         dialogue = Dialogue() if dialogue is None else dialogue
         try:
-            tree: ast.Line = self.dialect.parse(line)
+            tree: ast.Line = self.dialect.parse(line, self._letter_functions())
             unread = False
             evaluator = Evaluator(
                 self.settings,
@@ -267,6 +267,11 @@ class Session:
         return self.dialect.catalog.is_builtin(name.casefold()) or isinstance(
             self.scope.get(variable_key(self.settings, name)), Function
         )
+
+    def _letter_functions(self) -> list[str]:
+        """The stored functions among the letters whose brackets would otherwise multiply."""
+        letters = self.dialect.syntax.product_letters
+        return [name for name in letters if isinstance(self.scope.get(name), Function)]
 
     def is_defined(self, name: str) -> bool:
         """Whether the Problem gives `name` a value or a function (it is then drawn bold)."""

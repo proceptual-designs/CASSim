@@ -91,7 +91,7 @@ class NumSolveView(BoxView):
     def _text(self, box: str) -> str:
         """What the window holds for a box."""
         if box.startswith("="):
-            return self.solver.values.get(box[1:], "0")
+            return self.solver.values.get(box[1:], "")
         return str(getattr(self.solver, box))
 
     def _make_boxes(self) -> None:
@@ -273,9 +273,23 @@ class NumSolveView(BoxView):
         text = f"{root:.15g}".replace("e+", "ᴇ").replace("e", "ᴇ")
         self._put(f"={chosen}", text)
         self.result = f"{chosen}={stats.shown(root)}\nLeft-Right={stats.shown(residual(root))}"
+        kept = await self._keep(texts | {chosen: text})
+        self.result += f"\nNow in Main: {kept}" if kept else ""
         self.host.show_answer("Result", self.result)
         self.host.refresh()
         return True
+
+    async def _keep(self, texts: dict[str, str]) -> str:
+        """The letters are Main's own variables, as on the device (check 7, BE2); those that
+        changed are named under the answer, since x then has a value everywhere."""
+        before, changed = self._known(), list[str]()
+        for name, text in texts.items():
+            if before.get(name) == text:
+                continue
+            await self.host.store_variable(name, text)
+            if (now := self._known().get(name)) != before.get(name):
+                changed.append(f"{name}={now}")
+        return ", ".join(changed)
 
     async def _residual(self, given: dict[str, float]) -> model.Residual:
         """Left - Right as a function of the chosen letter, the others at their values."""

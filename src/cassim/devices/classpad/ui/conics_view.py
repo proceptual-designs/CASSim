@@ -98,6 +98,7 @@ class Drawn:
     found: tuple[model.Number, ...]
     shape: model.Conic
     answers: list[model.Answer] = field(default_factory=list)
+    both: str = ""  # the asymptotes' equations, shown together
     at: int = 0  # the answer shown
     trace: tuple[int, int] | None = None  # the piece of the curve, and the point along it
 
@@ -262,6 +263,11 @@ class ConicsView(BoxView):
                 shapes += curve(piece, viewport, pen)
         if drawn.trace is not None:
             shapes += self._pointer(self._traced(drawn), viewport, size)
+        elif drawn.answers and drawn.both:
+            for answer in drawn.answers:
+                shapes += self._answer(answer, viewport, size)
+            foot = viewport.height - size * 1.4
+            shapes.append(Label(4, foot, drawn.both, size, "ink"))
         elif drawn.answers:
             shapes += self._answer(drawn.answers[drawn.at], viewport, size)
         layers = (
@@ -362,6 +368,8 @@ class ConicsView(BoxView):
             return ""
         if drawn.trace is not None:
             return self.answer_text(model.Answer(point=self._traced(drawn)))
+        if drawn.both:
+            return drawn.both
         return self.answer_text(drawn.answers[drawn.at]) if drawn.answers else ""
 
     def close_graph(self) -> None:
@@ -417,6 +425,8 @@ class ConicsView(BoxView):
         drawn = self.drawn
         if drawn is None or (drawn.trace is None and not drawn.answers):
             return False
+        if drawn.both:
+            return True  # both are shown: there is no next one
         if drawn.trace is None:
             drawn.at = (drawn.at + step) % len(drawn.answers)
         else:
@@ -462,18 +472,20 @@ class ConicsView(BoxView):
 
     def _solve(self, drawn: Drawn, action: str) -> None:
         """Trace, or a G-Solve command with nothing to ask."""
-        drawn.trace, drawn.answers, drawn.at = None, [], 0
+        drawn.trace, drawn.answers, drawn.at, drawn.both = None, [], 0, ""
         if action == TRACE:
             if drawn.shape.kind != model.OTHER:
                 drawn.trace = (0, 0)
             return
         if action in model.FEATURES:
             self._show(drawn, model.answers(drawn.shape, action))
+            if action == model.ASYMPTOTES and drawn.answers:
+                drawn.both = model.asymptotes_text(drawn.found, drawn.shape)
         else:
             self._show(drawn, model.crossings(drawn.found, action))
 
     def _show(self, drawn: Drawn, answers: list[model.Answer]) -> None:
-        drawn.trace, drawn.answers, drawn.at = None, answers, 0
+        drawn.trace, drawn.answers, drawn.at, drawn.both = None, answers, 0, ""
         if not answers:
             self.host.shell.notice(gsolve.ERROR_TITLE, gsolve.NOT_FOUND)
 

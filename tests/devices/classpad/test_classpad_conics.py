@@ -103,7 +103,7 @@ def test_a_tilted_hyperbola() -> None:
 
     assert shape(g).kind == model.HYPERBOLA
     assert points(g, model.VERTEX)[0] == pytest.approx((1, 1))
-    assert points(g, model.FOCUS)[0] == pytest.approx((math.sqrt(2), math.sqrt(2)))
+    assert points(g, model.FOCUS)[0] == pytest.approx((-math.sqrt(2), -math.sqrt(2)))
     assert sorted(lines(g, model.ASYMPTOTES)) == ["x=0", "y=0"]
 
 
@@ -160,7 +160,7 @@ def test_any_parabola_is_as_far_from_focus_as_directrix(
         (parabola, "general", "-2*y^2+x+4*y=0"),
         (lambda x, y: x * x - 2 * x - y, "vertical_parabola_1", "y=(x-1)^2-1"),
         (lambda x, y: x * x - 2 * x - y, "vertical_parabola_2", "y=x^2-2*x"),
-        (lambda x, y: x * x + y * y + 4 * x - 6 * y + 9, "circle_1", "(x+2)^2+(y-3)^2=2^2"),
+        (lambda x, y: x * x + y * y + 4 * x - 6 * y + 9, "circle_1", "(x+2)^2+(y-3)^2=4"),
         (lambda x, y: (x + 2) ** 2 + (y - 3) ** 2 - 5, "circle_2", "x^2+y^2+4*x-6*y+8=0"),
         (lambda x, y: (x + 2) ** 2 + (y - 3) ** 2 - 5, "circle_1", "(x+2)^2+(y-3)^2=5"),
         (ellipse, "ellipse", "(x-1)^2/2^2+y^2/1^2=1"),
@@ -301,8 +301,9 @@ def test_a_form_with_its_letters() -> None:
 def test_every_form_draws_once_its_letters_have_values(form: str) -> None:
     """All ten, the general one with its six letters; what Fit writes is read back the same."""
     app = opened(form)
-    for at, name in enumerate(app.conics.letters()):
-        app.conics.fill(f"={name}", str((2, 1, 3, 1, 1, -5)[at]))
+    values = (2, 1, 3, 2 if "/B^2" in form else 1, 1, -5)  # not a circle in the ellipse's form
+    for name, value in zip(app.conics.letters(), values, strict=False):
+        app.conics.fill(f"={name}", str(value))
     assert asyncio.run(app.conics.make_graph())
     assert app.conics.drawn is not None
     before = app.conics.drawn.shape
@@ -401,3 +402,24 @@ def test_conics_of_any_size(g: G, kind: str, a: float, b: float) -> None:
 def test_what_is_not_a_conic_is_still_refused(g: G) -> None:
     with pytest.raises(ValueError, match=shapes.NOT_CONIC):
         shapes.coefficients(g)
+
+
+@pytest.mark.parametrize(
+    ("g", "text"),
+    [
+        (hyperbola, "y=-3·(x-1)/2+2,y=3·(x-1)/2+2"),  # as the device writes them
+        (lambda x, y: x * x - y * y - 1, "y=-x,y=x"),
+        (lambda x, y: x * x / 4 - y * y - 1, "y=-x/2,y=x/2"),
+        (lambda x, y: x * y - 1, "y=0,x=0"),
+    ],
+)
+def test_both_asymptotes_are_written_together(g: G, text: str) -> None:
+    """ClassPad check 7, BH2 (FR-GRAPH-002)."""
+    found = model.asymptotes_text(shapes.coefficients(g), shape(g))
+    assert sorted(found.split(",")) == sorted(text.split(","))
+
+
+def test_a_circle_does_not_fit_the_ellipses_form() -> None:
+    """ClassPad check 7, BH3."""
+    with pytest.raises(ValueError, match=model.NO_FIT):
+        model.fit(shapes.coefficients(lambda x, y: x * x + y * y - 4), "ellipse")

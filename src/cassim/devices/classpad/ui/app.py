@@ -95,6 +95,7 @@ from cassim.devices.classpad import (
     modify,
     number_table,
     shade,
+    sheet_edit,
     sketch,
     traced,
     zooms,
@@ -311,6 +312,7 @@ class ClassPadApp:
         self.stored: set[str] = set()
         self.selection = (0, 0)  # the entry line's selection, as its last event reported it
         self.keyboard_name = "Math1"
+        self.var_letter = ""  # the Var keyboard's letter just typed, or nothing
         self.capitals = False  # CAPS on the Var and abc keyboards
         self.catalog_form = catalog_list.FORMS[0]  # the Catalog keyboard's Form
         self.catalog_letter = ""  # the letter its list starts from
@@ -1602,18 +1604,15 @@ class ClassPadApp:
 
     def open_save_list(self, values: Sequence[float | None]) -> object:
         """Table to List's Save Data dialog: a table's column stored as a list, for Main and
-        Statistics (check 6 AV15; its Folder box is left out, as Cauchy has no folders). A
-        column with an Undefined cell cannot be a list."""
+        Statistics (check 6 AV15; its Folder box is left out, as Cauchy has no folders). An
+        Undefined cell stays Undefined in the list (check 7, BD2)."""
         fields = (Field("name", "Name", ""),)
 
         def check(entered: dict[str, str]) -> str | Callable[[], object]:
             name = entered["name"].strip()
             if not stats.is_name(name):
                 return "Invalid name"
-            numbers = [value for value in values if value is not None]
-            if len(numbers) != len(values):
-                return "Invalid data type"
-            return lambda: self.page.run_task(self._save_list, name, numbers)
+            return lambda: self.page.run_task(self._save_list, name, values)
 
         if self.device:
             return self.open_screen(
@@ -1621,8 +1620,10 @@ class ClassPadApp:
             )
         return computer_dialog(self, SAVE_DATA, fields, check)
 
-    async def _save_list(self, name: str, values: list[float]) -> None:
-        await self.store_variable(name, stats.list_text(stats.number_texts(values)))
+    async def _save_list(self, name: str, values: Sequence[float | None]) -> None:
+        numbers = iter(stats.number_texts([value for value in values if value is not None]))
+        texts = [sheet_edit.EMPTY if value is None else next(numbers) for value in values]
+        await self.store_variable(name, stats.list_text(texts))
         self.refresh()
 
     async def store_variable(self, name: str, text: str) -> None:
@@ -6093,6 +6094,7 @@ class ClassPadApp:
         if gate is not None and not gate.allow(pressed):
             self.refresh()  # the panel says which key the step wants
             return
+        pressed = self._multiplied(pressed)
         view = self._other_view()
         if view is not None and view.press(pressed):
             pass  # another application's key (Statistics, Financial, ...)
@@ -6101,6 +6103,23 @@ class ClassPadApp:
         if gate is not None:
             gate.ran()
             self._lesson_moved()
+
+    def _multiplied(self, key: kb.Key) -> kb.Key:
+        """A letter from the Var keyboard is a variable, so the bracket after it multiplies:
+        `a(b+c)` is typed as `a*(b+c)` (ClassPad check 7, BG1). Not where Main has a function of
+        that name, nor in the name a Define is giving."""
+        letter, self.var_letter = self.var_letter, key.text if key.italic else ""
+        if not letter or not key.text.startswith("("):
+            return key
+        line = self.line2d.text() if self.two_d else self.field.value or ""
+        if line.lstrip().startswith("Define ") and "=" not in line:
+            return key
+        if letter in CLASSPAD.syntax.product_letters:
+            return key  # the parser multiplies these from any keyboard
+        rows = self.calculator.session.variables()
+        if any(row.name == letter and row.is_function for row in rows):
+            return key
+        return dataclasses.replace(key, text="*" + key.text)
 
     def _lesson_moved(self) -> None:
         """A lesson is open and something changed: the panel and the glowing key follow."""

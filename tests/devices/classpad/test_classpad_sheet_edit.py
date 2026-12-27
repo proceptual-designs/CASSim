@@ -183,6 +183,18 @@ def test_import_and_export() -> None:
     assert shown(app, "A1") == "1"
 
 
+def test_an_empty_cell_is_undefined_in_an_export() -> None:
+    """ClassPad check 7, BB4 (FR-SHEET-001): the values after it keep their places."""
+    sheet = held(A1="1", A3="3", B1="hi")
+    assert sheet_edit.exported(sheet, (0, 0), (0, 2), "LIST") == "{1,Undefined,3}"
+    assert sheet_edit.exported(sheet, (0, 0), (0, 2), "MATRIX") == "[[1][Undefined][3]]"
+    assert sheet_edit.exported(sheet, (0, 0), (1, 0), "LIST") == '{1,"hi"}'
+    with pytest.raises(ValueError, match="text"):
+        sheet_edit.exported(sheet, (0, 0), (1, 0), "MATRIX")
+    with pytest.raises(ValueError, match="Invalid data"):
+        sheet_edit.exported(sheet, (3, 0), (3, 2), "LIST")
+
+
 def test_an_exported_variable_is_kept_in_the_document() -> None:
     """Review of the 2026-12-25 batch: it was only on the engine, and a reload lost it."""
     app = opened()

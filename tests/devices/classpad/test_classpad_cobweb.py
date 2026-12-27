@@ -132,13 +132,15 @@ def test_table_to_list_stores_the_cursors_column() -> None:
     assert [float(item) for item in items] == [2.5, 3.25, 3.625, 3.8125, 3.90625]
 
 
-def test_a_column_with_an_undefined_cell_is_refused() -> None:
+def test_an_undefined_cell_keeps_its_place_in_the_list() -> None:
+    """ClassPad check 7, BD2"""
     app = with_sequence()
     app.open_save_list([None, 1.0])
     form: Any = app.screen_form
     form.set("name", "d")
     form.on_press("OK")
-    assert "Invalid data type" in str(form.problems)
+    run(app)
+    assert _items(app, "d") == ["Undefined", "1"]
 
 
 def test_graph_and_tables_table_to_list() -> None:

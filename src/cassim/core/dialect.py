@@ -17,6 +17,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from cassim.core.ast import Line
     from cassim.core.catalog.registry import Catalog
     from cassim.core.settings import Settings
@@ -37,8 +39,9 @@ class Dialect(Protocol):
         """The spellings its lines are read with (stage 2b)."""
         ...
 
-    def parse(self, line: str) -> Line:
-        """Read one entry line. Raises `TISyntaxError` if it cannot be read."""
+    def parse(self, line: str, functions: Collection[str] = ()) -> Line:
+        """Read one entry line. Raises `TISyntaxError` if it cannot be read. `functions` are the
+        stored ones among the syntax's `product_letters`."""
         ...
 
     def default_settings(self) -> Settings:

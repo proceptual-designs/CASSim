@@ -15,6 +15,8 @@ from cassim.core.settings import Settings
 from cassim.devices.nspire.dialect.syntax import SYNTAX
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from cassim.core.ast import Line
     from cassim.core.catalog.registry import Catalog
     from cassim.core.syntax import Syntax
@@ -34,7 +36,7 @@ class NspireDialect:
     def syntax(self) -> Syntax:
         return SYNTAX
 
-    def parse(self, line: str) -> Line:
+    def parse(self, line: str, functions: Collection[str] = ()) -> Line:
         from cassim.core.parser import parse  # noqa: PLC0415
 
         return parse(line, self.syntax)
