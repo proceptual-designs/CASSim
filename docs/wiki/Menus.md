@@ -54,7 +54,7 @@ A red dot on the button means an update is ready or offline setup failed; hover 
 ## Other menus
 
 - **templates**: the template grid; ctrl then **templates** inserts `:=`.
-- **catalog**: the catalog; ctrl then **catalog** opens the symbols.
+- **catalog**: the Catalog, six tabs that **1** to **6** switch between: every command from A to Z, the maths functions by topic (sixteen, from Number to Math operators), units and constants, symbols, templates, and libraries (greyed); ctrl then **catalog** opens the symbols.
 - ctrl then **=**: the relations (<, ≤, ≠ and so on).
 - **trig** and the punctuation key open their own menus.
 
