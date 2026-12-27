@@ -327,7 +327,9 @@ class Notes:
         inbox[:] = [reply for reply in inbox if reply["index"] not in boxes]
         for reply in mine:
             block, text = boxes[reply["index"]], reply["text"]
-            if block.settled:  # else it was changed meanwhile: this answers what it was
+            if (
+                block.settled or not block.math
+            ):  # else it was changed meanwhile: this answers what it was
                 self._placed(block, text if text is not None else reply.get("error", "Error"))
 
     def escape(self) -> bool:
