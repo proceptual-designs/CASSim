@@ -2484,7 +2484,7 @@
           "say": "Press [ctrl] then [tab] to go to the right half.",
           "do": [{"key": "ctrl+tab"}],
           "done": {"holds": "page=empty"},
-          "why": "Or click or tap the half you want. On a computer keyboard, press Ctrl+K."
+          "why": "Or click or tap the half you want. On a computer keyboard, press Ctrl+K twice."
         },
         {
           "say": "Press [menu], then choose Add Graphs.",

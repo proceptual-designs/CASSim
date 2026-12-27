@@ -19,17 +19,17 @@ A page can show up to four applications at once, such as a graph beside a Calcul
 1. Choose **Doc ▸ Page layout ▸ Select layout**, then a layout. There are eight: one application; two side by side or one above the other; three in four arrangements; and four, two by two. What the page has keeps its place, and the new parts say **Press menu**.
 2. Click or tap an empty part and choose its application from the list. (Or go to it with the keys and press **menu**.)
 
-The part with the coloured border is the one in use: the keys and **Menu** are its. Click or tap another to use it, or press Ctrl+K (on the keypad: ctrl then **tab**).
+The part with the coloured border is the one in use: the keys and **Menu** are its. Click or tap another to use it, or press ctrl then **tab** on the keypad, which goes clockwise. On a computer, Ctrl+K marks the one in use, and Ctrl+K again goes to the next.
 
 The rest of **Doc ▸ Page layout** changes the page:
 
 | Item | What it does |
 |---|---|
 | Custom split | Moves the dividing lines: press the arrows, or drag anywhere on the page. + and − go through the layouts. Enter, or a tap, ends it |
-| Select app | Goes to the next application, as Ctrl+K does |
+| Select app | Marks the application in use, as Ctrl+K does. Backspace then takes it off the page, Ctrl+K goes to the next, and any other key carries on in it |
 | Swap applications | Marks another application; Enter swaps it with the one in use. With three or four, the arrows choose which, or tap one |
 | Delete application | Takes the one in use off the page, and the one beside it fills the space |
-| Group | Puts the next page beside this one, on one page (Ctrl+4) |
+| Group | Puts the next page's applications beside this one's, on one page, if there are no more than four (Ctrl+4) |
 | Ungroup | Gives each application a page of its own again (Ctrl+6) |
 
 Undo takes a layout change back.

@@ -55,7 +55,7 @@ Ctrl+Alt+I may conflict with typing.
 
 | Key | What it does |
 |---|---|
-| Ctrl+K | Go to the next application on the page (on the keypad: ctrl then **tab**) |
+| Ctrl+K | Mark the application in use on a split page: Backspace then deletes it, and Ctrl+K again goes to the next (on the keypad, ctrl then **tab** goes straight to the next) |
 | Ctrl+4 | Group: put the next page beside this one, on one page |
 | Ctrl+6 | Ungroup: give each application a page of its own |
 
