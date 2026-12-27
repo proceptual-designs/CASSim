@@ -1060,6 +1060,23 @@ def entry_context(*, selection: bool, variables: tuple[MenuItem, ...]) -> MenuIt
     )
 
 
+def program_context(*, selection: bool, variables: tuple[MenuItem, ...]) -> MenuItem:
+    """On a Program Editor page (emulator run 14, R14-CD14)."""
+    _, *edits, variable, symbols, templates = entry_context(
+        selection=selection, variables=variables
+    ).items
+    templates = replace(templates, enabled=False)  # the page is plain text
+    checks = (
+        MenuItem("Check syntax & store", "program", "store", hint="Ctrl+B"),
+        MenuItem("Check syntax", "program", "check"),
+    )
+    items = (*edits, *checks, variable, symbols, templates)
+    return MenuItem(
+        "Program Editor",
+        items=tuple(replace(item, key=str(n)) for n, item in enumerate(items, 1)),
+    )
+
+
 # ---- a Notes page's context menus (emulator notes N3, check 6 run 5) ----------------------------
 
 

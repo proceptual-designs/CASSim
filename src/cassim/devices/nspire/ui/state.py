@@ -44,6 +44,7 @@ from cassim.devices.nspire.menus import (
     notes_actions,
     notes_attributes,
     notes_context,
+    program_context,
     todo,
 )
 from cassim.devices.nspire.pages import (
@@ -1048,6 +1049,8 @@ class AppState:
             (notes.typed if action == "box_text" else notes.caret)(binding.arg)
         elif isinstance(notes, Notes) and action in _NOTES_ACTIONS:
             self._notes_action(notes, binding)
+        elif action == "context_menu":  # a Program Editor's
+            self._open_menu("notes_context")
         elif action in ("copy", "cut"):
             self._notes_copy(notes, cut=action == "cut")
         elif action == "paste":
@@ -1678,16 +1681,17 @@ class AppState:
         return entry_context(selection=bool(calculator.editor.selection()), variables=listed)
 
     def _notes_context(self) -> MenuItem | None:
-        """The Notes page's context menu, for the Math Box or the text with the cursor (N3)."""
+        """The Notes page's context menu, for the Math Box or the text with the cursor (N3), or
+        the Program Editor's."""
         notes = self.notes
         if notes is None:
             return None
         variables = self._variables_menu()
-        return notes_context(
-            in_box=notes.in_box,
-            selection=bool(notes.selection()),
-            variables=variables.items if variables is not None else (),
-        )
+        listed = variables.items if variables is not None else ()
+        selected = bool(notes.selection())
+        if program_of(self.document.current) is not None:
+            return program_context(selection=selected, variables=listed)
+        return notes_context(in_box=notes.in_box, selection=selected, variables=listed)
 
     def _notes_menu(self) -> MenuItem | None:
         """The Notes page's Menu (emulator notes N1, check 6 run 5): what CASSim has, in the
