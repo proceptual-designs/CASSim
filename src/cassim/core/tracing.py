@@ -97,6 +97,15 @@ class Recorder:
     def trace(self) -> Trace:
         return Trace(tuple(self._steps), self._cut)
 
+    def mark(self) -> int:
+        """Where the trace has got to, for `rewind`: a live statement that has to wait is run
+        again, and is one step."""
+        return len(self._steps)
+
+    def rewind(self, mark: int) -> None:
+        del self._steps[mark:]
+        self._now.changes, self._now.said = {}, []
+
     @property
     def _now(self) -> _Call:
         return self._calls[-1]

@@ -62,6 +62,7 @@ NOT_DEFINED = 960
 LABEL_NOT_FOUND = -16  # Ours
 DISPLAY_LINE = -19  # Ours: `DispAt` with a line that is not 1 to 8
 CANNOT_ASK = -18  # Ours: `Request` where there is no one to answer (a graph, a sheet)
+BREAK = 180  # TI's number: the person stopped the program
 TOO_MANY_STEPS = -17  # Ours: a program that does not end
 INVALID_UNITS = 650  # not a temperature, in tmpCnv
 NON_REAL = 800  # TI's number for a non-real result in Real mode

@@ -12,7 +12,7 @@ import asyncio
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from cassim.core.results import Question, Result
+from cassim.core.results import Result
 from cassim.core.settings import Settings
 from cassim.device.engine import (
     Engine,
@@ -21,14 +21,21 @@ from cassim.device.engine import (
     RemoteSession,
     Reply,
     eval_op,
+    question_from,
     reopen_op,
     trace_from,
 )
 from cassim.doc.serialize import parse, replay_steps
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from cassim.device.live import News
     from cassim.devices.nspire.pages.calculator import Calculator
     from cassim.doc.document import Document, PageTypes
+
+
+STOP_WAIT = 0.8  # seconds: Cancel is to take effect within one (FR-EVAL-006)
 
 
 class Status(StrEnum):
@@ -43,6 +50,7 @@ class Runner:
         self.status = Status.IDLE
         self.sessions: list[RemoteSession] = []  # every one made, so a rebuild keeps them all
         self._task: asyncio.Future[Reply | None] | None = None
+        self.on_news: Callable[[], None] = lambda: None  # a live program has shown something
         self._sending = asyncio.Lock()  # one send at a time (`_send`)
 
     def new_session(self, settings: Settings) -> RemoteSession:
@@ -62,16 +70,21 @@ class Runner:
 
     # ---- running ----------------------------------------------------------------------------
 
-    async def _send(self, session: RemoteSession, *ops: Op) -> Reply | None:
+    async def _send(
+        self, session: RemoteSession, *ops: Op, heard: Callable[[News], None] | None = None
+    ) -> Reply | None:
         """Send the session's queued ops, then `ops`, and take the engine's changes; None if
         there is nothing to send. Queued ops stay queued until the reply, so a second send
         meanwhile would send them again, and an Insert cell sent twice inserts two: it waits,
-        then sends only what is still queued."""
+        then sends only what is still queued. With `heard` the last op is run live."""
         async with self._sending:
             sent = [*session.take(), *ops]
             if not sent:
                 return None
-            reply = await self.engine.run(session.id, sent)
+            if heard is None:
+                reply = await self.engine.run(session.id, sent)
+            else:
+                reply = await self.engine.live(session.id, sent, heard)
             session.accept(sent, reply)
             return reply
 
@@ -85,11 +98,15 @@ class Runner:
         if pending.opening:
             entry = reopen_op(line, approximate=approximate, kept=pending.kept)
         else:
-            entry = eval_op(
-                line, approximate=approximate, answers=pending.answers, traced=pending.traced
-            )
+            entry = eval_op(line, approximate=approximate, traced=pending.traced, live=True)
         self.status = Status.BUSY
-        self._task = asyncio.ensure_future(self._send(session, entry))
+
+        def heard(news: News) -> None:
+            calculator.hear(news, self.engine.say)
+            self.on_news()
+
+        live = None if pending.opening else heard
+        self._task = asyncio.ensure_future(self._send(session, entry, heard=live))
         try:
             reply = await self._task
         except asyncio.CancelledError:
@@ -99,6 +116,7 @@ class Runner:
             calculator.finish(Result(str(error), "", None, str(error)), pending.text, False)
             return True
         finally:
+            calculator.stop_live()
             self._task = None
             if self.status is Status.BUSY:
                 self.status = Status.IDLE
@@ -118,7 +136,7 @@ class Runner:
                 found["hint"],
                 found["unread"],
                 tuple(found["printed"]),
-                None if asks is None else Question(asks["prompt"], asks["wants_answer"]),
+                question_from(asks),
                 None if ran is None else tuple((name, source) for name, source in ran),
                 trace_from(found.get("trace")),
             ),
@@ -138,6 +156,19 @@ class Runner:
             session = problem.session
             if isinstance(session, RemoteSession) and session.outbox:
                 await self._send(session)
+
+    # ---- a live program ---------------------------------------------------------------------
+
+    async def stop(self) -> None:
+        """Stop the program that is running, as Break does: what it has done stays done. If it is
+        in one long step it cannot hear, and after a second the engine is ended instead."""
+        task = self._task
+        if task is None or self.status is not Status.BUSY:
+            return
+        self.engine.say({"kind": "stop", "text": None})
+        await asyncio.wait({task}, timeout=STOP_WAIT)
+        if self._task is task and not task.done():
+            await self.cancel()
 
     # ---- cancel -----------------------------------------------------------------------------
 

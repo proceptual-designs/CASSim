@@ -7,7 +7,7 @@ from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager
 from functools import reduce
 from itertools import pairwise
-from typing import Any
+from typing import Any, cast
 
 from cassim.core import angles, ast, builtin_names, catalog, errors, programs, units
 from cassim.core.catalog.conversions import (
@@ -21,6 +21,7 @@ from cassim.core.catalog.matrix_functions import exponential
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.dialect import Dialect, default_dialect
 from cassim.core.errors import TIError
+from cassim.core.live import Interrupted, Steps, finished
 from cassim.core.scope import Function, Scope
 from cassim.core.settings import Angle, Calc, CasMode, Domain, Settings, updated, variable_key
 from cassim.core.syntax import Syntax
@@ -427,17 +428,46 @@ class Evaluator:
         return None if stored is None or isinstance(stored, Function) else stored
 
     def line(self, line: ast.Line) -> Value | None:
+        """An entry's value, where it is not a live run."""
+        return finished(self.steps(line))
+
+    def steps(self, line: ast.Line) -> Steps[Value | None]:
         result: Value | None = None
         try:
             for statement in line.statements:
-                result = self.statement(statement)
+                result = yield from self.statement_steps(statement)
         except programs.Stopped:
             return Void()
+        except Interrupted:
+            raise TIError(errors.BREAK) from None
         except TIError, RecursionError, programs.Signal:
             raise
         except Exception as error:
             raise errors.internal(error) from error
         return result
+
+    def statement_steps(self, statement: ast.Stmt) -> Steps[Value]:
+        """A statement that may wait, and may be a program's call."""
+        function = self._program_called(statement)
+        if function is None or not isinstance(statement, ast.Call):
+            return (yield from self.dialogue.worked(lambda: self.statement(statement)))
+        args = yield from self.dialogue.worked(lambda: self._arguments(statement))
+        self._check_call(function, statement, args)
+        reads = "getkey" in map(str.casefold, _called(function.body))
+        self.dialogue.run_program(statement.func, reads_keys=reads)
+        program = cast(ast.Program, function.body)
+        with self._running(function, statement, args) as activation:
+            assert activation is not None
+            return (yield from programs.Runner(self, activation).steps(program))
+
+    def _program_called(self, statement: ast.Stmt) -> Function | None:
+        """The program that a statement calls: `p()` alone, and not in a function."""
+        if not isinstance(statement, ast.Call) or self._in_function:
+            return None
+        stored = self.stored(self._key(statement.func))
+        if not isinstance(stored, Function) or not isinstance(stored.body, ast.Program):
+            return None
+        return None if stored.body.is_function else stored
 
     def statement(self, statement: ast.Stmt) -> Value:
         if isinstance(statement, ast.Assign):
@@ -452,9 +482,10 @@ class Evaluator:
 
     # What a running program asks (`core.programs`)
 
-    def step(self) -> None:
-        """One more statement of a program is run."""
-        self._steps += 1
+    def step(self, *, live: bool = False) -> None:
+        """One more statement of a program is run. A live program can be stopped by hand, so it
+        has no limit; each function it calls has the whole of it."""
+        self._steps = 0 if live else self._steps + 1
         if self._steps > programs.MOST_STEPS:
             raise TIError(errors.TOO_MANY_STEPS)
 
@@ -937,7 +968,7 @@ class Evaluator:
     def _unresolved(self, name: str, node: ast.Call) -> Value:
         """A call to a name that is not a function stays as typed, with its arguments evaluated."""
         if name == "getkey":  # a program would go on with the call itself as the key pressed
-            raise _unsupported("getKey, which reads a key while a program runs")
+            return self._get_key(node)
         if self._syntax.own_name_call_errors and any(
             self._key(text) == name for arg in node.args for text in _names_in(arg, calls=False)
         ):
@@ -951,26 +982,50 @@ class Evaluator:
             return Expr(cas.undefined_function(name, tuple(as_expr(arg).raw for arg in args)))
         return Unevaluated(name, tuple(args))
 
-    def _user_call(self, function: Function, node: ast.Call) -> Value:
-        args = self._arguments(node)
-        if len(args) != len(function.params):
-            code = (
-                errors.TOO_FEW_ARGUMENTS
-                if len(args) < len(function.params)
-                else errors.TOO_MANY_ARGUMENTS
-            )
-            count = len(function.params)
+    def _get_key(self, node: ast.Call) -> Value:
+        """`getKey([0|1])`: the next key pressed, by its name; 1 waits for one."""
+        if len(node.args) > 1:
+            raise TIError(errors.TOO_MANY_ARGUMENTS, hint=_takes(node.func, 0, 1))
+        wait = bool(node.args) and self.number(node.args[0]) != cas.integer(0)
+        return Str(self.dialogue.key(wait=wait))
+
+    def _check_call(self, function: Function, node: ast.Call, args: list[Value]) -> None:
+        count = len(function.params)
+        if len(args) != count:
+            few = len(args) < count
+            code = errors.TOO_FEW_ARGUMENTS if few else errors.TOO_MANY_ARGUMENTS
             raise TIError(code, hint=_takes(node.func, count, count))
         if self._calls >= _MAX_CALL_DEPTH:
             raise TIError(errors.RECURSION)
+
+    def _user_call(self, function: Function, node: ast.Call) -> Value:
+        """A function's call. A program's is a statement of its own (`statement_steps`)."""
+        args = self._arguments(node)
+        self._check_call(function, node, args)
         body = function.body
         whole = node is self._whole
         if isinstance(body, ast.Program) and not body.is_function:
-            if self._in_function or not whole:
-                hint = f"{node.func} is a program, not a function"
-                raise TIError(errors.INVALID_IN_FUNCTION, hint=hint)
-            self.dialogue.run_program(node.func)
-        # The body sees its parameters and the Problem's variables, not the caller's bindings.
+            hint = f"{node.func} is a program, not a function"
+            raise TIError(errors.INVALID_IN_FUNCTION, hint=hint)
+        with self._running(function, node, args):
+            value = self._dispatch[type(body)](body)
+            # only when the call is the whole result: inside a larger expression the factored
+            # form would leave `f(x+h)-f(x)` half factored (batch review)
+            plain = whole and not isinstance(body, ast.Program)
+            if self._syntax.sum_argument_factored and len(args) == 1 and plain:
+                (argument,) = args
+                if isinstance(value, Expr) and isinstance(argument, Expr):
+                    # `f(x+h)` for f(x)=x²-3·x is `(x+h)·(x+h-3)` (tutorials check, T10)
+                    value = Expr(cas.sum_factored_out(value.raw, argument.raw))
+            return value
+
+    @contextmanager
+    def _running(
+        self, function: Function, node: ast.Call, args: list[Value]
+    ) -> Generator[programs.Activation | None]:
+        """The inside of a call. The body sees its parameters and the Problem's variables, not
+        the caller's bindings."""
+        body = function.body
         names = dict(zip(function.params, args, strict=True))
         caller, self._frames = self._frames, [names]
         running, self._activation = self._activation, None
@@ -982,16 +1037,7 @@ class Evaluator:
             self._python_limit = sys.getrecursionlimit()
             sys.setrecursionlimit(max(self._python_limit, _CALL_FRAMES))
         try:
-            value = self._dispatch[type(body)](body)
-            # only when the call is the whole result: inside a larger expression the factored
-            # form would leave `f(x+h)-f(x)` half factored (batch review)
-            plain = whole and not isinstance(body, ast.Program)
-            if self._syntax.sum_argument_factored and len(args) == 1 and plain:
-                (argument,) = args
-                if isinstance(value, Expr) and isinstance(argument, Expr):
-                    # `f(x+h)` for f(x)=x²-3·x is `(x+h)·(x+h-3)` (tutorials check, T10)
-                    value = Expr(cas.sum_factored_out(value.raw, argument.raw))
-            return value
+            yield self._activation
         finally:
             self._calls -= 1
             self._frames = caller

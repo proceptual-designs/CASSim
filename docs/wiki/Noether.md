@@ -150,9 +150,33 @@ or, on one line:
 | Finish | `Return answer` in a function, `Return` or `Stop` in a program |
 | Carry on after an error | `Try … Else … EndTry`; `errCode` is the error's number, `ClrErr` clears it and `PassErr` passes it on |
 | Show something (programs only) | `Disp "x is",x`; `DispAt 1,x` writes over line 1 of what is shown (lines 1 to 8); `Text "message"` waits for OK |
-| Pause (programs only) | `Wait 2` is accepted, but does not pause: CASSim shows what a program displays when it ends |
-| Ask for something (programs only) | `Request "Radius:",r`; `RequestStr` keeps the answer as text |
+| Pause (programs only) | `Wait 2` waits two seconds |
+| Read a key | `getKey()` gives the next key pressed, or `""` if there is none; `getKey(1)` waits for one |
+| Ask for something (programs only) | `Request "Radius:",r` (the box starts with the value `r` has now); `RequestStr` keeps the answer as text |
 | Change a mode until the end | `setMode(2,1)`, from **Functions & programs ▸ Mode** |
+
+**While a program runs** its lines appear under the entry as they are made. Press **Stop** under them, or Ctrl+C, to end it: the lines and any variables it has changed stay, and the entry says `Break`. Esc stops it too, unless the program reads keys: then Esc is a key like any other.
+
+**Keys.** The names are the calculator's: `"a"`, `"5"`, `"up"`, `"down"`, `"left"`, `"right"`, `"enter"`, `"esc"`, `"del"`, `"tab"`, `"menu"` and so on. The keypad and a computer's keyboard give the same ones. Presses are kept in order until the program reads them. This one moves a number with the arrows until you press Esc:
+
+```
+Define move()=Prgm
+Local k,x
+x:=0
+k:=""
+While k≠"esc"
+k:=getKey(1)
+If k="right" Then
+x:=x+1
+ElseIf k="left" Then
+x:=x-1
+EndIf
+DispAt 1,x
+EndWhile
+EndPrgm
+```
+
+`getKey` also works on a Calculator line and in a function you call there, but not in a Math Box, a graph or a cell. In the desktop version `getKey(1)` cannot wait yet, and a program shows its lines when it ends.
 
 A function without `Return` gives the last value it worked out. It can use the Problem's variables but not change them, so make its own with `Local`; a program can change them. A condition must be true or false: `tax(a)` is an error if `a` has no value. A function written with `If` can be graphed (`f1(x)=tax(x)`), unless it has a loop whose number of passes depends on `x`. To differentiate or integrate it, use the piecewise template instead. Esc stops a program that runs on, and one that takes more than 100,000 steps is stopped.
 

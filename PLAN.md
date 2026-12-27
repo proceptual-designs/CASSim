@@ -55,6 +55,7 @@ cassim/
                                     devices register theirs; the default serves an unnamed session (stage 3a)
       scope.py                      Document > Problem > Variables; library namespace (lib\fn); Local; Ans
       evaluator.py                  AST -> Value, mode-aware
+      live.py                       pausing a program that the person watches run (SDD-09 section 3a)
       tracing.py                    what a traced run of a program records, statement by statement (SDD-09 section 7)
       catalog/                      command registry by area: algebra, calculus, linalg, lists, stats, prob,
                                     finance, number, complex, string, trig/hyp, convert (►Polar etc.); list_tools (countIf, seqn, …),
@@ -91,7 +92,7 @@ cassim/
                             a device's screen (screen_form.py, decision 0047), stepping through a program's
                             trace (program_trace.py, SDD-09 section 7) and a program's words by kind and its blocks (program_text.py, section 8),
                             wizard, clipboard, the Profile type; and, until slice 3.0,
-                            the engine protocol (engine.py)
+                            the engine protocol (engine.py) and a live run's slices (live.py, SDD-09 section 3a)
     cli/                    `cassim` REPL (prompt_toolkit) + `cassim run file.tib`
   src/cassim/app/            FLET: the shell only (decision 0032): main.py owns Home and lazily mounts the selected device;
                             home.py draws the all-in-one chooser without importing device UI; shell.py is what a device's UI

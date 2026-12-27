@@ -125,7 +125,7 @@ Each app gets its own calculator's language first, then the same extras. From th
 |---|---|---|
 | 1 | Trace for TI-Basic (built) | Nothing |
 | 2 | TI-Basic tutorials, using the trace (built: three) | 1 |
-| 3 | Live runs and `getKey` in TI-Basic | Nothing |
+| 3 | Live runs and `getKey` in TI-Basic (built 2026-12-27: SDD-09 section 3a) | Nothing |
 | 4 | Algebraic values in pseudocode and Python | Nothing |
 | 5 | Pseudocode and Python programs in a Noether document, called from the CAS | 4 |
 | 6 | `getKey` in pseudocode and Python programs in Noether | 3, 5 |
@@ -133,8 +133,6 @@ Each app gets its own calculator's language first, then the same extras. From th
 | 8 | HP PPL in Pascal, the same way | Pascal having its CAS and Home screens |
 
 Steps 1, 3 and 4 are built in the shared code from the start, so that Cauchy and Pascal need only their own language on top.
-
-Until step 3, `getKey()` gives the error "Not implemented yet".
 
 ## Decided (Simon, 2026-12-26)
 

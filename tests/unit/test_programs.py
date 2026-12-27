@@ -322,8 +322,10 @@ def test_disp_at_and_wait_are_for_programs_only(statement: str) -> None:
 
 def test_an_answer_that_cannot_be_read_is_an_error() -> None:
     session = _run('Define p()=Prgm:Request "x:",x:EndPrgm')
-    for answer in ("2+", "y:=3", ""):
+    for answer in ("2+", "y:=3"):
         assert session.eval("p()", answers=(answer,)).error == _error(errors.SYNTAX), answer
+    # OK on an emptied box (emulator check 6 run 14, BT7)
+    assert session.eval("p()", answers=("",)).error == _error(errors.ARGUMENT)
 
 
 def test_a_program_cannot_ask_where_no_one_can_answer() -> None:

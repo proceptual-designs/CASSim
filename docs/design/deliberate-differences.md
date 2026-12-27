@@ -45,6 +45,8 @@ CASSim aims to be close enough not to confuse a student or teacher (decision 002
 | ctrl+T on a spreadsheet page | An empty table, with a list of the functions open over its first column | Every function at once, so the values are there with no choosing; Choose and Delete column change it | run 13 AS14 |
 | A graph's colours | Fifteen in the palette; differential equations have two of their own, brown then magenta | Seven, chosen to stay readable in the Dark and Light themes; differential equations take them in order | run 13 AS7, AS12 |
 | Trace on a polar or parametric graph in Degree | Moves θ or t by 0.1 in Radian; Degree was not seen | 0.1 in Radian, and the graph's own step (7.5) in Degree, where 0.1 would take 3600 presses to go round | run 13 AB15 |
+| A program's lines while it runs | Shown at the end, unless the program calls `getKey` | Shown as they are made, with a Stop button under them, so a long program can be followed | run 14 CF4 |
+| Stopping a program | F12 held for some seconds, on the emulator; esc does nothing | Stop or Ctrl+C, at once; esc too, if the program has no `getKey` | run 14 CF5 |
 
 ## Scientific
 
