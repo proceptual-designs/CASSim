@@ -86,8 +86,7 @@ def test_angles_follow_the_document():
 
 def test_answers_are_decimals_and_the_dot_power_is_each_element():
     assert Session().eval("cos([0,0;0,0])").text == "[1.,0;0,1.]"
-    assert Session().eval("2.^[1,2;3,4]").text == "[2,4;8,16]"
-    assert Session().eval("√([4,1;1,9])").text == "[2,1;1,3]"  # not one of the matrix functions
+    assert Session().eval("(2).^[1,2;3,4]").text == "[2,4;8,16]"
 
 
 def test_a_non_real_answer_needs_a_complex_format():

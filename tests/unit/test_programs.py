@@ -335,7 +335,7 @@ def test_a_program_cannot_ask_where_no_one_can_answer() -> None:
 
 def _graphed(body: str, *more: str) -> tuple[Callable[[float], float], str | None]:
     session = Session()
-    for line in (*more, f"g(x):={body}"):
+    for line in (*more, f"Define g(x)={body}"):
         assert session.eval(line).error is None
     reply = compile_graph(session, "f1", "g(x)")
     if reply["source"] is None:
@@ -384,6 +384,6 @@ def test_a_function_that_cannot_be_split_into_ways_says_so() -> None:
 
 def test_a_test_on_a_symbol_is_still_an_error_on_a_calculator_page() -> None:
     session = Session()
-    session.eval("g(x):=Func:If x<0:Return 1:2:EndFunc")
+    session.eval("Define g(x)=Func:If x<0:Return 1:2:EndFunc")
     assert session.eval("g(a)").error is not None
     assert session.eval("g(3)").text == "2"

@@ -6,7 +6,7 @@ Status: the language (FR-PROG-001) and the Program Editor page (FR-PROG-002) are
 
 | Part | Where |
 |---|---|
-| Reading | `core/parser.py`: `Func…EndFunc` and `Prgm…EndPrgm` after `Define f(x)=` or `f(x):=`, only where the dialect's `Syntax.programs` is on (the Nspire). A new line ends a statement, as `:` does; `©` starts a remark |
+| Reading | `core/parser.py`: `Func…EndFunc` and `Prgm…EndPrgm` after `Define f(x)=` (`f(x):=` is refused in an entry, as on the device, but still read from a file: `Session.eval`), only where the dialect's `Syntax.programs` is on (the Nspire). A new line ends a statement, as `:` does; `©` starts a remark |
 | Tree | `core/ast.py`: `Program`, `If`, `For`, `Repeat` (While and Loop), `Try`, `Return`, `Jump` (Exit, Cycle, Stop, Goto, Lbl). `Program.source` keeps the text as typed, so that saving and the variable list keep its lines and remarks |
 | Running | `core/programs.py`: `Runner` walks the tree and asks the evaluator for every expression. Python's `exec` and `eval` are not used |
 | Showing | `Result.printed`, drawn between the entry and `Done` |

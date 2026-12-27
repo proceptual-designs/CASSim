@@ -39,7 +39,7 @@ Area: _ha=10000 m2; _acre=4840 yd2
 Volume: _l=.001 m3; _ml=.001 l; _gal=231 in3; _qt=.25 gal; _pt=.125 gal; _cup=.0625 gal;
   _floz=.125 cup; _tbsp=.5 floz; _tsp=4.92892159375 ml; _galUK=4.54609 l; _flozUK=.00625 galUK
 Time: _s; _ms=.001 s; _μs=1e-6 s; _ns=1e-9 s; _min=60 s; _hr=60 min; _day=24 hr; _week=7 day;
-  _yr=365.25 day
+  _yr=365.2422 day
 Velocity: _kph=1 km hr-1; _mph=1 mi hr-1; _knot=1 Nmi hr-1
 Temperature: _°C; _°F; _°K; _°R
 Luminous intensity: _cd
@@ -158,6 +158,15 @@ NAMED = MappingProxyType({UNITS[name].powers: name for name in _NAMED})
 US_UNITS = MappingProxyType(
     {"_m": "_ft", "_kg": "_lb", "_N": "_lbf", "_J": "_Btu", "_W": "_hp", "_Pa": "_psi"}
 )
+
+
+def spelled_like(name: str) -> list[str]:
+    """The units and constants whose names differ from `name` in capitals alone; none for a
+    name that is one of them."""
+    if name in UNITS or name in TEMPERATURES:
+        return []
+    folded = name.casefold()
+    return [known for known in (*UNITS, *TEMPERATURES) if known.casefold() == folded]
 
 
 def converted_temperature(value: Fraction, start: str, end: str, *, difference: bool) -> Fraction:

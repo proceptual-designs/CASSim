@@ -26,6 +26,12 @@ CASSim aims to be close enough not to confuse a student or teacher (decision 002
 | A dragged curve's numbers | The plot label rounds shorter than the entry line (`15.5` beside `15.49`); a dragged line's constant moves only in steps of 0.01 | One rounding for both, finer steps in a narrow window, so small moves still show | run 11 P2 |
 | The typed-bound box at the bottom edge | Clipped or hidden | Kept on the plot, so it is never cut off | run 11 P7 |
 | Equal answers written another way | `angle(3-4ⅈ)` is `(2·tan⁻¹(3/4)-π)/2`; `(3+4ⅈ)·t` is `3·t+4·t·ⅈ`; `x+y+h` keeps its order; ▶sin and ▶cos rewrite a whole sum over one denominator | `-tan⁻¹(4/3)`; `t·(3+4·ⅈ)`; `x+h+y`; each term rewritten alone. The values are equal, and correctness is judged by value | run 13 AS22, AC2, AC3, AP1 |
+| A number with a unit after a division | `1_km/1_mi` divides by 1 and multiplies by the mile: `1609344.·_m²`. `1_km/(1_mi)` is `0.62137119` | A number and the unit typed straight after it are one quantity, so both are `0.62137119`, with a warning that the calculator needs the brackets. `1/2_m` is one over two metres (Simon, 2026-12-27) | run 14 CE1 |
+| Capitals in a unit | Not looked at: `5_Km` is `5_km` | `_Km` is a unit of the user's own, with a warning naming `_km`: guessing could turn a megagram into a milligram | run 14 BQ7 |
+| Large whole numbers in Hex or Bin | `ans` and what is stored from it keep only 64 bits | Shown in 64 bits, kept whole | run 14 BP3 |
+| Numbers in an expression in Hex or Bin | Changed, except one that multiplies: `10·y+0h14` | Left in decimal: two bases in one line are hard to read | run 14 BP2 |
+| `Lock` of a name with no value | `Done`, though nothing is locked | An error | run 14 BN2 |
+| `dbd_MDY` and `dbd_DMY` | An error for every date tried | They work, as the guide describes | run 14 BL7 |
 | `+` and `·` on strings | `"x"+"y"` is `"y"+"x"`, left unevaluated | An error: `&` joins strings, and a sum of two is a mistake worth showing | run 13 AS20 |
 | The zero vector in Spherical | An error, "Non-real result" | The vector as it is, since it is a real vector with no direction | run 13 AS23 |
 | nfMax or nfMin with no true extremum | `nfMax(-ⅇ^(-x),x)` is `2301.`, where its numbers underflow, with an underflow warning | `1.ᴇ13`, where the search ends, with a warning that the value only approaches a limit | run 11 Q6 |

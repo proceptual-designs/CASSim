@@ -10,7 +10,12 @@ from itertools import pairwise
 from typing import Any
 
 from cassim.core import angles, ast, builtin_names, catalog, errors, programs, units
-from cassim.core.catalog.conversions import is_turned, polar_form, rectangular_parts
+from cassim.core.catalog.conversions import (
+    is_turned,
+    polar_form,
+    rectangular_parts,
+    temperature_shown,
+)
 from cassim.core.catalog.matrices import matrix_power
 from cassim.core.catalog.matrix_functions import exponential
 from cassim.core.compat import sympy_adapter as cas
@@ -110,12 +115,26 @@ def _logic(op: str, left: Value, right: Value) -> Value:
         return map_value(lambda item: _logic(op, item, right), left)
     if isinstance(right, ListValue):
         return map_value(lambda item: _logic(op, left, item), right)
+    if isinstance(left, MatrixValue) or isinstance(right, MatrixValue):
+        return _logic_of_matrices(op, left, right)
     if isinstance(left, Empty) or isinstance(right, Empty):
         return Empty()
     result = cas.logic(op, as_expr(left).raw, as_expr(right).raw)
     if result is None:
         raise TIError(errors.DATA_TYPE)
     return Expr(result) if result.is_Integer else _from_truth(result)
+
+
+def _logic_of_matrices(op: str, left: Value, right: Value) -> Value:
+    """`[true,false] and [true,true]`, entry by entry (emulator run 14, BR4)."""
+    if not isinstance(left, MatrixValue):
+        return map_value(lambda item: _logic(op, left, item), right)
+    if not isinstance(right, MatrixValue):
+        return map_value(lambda item: _logic(op, item, right), left)
+    a, b = (ListValue(tuple(ListValue(row) for row in side.rows)) for side in (left, right))
+    found = _logic(op, a, b)
+    assert isinstance(found, ListValue)
+    return _rows_of(found.items)
 
 
 _ORDER: dict[str, Callable[[str, str], bool]] = {
@@ -273,7 +292,7 @@ def _combine(op: str, left: Value, right: Value) -> Value:
     if op == "^" and (isinstance(left, MatrixValue) or isinstance(right, MatrixValue)):
         return _matrix_power(left, right)
     if op == "/" and isinstance(right, MatrixValue):
-        raise _unsupported("/ by a matrix")
+        raise TIError(errors.DATA_TYPE)  # emulator run 14, BL2
     if isinstance(left, ListValue | MatrixValue):
         return map_value(lambda item: _combine(op, item, right), left)
     if isinstance(right, ListValue | MatrixValue):
@@ -350,6 +369,7 @@ class Evaluator:
         self._substitutions: list[dict[str, Value]] = []
         self._non_real = False
         self._python_limit = sys.getrecursionlimit()  # put back when the calls end
+        self._converted = False  # the entry ended in a conversion such as ▶sin
         self.warnings: list[str] = []  # for the entry's warning triangle (FR-CALC-007)
         # The call of a Func or Prgm being run, with its own variables; and what the entry's
         # programs have shown with Disp, a line each (FR-PROG-001)
@@ -443,6 +463,31 @@ class Evaluator:
 
     def number(self, node: ast.Expr) -> Raw:
         return as_expr(self._evaluated(node)).raw
+
+    def each_way(self, work: Callable[[], Raw], variable: str) -> Raw:
+        """`work` done once for each way that tests on `variable` can go (`If x<0` in a function
+        being integrated over x), as one value in pieces."""
+        outer = self.dialogue.choices
+        ways = 0
+
+        def worked(choices: dict[Raw, bool]) -> Raw:
+            nonlocal ways
+            ways += 1
+            if ways > programs.MOST_WAYS:
+                raise TIError(errors.UNDECIDED_TEST)
+            self.dialogue.choices = {**(outer or {}), **choices}
+            try:
+                return work()
+            except programs.Undecided as test:
+                condition = test.condition
+            finally:
+                self.dialogue.choices = outer
+            if cas.names_in(condition) != {variable}:  # another letter decides it
+                raise TIError(errors.UNDECIDED_TEST)
+            holds = worked({**choices, condition: True})
+            return cas.when(condition, holds, worked({**choices, condition: False}))
+
+        return worked({})
 
     def assign_value(self, target: ast.Name, value: Value) -> None:
         self._put(self._variable_name(target), value)
@@ -702,7 +747,9 @@ class Evaluator:
             raise TIError(errors.INCONSISTENT_UNITS)
         if self._settings.cas_mode != CasMode.ON and cas.is_symbolic(cas.without_units(value.raw)):
             raise TIError(errors.CAS_RESTRICTED)
-        joined = cas.squares_joined(value.raw) if self._syntax.squares_make_one else value.raw
+        joined = value.raw
+        if self._syntax.squares_make_one:
+            joined = cas.squares_joined(value.raw, one_less=not self._converted)
         finished = Expr(cas.finish(joined, self._settings))
         if self._non_real and cas.is_non_real_number(finished.raw):
             raise TIError(errors.NON_REAL)  # only ever set in Real mode
@@ -758,7 +805,12 @@ class Evaluator:
     def _unknown(self, text: str, name: str) -> Value:
         """A name with no value: a symbol, or on the ClassPad single-letter variables, `ab` as
         `a·b`."""
+        if self._syntax.programs and text.casefold() in ("exit", "cycle"):
+            raise TIError(errors.OUTSIDE_LOOP, hint=text.capitalize())  # run 14, BT9
         if self._syntax.units and text.startswith("_"):
+            meant = units.spelled_like(text)
+            if meant:  # the device takes `5_Km` for `5_km`, and so `_Mg` for `_mg` (run 14, BQ7)
+                self.warn(f"{text} is not a unit CASSim knows. Did you mean {' or '.join(meant)}?")
             return Expr(cas.unit_symbol(text))  # a unit of the user's own, or a temperature's
         if self._split is None or not self._splits(text):
             return Expr(cas.symbol(name))
@@ -1203,13 +1255,13 @@ class Evaluator:
         return {self._key(name.text) for name in names if isinstance(name, ast.Name)}
 
     def _dotted(self, node: ast.Binary, left: Value, right: Value) -> Value | None:
-        """A dot operator with a matrix, or None for another operator. In `2.^m` the point
-        belongs to the operator, though the lexer read `2.`."""
+        """A dot operator with a matrix, or None for another operator. In `2.^m` the point is
+        the number's, as on the device (emulator run 14, BL14): the entry is told so."""
         if node.op in _ELEMENTWISE:
             return _cell_by_cell(_ELEMENTWISE[node.op], left, right)
         typed = node.left.text if isinstance(node.left, ast.Number) else ""
-        if typed.endswith(".") and node.op in _ELEMENTWISE.values():
-            return _cell_by_cell(node.op, self._number(ast.Number(typed[:-1])), right)
+        if typed.endswith(".") and node.op in ("^", "+", "-"):
+            self.warn(errors.POINT_OF_NUMBER)
         return None
 
     def _binary(self, node: ast.Binary) -> Value:
@@ -1220,12 +1272,16 @@ class Evaluator:
             power = ast.Binary("^", last[1], node.right)
             return self.expr(ast.Binary("*", last[0], power))
         left, right = self.expr(node.left), self.expr(node.right)
+        if node.op == "/" and isinstance(node.right, ast.Binary) and node.right.quantity:
+            self.warn(errors.UNIT_WITH_NUMBER)
         if isinstance(left, MatrixValue) or isinstance(right, MatrixValue):
             dotted = self._dotted(node, left, right)
             if dotted is not None:
                 return dotted
         op = _ELEMENTWISE.get(node.op, node.op)
         if op in ("+", "-") and self._syntax.number_added_to_diagonal:
+            if isinstance(left, MatrixValue) != isinstance(right, MatrixValue):
+                self.warn(errors.ADDED_TO_DIAGONAL)  # emulator run 14, BL1
             left, right = _on_diagonal(left, right), _on_diagonal(right, left)
         if op == "^" and isinstance(left, Expr) and isinstance(right, Expr):
             return Expr(self._power(left.raw, right.raw))
@@ -1291,10 +1347,15 @@ class Evaluator:
         if run is None:
             raise _unsupported(f"▶{target}")
         args = [] if isinstance(target, ast.Name) else self._arguments(target)
+        self._converted = True  # `cos(x)^2▶sin` is `1-sin(x)^2`, and stays so
         return run(self, self.expr(node.value), args)
 
     def _in_units(self, value: Value, target: ast.Expr) -> Value:
         """`2_km▶_mi`: only the display changes; what is kept is in base units."""
+        if isinstance(target, ast.Name) and target.text in units.TEMPERATURES:
+            temperature = temperature_shown(self, value, target.text)
+            if temperature is not None:
+                return temperature
         unit = raw_of(self.expr(target))
 
         def convert(item: Value) -> Value:

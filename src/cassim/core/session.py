@@ -13,7 +13,7 @@ from cassim.core.errors import TIError
 from cassim.core.evaluator import Evaluator
 from cassim.core.programs import MOST_WAYS, Dialogue, Held, NeedAnswer, Signal, Undecided
 from cassim.core.results import Kept, Result, VariableInfo
-from cassim.core.scope import Function, Scope
+from cassim.core.scope import Function, Scope, definition
 from cassim.core.settings import Ascii, Calc, Case, Logic, Settings, updated, variable_key
 from cassim.core.tracing import Recorder
 from cassim.core.valueops import map_value, parts_of, raw_of
@@ -133,7 +133,7 @@ class Session:
         if not source:
             scope.delete(name)
             return
-        if source.startswith(f"{name}(") and ":=" in source:
+        if source.startswith((f"{name}(", "Define ")) and "=" in source:
             self._evaluate(source, approximate=False, remember=False)
             return
         # Auto: Exact would make a fraction of a decimal
@@ -200,6 +200,7 @@ class Session:
         dialogue = Dialogue() if dialogue is None else dialogue
         try:
             tree: ast.Line = self.dialect.parse(line)
+            _refuse_assigned_programs(tree, dialogue)
             unread = False
             evaluator = Evaluator(
                 self.settings,
@@ -292,7 +293,7 @@ class Session:
                         head,
                         rf"\mathbf{{{name}}}({','.join(item.params)})",
                         True,
-                        source=f"{name}({','.join(item.params)}):={item.body}",
+                        source=definition(name, item),
                         locked=locked,
                     )
                 )
@@ -343,6 +344,15 @@ class Session:
 
     def set(self, **changes: str) -> None:
         self.settings = updated(self.settings, changes)
+
+
+def _refuse_assigned_programs(tree: ast.Line, dialogue: Dialogue) -> None:
+    """`g(x):=Func…EndFunc` is a syntax error on the device, which takes only `Define g(x)=…`
+    (emulator run 14, CC0). An entry of a file that was saved with one is still read."""
+    for statement in tree.statements if dialogue.runs else ():
+        if isinstance(statement, ast.Assign) and isinstance(statement.value, ast.Program):
+            hint = f"use Define {statement.target}=… for a function or program with its own lines"
+            raise TIError(errors.SYNTAX, hint=hint)
 
 
 def _arbitrary_numbers(value: Value) -> cas.ArbitraryConstants:

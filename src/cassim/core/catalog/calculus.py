@@ -110,8 +110,19 @@ def derivative(host: Host, args: tuple[ast.Expr, ...]) -> Value:
             raise TIError(errors.USE_DERIVATIVE_AT_POINT)
         return Expr(result)
 
+    try:
+        value = _value(host, args[0], [name])
+    except TIError as error:
+        given = args[0]
+        if error.code != errors.UNDECIDED_TEST or current is not None or len(args) == _WITH_ORDER:
+            raise
+        if not isinstance(given, ast.Call) or len(given.args) != 1:
+            raise
+        # a function with an `If` in it: left as typed (emulator run 14, BT3)
+        called = cas.undefined_function(given.func, (_expression(host, given.args[0], [name]),))
+        return _result(None, "derivative", called, name)
     # A vector-valued function is differentiated element by element (emulator check 6, K7).
-    return map_value(differentiate, _value(host, args[0], [name]))
+    return map_value(differentiate, value)
 
 
 @lazy("integral", 2, 4)
@@ -123,8 +134,15 @@ def integral(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     if len(args) not in (_INTEGRAL_UNBOUNDED_ARGS, _INTEGRAL_BOUNDED_ARGS):
         raise TIError(errors.TOO_FEW_ARGUMENTS)
     name = _name_of(host, args[1])
-    value = _value(host, args[0], [name])
     bounds = [_point_of(host, arg) for arg in args[2:]]
+    try:
+        value = _value(host, args[0], [name])
+    except TIError as error:
+        if error.code != errors.UNDECIDED_TEST or not bounds:
+            raise
+        # a function with an `If` in it: a decimal (emulator run 14, BT3)
+        pieces = host.each_way(lambda: _expression(host, args[0], [name]), name)
+        return Expr(cas.pieces_integrated(pieces, cas.symbol(name), bounds[0], bounds[1]))
     lower, upper = bounds if bounds else (None, None)
 
     def integrate(item: Value) -> Value:

@@ -64,6 +64,7 @@ from cassim.devices.nspire.pages.graphs import (
 from cassim.devices.nspire.pages.notes import Notes, notes_of
 from cassim.devices.nspire.pages.program import (
     ProgramPage,
+    as_define,
     find_wizard,
     line_wizard,
     new_wizard,
@@ -1600,7 +1601,7 @@ class AppState:
                 MenuItem(
                     row.text,
                     "insert_linear",
-                    "Define " + row.source.replace(":=", "=", 1),
+                    as_define(row.source),
                     hint="function",
                 )
                 for row in rows
