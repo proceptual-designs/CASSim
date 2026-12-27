@@ -33,7 +33,7 @@ from cassim.device.keys import Action, Binding
 from cassim.device.menu import MenuItem
 from cassim.device.sheet_link import SheetLink, link_for
 from cassim.device.wizard import Field, Wizard
-from cassim.devices.nspire import sheet_inference
+from cassim.devices.nspire import sheet_inference, statistics
 from cassim.devices.nspire.editor_storage import dump_nodes, load_nodes
 from cassim.devices.nspire.pages.sheet_colours import KINDS, Block, SheetColours
 from cassim.devices.nspire.pages.statistics import Statistics, dump_statistics, load_statistics
@@ -2118,7 +2118,16 @@ class Spreadsheet:
         found = sheet_inference.inference(command)
         if found is None:
             raise ValueError(f"Unknown statistical command: {command}")
-        if found.method and not method:
+        lists = statistics.counted(command)
+        if lists is not None:
+            answers = method.split(":")
+            if lists.problems(answers):
+                return statistics.ask_wizard(lists, "sheet", "inference:")
+            boxes = lists.fields(answers)
+            boxes = (replace(boxes[0], default=sheet_inference.LIST), *boxes[1:])
+            order = tuple(field.name for field in boxes)
+            found = replace(found, data=sheet_inference.Form(boxes, order), method=True)
+        elif found.method and not method:
             methods = (("data", "Data"), *((("stats", "Stats"),) if found.stats else ()))
             return Wizard(
                 found.title,
@@ -2131,8 +2140,12 @@ class Spreadsheet:
             replace(field, default=here) if field.default == sheet_inference.LIST else field
             for field in form.fields
         ]
-        if found.save:
-            fields.insert(2, Field("save", "Save RegEqn to", self.free_function()))
+        saves = found.save or (lists is not None and lists.save)
+        if saves:
+            fields.insert(
+                2 if found.save else len(fields),
+                Field("save", "Save RegEqn to", self.free_function()),
+            )
         following = f"{letter(min(self.cursor[0] + 1, COLUMNS - 1))}[]"
         fields.append(Field("results", "1st Result Column", following))
         if found.shade:
@@ -2147,7 +2160,7 @@ class Spreadsheet:
             if target is None or len(column_name) != 1:
                 return [Binding("sheet", "dialog:Syntax Error:" + INVALID_INPUT)]
             formula = form.command(found.command, values)
-            if found.save and values.get("save", "").strip():
+            if saves and values.get("save", "").strip():
                 formula += f": CopyVar stat.RegEqn,{values['save'].strip()}"
             self._pending_shade = (
                 ShadePane(found.shade, int(values.get("alternative", "0")))

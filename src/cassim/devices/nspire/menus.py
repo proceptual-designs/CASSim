@@ -25,7 +25,13 @@ from cassim.devices.nspire import sheet_inference
 from cassim.devices.nspire.pages.notes import SHOWN, SIGNS, Attributes
 from cassim.devices.nspire.pages.sheet_colours import NONE, PALETTE
 from cassim.devices.nspire.pages.spreadsheet import STAT_CALCULATIONS
-from cassim.devices.nspire.statistics import INTERVALS, MULTIPLE, TESTS, command_wizard
+from cassim.devices.nspire.statistics import (
+    COUNTED,
+    INTERVALS,
+    TESTS,
+    ask_wizard,
+    command_wizard,
+)
 from cassim.devices.nspire.syntax import COMMANDS, CONVERSIONS, FUNCTIONS, PROGRAM
 
 NOT_YET = "Not in CASSim yet"
@@ -363,8 +369,9 @@ _DISTRIBUTIONS = (
 
 _STAT_INFERENCE_WIZARDS = {
     name.casefold(): command_wizard(title, name, fields)
-    for title, name, _, fields in (*INTERVALS, *TESTS, MULTIPLE)
-}
+    for title, name, _, fields in (*INTERVALS, *TESTS)
+    if fields
+} | {each.command.casefold(): ask_wizard(each, "wizard") for each in COUNTED}
 
 WIZARDS: dict[str, Wizard] = {
     "derivative_at": Wizard(

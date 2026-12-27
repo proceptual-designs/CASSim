@@ -89,6 +89,7 @@ from cassim.devices.nspire.pages.statistics_axis import key as statistics_axis_k
 from cassim.devices.nspire.pages.statistics_axis import perform as statistics_axis_tap
 from cassim.devices.nspire.pages.written import TextPage, WrittenPage, written_of
 from cassim.devices.nspire.screen import Screen, render
+from cassim.devices.nspire.statistics import counted_wizard
 from cassim.devices.nspire.ui.page_layout import FILL, PageLayout
 from cassim.doc.document import EMPTY, Document, Page
 from cassim.graph.sampling import Window
@@ -2283,7 +2284,7 @@ class AppState:
             self._show_wizard(graph_sliders.locked_wizard(name))
 
     def _open_wizard(self, name: str) -> None:
-        wizard = self.profile.wizards.get(name)
+        wizard = self.profile.wizards.get(name) or counted_wizard(name)
         if wizard is None:
             return
         fields = tuple(
