@@ -843,18 +843,18 @@
           "say": "Choose Analysis, then Modify.",
           "do": [{"menu": ["Analysis", "Modify"]}],
           "done": {"holds": "modify=x^2-4"},
-          "why": "The rule shows under the graph with its last number marked."
+          "why": "The rule shows under the graph with a box round the whole of it."
         },
         {
           "say": "Press [▶] twice.",
           "do": [{"key": "▶"}, {"key": "▶"}],
           "done": {"holds": "modify=x^2-2"},
-          "why": "Each press adds 1: -4 became -2, and the graph moved up 2. The first graph stays, to compare."
+          "why": "Each press adds 1 to the whole rule: -4 became -2, and the graph moved up 2. The first graph stays, to compare."
         },
         {
-          "say": "Press [EXE] to choose the number before.",
-          "do": [{"key": "EXE"}],
-          "why": "The power is marked now. Tapping a number chooses it too. On a ClassPad, drag across the 2 in the message bar before you press [EXE]."
+          "say": "Press [EXE] twice to choose the power.",
+          "do": [{"key": "EXE"}, {"key": "EXE"}],
+          "why": "The first press chooses the last number, and the next one the number before it. Tapping a number chooses it too, and tapping it again goes back to the whole rule. On a ClassPad, drag across the 2 in the message bar before you press [EXE]."
         },
         {
           "say": "Press [▶].",

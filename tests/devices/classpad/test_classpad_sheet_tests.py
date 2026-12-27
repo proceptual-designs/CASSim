@@ -85,14 +85,15 @@ def test_the_chi_squared_matrix_is_the_range() -> None:
 
 
 def test_output_writes_labels_and_values() -> None:
-    """AX6: the labels down one column and the values down the next, each with its cell."""
+    """AX6: the labels down one column and the values down the next, each with its cell; at
+    first the first empty columns after the data (check 7, BB11)."""
     app = filled()
     select(app, "A1:A4")
     app.sheet.menu("calc:One-Variable")
     report = app.sheet.report
     assert report is not None
     form: Any = app.sheet.open_output()
-    assert (form.value("labels_at"), form.value("results_at")) == ("B1", "C1")
+    assert (form.value("labels_at"), form.value("results_at")) == ("D1", "E1")
     fill_in(form, labels_at="E1", results_at="F1")
     run(app)
     assert [(entry(app, f"E{n}"), entry(app, f"F{n}")) for n in (1, 2)] == list(report.rows[:2])

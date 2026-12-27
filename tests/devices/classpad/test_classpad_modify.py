@@ -48,6 +48,7 @@ def text(app: ClassPadApp) -> str:
 )
 def test_the_last_number_changes_by_one(before: str, steps: int, after: str) -> None:
     edit = modify.Edit(before)
+    edit.before()
     for _ in range(abs(steps)):
         assert edit.by(1 if steps > 0 else -1)
     assert edit.text == after
@@ -55,14 +56,46 @@ def test_the_last_number_changes_by_one(before: str, steps: int, after: str) -> 
 
 def test_a_names_digits_are_not_numbers() -> None:
     assert [spot.value for spot in modify.spots("x1+log₂(3)-y2*4")] == [Decimal(3), Decimal(4)]
-    assert not modify.Edit("x").by(1)
     edit = modify.Edit("2*x^3-4")
-    edit.pick(-1)
+    edit.before()
     assert edit.at == 2
     edit.pick(0)
     edit.by(1)
     assert edit.text == "3*x^3-4"
     assert edit.pieces() == [("3", 0), ("*x^", None), ("3", 1), ("-4", 2)]
+
+
+@pytest.mark.parametrize(
+    ("before", "steps", "after"),
+    [
+        ("sin(x)", -1, "sin(x)-1"),
+        ("x^2-4*x+1", -1, "x^2-4*x"),
+        ("x^2-4*x+1", -2, "x^2-4*x-1"),
+        ("x^(-1)", -2, "x^(-1)-2"),
+        ("x^-2", 1, "x^-2+1"),
+        ("2*x-3*4", 1, "2*x-3*4+1"),
+        ("x^2|x>0", 1, "x^2+1|x>0"),
+        ("x", 1, "x+1"),
+        ("5", -6, "-1"),
+    ],
+)
+def test_the_whole_formula_moves_until_a_number_is_chosen(
+    before: str, steps: int, after: str
+) -> None:
+    """Check 7, BA5."""
+    edit = modify.Edit(before)
+    for _ in range(abs(steps)):
+        assert edit.by(1 if steps > 0 else -1)
+    assert edit.text == after
+
+
+def test_exe_goes_from_number_to_number_and_back_to_the_whole() -> None:
+    edit = modify.Edit("2*x+1")
+    seen = []
+    for _ in range(4):
+        edit.before()
+        seen.append(edit.at)
+    assert seen == [1, 0, modify.WHOLE, 1]
 
 
 def test_the_graph_follows_and_the_editor_is_left_alone() -> None:
@@ -90,26 +123,31 @@ def test_the_graph_follows_and_the_editor_is_left_alone() -> None:
 
 def test_up_and_down_go_to_another_graph_and_exe_to_another_number() -> None:
     app = started_on("x^2-4", "2*x+1")
-    press(app, kb.EXE)
+    press(app, kb.EXE, 2)
     press(app, kb.RIGHT)
     assert text(app) == "x^3-4"
     press(app, kb.DOWN)
     assert text(app) == "2*x+1"
     press(app, kb.LEFT)
     settle(app)
-    assert text(app) == "2*x+0"
+    assert text(app) == "2*x"
 
 
 def test_the_bars_numbers_and_copy_are_buttons(monkeypatch: pytest.MonkeyPatch) -> None:
     app = started_on("2*x+1")
     bar: Any = app.modify_bar.content
-    down, formula, up, copy = bar.controls
+    down, marked, up, copy = bar.controls
+    formula = marked.content
     assert [down.label, up.label] == ["Down by 1", "Up by 1"]
     numbers = [c for c in formula.controls if hasattr(c, "button")]
-    assert [c.label for c in numbers] == ["Change 2", "+1, the number to change"]
+    assert [c.label for c in numbers] == ["Change 2", "Change +1"]
     numbers[0].content.on_click(None)
     up.content.on_click(None)
     assert text(app) == "3*x+1"
+    app._modify_pick(0)  # the chosen number again: the whole formula
+    assert app.analysis is not None
+    assert app.analysis.edit is not None
+    assert app.analysis.edit.at == modify.WHOLE
     copied: list[str] = []
     monkeypatch.setattr(app.shell, "copy", copied.append)
     copy.content.on_click(None)
@@ -119,6 +157,7 @@ def test_the_bars_numbers_and_copy_are_buttons(monkeypatch: pytest.MonkeyPatch) 
 def test_a_graph_that_stops_being_one_draws_nothing() -> None:
     """The bar still changes the number, and nothing fails to draw."""
     app = started_on("1/(x-1)")
+    press(app, kb.EXE)
     press(app, kb.RIGHT)
     settle(app)
     assert text(app) == "1/(x+0)"

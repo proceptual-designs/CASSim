@@ -603,7 +603,7 @@ GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
                 Choice("Clear All", "delete_table", rule=True),
             ),
         ),
-        ("Graph", (Choice("G-Connect", "g_connect"), Choice("G-Plot"))),
+        ("Graph", (Choice("G-Connect", "g_connect"), Choice("G-Plot", "g_plot"))),
         (
             MORE,
             (

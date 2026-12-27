@@ -797,17 +797,20 @@ class SpreadsheetView:
 
     def open_output(self) -> object:
         """The results' Output >>: the labels down one column and the values down another, each
-        if ticked (check 6 AX6)."""
+        if ticked (check 6 AX6): at first the two first empty columns after the data (check 7,
+        BB11)."""
         report = self.report
         if report is None:
             return None
         start, end = self.cursor.selection()
-        beside = min(end[0] + 1, model.COLUMNS - 2)
+        used = {column for column, _ in self.sheet.cells}
+        free = [n for n in range(end[0] + 1, model.COLUMNS) if n not in used]
+        first, second = (*free, model.COLUMNS - 2, model.COLUMNS - 1)[:2]
         fields = (
             Field("labels", "Labels", "1", toggle=True),
-            Field("labels_at", "Labels from", model.cell_name((beside, start[1]))),
+            Field("labels_at", "Labels from", model.cell_name((first, start[1]))),
             Field("results", "Results", "1", toggle=True),
-            Field("results_at", "Results from", model.cell_name((beside + 1, start[1]))),
+            Field("results_at", "Results from", model.cell_name((second, start[1]))),
         )
 
         def check(values: dict[str, str]) -> str | Callable[[], object]:

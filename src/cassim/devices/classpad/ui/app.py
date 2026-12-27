@@ -1460,7 +1460,8 @@ class ClassPadApp:
             return [[graph, plot, editor, view, table_input]]
         if window == menus.SUMMARY_WINDOW:
             graph = Tool("Graph", lambda: self.tap_tool("Graph"), ft.Icons.SHOW_CHART)
-            return [[graph, editor, view, table_input]]
+            plot = Tool("G-Plot", self.plot_table, ft.Icons.SCATTER_PLOT)
+            return [[graph, plot, editor, view, table_input]]
         return [
             [
                 editor,
@@ -1900,7 +1901,9 @@ class ClassPadApp:
 
     def plot_table(self) -> None:
         """G-Plot: the graph window with the table's rows as points, till the graphs are drawn
-        again (check 6 AV15: square points)."""
+        again (check 6 AV15: square points). From a Summary Table, each graph's own places
+        (check 7, BJ5)."""
+        places = self.summary.places() if self.lower == "summary" else None
         table = self._table_columns()
         found: dict[str, list[tuple[float, float]]] = {}
         for _, function in self.graph.plotted():
@@ -1908,6 +1911,8 @@ class ClassPadApp:
             rows = next(
                 (c.values for c in table if not c.graph and c.name == function.variable), ()
             )
+            if places is not None:
+                rows = places.get(function.name, ())
             if curve is not None:
                 at = (curve.point(value) for value in rows if value is not None)
                 found[function.name] = [(place.x, place.y) for place in at if place is not None]
@@ -3150,7 +3155,8 @@ class ClassPadApp:
         if not at < len(rows):
             return
         if action == "delete":
-            del rows[at]
+            if len(rows) > 1:  # the last one stays (check 7, BJ8)
+                del rows[at]
         elif len(rows) < number_table.MOST_ROWS:
             rows.insert(at, rows[at])
             if action == "add":
@@ -3368,8 +3374,9 @@ class ClassPadApp:
             self._lesson_moved()
 
     def start_modify(self) -> None:
-        """Modify: ◀ and ▶ change a number of the graph's formula, shown under the graph, and
-        the graph follows; the Graph Editor's line is left alone (check 6, AV11)."""
+        """Modify: ◀ and ▶ move the graph down and up, or change a number of its formula, shown
+        under the graph, and the graph follows; the Graph Editor's line is left alone (check 6,
+        AV11; check 7, BA5)."""
         name = self._analysed("Modify")
         if name is not None:
             self.end_sketch_tool()
@@ -3395,10 +3402,10 @@ class ClassPadApp:
             self.page.run_task(self._follow_modify)
 
     def _modify_pick(self, at: int) -> None:
-        """A number tapped, or EXE's next one: the one ◀ and ▶ change."""
+        """A number tapped: the one ◀ and ▶ change, or the whole formula if it was already."""
         edit = self.analysis.edit if self.analysis is not None else None
         if edit is not None:
-            edit.pick(at)
+            edit.pick(modify.WHOLE if at == edit.at else at)
             self._show_modify()
             self._lesson_moved()
 
@@ -3473,12 +3480,15 @@ class ClassPadApp:
             ],
             spacing=0,
             scroll=ft.ScrollMode.AUTO,
-            expand=True,
+        )
+        whole = theme.panel_accent if edit.at == modify.WHOLE else theme.screen
+        marked = ft.Container(
+            formula, border=ft.Border.all(px(1.5), whole), border_radius=3, expand=True
         )
         self.modify_bar.content = ft.Row(
             [
                 button("◀", "Down by 1", lambda: self._modify_by(-1)),
-                formula,
+                marked,
                 button("▶", "Up by 1", lambda: self._modify_by(1)),
                 button("Copy", "Copy the formula", lambda: self.shell.copy(edit.text)),
             ],
@@ -3528,8 +3538,10 @@ class ClassPadApp:
         assert analysis is not None
         if analysis.action == "pick":
             self._pick()
-        elif analysis.edit is not None:  # Modify: the number before, round to the last
-            self._modify_pick(analysis.edit.at - 1)
+        elif analysis.edit is not None:  # Modify: the number before
+            analysis.edit.before()
+            self._show_modify()
+            self._lesson_moved()
         elif analysis.action == "trace":
             self._fix_traced(analysis)
         elif analysis.action in sketch.POINTER:
