@@ -206,8 +206,12 @@ def stacked(data: Sequence[Series], *, percent: bool) -> list[list[tuple[float, 
 
 def running(data: Sequence[Series], *, percent: bool) -> list[tuple[float, ...]]:
     """For each series, the total at each place of it and those before: a Stacked line. A
-    negative number takes from the total, where a stacked column has it below the axis."""
-    totals = [accumulate(place) for place in zip(*_rows(data, percent=percent), strict=True)]
+    negative number takes from the total, where a stacked column has it below the axis. With
+    `percent` each is out of the whole total, so the last is 100 throughout, and one before a
+    negative number may be more (check 7, BB8)."""
+    totals = [list(accumulate(place)) for place in zip(*_rows(data, percent=False), strict=True)]
+    if percent:
+        totals = [[100 * each / (place[-1] or 1.0) for each in place] for place in totals]
     return list(zip(*totals, strict=True))
 
 

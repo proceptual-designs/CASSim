@@ -78,6 +78,14 @@ class UnitSystem(StrEnum):
     US = "us"
 
 
+class Assistant(StrEnum):
+    """Whether an entry is shown a step at a time (`core.assistant`), not worked out: the
+    ClassPad's Assistant mode."""
+
+    OFF = "off"
+    ON = "on"
+
+
 class Logic(StrEnum):
     """How a result joins conditions: the words `and`, `or` (as the handheld) or `∧`, `∨`."""
 
@@ -102,6 +110,7 @@ class Settings:
     vector: VectorFormat = VectorFormat.RECTANGULAR
     base: Base = Base.DECIMAL
     unit_system: UnitSystem = UnitSystem.SI
+    assistant: Assistant = Assistant.OFF
 
 
 PRESETS = {
@@ -143,6 +152,7 @@ def updated(settings: Settings, changes: dict[str, str]) -> Settings:
         vector=VectorFormat(changes.get("vector", settings.vector)),
         base=Base(changes.get("base", settings.base)),
         unit_system=UnitSystem(changes.get("unit_system", settings.unit_system)),
+        assistant=Assistant(changes.get("assistant", settings.assistant)),
     )
 
 

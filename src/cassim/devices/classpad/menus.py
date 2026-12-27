@@ -21,6 +21,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 
+from cassim.device.editor import is_catalog_name
 from cassim.device.wizard import Field, Wizard
 
 __all__ = [
@@ -122,8 +123,7 @@ _EQUATION = _menu(
     ),
 )
 _ASSISTANT = _menu("Assistant", *_commands("arrange replace invert Clear_a_z"))  # the guide's
-# Interactive's own Assistant ends with apply (book p. 51). apply works on part of a displayed
-# result, which needs 2D selection: it is greyed until then.
+# Interactive's own Assistant ends with apply (book p. 51; check 7, BK6)
 _INTERACTIVE_ASSISTANT = _menu("Assistant", *_commands("arrange replace invert apply"))
 _DISTRIBUTION = _menu(
     "Distribution/Inv. Dist",
@@ -337,6 +337,7 @@ READY = frozenset(
             "andConnect",
             "getRight",
             "getLeft",
+            "apply",
             "arrange",
             "replace",
             "invert",
@@ -355,6 +356,11 @@ READY = frozenset(
         ],
     ]
 )
+
+
+def is_command(name: str) -> bool:
+    """Whether `name` is drawn upright, as one of the ClassPad's commands or functions."""
+    return name in READY or is_catalog_name(name)
 
 
 def enabled(item: Item) -> bool:
@@ -603,7 +609,7 @@ GRAPH_MENUS: dict[str, tuple[tuple[str, tuple[Choice, ...]], ...]] = {
                 Choice("Clear All", "delete_table", rule=True),
             ),
         ),
-        ("Graph", (Choice("G-Connect", "g_connect"), Choice("G-Plot"))),
+        ("Graph", (Choice("G-Connect", "g_connect"), Choice("G-Plot", "g_plot"))),
         (
             MORE,
             (

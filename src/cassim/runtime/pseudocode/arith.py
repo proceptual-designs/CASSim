@@ -12,6 +12,7 @@ from fractions import Fraction
 from typing import Any, TypeGuard, TypeIs
 
 from cassim.runtime.pseudocode import exact_complex
+from cassim.runtime.pseudocode.algebra import Expression, algebra_of
 from cassim.runtime.pseudocode.errors import PseudocodeRuntimeError
 from cassim.runtime.pseudocode.exact_complex import Exact, Gaussian
 from cassim.runtime.pseudocode.settings import Settings
@@ -56,7 +57,7 @@ def type_name(v: object) -> str:
         return "a list"
     if is_number(v):
         return "a number"
-    return "a function"
+    return f"the expression {v.text}" if isinstance(v, Expression) else "a function"
 
 
 def _numbers(op: str, a: object, b: object) -> tuple[Number, Number]:
@@ -95,21 +96,29 @@ def add(a: object, b: object) -> object:
         return a + b
     if isinstance(a, list) and isinstance(b, list):
         return a + b
+    if (algebra := algebra_of(a, b)) is not None:
+        return algebra.combine("+", a, b)
     x, y = _numbers("+", a, b)
     return _combine(x, y, exact_complex.add, operator.add)
 
 
 def sub(a: object, b: object) -> object:
+    if (algebra := algebra_of(a, b)) is not None:
+        return algebra.combine("-", a, b)
     x, y = _numbers("-", a, b)
     return _combine(x, y, exact_complex.sub, operator.sub)
 
 
 def mul(a: object, b: object) -> object:
+    if (algebra := algebra_of(a, b)) is not None:
+        return algebra.combine("*", a, b)
     x, y = _numbers("×", a, b)
     return _combine(x, y, exact_complex.mul, operator.mul)
 
 
 def div(a: object, b: object, settings: Settings) -> object:
+    if (algebra := algebra_of(a, b)) is not None:
+        return algebra.combine("/", a, b)
     x, y = _numbers("÷", a, b)
     if y == 0:
         raise PseudocodeRuntimeError("division by zero")
@@ -121,6 +130,8 @@ def div(a: object, b: object, settings: Settings) -> object:
 
 
 def floordiv(a: object, b: object) -> object:
+    if (algebra := algebra_of(a, b)) is not None:
+        return algebra.combine("div", a, b)
     x, y = _reals("div", a, b)
     if y == 0:
         raise PseudocodeRuntimeError("division by zero")
@@ -128,6 +139,8 @@ def floordiv(a: object, b: object) -> object:
 
 
 def mod(a: object, b: object) -> object:
+    if (algebra := algebra_of(a, b)) is not None:
+        return algebra.combine("mod", a, b)
     x, y = _reals("mod", a, b)
     if y == 0:
         raise PseudocodeRuntimeError("division by zero")
@@ -135,12 +148,16 @@ def mod(a: object, b: object) -> object:
 
 
 def neg(a: object) -> object:
+    if isinstance(a, Expression):
+        return a.algebra.combine("*", -1, a)
     if not is_number(a):
         raise PseudocodeRuntimeError(f"cannot negate {type_name(a)}")
     return norm(-a)
 
 
 def power(a: object, b: object, settings: Settings) -> object:
+    if (algebra := algebra_of(a, b)) is not None:
+        return algebra.combine("^", a, b)
     x, y = _numbers("^", a, b)
     try:
         return _power(x, y, settings)
@@ -180,7 +197,11 @@ _ORDER: dict[str, Callable[[Real, Real], bool]] = {
 }
 
 
-def compare(op: str, a: object, b: object) -> bool:
+def compare(op: str, a: object, b: object) -> bool | Expression:
+    """Whether the comparison holds; or, with a letter that has no value, the equation or
+    inequality itself, which a calculator's command such as `solve` can take."""
+    if (algebra := algebra_of(a, b)) is not None:
+        return algebra.compare(op, a, b)
     if op == "=":
         return _equal(a, b)
     if op == "≠":
@@ -194,6 +215,8 @@ def compare(op: str, a: object, b: object) -> bool:
 
 
 def _equal(a: object, b: object) -> bool:
+    if (algebra := algebra_of(a, b)) is not None:  # inside a list
+        return algebra.compare("=", a, b) is True
     if is_number(a) and is_number(b):
         return a == b
     if isinstance(a, bool) and isinstance(b, bool):
@@ -208,6 +231,8 @@ def _equal(a: object, b: object) -> bool:
 def truthy(v: object) -> bool:
     if isinstance(v, bool):
         return v
+    if isinstance(v, Expression):
+        raise PseudocodeRuntimeError(f"cannot tell whether {v.text} is true: a name has no value")
     raise PseudocodeRuntimeError(f"a condition must be true or false, not {type_name(v)}")
 
 
@@ -215,6 +240,8 @@ def real_value(name: str, v: object) -> Real:
     """`v` as a real number, or an error saying what `name` needed."""
     if is_number(v) and not is_complex(v):
         return v
+    if isinstance(v, Expression) and (number := v.algebra.number(v.value)) is not None:
+        return number  # √2, π
     raise PseudocodeRuntimeError(f"{name} needs a real number")
 
 
@@ -300,6 +327,8 @@ def _format_value(v: object, settings: Settings, minus: str) -> str:
         text = format_float(v, settings.display)
     elif is_complex(v):
         text = _format_complex(v, settings.display)
+    elif isinstance(v, Expression):
+        text = v.text
     else:
         return str(getattr(v, "describe", lambda: "function")())
     return text if minus == "-" else text.replace("-", minus)

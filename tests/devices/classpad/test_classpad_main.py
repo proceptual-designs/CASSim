@@ -538,7 +538,7 @@ def test_the_menus_follow_the_book_and_grey_what_is_not_built() -> None:
         "Σ",
         "∏",
     ]
-    assert not menus.enabled(apply)  # needs 2D selection
+    assert menus.enabled(apply)  # check 7, BK6
     assert all(menus.enabled(menus.Item(name, command=name)) for name in menus.WORDS)
 
 

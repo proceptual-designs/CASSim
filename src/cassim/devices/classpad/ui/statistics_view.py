@@ -449,7 +449,7 @@ class StatisticsView:
         elif action == "previous":
             plot.window, plot.scales = self.previous_view or before
         else:
-            angle = str(self.host.calculator.settings.angle)
+            angle = str(self.host.main_calculator.settings.angle)
             try:
                 new = stat_trace.zoomed(action, plot.window, self.host.zoom_factors, angle)
             except ValueError:  # too far in or out to be a window
@@ -466,7 +466,7 @@ class StatisticsView:
         if self.report is not None:
             self.close_report()
             return
-        if self.host.calculator.busy:
+        if self.host.main_calculator.busy:
             return
         text = (self.line.value or "").strip()
         if not text and self.fresh:  # the entry left as it was
@@ -496,7 +496,7 @@ class StatisticsView:
     async def _store(self, name: str, items: list[str]) -> bool:
         """`items` stored as list `name`, the column showing what the engine made of them;
         False (an error shown) if it could not."""
-        result = await self.host.calculator.evaluate(
+        result = await self.host.main_calculator.evaluate(
             f"{model.list_text(items)}⇒{name}", keep_ans=True
         )
         kept = None if result.error else self.editor.keep(name, result.text, result.full)
@@ -514,7 +514,7 @@ class StatisticsView:
         await self._read(name)
 
     async def _read(self, name: str) -> None:
-        result = await self.host.calculator.evaluate(name, keep_ans=True)
+        result = await self.host.main_calculator.evaluate(name, keep_ans=True)
         if result.error or self.editor.keep(name, result.text, result.full) is None:
             self.editor.items[name] = self.editor.shown[name] = []
 
@@ -524,7 +524,7 @@ class StatisticsView:
         if not formula:
             editor.formulas.pop(editor.name, None)
             return
-        result = await self.host.calculator.evaluate(formula, keep_ans=True)
+        result = await self.host.main_calculator.evaluate(formula, keep_ans=True)
         items = None if result.error else model.items_of(result.full or result.text)
         if items is None:
             self.host.shell.notice(gsolve.ERROR_TITLE, result.error or "Invalid data type")
@@ -574,7 +574,7 @@ class StatisticsView:
         elif action == "disp_stat":
             if self.editor.last is not None:
                 self.show_report(self.editor.last)
-        elif not self.host.calculator.busy:
+        elif not self.host.main_calculator.busy:
             self.host.page.run_task(self._edit, action)
 
     async def _edit(self, action: str) -> None:
@@ -586,7 +586,9 @@ class StatisticsView:
         elif action == "close_list":
             self._close_list()
         elif action == "clear_all":
-            await self.host.calculator.evaluate(f"DelVar {','.join(model.LISTS)}", keep_ans=True)
+            await self.host.main_calculator.evaluate(
+                f"DelVar {','.join(model.LISTS)}", keep_ans=True
+            )
             self.editor = model.StatEditor(last=editor.last)
         else:
             await self._change_column(action)
@@ -617,7 +619,7 @@ class StatisticsView:
         elif action == "delete_column":  # the column empties; its name stays (AG4)
             await self._store(name, [])
         elif action == "delete_list":
-            await self.host.calculator.evaluate(f"DelVar {name}", keep_ans=True)
+            await self.host.main_calculator.evaluate(f"DelVar {name}", keep_ans=True)
             editor.items[name] = []
 
     def _close_list(self) -> None:
@@ -963,7 +965,7 @@ class StatisticsView:
         """The command worked out; χ² Test's Matrix may be the name of a stored one."""
         typed = values.get("matrix", "").strip()
         if typed.isidentifier():
-            stored = {row.name: row.text for row in self.host.calculator.session.variables()}
+            stored = {row.name: row.text for row in self.host.main_calculator.session.variables()}
             values = {**values, "matrix": stored.get(typed, typed)}
         return infer.calculate(name, data, values, self._columns())
 

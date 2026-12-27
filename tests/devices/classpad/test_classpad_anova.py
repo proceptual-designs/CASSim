@@ -205,7 +205,7 @@ def test_copy_residual_keeps_observed_less_fitted() -> None:
     run(app)
     boxes = model.calc_fields(app.stat.editor, "Linear Reg")
     residual = next(box for box in boxes if box.name == "residual")
-    assert [c for c, _ in residual.choices][:3] == ["Off", "On", "list3"]
+    assert [c for c, _ in residual.choices][:4] == ["Off", "On", "list1", "list2"]
     values = {box.name: box.default for box in boxes}
     for target, kept in (("list3", "list3"), ("On", "residual")):
         values["residual"] = target

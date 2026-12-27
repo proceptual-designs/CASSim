@@ -188,7 +188,40 @@ def _rows_of(rows: tuple[Value, ...]) -> MatrixValue:
 def _arithmetic(op: str, left: Value, right: Value) -> Value:
     if isinstance(left, Empty) or isinstance(right, Empty):
         return Empty()  # 3+_ is _
-    return Expr(cas.ARITHMETIC[op](as_expr(left).raw, as_expr(right).raw))
+    first, second = as_expr(left).raw, as_expr(right).raw
+    sides = _each_side(op, first, second)
+    return Expr(cas.ARITHMETIC[op](first, second) if sides is None else sides)
+
+
+def _each_side(op: str, left: Raw, right: Raw) -> Raw | None:
+    """Arithmetic with an equation or an inequality, done to each side: `(2x+3=7)-3` is
+    `2*x=4`, and two equations are taken side by side. An inequality times or over a negative
+    number is turned round. None with neither a relation; an error where the result would not
+    follow, such as an inequality times a letter that may be negative."""
+    ours, theirs = cas.relation_sides(left), cas.relation_sides(right)
+    if ours is None and theirs is None:
+        return None
+    work = cas.ARITHMETIC[op]
+    relation = left if ours is not None else right
+    pairs = zip(ours or (left, left), theirs or (right, right), strict=True)
+    sides = [work(a, b) for a, b in pairs]
+    whole = cas.with_sides(relation, *sides)
+    if all(cas.is_equation(each) for each in (left, right) if cas.relation_sides(each)):
+        return whole
+    if ours is not None and theirs is not None:
+        raise TIError(errors.DATA_TYPE)
+    if op == "+" or (op == "-" and ours is not None):
+        return whole
+    other = right if ours is not None else left
+    size = cas.real_float(other)
+    if op == "-":  # `5-(x<2)`
+        return cas.turned_round(whole)
+    if op == "*" or (op == "/" and ours is not None):
+        if size is not None and size > 0:
+            return whole
+        if size is not None and size < 0:
+            return cas.turned_round(whole)
+    raise TIError(errors.DATA_TYPE)
 
 
 def _elementwise_lists(op: str, left: ListValue, right: ListValue) -> Value:
@@ -1355,6 +1388,8 @@ class Evaluator:
     def _power(self, base: Raw, exponent: Raw) -> Raw:
         """`base^exponent`. In Real mode an odd root of a negative number is real, and a complex
         result from real operands (the square root of -4, written (-4)^(1/2)) is flagged."""
+        if (sides := _each_side("^", base, exponent)) is not None:
+            return sides
         if self._settings.domain == Domain.REAL and base.is_real is True and exponent.is_real:
             real = cas.real_power(base, exponent)
             if real is not None:

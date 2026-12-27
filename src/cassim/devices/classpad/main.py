@@ -38,6 +38,7 @@ if TYPE_CHECKING:
 LIMIT = 30  # pairs kept, as on the device (SDD-16 section 4.3; check 2, G5)
 # An entry that fails is shown in an error dialog and stays in the entry line, not run, with no
 # history line (ClassPad check 2, G3, G11, K2); this one also leaves a history line (FU8)
+_GRAPH_LINE = re.compile(r"(y|r|x|xt|yt)[0-9]+")  # what a graph line defines: y1, r2, xt3
 IN_HISTORY_ERRORS = frozenset({"Non-Real in Calc"})
 
 
@@ -114,11 +115,21 @@ class Pair:
 
 
 class Calculator:
-    """One ClassPad session on an engine: entries run in order, with the settings before them."""
+    """One ClassPad session on an engine: entries run in order, with the settings before them.
+    `beside` another it shares the engine and has variables of its own, as eActivity's pages
+    have (check 7, BI1)."""
 
-    def __init__(self, engine: Engine, settings: Settings | None = None) -> None:
+    def __init__(
+        self,
+        engine: Engine,
+        settings: Settings | None = None,
+        *,
+        beside: Calculator | None = None,
+    ) -> None:
         self.engine = engine
-        self.session = RemoteSession(0, settings or basic_format.default_settings())
+        self._all: list[Calculator] = beside._all if beside is not None else []
+        self.session = RemoteSession(len(self._all), settings or basic_format.default_settings())
+        self._all.append(self)
         self._task: asyncio.Future[Reply] | None = None
 
     @property
@@ -131,7 +142,13 @@ class Calculator:
 
     @property
     def busy(self) -> bool:
-        return self._task is not None
+        """Whether the engine is at work, for this one or one beside it."""
+        return any(each._task is not None for each in self._all)
+
+    def use(self, settings: Settings) -> None:
+        """Settings for this one and those beside it: the status bar's are every application's."""
+        for each in self._all:
+            each.settings = settings
 
     async def _send(self, ops: list) -> Reply:
         sent = [*self.session.take(), *ops]
@@ -186,24 +203,32 @@ class Calculator:
         self.session.set_ans(entry)
         await self._send([])
 
-    async def clear_variables(self) -> None:
+    async def clear_variables(self, *, lines: bool = False) -> None:
         """Edit > Clear All Variables: the engine forgets every variable but keeps the functions
-        made with Define (ClassPad emulator check 1, B2); the history stays."""
-        names = [row.name for row in self.session.variables() if not row.is_function]
+        made with Define (ClassPad emulator check 1, B2); the history stays. With `lines` it
+        forgets a graph's lines too, as in eActivity (check 7, BI7)."""
+        names = [
+            row.name
+            for row in self.session.variables()
+            if not row.is_function or (lines and _GRAPH_LINE.fullmatch(row.name))
+        ]
         if names:
             await self._send([eval_op(f"DelVar {','.join(names)}", approximate=False)])
 
     async def restart(self, settings: Settings) -> None:
-        """A new session with `settings` and no variables, before a document is opened."""
-        self.session = RemoteSession(self.session.id, settings)
-        await self.engine.reset({self.session.id: []})
+        """A new session with `settings` and no variables, before a document is opened; those
+        beside it start again too."""
+        for each in self._all:
+            each.session = RemoteSession(each.session.id, settings)
+        await self.engine.reset({each.session.id: [] for each in self._all})
 
     async def cancel(self) -> bool:
         """End the run in progress; False when there is none or the engine cannot stop it."""
-        if self._task is None or not self.engine.cancel():
+        running = next((each._task for each in self._all if each._task is not None), None)
+        if running is None or not self.engine.cancel():
             return False
-        self._task.cancel()
-        await self.engine.reset({self.session.id: list(self.session.journal)})
+        running.cancel()
+        await self.engine.reset({c.session.id: list(c.session.journal) for c in self._all})
         return True
 
 

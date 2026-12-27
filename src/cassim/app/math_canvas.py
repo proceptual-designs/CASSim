@@ -20,7 +20,7 @@ import flet.canvas as cv
 from cassim.app.code_text import colour_on_screen
 from cassim.app.theme import Theme
 from cassim.device import math_layout as ml
-from cassim.device.editor import Editor
+from cassim.device.editor import Editor, is_catalog_name
 
 type Click = Callable[[Sequence[tuple[int, int]], int], None]  # a row's path, a position in it
 
@@ -130,6 +130,8 @@ class MathLine:
         self.size = size
         self.click = click
         self.is_defined = is_defined
+        # Which names are the calculator's own, drawn upright: an app with others says so
+        self.is_command: Callable[[str], bool] = is_catalog_name
         # A long press is the touch screen's shift+click: it extends the selection (0019)
         self.hold = hold or click
         # Selected text dragged onto a place moves there (run 5, H3 k); None: no dragging
@@ -163,7 +165,9 @@ class MathLine:
         """The whole line; with `active` false it is drawn with no cursor or selection."""
         size = self.size
         closers = editor.missing_closers() if active else ""
-        self.layout = layout = ml.layout(editor.root, self.is_defined, closers=closers)
+        self.layout = layout = ml.layout(
+            editor.root, self.is_defined, is_command=self.is_command, closers=closers
+        )
         up = max(layout.height, ml.LINE_ASCENT)
         down = max(layout.depth, ml.LINE_DESCENT)
         self._origin = (PAD, PAD + up * size)
@@ -254,9 +258,14 @@ class MathLine:
         self._dragging = False
 
 
-def draw(row: ml.Row, theme: Theme, size: float) -> ft.Control:
+def draw(
+    row: ml.Row,
+    theme: Theme,
+    size: float,
+    is_command: Callable[[str], bool] = is_catalog_name,
+) -> ft.Control:
     """`row` as a drawing with no cursor: a history row, a label."""
-    layout = ml.layout(row)
+    layout = ml.layout(row, is_command=is_command)
     up, down = max(layout.height, ml.LINE_ASCENT), max(layout.depth, ml.LINE_DESCENT)
     return cv.Canvas(
         content_shapes(layout, size, (PAD, PAD + up * size), theme),

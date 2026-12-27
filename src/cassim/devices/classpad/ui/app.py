@@ -245,10 +245,14 @@ ABOVE_KEYS, BESIDE_KEYS = skin.ABOVE_KEYS, skin.BESIDE_KEYS
 # menu items drawn with the bundled symbols font after the theme's, for SetGraph's ☑ and ☐
 _MARKED = ft.ButtonStyle(text_style=ft.TextStyle(font_family_fallback=MARK_FONTS))
 _STATUS_ITEMS = ("assistant", "format", "domain", "angle")  # the status bar's words, in order
+_ASSISTANT_QUESTION = (
+    "In Assist an entry is shown as you typed it, not worked out, so you can do algebra a step "
+    "at a time. Use simplify, expand or another command to work something out."
+)
 SAVE_DATA = "Save Data"  # Table to List's dialog, the device's title (check 6, AV15)
 INPUT_TEXT = "Input Text"  # Sketch ▸ Text's dialog, the device's title (check 3, N6)
 _STATUS_TIPS = {
-    "assistant": "Algebra mode (Assistant is not built yet)",
+    "assistant": "Alg works an entry out, Assist shows it a step at a time: click to change",
     "format": "Standard or Decimal: click to change",
     "domain": "Real or Complex: click to change",
     "angle": "Radian, Degree or Grad: click to change",
@@ -298,7 +302,7 @@ class ClassPadApp:
         self.page = shell.page
         self.appearance: Appearance = getattr(shell, "appearance", None) or Appearance()
         engine = shell.engine() if hasattr(shell, "engine") else None
-        self.calculator = Calculator(engine or LocalEngine(CLASSPAD))
+        self.main_calculator = Calculator(engine or LocalEngine(CLASSPAD))
         self.area = MainArea()
         self.editing: int | None = None  # the history entry the entry line is changing
         self.chosen: history_model.Chosen | None = None  # the selected entry or result (CT10)
@@ -1460,7 +1464,8 @@ class ClassPadApp:
             return [[graph, plot, editor, view, table_input]]
         if window == menus.SUMMARY_WINDOW:
             graph = Tool("Graph", lambda: self.tap_tool("Graph"), ft.Icons.SHOW_CHART)
-            return [[graph, editor, view, table_input]]
+            plot = Tool("G-Plot", self.plot_table, ft.Icons.SCATTER_PLOT)
+            return [[graph, plot, editor, view, table_input]]
         return [
             [
                 editor,
@@ -1627,18 +1632,38 @@ class ClassPadApp:
         await self.store_variable(name, stats.list_text(texts))
         self.refresh()
 
-    async def store_variable(self, name: str, text: str) -> None:
+    @property
+    def calculator(self) -> Calculator:
+        """Main's, and the other applications'; an eActivity's own while its Graph strip has the
+        Graph & Table screen."""
+        return self.main_calculator if self._strip_row() is None else self.eact.calculator
+
+    @property
+    def shown_calculator(self) -> Calculator:
+        """The one that works for what is on the screen: eActivity has variables of its own
+        (check 7, BI1)."""
+        return self.eact.calculator if self.app_name == EACT_APP else self.calculator
+
+    def _strip_row(self) -> object | None:
+        strip = getattr(self, "graph_strip", None)  # none yet while the app is being made
+        return None if strip is None else strip.row
+
+    async def store_variable(
+        self, name: str, text: str, calculator: Calculator | None = None
+    ) -> None:
         """`text` stored by an application (Table to List, the Spreadsheet's Export), not by an
-        entry in Main: the document keeps the variable, as no entry makes it again."""
-        result = await self.calculator.evaluate(f"{text}⇒{name}", keep_ans=True)
+        entry in Main: the document keeps the variable, as no entry makes it again. One that
+        an eActivity's strip stores is its page's."""
+        calculator = calculator or self.calculator
+        result = await calculator.evaluate(f"{text}⇒{name}", keep_ans=True)
         if result.error:
             self.shell.notice(gsolve.ERROR_TITLE, result.error)
-        else:
+        elif calculator is self.main_calculator:
             self.stored.add(name)
 
     def _stored_values(self) -> dict[str, str]:
         """The variables no entry in Main made, as they are now; a deleted one is left out."""
-        rows = {row.name: row for row in self.calculator.session.variables()}
+        rows = {row.name: row for row in self.main_calculator.session.variables()}
         found: dict[str, str] = {}
         for name in sorted(self.stored):
             row = rows.get(variable_key(self.calculator.settings, name))
@@ -1880,7 +1905,9 @@ class ClassPadApp:
 
     def plot_table(self) -> None:
         """G-Plot: the graph window with the table's rows as points, till the graphs are drawn
-        again (check 6 AV15: square points)."""
+        again (check 6 AV15: square points). From a Summary Table, each graph's own places
+        (check 7, BJ5)."""
+        places = self.summary.places() if self.lower == "summary" else None
         table = self._table_columns()
         found: dict[str, list[tuple[float, float]]] = {}
         for _, function in self.graph.plotted():
@@ -1888,6 +1915,8 @@ class ClassPadApp:
             rows = next(
                 (c.values for c in table if not c.graph and c.name == function.variable), ()
             )
+            if places is not None:
+                rows = places.get(function.name, ())
             if curve is not None:
                 at = (curve.point(value) for value in rows if value is not None)
                 found[function.name] = [(place.x, place.y) for place in at if place is not None]
@@ -3130,7 +3159,8 @@ class ClassPadApp:
         if not at < len(rows):
             return
         if action == "delete":
-            del rows[at]
+            if len(rows) > 1:  # the last one stays (check 7, BJ8)
+                del rows[at]
         elif len(rows) < number_table.MOST_ROWS:
             rows.insert(at, rows[at])
             if action == "add":
@@ -3348,8 +3378,9 @@ class ClassPadApp:
             self._lesson_moved()
 
     def start_modify(self) -> None:
-        """Modify: ◀ and ▶ change a number of the graph's formula, shown under the graph, and
-        the graph follows; the Graph Editor's line is left alone (check 6, AV11)."""
+        """Modify: ◀ and ▶ move the graph down and up, or change a number of its formula, shown
+        under the graph, and the graph follows; the Graph Editor's line is left alone (check 6,
+        AV11; check 7, BA5)."""
         name = self._analysed("Modify")
         if name is not None:
             self.end_sketch_tool()
@@ -3375,10 +3406,10 @@ class ClassPadApp:
             self.page.run_task(self._follow_modify)
 
     def _modify_pick(self, at: int) -> None:
-        """A number tapped, or EXE's next one: the one ◀ and ▶ change."""
+        """A number tapped: the one ◀ and ▶ change, or the whole formula if it was already."""
         edit = self.analysis.edit if self.analysis is not None else None
         if edit is not None:
-            edit.pick(at)
+            edit.pick(modify.WHOLE if at == edit.at else at)
             self._show_modify()
             self._lesson_moved()
 
@@ -3453,12 +3484,15 @@ class ClassPadApp:
             ],
             spacing=0,
             scroll=ft.ScrollMode.AUTO,
-            expand=True,
+        )
+        whole = theme.panel_accent if edit.at == modify.WHOLE else theme.screen
+        marked = ft.Container(
+            formula, border=ft.Border.all(px(1.5), whole), border_radius=3, expand=True
         )
         self.modify_bar.content = ft.Row(
             [
                 button("◀", "Down by 1", lambda: self._modify_by(-1)),
-                formula,
+                marked,
                 button("▶", "Up by 1", lambda: self._modify_by(1)),
                 button("Copy", "Copy the formula", lambda: self.shell.copy(edit.text)),
             ],
@@ -3508,8 +3542,10 @@ class ClassPadApp:
         assert analysis is not None
         if analysis.action == "pick":
             self._pick()
-        elif analysis.edit is not None:  # Modify: the number before, round to the last
-            self._modify_pick(analysis.edit.at - 1)
+        elif analysis.edit is not None:  # Modify: the number before
+            analysis.edit.before()
+            self._show_modify()
+            self._lesson_moved()
         elif analysis.action == "trace":
             self._fix_traced(analysis)
         elif analysis.action in sketch.POINTER:
@@ -3912,7 +3948,7 @@ class ClassPadApp:
             **{
                 word: lambda item=item: self.toggle(item)
                 for word, item in status.items()
-                if item != "assistant"  # Alg: Assistant is not built
+                if word  # Assist has no Standard or Decimal
             },
         }
         if (view := self._other_view()) is not None:  # its toolbar, and its own buttons
@@ -4922,7 +4958,7 @@ class ClassPadApp:
             padding=ft.Padding.symmetric(horizontal=8, vertical=3),
             border_radius=4,
             tooltip=_STATUS_TIPS[item],
-            on_click=None if item == "assistant" else lambda _, item=item: self.tap_status(item),
+            on_click=lambda _, item=item: self.tap_status(item),
             ink=False,
         )
         return box
@@ -5181,6 +5217,7 @@ class ClassPadApp:
             _STATUS_ITEMS, basic_format.status_words(self.calculator.settings), strict=True
         ):
             self.status_words[item].value = word
+            self.status_boxes[item].visible = bool(word)
             self.status_words[item].color = theme.screen_text if self.device else theme.panel_text
             self.status_words[item].size = self.plan.px(11) if self.device else self.cs(13)
             self.status_boxes[item].padding = (
@@ -5285,7 +5322,7 @@ class ClassPadApp:
         row = None if pair.line else result_row(pair.entry, CLASSPAD.name)
         if row is None:
             return ft.Text(pair.entry, size=text_size, color=self.theme.screen_text)
-        return draw(list(row), self.theme, maths_size)
+        return draw(list(row), self.theme, maths_size, menus.is_command)
 
     def _draw_entry(self, *, update: bool = True) -> None:
         """Draw the 2D line the keys type into again: the Graph Editor's selected line in Graph
@@ -5304,6 +5341,7 @@ class ClassPadApp:
             lambda path, pos: self._place_entry(path, pos, extend=False),
             hold=lambda path, pos: self._place_entry(path, pos, extend=True),
         )
+        line.is_command = menus.is_command
         drawn = line.build(self.entry2d.editor)
         # room after the line's end, so its last character can sit short of the edge
         ahead = self._entry_room() * ENTRY_AHEAD
@@ -5354,12 +5392,6 @@ class ClassPadApp:
         """A result as Main's history draws it, for another application's rows (eActivity)."""
         return self._result(pair)
 
-    def last_answer(self) -> str | None:
-        """What `ans` stands for in Main: its last result, None with none."""
-        pairs = reversed(self.area.pairs)
-        last = next((p.full for p in pairs if p.error is None and p.full), None)
-        return f"({last})" if last else None
-
     def _result(self, pair: Pair) -> ft.Control:
         theme = self.theme
         size = self.plan.px(14) if self.device else self.cs(15)
@@ -5369,7 +5401,7 @@ class ClassPadApp:
         if row is None:  # text the shared tree does not read: shown as it is
             return ft.Text(pair.text, size=size, color=theme.screen_text, selectable=True)
         maths = self.plan.px(15) if self.device else self.cs(MATHS_SIZE)
-        return ft.Container(draw(list(row), theme, maths), tooltip=pair.text)
+        return ft.Container(draw(list(row), theme, maths, menus.is_command), tooltip=pair.text)
 
     def _draw_keyboard(self) -> None:
         """The soft keyboard: its tabs down the left, its keys beside them. On the device's
@@ -5535,7 +5567,7 @@ class ClassPadApp:
         """The Form's lines, with the functions the user has defined in User and All."""
         names = [
             row.name
-            for row in self.calculator.session.variables()
+            for row in self.shown_calculator.session.variables()
             if row.is_function and not re.fullmatch(r"y[0-9]+", row.name)  # not the graphs
         ]
         return catalog_list.listed(self.catalog_form, catalog_list.user_entries(names))
@@ -5866,12 +5898,13 @@ class ClassPadApp:
                 lambda path, pos: self._place_graph(path, pos, extend=False),
                 hold=lambda path, pos: self._place_graph(path, pos, extend=True),
             )
+            line.is_command = menus.is_command
             content: ft.Control = line.build(self.graph_2d.editor)
         else:
             text = field.value or ""
             row = result_row(text, CLASSPAD.name) if text else None
             content = (
-                draw(list(row), theme, size)
+                draw(list(row), theme, size, menus.is_command)
                 if row is not None
                 else ft.Text(text, size=size, color=theme.screen_text)
             )
@@ -6128,7 +6161,7 @@ class ClassPadApp:
             return key
         if letter in CLASSPAD.syntax.product_letters:
             return key  # the parser multiplies these from any keyboard
-        rows = self.calculator.session.variables()
+        rows = self.shown_calculator.session.variables()
         if any(row.name == letter and row.is_function for row in rows):
             return key
         return dataclasses.replace(key, text="*" + key.text)
@@ -6502,7 +6535,11 @@ class ClassPadApp:
 
     async def _clear_variables(self) -> None:
         if not self.busy:
-            await self.calculator.clear_variables()
+            calculator = self.shown_calculator
+            page = calculator is not self.main_calculator
+            await calculator.clear_variables(lines=page)
+            if page:
+                self.eact.page.graph = None
 
     def confirm(self, title: str, message: str, then: Callable[[], object]) -> ft.AlertDialog:
         """A question with Cancel and OK, as Clear All and Clear All Variables ask."""
@@ -6628,7 +6665,7 @@ class ClassPadApp:
         """New settings, for the entries that follow. A new angle unit draws the graphs again
         in it, as `sin(x)` is another curve, and a default tθ range is still one turn."""
         turned = settings.angle is not self.calculator.settings.angle
-        self.calculator.settings = settings
+        self.main_calculator.use(settings)
         if turned:
             self.graph.theta = theta_in(self.graph.theta, settings.angle)
             self.page.run_task(self._define_again)
@@ -6661,8 +6698,8 @@ class ClassPadApp:
 
     def open_basic_format(self) -> ft.AlertDialog:
         """Basic Format, as the emulator shows it (classpad-shots/B3-basic-format-default.png).
-        Only Number Format, Angle, Complex Format and Decimal Calculation are built; the other
-        boxes show the device's defaults, greyed."""
+        Number Format, Angle, Complex Format, Decimal Calculation and Assistant are built; the
+        other boxes show the device's defaults, greyed."""
         values = basic_format.basic_format(self.calculator.settings)
 
         def choice(label: str, value: str, options: tuple[tuple[str, str], ...]) -> ft.Dropdown:
@@ -6680,6 +6717,7 @@ class ClassPadApp:
         angle = choice(labels["angle"], values["angle"], basic_format.ANGLES)
         complex_box = ft.Checkbox(label=labels["complex"], value=values["complex"] == "1")
         decimal_box = ft.Checkbox(label=labels["decimal"], value=values["decimal"] == "1")
+        assistant_box = ft.Checkbox(label=labels["assistant"], value=values["assistant"] == "1")
         greyed = [
             ft.Checkbox(label=label, value=on, disabled=True)
             for label, on in basic_format.NOT_BUILT
@@ -6688,7 +6726,7 @@ class ClassPadApp:
         def reset(_: object) -> None:
             defaults = basic_format.basic_format(basic_format.default_settings())
             number.value, angle.value = defaults["number_format"], defaults["angle"]
-            complex_box.value = decimal_box.value = False
+            complex_box.value = decimal_box.value = assistant_box.value = False
             _safe_update(dialog)
 
         def done(_: object) -> None:
@@ -6698,6 +6736,7 @@ class ClassPadApp:
                 "angle": angle.value or "rad",
                 "complex": "1" if complex_box.value else "0",
                 "decimal": "1" if decimal_box.value else "0",
+                "assistant": "1" if assistant_box.value else "0",
             }
             self.use_settings(basic_format.from_basic_format(chosen, self.calculator.settings))
             self.refresh()
@@ -6706,7 +6745,9 @@ class ClassPadApp:
             modal=True,
             title=ft.Text(basic_format.TITLE),
             content=ft.Column(
-                [number, angle, complex_box, decimal_box, *greyed], tight=True, spacing=6
+                [number, angle, complex_box, decimal_box, assistant_box, *greyed],
+                tight=True,
+                spacing=6,
             ),
             actions=[
                 ft.TextButton("Default", on_click=reset),
@@ -6837,7 +6878,14 @@ class ClassPadApp:
         self.tap_tool(words[item])
 
     def toggle(self, item: str) -> None:
-        """A status bar word: the setting changes for the entries that follow."""
+        """A status bar word: the setting changes for the entries that follow. Alg asks first,
+        as on the device (check 6, AU17), but not in a lesson that has just asked for it."""
+        if item == "assistant" and self.gate is None and self.status_words[item].value == "Alg":
+            self.confirm("Assistant", _ASSISTANT_QUESTION, lambda: self._toggle(item))
+            return
+        self._toggle(item)
+
+    def _toggle(self, item: str) -> None:
         self.use_settings(basic_format.toggled(self.calculator.settings, item))
         self.refresh()
 
@@ -7086,7 +7134,8 @@ class ClassPadApp:
         self._set_graphs(kept)
         self.lower, self.linked, self.table_active, self.table_kept = "graph", False, False, None
         self.graph_kind = Y_TYPE
-        self.stored |= {slider.name for slider in self.sliders}
+        if self.graph_strip.row is None:  # a strip's letters are its page's
+            self.stored |= {slider.name for slider in self.sliders}
         self._store_sliders()
         await self._define_graphs()
 

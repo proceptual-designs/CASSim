@@ -118,6 +118,22 @@ def test_the_field_points_the_right_way() -> None:
     assert model.vectors(lambda _x, _y: None, VIEW, 12, pen, heads=True) == []
 
 
+def test_a_phase_planes_arrows_are_longer_where_it_moves_faster() -> None:
+    """Check 7, BF1: x' = y, y' = -x, until Unit Vectors is ticked."""
+
+    def lengths(*, unit: bool) -> list[float]:
+        pen = Stroke("axis", 1)
+        (found,) = model.vectors(lambda x, y: (y, -x), VIEW, 12, pen, heads=False, unit=unit)
+        ends = found.points
+        return [math.dist(ends[at], ends[at + 1]) for at in range(0, len(ends), 2)]
+
+    grown, same = lengths(unit=False), lengths(unit=True)
+    middle, corner = 2 * 12 + 6, 0
+    assert grown[corner] == pytest.approx(0.95 * 20)
+    assert 0 < grown[middle] < grown[middle + 2] < grown[corner]
+    assert max(same) == pytest.approx(min(same))
+
+
 def test_a_curve_is_drawn_in_pieces_and_never_far_out() -> None:
     points = [(0.0, 0.0), (1.0, 1e9), (2.0, 1e9), (3.0, 0.0), (4.0, 1.0)]
     first, second = model.curve(points, VIEW, Stroke("ink", 1))
@@ -212,6 +228,69 @@ def test_an_nth_order_system_even_with_graphs_of_the_same_names() -> None:
     app.diffeq.fill("eq:1", "x-y1")
     (curve,) = drawn(app, ("0", "1", "0"))
     assert all(y == pytest.approx(x + math.cos(x) - math.sin(x), abs=1e-5) for x, y in curve)
+
+
+def test_each_nth_line_filled_brings_another_up_to_ten() -> None:
+    """Check 7, BF1: y = y as five lines, and all ten."""
+    app = opened(kind=model.NTH)
+    view = app.diffeq
+    assert view.names() == ["eq:0"]
+    for at in range(9):
+        view.fill(f"eq:{at}", f"y{at + 2}")
+        assert view.names()[-1] == f"eq:{at + 1}"
+    view.fill("eq:9", "y1")
+    assert len(view.names()) == 10
+    assert list(view.boxes) == view.names()
+    (curve,) = drawn(app, ("0", *["1"] * 10))  # every derivative is y: ⅇ^x
+    assert curve[-1][1] == pytest.approx(math.exp(7.7), rel=1e-4)
+    view.show_tab(model.DIFFEQ)
+    view.fill("eq:9", "")
+    view.fill("eq:8", "")
+    assert len(view.names()) == 9
+
+
+def test_the_zoom_menu_and_edits_ticks() -> None:
+    """Check 7, BF4."""
+    app = opened("x", "y", kind=model.SECOND)
+    drawn(app, ("0", "1"))
+    view, start = app.diffeq, model.DEFAULT_WINDOW
+    view.menu("zoom_in")
+    assert view.editor.window == pytest.approx([each / 2 for each in start])
+    view.menu("previous")
+    assert view.editor.window == start
+    view.menu("previous")
+    view.menu("original")
+    assert view.editor.window == start
+    view.menu("zoom_out")
+    view.menu("square")
+    width, height = view._size()
+    x_min, x_max, y_min, y_max = view.editor.window
+    assert (y_max - y_min) / (x_max - x_min) == pytest.approx(height / width)
+    view.menu("quick")
+    view.menu("box")
+    view.drag_start(width / 2, height / 4)
+    view.drag(width, height / 2)
+    assert view.drawn is not None
+    view.scene(view.drawn, 12)
+    view.drag_end()
+    assert view.editor.window == pytest.approx((0, 7.7, 0, 2.2566 / 2))
+    window = view.editor.window
+    view.menu("box")
+    view.drag_start(5, 5)
+    view.drag(7, 90)  # too thin to be a box
+    view.drag_end()
+    assert (view.editor.window, view.mode) == (window, "pan")
+
+    def ticks() -> list[str]:
+        items = [str(getattr(item, "content", "")) for item in view.menus[0].controls]
+        return [item for item in items if item[:1] in "☑☐" and item]
+
+    assert ticks() == ["☑ Arrows", "☐ Unit Vectors"]
+    view.menu("unit")
+    view.menu("arrows")
+    assert (view.editor.unit, view.editor.field) == (True, model.LINE)
+    assert ticks() == ["☐ Arrows", "☑ Unit Vectors"]
+    assert model.Editor.from_dict(view.editor.to_dict()).unit
 
 
 def test_an_exact_solution_drawn_over_it() -> None:

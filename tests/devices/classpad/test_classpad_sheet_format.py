@@ -176,12 +176,16 @@ def test_the_stacked_items_draw_in_the_app() -> None:
 
 
 def test_a_stacked_line_is_a_running_total() -> None:
-    """Review of the 2026-12-25 batch: a negative number takes from the line below it."""
+    """A negative number takes from the line below it, and 100% is out of the plain total
+    (check 7, BB8: 1, 2, 3 and 2, -1, 2 give 33.3, 200, 60 and 100 throughout)."""
     data = [charts.Series("A", (5.0, 5.0)), charts.Series("B", (-3.0, 2.0))]
     assert charts.running(data, percent=False) == [(5, 5), (2, 7)]
     assert charts.running(data, percent=True) == [
-        pytest.approx((62.5, 500 / 7)), pytest.approx((25, 100)),
+        pytest.approx((250, 500 / 7)), pytest.approx((100, 100)),
     ]  # fmt: skip
+    device = [charts.Series("A", (1.0, 2.0, 3.0)), charts.Series("B", (2.0, -1.0, 2.0))]
+    assert charts.running(device, percent=False)[1] == (3, 1, 5)
+    assert charts.running(device, percent=True)[0] == pytest.approx((100 / 3, 200, 60))
     drawn = charts.plot(charts.LINE, data, charts.STACKED)
     assert isinstance(drawn, statgraph.Plot)
     assert [tuple(item.ys) for item in drawn.drawn] == [(5, 5), (2, 7)]

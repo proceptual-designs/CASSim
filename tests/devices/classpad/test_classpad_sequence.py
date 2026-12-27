@@ -52,11 +52,11 @@ def test_a_formula_compiles_in_n_and_the_six_terms_and_defines_nothing() -> None
 def test_the_engine_checks_the_second_names() -> None:
     op = check_op(graph_compile_op("seq2", "n", "n", "seqa0,seqa1"))
     assert op.get("second") == "seqa0,seqa1"
-    for bad in ("a b", "1a", ",".join(f"v{k}" for k in range(9))):
+    for bad in ("a b", "1a", ",".join(f"v{k}" for k in range(11))):
         with pytest.raises(EngineError):
             check_op(graph_compile_op("seq2", "n", "n", bad))
     with pytest.raises(ValueError, match="variables"):
-        compile_many_source("x", 9)
+        compile_many_source("x", 12)
 
 
 def test_terms_next_to_letters_stay_products() -> None:

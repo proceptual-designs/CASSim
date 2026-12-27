@@ -146,7 +146,7 @@ class ConicsView(BoxView):
 
     def _make_boxes(self) -> None:
         """A box for each letter; a new one starts at Main's value, else 1."""
-        rows = self.host.calculator.session.variables()
+        rows = self.calculator.session.variables()
         known = {row.name: row.text for row in rows if stats.number(row.text) is not None}
         for name in self.letters():
             self.editor.values.setdefault(name, known.get(name, "1"))
@@ -319,7 +319,7 @@ class ConicsView(BoxView):
     # ---- making the graph -----------------------------------------------------------------------
 
     def draw_graph(self) -> None:
-        if not self.host.calculator.busy:
+        if not self.calculator.busy:
             self.host.page.run_task(self.make_graph)
 
     async def make_graph(self) -> bool:
@@ -351,7 +351,7 @@ class ConicsView(BoxView):
             if value is None:
                 raise ValueError(INVALID)
             given.append(value)
-        source, error = await self.host.calculator.define_graph(
+        source, error = await self.calculator.define_graph(
             _NAME, f"({left})-({right})", "x", ",".join(["y", *names])
         )
         if source is None:

@@ -18,6 +18,12 @@ from fractions import Fraction
 from typing import TypeGuard
 
 from cassim.runtime.pseudocode import arith, exact_complex
+from cassim.runtime.pseudocode.algebra import (
+    Algebra,
+    Expression,
+    algebra_of,
+    holds_expression,
+)
 from cassim.runtime.pseudocode.errors import (
     PseudocodeError,
     PseudocodeRuntimeError,
@@ -65,6 +71,7 @@ _FRACTION = re.compile(r"([+-]?\d+)\s*/\s*(\d+)")
 # `1+2i`, `-ⅈ`, `1/2-0.5ⅈ`: an optional real part, then the imaginary one. A lone `i` is text.
 _PART = r"(?:\d+\s*/\s*\d+|(?:\d+\.?\d*|\.\d+)(?:[Eeᴇ][+-]?\d+)?)"
 _COMPLEX = re.compile(rf"([+-]?{_PART}(?=\s*[+-]))?\s*([+-]?)\s*({_PART})?\s*[iⅈ]")
+_ONE_PIECE = re.compile(r"[\w.√]+(\([^()]*\))?")  # an expression that needs no brackets: x, √(2)
 _MULTIPLY = {"*": "×", "/": "/", "÷": "÷", "+": " + ", "-": " − ", "^": "^", "div": " div ",
              "mod": " mod ", "and": " and ", "or": " or "}  # fmt: skip
 
@@ -183,7 +190,7 @@ def _is_function(v: object) -> TypeGuard[UserFunc | ExprFunc | Builtin]:
 
 
 class Interpreter:
-    def __init__(
+    def __init__(  # noqa: PLR0913
         self,
         program: Program,
         settings: Settings | None = None,
@@ -191,6 +198,7 @@ class Interpreter:
         *,
         trace: bool = True,
         cancelled: Callable[[], bool] | None = None,
+        algebra: Algebra | None = None,
     ) -> None:
         self.program = program
         self.settings = settings or Settings()
@@ -211,6 +219,8 @@ class Interpreter:
         self.memo: dict[int, object] = {}
         self.rng = random.Random(self.settings.seed)
         self.cancelled = cancelled
+        self.algebra = algebra
+        self.symbols: list[str] = []  # names used with no value, in the order met
 
     # ------------------------------------------------------------------ running
 
@@ -255,6 +265,7 @@ class Interpreter:
         return RunResult(
             self.output, self.steps, self.program.warnings, halt, error, error_line, variables,
             self.loop_entries, self.max_loop_depth, self.body_runs, constants, functions,
+            tuple(self.symbols),
         )  # fmt: skip
 
     def record(  # noqa: PLR0913
@@ -572,6 +583,13 @@ class Interpreter:
         """A value for a trace cell, with a true minus sign."""
         return arith.format_value(v, self.settings, minus=arith.MINUS)
 
+    def eval_index(self, e: Index) -> object:
+        target, index = self.eval(e.target), self.eval(e.index)
+        if isinstance(target, Expression) and isinstance(index, int):  # a matrix's row
+            return target.algebra.item(target.value, index - self.settings.index_base + 1)
+        seq, i = self.list_slot(target, index)
+        return seq[i]
+
     def list_slot(self, seq: object, index: object) -> tuple[list[object], int]:
         if not isinstance(seq, list):
             raise PseudocodeRuntimeError("only lists can be indexed")
@@ -590,10 +608,8 @@ class Interpreter:
                 return arith.parse_literal(e.text, self.settings)
             case Str():
                 return e.value
-            case Constant(name="ⅇ"):
-                return math.e
-            case Constant(name="π"):
-                return math.pi
+            case Constant(name="ⅇ" | "π" as name):
+                return self.special_name(name)
             case Constant(name="ⅈ"):
                 return _IMAGINARY_UNIT
             case Name():
@@ -614,32 +630,48 @@ class Interpreter:
             case Binary():
                 return self.eval_binary(e)
             case Compare():
-                left = self.eval(e.first)
-                for op, right_expr in zip(e.ops, e.rest, strict=True):
-                    right = self.eval(right_expr)
-                    if not arith.compare(op, left, right):
-                        return False
-                    left = right
-                return True
+                return self.eval_compare(e)
             case Call():
                 value = self.eval_call(e)
                 self.memo[id(e)] = value
                 return value
             case Index():
-                seq, i = self.list_slot(self.eval(e.target), self.eval(e.index))
-                value = seq[i]
+                value = self.eval_index(e)
                 self.memo[id(e)] = value
                 return value
             case ListLit():
                 return [self.eval(x) for x in e.items]
 
+    def eval_compare(self, e: Compare) -> object:
+        """True or false; or, where a link of it cannot be settled, those links together."""
+        left = self.eval(e.first)
+        open_: object = True
+        for op, right_expr in zip(e.ops, e.rest, strict=True):
+            right = self.eval(right_expr)
+            found = arith.compare(op, left, right)
+            if found is False:
+                return False
+            if isinstance(found, Expression):
+                open_ = found if open_ is True else found.algebra.combine("and", open_, found)
+            left = right
+        return open_
+
+    def eval_logic(self, e: Binary) -> object:
+        """`and` and `or`: the right side is worked out only when the left does not settle it."""
+        left = self.eval(e.left)
+        if not isinstance(left, Expression):
+            left = arith.truthy(left)
+            if (e.op == "and") != left:
+                return left
+        right = self.eval(e.right)
+        if (algebra := algebra_of(left, right)) is not None:
+            return algebra.combine(e.op, left, right)
+        return arith.truthy(right)
+
     def eval_binary(self, e: Binary) -> object:  # noqa: PLR0911
         op = e.op
         if op in ("and", "or"):
-            left = arith.truthy(self.eval(e.left))
-            if (op == "and") != left:
-                return left
-            return arith.truthy(self.eval(e.right))
+            return self.eval_logic(e)
         if op == "^" and isinstance(e.left, Name):
             parts = self.split_name(e.left.name)
             if parts is not None:  # `ax²` is a × x², the power binds to the last letter
@@ -663,6 +695,8 @@ class Interpreter:
             case "mod":
                 return arith.mod(left, right)
             case _:
+                if self.algebra is not None and isinstance(right, Fraction):
+                    return self.algebra.combine("^", left, right)  # 2^(1/2) is √2
                 return arith.power(left, right, self.settings)
 
     def split_name(self, name: str) -> list[object] | None:
@@ -685,6 +719,9 @@ class Interpreter:
     def eval_name(self, e: Name) -> object:
         name = e.name
         v = self.scope.get(name)
+        if v is _MISSING and self.algebra is not None:
+            held = self.algebra.value_of(name)
+            v = _MISSING if held is None else held
         if v is _MISSING:
             v = self.special_name(name)
         if v is _MISSING:
@@ -693,11 +730,31 @@ class Interpreter:
                 v = parts[0]
                 for p in parts[1:]:
                     v = arith.mul(v, p)
+        if v is _MISSING and self.algebra is not None:
+            v = self.symbol(name)
         if v is _MISSING:
             raise self.undefined(name, e.line)
         if not _is_function(v):
             self.memo[id(e)] = v
         return v
+
+    def symbol(self, name: str) -> object:
+        """A name with no value, as the calculator has it: a letter to do algebra with."""
+        assert self.algebra is not None
+        if self.algebra.kind(name):
+            raise PseudocodeRuntimeError(f"{name} is a function: write {name}(…)")
+        if name not in self.symbols:
+            self.symbols.append(name)
+        return self.algebra.symbol(name)
+
+    def calculators_name(self, name: str) -> object:
+        """π, ⅇ and ∞ are exact on a calculator's page, and a plain `i` is a letter there."""
+        assert self.algebra is not None
+        if name in ("π", "pi"):
+            return self.algebra.constant("π")
+        if name == "ⅇ" or (name == "e" and self.settings.euler_e):
+            return self.algebra.constant("ⅇ")
+        return self.algebra.constant("∞") if name in ("∞", "inf") else _MISSING
 
     def special_name(self, name: str) -> object:  # noqa: PLR0911
         lowered = name.lower()
@@ -705,6 +762,8 @@ class Interpreter:
             return True
         if lowered == "false":
             return False
+        if self.algebra is not None:
+            return BUILTINS.get(lowered) or self.calculators_name(name)
         if name in ("π", "pi"):
             return math.pi
         if name == "ⅇ" or (name == "e" and self.settings.euler_e):
@@ -730,6 +789,10 @@ class Interpreter:
 
     def eval_call(self, e: Call) -> object:
         target = self.scope.get(e.name)
+        if target is _MISSING and self.algebra is not None:
+            found = self.calculators_call(e)
+            if found is not _MISSING:
+                return found
         if target is _MISSING:
             target = BUILTINS.get(e.name) or BUILTINS.get(e.name.lower()) or _MISSING
         if isinstance(target, UserFunc):
@@ -737,7 +800,7 @@ class Interpreter:
         if isinstance(target, ExprFunc):
             return self.call_expr(target, [self.eval(a) for a in e.args], e.line)
         if isinstance(target, Builtin):
-            return target.fn(self, [self.eval(a) for a in e.args])
+            return self.call_builtin(target, [self.eval(a) for a in e.args])
         # A defined number followed by brackets is a product: `x(a+b)`, `a(x)`.
         value = target if target is not _MISSING else self.special_name(e.name)
         if value is _MISSING:
@@ -769,8 +832,41 @@ class Interpreter:
         if isinstance(f, ExprFunc):
             return self.call_expr(f, args, line)
         if isinstance(f, Builtin):
-            return f.fn(self, args)
+            return self.call_builtin(f, args)
         raise PseudocodeRuntimeError("that is not a function", line)
+
+    def call_builtin(self, f: Builtin, args: list[object]) -> object:
+        """One of the language's own functions. With algebra, `sqrt(2)` and `sin(x)` are the
+        calculator's, which keeps them exact; a decimal is worked out here, as it always is."""
+        if self.algebra is None:
+            return f.fn(self, args)
+        algebraic = any(holds_expression(arg) for arg in args)
+        if f.name == "complex" and len(args) == 2:  # noqa: PLR2004
+            return arith.add(args[0], arith.mul(args[1], _IMAGINARY_UNIT))
+        plain = args and all(isinstance(arg, float) for arg in args)
+        if (algebraic and f.name not in _LISTS_ONLY) or (f.name in _EXACT and not plain):
+            return self.algebra.call(f.name, args)
+        return f.fn(self, args)
+
+    def calculators_call(self, e: Call) -> object:
+        """A call of the Problem's own function, of one of the calculator's commands, or of
+        `cas("…")`, which the calculator reads; or `_MISSING` for the language's own."""
+        assert self.algebra is not None
+        kind = self.algebra.kind(e.name)
+        ours = e.name in BUILTINS or e.name.lower() in BUILTINS
+        if kind == "function" or (kind and not ours):
+            return self.algebra.call(e.name, [self.eval(a) for a in e.args])
+        if e.name != "cas" or ours:
+            return _MISSING
+        args = [self.eval(a) for a in e.args]
+        if len(args) != 1 or not isinstance(args[0], str):
+            raise PseudocodeRuntimeError('cas needs maths as text, as in cas("solve(x^2=4,x)")')
+        names: dict[str, object] = {}
+        scope: Scope | None = self.scope
+        while scope is not None:
+            names = {n: v for n, v in scope.vars.items() if not _is_function(v)} | names
+            scope = scope.parent
+        return self.algebra.read(args[0], names)
 
     def call_user(self, f: UserFunc, call: Call) -> object:
         if self.depth + 1 > self.settings.max_depth:
@@ -792,7 +888,7 @@ class Interpreter:
             arg = arg_exprs[idx] if idx < len(arg_exprs) else None
             if p.sig is not None and arg is not None:
                 local.vars[p.name] = self.function_argument(p, arg, params, arg_exprs, call.line)
-            elif p.name in variables and isinstance(arg, Name):
+            elif p.name in variables and isinstance(arg, Name) and self.algebra is None:
                 continue  # the variable of an expression-form function argument
             elif arg is not None:
                 local.vars[p.name] = self.eval(arg)
@@ -854,7 +950,8 @@ class Interpreter:
                         f"the variable for {p.name}({var}) must be a name, as in {var}", line
                     )
                 var = named.name
-        stray = sorted(n for n in self.free_names(arg) if n != var)
+        # with algebra another letter is a constant, as `a` is in a·x²
+        stray = [] if self.algebra else sorted(n for n in self.free_names(arg) if n != var)
         if stray:
             raise PseudocodeRuntimeError(
                 f"the expression for {p.name} uses {stray[0]} but its variable is {var}", line
@@ -904,7 +1001,8 @@ class Interpreter:
         """A complex value in brackets where the operator would split it: `(1+2ⅈ)^2`."""
         text = self.render(e)
         value = self.memo.get(id(e))
-        if arith.is_complex(value) and op not in ("+", "and", "or"):
+        split = isinstance(value, Expression) and not _ONE_PIECE.fullmatch(text)
+        if (split or arith.is_complex(value)) and op not in ("+", "and", "or"):
             return f"({text})"
         return text
 
@@ -1092,7 +1190,7 @@ def _min(_: Interpreter, args: list[object]) -> object:
     items = _items("min", args)
     best = items[0]
     for v in items[1:]:
-        if arith.compare("<", v, best):
+        if arith.compare("<", v, best) is True:
             best = v
     return best
 
@@ -1101,7 +1199,7 @@ def _max(_: Interpreter, args: list[object]) -> object:
     items = _items("max", args)
     best = items[0]
     for v in items[1:]:
-        if arith.compare(">", v, best):
+        if arith.compare(">", v, best) is True:
             best = v
     return best
 
@@ -1193,3 +1291,8 @@ def _builtins() -> dict[str, Builtin]:
 
 
 BUILTINS: dict[str, Builtin] = _builtins()
+# Exact on a calculator's page unless given a decimal
+_EXACT = frozenset(BUILTINS) - {
+    *("round", "min", "max", "sum", "len", "rand", "randint", "randominteger", "seed", "complex"),
+}
+_LISTS_ONLY = frozenset({"len", "rand", "randint", "randominteger", "seed"})

@@ -832,6 +832,15 @@ def compile_math(expression: Raw, variable: Raw) -> tuple[str, Callable[[float],
 _check_math_source = check_math_source
 
 
+def plain_number(raw: Raw) -> int | Fraction | float | None:
+    """A whole number, fraction or finite decimal as Python's own, or None for anything else."""
+    if raw.is_Integer:
+        return int(raw)
+    if raw.is_Rational:
+        return Fraction(int(raw.p), int(raw.q))
+    return float(raw) if raw.is_Float and raw.is_finite else None
+
+
 def from_float(value: float) -> Raw:
     return sp.Float(value, 15)
 
@@ -4477,6 +4486,15 @@ def relation_sides(raw: Raw) -> tuple[Raw, Raw] | None:
 def with_sides(relation: Raw, left: Raw, right: Raw) -> Raw:
     """The same relation between two other sides, left as written."""
     return relation.func(left, right, evaluate=False)
+
+
+def is_equation(raw: Raw) -> bool:
+    return isinstance(raw, sp.Eq)
+
+
+def turned_round(relation: Raw) -> Raw:
+    """An inequality with its sign the other way and its sides where they are: `<` for `>`."""
+    return relation.reversedsign.func(relation.lhs, relation.rhs, evaluate=False)
 
 
 def on_each_side(function: Callable[[Raw], Raw], raw: Raw) -> Raw:
