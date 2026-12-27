@@ -19,7 +19,7 @@ Type an entry and press **EXE** (or Enter). Each entry and its result stay in th
 - **0.5⇄½.** The toolbar's first button shows the selected result as a fraction or as a decimal (select it with ▲ or a tap). It does not change Standard or Decimal; with nothing selected it does nothing.
 - **Sequences.** The Advance keyboard's `aₙ`, `₊₁` and the Catalog's `a₁` type a sequence's terms with subscripts: `rSolve(aₙ₊₁=2aₙ,a₁=1)` gives `{aₙ=2ⁿ⁻¹}`.
 - **`ans`** is the last result. An entry that starts with an operator, such as `*2`, works on it: the calculator writes `ans` in front, as the device does; on the keypad +, −, ×, ÷ and ^ write it at once on an empty line. An empty bracket, as in `sin()`, also means `ans`. An entry with an error shows a message and stays in the entry line to be put right.
-- **The keyboards.** Math1, Math2, Math3, Trig, Var, abc, Advance and Number type at the caret, as on the device. **Catalog** lists the commands by name: a letter button jumps along the list, Form chooses functions or commands (All, as on the device, leaves out the names that start with a symbol, such as `√(` and `π`: Func and Cmd list them), and INPUT (or a second tap) types the selected name. On a computer you can type the same entries: `^` and `/` type themselves, `sqrt(`, `pi` for π and `@e` for e.
+- **The keyboards.** Math1, Math2, Math3, Trig, Var, abc, Advance and Number type at the caret, as on the device. **Catalog** lists the commands by name: a letter button jumps along the list, Form chooses functions or commands (All, as on the device, leaves out the names that start with a symbol, such as `√(` and `π`: Func and Cmd list them), and INPUT (or a second tap) types the selected name. A letter from the Var keyboard is a variable, so `a(b+c)` typed there is `a·(b+c)`; from abc or a computer's keyboard it is a function called a. `x(x+1)`, and y and z, multiply however you type them, unless you have defined a function of that name. (On a ClassPad an x typed on a computer or the abc keyboard is a function's name.) On a computer you can type the same entries: `^` and `/` type themselves, `sqrt(`, `pi` for π and `@e` for e.
 - **Action and Interactive.** Action puts a command at the caret. Interactive works on the selected part of the entry (or at the caret), asks for anything else the command needs, and calculates.
 - **Basic Format.** The status bar shows the settings, for example `Alg Standard Real Rad`. Tap a word to change it, or use **⚙ ▸ Basic Format**. Standard gives exact answers (a typed decimal is read as a fraction) and Decimal gives decimals; Real or Complex chooses the number system; Rad, Deg or Gra is the angle unit.
 
@@ -95,7 +95,7 @@ Open it from **Menu ▸ Spreadsheet**. The sheet has columns A to BL and rows 1 
 - **Edit ▸ Insert** and **Delete ▸ Rows** and **Columns** put in or take out as many as you have selected, and formulas follow the cells they use; one that used a deleted cell has `??` there and shows `#REF`. **Sort/Search ▸ Sort** puts a range's rows in order of its **Key Column**: each row moves whole, and blanks go last. **Search** finds text in the cells, and **Search Again** goes to the next one.
 - **Calc ▸ Test**, **Interval**, **Distribution** and **Inv. Distribution** are Statistics' own, and their lists are the columns you have selected (`A`, `B` and so on), or every column in use if only one cell is selected. χ² Test starts with the selected range as its matrix. **Output >>** on any results writes their labels and values into the sheet, and **DispStat** shows the last results again.
 - **File ▸ Import CSV…** puts a CSV file's cells in from the selected cell, and **File ▸ Export CSV…** saves the whole sheet's values, for Excel or another spreadsheet.
-- **File ▸ Import** puts a variable from Main in the sheet: a list goes down from the cell, and a matrix fills a block. **Export** stores a range as a list (read column by column), a matrix, or an expression (its first cell).
+- **File ▸ Import** puts a variable from Main in the sheet: a list goes down from the cell, and a matrix fills a block. **Export** stores a range as a list (read column by column), a matrix, or an expression (its first cell). An empty cell becomes `Undefined`, so the values after it keep their places; a matrix cannot hold text.
 - **File ▸ Recalculate** works the sheet out again, as opening the app does. The cells are kept in the document.
 - **Graph** draws the selected cells in a graph window under the sheet: Line, Scatter, Column, Bar, Pie, Histogram and Box Whisker. Line, Column and Bar can be **Clustered** (side by side), **Stacked** or **100% Stacked** (each place's total is 100). Each column is a series (Column Series), or each row (Row Series). Scatter takes the first series as x and plots each other one against it; Pie and Histogram use the first series; Box Whisker draws a box for each. On a computer, **Close graph** closes it.
 - **Calc ▸ One-Variable, Two-Variable and Regression** work on the selected columns, as Statistics' do: one column (and a second for frequencies) for One-Variable, two (and a third for frequencies) for the others. Only the results are shown, with no graph; a range with text gives **Incorrect Argument**.
@@ -122,14 +122,14 @@ Not built yet: the odd period's effect when N is worked out.
 Open it from **Menu ▸ NumSolve** (the Numeric Solver). It works out any letter of an equation from the others, without rearranging it.
 
 1. Type the equation, such as `h=v·t-1/2·g·t^2`, and press **EXE**. Its letters are listed, each with a box. An expression with no `=` is taken as equal to 0.
-2. Type the values you know. A letter that has a value in Main starts with it.
+2. Type the values you know. A letter that has a value in Main starts with it; the other boxes start empty.
 3. Tap the button beside the letter you want (**●** marks it), then **Solve** (or **Solve ▸ Execute**).
 
 **Result** shows the answer and `Left-Right`, how far the equation is from true: the closer to 0 the better. The answer goes into its box with 15 figures.
 
 - It finds **one** solution, near the value already in the letter's box. For another, type a value near it, or change **Lower** and **Upper**: for `y=x^2-2` with y = 0, Upper 0 gives −√2.
 - **◆ ▸ Initialize Bound** puts Lower and Upper back, and **◆ ▸ Convergence** sets how close the steps must come (1ᴇ-10 to start with).
-- The values stay in NumSolve and in the document; they do not change Main's variables. Trigonometry uses the angle unit in the status bar.
+- The letters are Main's variables, as on the calculator: solving stores them in Main, and **Now in Main** under the answer names the ones that changed. If `x` then has a value where you want a letter, clear it in Main with `DelVar x`. Trigonometry uses the angle unit in the status bar.
 
 Not built yet: Clear a-z.
 
@@ -156,9 +156,9 @@ Open it from **Menu ▸ Conics**. It draws parabolas, circles, ellipses and hype
 3. Choose what to find from **Analysis ▸ G-Solve**. What this curve does not have is greyed. If there is more than one answer, **◀** and **▶** go through them.
 
 - **G-Solve** has Focus, Vertex, Directrix, Symmetry (a parabola's axis), Latus Rectum Length, Center, Radius, Asymptotes, Eccentricity and the intercepts. **x-Cal/y-Cal** finds x for a given y, or y for a given x. They work for a tilted curve such as `x*y=1` too.
-- **Fit** writes the equation in the form you choose, if it can be: `x^2+y^2+4x-6y+9=0` in the circle's first form is `(x+2)^2+(y-3)^2=2^2`.
+- **Fit** writes the equation in the form you choose, if it can be: `x^2+y^2+4x-6y+9=0` in the circle's first form is `(x+2)^2+(y-3)^2=4`. A circle does not fit the ellipse's form.
 - Drag the graph to move it. **Zoom ▸ Original** goes back to the first window, and **Square** makes the scales equal.
-- Answers are decimals.
+- Answers are decimals. **Asymptotes** draws both lines at once and writes them exactly where it can, such as `y=-3·(x-1)/2+2,y=3·(x-1)/2+2`.
 
 Not built yet: Sketch, and the other Zoom items.
 
@@ -172,8 +172,8 @@ Open it from the **Verify** button on Main's toolbar. It checks algebra or arith
 - **✓** means the line equals the one above, and a new line opens. **✗** means it does not, and a line under it gives values where the two differ: for `(x-1)^2`, at x=2 it is 1 and the line above is 3. **?** means CASSim cannot tell, and says why.
 - **Complex**, **Real** and **Positive** say what numbers the letters stand for. √(x^2) is x for Positive but not for Real. A letter's value in Main is not used.
 - **✓ All** checks from the first line and stops at the first one that is not right.
-- Lines are expressions, not equations. A rounded answer is not equal: 1/3 is not 0.333333. Type × between a letter and a bracket, `x×(x+1)`: `x(x+1)` is read as a function called x.
-- A line that has no value for some numbers can still be right: from `ln(x^2)` to `2ln(x)` is marked ✓ with a note. A single missing point, as when (x^2-1)/(x-1) is cancelled to x+1, is not noticed.
+- Lines are expressions, not equations. A rounded answer is not equal: 1/3 is not 0.333333. Type × between a letter and a bracket, `a×(b+c)`: `a(b+c)` is read as a function called a. `x(x+1)` is a product, as in Main.
+- A line that has no value for a whole stretch of numbers is not equal: from `ln(x^2)` to `2ln(x)` is ✗ for Real, since the second has no value when x is negative, and ✓ for Positive. A single missing point, as when (x^2-1)/(x-1) is cancelled to x+1, is not noticed.
 
 Not built yet: the File menu's Open and Save (the lines are kept in the document).
 

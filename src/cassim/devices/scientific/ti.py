@@ -240,13 +240,14 @@ def _own_screen(state: ScientificState, key: str, *, shift: bool, alpha: bool) -
     return True
 
 
-def press(  # noqa: PLR0911, PLR0912
+def press(  # noqa: PLR0911, PLR0912, PLR0915
     state: ScientificState, key: str, *, shift: bool, alpha: bool = False
 ) -> bool:
     """A key, before the shared state sees it; True when it was handled here."""
     tapping, state.ti_tap = state.ti_tap, -1
     counted, state.ti_op_count = state.ti_op_count, (0, 0)
-    state.ti_k_kept = False
+    state.ti_k_kept = state.ti_k_error = False
+    recalled, state.ti_recalled = state.ti_recalled, key in (k.UP, k.DOWN)
     if _own_screen(state, key, shift=shift, alpha=alpha):
         return True
     if (
@@ -272,6 +273,9 @@ def press(  # noqa: PLR0911, PLR0912
         and not state.showing_result
         and _classic(state, key, shift=shift)
     ):
+        return True
+    if key == k.EQ and state.ti_k_on:
+        _enter_with_constant(state, recalled=recalled)
         return True
     match key:
         case k.MODE:
@@ -380,7 +384,7 @@ def menu_lines(state: ScientificState, options: tuple[str, ...]) -> tuple[str, .
 
 
 def _operations(state: ScientificState, key: str, counted: tuple[int, int]) -> bool:
-    """The TI-34's int÷, set op1, set op2, op1 and op2, and enter with the TI-30XS's K."""
+    """The TI-34's int÷, set op1, set op2, op1 and op2, and enter at the TI-30XS's K=."""
     match key:
         case "TI_INTDIV":
             state._insert_token("int÷")
@@ -394,8 +398,6 @@ def _operations(state: ScientificState, key: str, counted: tuple[int, int]) -> b
                 state.ti_op_count = (n, counted[1] + 1 if again else 1)
         case k.EQ if state.ti_setting_op == K_OP:
             _keep_constant(state)
-        case k.EQ if state.ti_k_on and not _converting(state):
-            _apply_constant(state)
         case k.EQ if state.ti_setting_op:
             state.ti_ops[state.ti_setting_op] = copy.deepcopy(state.editor.items)
             state.ti_setting_op = 0
@@ -497,23 +499,31 @@ def _keep_constant(state: ScientificState) -> None:
         state.ti_ops.pop(K_OP, None)
 
 
-def _converting(state: ScientificState) -> bool:
-    """Whether the entry ends in a conversion (▸F◂▸D, ▸%): it changes an answer's form, so the
-    constant is left out, or the value would change instead (a guess: simulator-todo AR10)."""
-    items = state.editor.items
-    last = items[-1] if items and not state.showing_result else None
-    return isinstance(last, Tok) and last.id in CONVERSION_MARKS
-
-
-def _apply_constant(state: ScientificState) -> None:
-    """enter while K is on: its operation goes on the end of the entry, or of the last answer
-    (2 enter is 2×3). After an error the entry is as it was typed, so that enter does not add
-    the operation twice."""
-    typed = state.editor
-    fresh = not state.showing_result and not typed.is_empty()
-    _use_op(state, K_OP)
-    if fresh and state.screen == "error":
-        state.editor = typed
+def _enter_with_constant(state: ScientificState, *, recalled: bool) -> None:
+    """enter while K is on: its operation goes on the end of the line, whatever the line is, or
+    of the last answer (2 enter is 2×3). So `2→x` and `6▸F◂▸D` become errors and nothing is
+    stored, and the operation is still there when the error is cleared; the error's screen says
+    that K did it (TI-SmartView, check 6 AR4, AR8 and AR10; Simon, 2026-12-27). On a line gone
+    back to with ▲, enter only copies it to a new line (AR3)."""
+    if recalled and state.showing_result:
+        state.editor = Editor(copy.deepcopy(state.editor.items))
+        state.editor.end()
+        state.showing_result = False
+        state.result = None
+        return
+    fresh = not state.showing_result and not state.editor.is_empty()
+    length = len(state.editor.items) if fresh else 1
+    last = state.editor.items[-1] if fresh else None
+    if isinstance(last, Tok) and last.id in CONVERSION_MARKS:  # `6▸F◂▸D×3`: nothing to work out
+        operation = copy.deepcopy(state.ti_ops[K_OP])
+        state.editor = Editor([*state.editor.items, *operation])
+        state.error, state.screen = "SYNTAX", "error"
+    else:
+        _use_op(state, K_OP)
+    if state.screen == "error":
+        state.editor.path = []
+        state.editor.pos = length  # the cursor on K's operation, as clear leaves it
+        state.ti_k_error = True
 
 
 def entry_title(state: ScientificState) -> str:

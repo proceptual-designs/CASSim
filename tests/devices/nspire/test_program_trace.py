@@ -14,7 +14,7 @@ from cassim.devices.nspire.pages.program import program_menu, program_of
 from cassim.devices.nspire.ui.state import AppState, Mode
 from cassim.devices.nspire.ui.trace_view import ProgramTraceView
 
-SAVINGS = "b(n):=Func\nLocal i,v\nv:=100\nFor i,1,n\nv:=1.02v+50\nEndFor\nReturn v\nEndFunc"
+SAVINGS = "Define b(n)=Func\nLocal i,v\nv:=100\nFor i,1,n\nv:=1.02v+50\nEndFor\nReturn v\nEndFunc"
 
 
 def _page(state: AppState) -> Calculator:
@@ -81,7 +81,7 @@ def test_an_entry_with_nothing_to_trace_says_so() -> None:
 
 
 def test_a_failed_run_is_traced_to_its_error() -> None:
-    state = _traced("e(1)", "e(x):=Func\nk:=x\nEndFunc")
+    state = _traced("e(1)", "Define e(x)=Func\nk:=x\nEndFunc")
     trace = _trace(state)
     trace.move("last")
     assert trace.rows[-1].note.startswith("Error: ")
@@ -183,7 +183,7 @@ def test_a_short_page_leaves_the_slider_out_for_more_rows() -> None:
 
 
 def test_a_call_row_opens_its_call() -> None:
-    fac = "fac(n):=Func\nIf n=0\nReturn 1\nReturn n*fac(n-1)\nEndFunc"
+    fac = "Define fac(n)=Func\nIf n=0\nReturn 1\nReturn n*fac(n-1)\nEndFunc"
     trace = _trace(_traced("fac(2)", fac))
     view, _ = _view(700.0)
     trace.move("last")
@@ -204,7 +204,7 @@ def test_a_trace_is_not_kept_past_its_entry() -> None:
 
 def test_a_program_that_asks_is_traced_once_it_is_answered() -> None:
     state = AppState(mode=Mode.HANDHELD)
-    _enter(state, 'c():=Prgm\nRequest "Radius",r\nDisp π*r^2\nEndPrgm')
+    _enter(state, 'Define c()=Prgm\nRequest "Radius",r\nDisp π*r^2\nEndPrgm')
     state.run(Binding("trace", "run:c()"))
     assert _page(state).trace is None
     assert state.screen_form is not None

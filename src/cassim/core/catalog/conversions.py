@@ -302,6 +302,22 @@ def _converted_temperature(host: Host, args: tuple[ast.Expr, ...], *, difference
     return Expr(cas.quantity(answer, (0,) * len(units.BASE), exact=exact) * cas.unit_symbol(end))
 
 
+def temperature_shown(host: Host, value: Value, end: str) -> Value | None:
+    """`20_°C▶_°F` shows `68.·_°F` (emulator run 14, BQ4) and keeps the temperature as it was;
+    None for a value that is not a number of degrees."""
+    raw = raw_of(value) if isinstance(value, Expr) else None
+    named = cas.names_in(raw) if raw is not None else set()
+    start = next((name for name in units.TEMPERATURES if name in named), "")
+    number = cas.exact_fraction(cas.quotient(raw, cas.unit_symbol(start))) if start else None
+    if number is None:
+        return None
+    answer = units.converted_temperature(number, start, end, difference=False)
+    exact = host.settings.calc == Calc.EXACT
+    text = host.text(Expr(cas.quantity(answer, (0,) * len(units.BASE), exact=exact)))
+    written = f"{text}*{end}"
+    return Shown(value, written, decimal=(written, ""))
+
+
 @lazy("tmpCnv", 2)
 def temperature(host: Host, args: tuple[ast.Expr, ...]) -> Value:
     return _converted_temperature(host, args, difference=False)

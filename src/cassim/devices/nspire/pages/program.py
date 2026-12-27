@@ -16,6 +16,7 @@ from cassim.core import ast
 from cassim.core.builtin_names import is_function_name
 from cassim.core.dialect import default_dialect
 from cassim.core.errors import TISyntaxError
+from cassim.core.scope import Function, definition
 from cassim.core.settings import variable_key
 from cassim.device.editor import MARK
 from cassim.device.engine import RemoteSession, graph_calc_op
@@ -127,7 +128,7 @@ class ProgramPage(Notes):
         body = statement.body if isinstance(statement, ast.Define) else statement.value
         name = variable_key(session.settings, target.func)
         given = [variable_key(session.settings, a.text) for a in target.args if _is_name(a)]
-        return name, f"{name}({','.join(given)}):={body}"
+        return name, definition(name, Function(tuple(given), body))
 
     @property
     def is_current(self) -> bool:
@@ -208,12 +209,21 @@ def _defined(statements: Sequence[ast.Stmt]) -> str | None:
 # ---- a stored function as text -------------------------------------------------------------------
 
 
+def as_define(source: str) -> str:
+    """The definition as Recall Definition pastes it: `Define f(x)=…`."""
+    return source if source.startswith("Define ") else "Define " + source.replace(":=", "=", 1)
+
+
 def listing(source: str) -> str:
-    """A variable's `f(x):=Func:…:EndFunc` as the editor shows it. One that was typed over
+    """A variable's `Define f(x)=Func:…:EndFunc` as the editor shows it. One that was typed over
     several lines keeps them; one typed on one line is set out, a statement to a line."""
-    head, _, body = source.partition(":=")
     (statement,) = default_dialect().parse(source).statements
-    program = statement.value if isinstance(statement, ast.Assign) else None
+    if isinstance(statement, ast.Define):
+        head, _, body = source.removeprefix("Define ").partition("=")
+        program = statement.body
+    else:
+        head, _, body = source.partition(":=")
+        program = statement.value if isinstance(statement, ast.Assign) else None
     if not isinstance(program, ast.Program):
         return f"Define {head}={body}"
     if "\n" in body:

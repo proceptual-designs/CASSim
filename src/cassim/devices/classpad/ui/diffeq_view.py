@@ -722,5 +722,5 @@ def _plotted(start: tuple[float, ...]) -> model.Point:
 
 
 def _rounded(value: float) -> str:
-    """A tapped or dragged place, to a readable number."""
-    return stats.box_text(float(f"{value:.4g}"))
+    """A tapped or dragged place, to ten figures as on the device (check 7, BF3)."""
+    return stats.box_text(float(f"{value:.10g}"))

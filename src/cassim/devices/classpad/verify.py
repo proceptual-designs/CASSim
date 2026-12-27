@@ -32,6 +32,7 @@ _RELATION = re.compile(r"[=<>≤≥≠]")
 # others between them, so that nothing periodic agrees by chance
 POINTS = (2.0, 0.37, 1.0, -1.0, 0.0, 1.73, -0.61, 3.0, -2.29, -2.0, 3.19, 0.83, 5.41, -4.7, 7.13)
 COMPLEX_POINTS = ("1.3+0.7ⅈ", "-0.8+1.9ⅈ", "2.1-0.4ⅈ", "-1.7-0.6ⅈ", "0.45", "-2.35")
+_STRETCH = 4  # this many places with one value are a stretch, not points left out
 _CLEAR = 1e-6  # a difference this large, as a share of the values, is no rounding error
 _CLEAR_NUMBER = 1e-10  # for lines with no letters: 0.333333 is not 1/3, nor 1.414213562 √2
 _TIGHT = 1e-11
@@ -97,10 +98,12 @@ def compare(
     above: Line, below: Line, names: Sequence[str], domain: str, *, proved: bool
 ) -> Verdict | None:
     """Whether two lines are equal, from their values and whether the engine `proved` it; None
-    if there is nowhere that both have a value."""
+    if there is nowhere that both have a value. A line may lose a point (`(x²-1)/(x-1)` is `x+1`
+    but at 1); one with no value for many letters' values is not equal (`ln(x²)` and `2ln(x)`,
+    ClassPad check 7, BG2)."""
     pairs: list[tuple[float, float]] = []
     clear = _CLEAR if names or proved else _CLEAR_NUMBER
-    note = ""
+    note, alone = "", 0  # places where one line alone has a value
     for place in places(len(names), domain) if names else [()]:
         a, b = above(place), below(place)
         where = f"At {_at(names, place)}, it" if names else "It"
@@ -108,11 +111,15 @@ def compare(
             if differ(a, b, clear):
                 return Verdict(WRONG, f"{NOT_EQUAL} {where} {_values(a, b)}")
             pairs.append((a, b))
-        elif (a is None) != (b is None) and not note:
+        elif (a is None) != (b is None):
+            alone += 1
             which = "the line above" if a is None else "this line"
-            note = f"Equal where both have a value; at {_at(names, place)}, {which} has none."
+            note = note or f"at {_at(names, place)}, {which} has none."
     if not pairs:
         return None
+    if alone >= _STRETCH:
+        return Verdict(WRONG, f"Not equal everywhere: {note}")
+    note = note and f"Equal where both have a value; {note}"
     tight = _TIGHT if names else _TIGHT_NUMBER
     if proved or all(abs(a - b) <= tight * max(abs(a), abs(b)) for a, b in pairs):
         return Verdict(RIGHT, note)

@@ -1253,7 +1253,7 @@
         {
           "say": "Choose Analyze graph, then Analyze conics again, then Asymptotes.",
           "do": [{"key": "menu"}, {"menu": ["Analyze graph", "Analyze conics", "Asymptotes"]}],
-          "why": "The labels are to three figures: 0.667 is 2/3, so the asymptotes are y = ±(2/3)x."
+          "why": "The asymptotes are y = ±(2/3)x. The labels here are to three figures, so 2/3 is 0.667."
         }
       ],
       "challenge": {
@@ -1278,14 +1278,14 @@
       "problem": "A taxi costs $3 for up to 5 km, then $2 more for each extra km. Write a function for the fare.",
       "steps": [
         {
-          "say": "Type t(x):= then press [menu] and choose Functions & programs, then Func…EndFunc.",
-          "do": [{"type": "t(x):="}, {"key": "menu"}, {"menu": ["Functions & programs", "Func…EndFunc"]}],
-          "done": {"entry": "t(x):=Func::EndFunc"},
+          "say": "Type Define t(x)= then press [menu] and choose Functions & programs, then Func…EndFunc.",
+          "do": [{"type": "Define t(x)="}, {"key": "menu"}, {"menu": ["Functions & programs", "Func…EndFunc"]}],
+          "done": {"entry": "Define t(x)=Func::EndFunc"},
           "why": "The cursor is left on the empty line between Func and EndFunc. Each statement has a line."
         },
         {
           "say": "Type If x≤5 and press [⏎] for a new line. Type Return 3 and [⏎], then Return 3+2(x-5), and press [enter].",
-          "do": [{"type": "t(x):=Func:If x≤5:Return 3:Return 3+2(x-5):EndFunc"}, {"key": "enter"}],
+          "do": [{"type": "Define t(x)=Func:If x≤5:Return 3:Return 3+2(x-5):EndFunc"}, {"key": "enter"}],
           "done": {"holds": "history=1"},
           "why": "Return gives the answer and leaves the function, so the second Return is only for x > 5."
         },
@@ -1306,10 +1306,10 @@
         "problem": "Entry is $10 each for up to 20 people, and $8 each for a larger group. Write c(n) and find the cost for 30 people.",
         "check": "ans=240",
         "answer": [
-          {"type": "c(n):="},
+          {"type": "Define c(n)="},
           {"key": "menu"},
           {"menu": ["Functions & programs", "Func…EndFunc"]},
-          {"type": "c(n):=Func:If n≤20:Return 10n:Return 8n:EndFunc"},
+          {"type": "Define c(n)=Func:If n≤20:Return 10n:Return 8n:EndFunc"},
           {"key": "enter"},
           {"type": "c(30)"},
           {"key": "enter"}
@@ -1325,27 +1325,27 @@
       "problem": "An account starts with $100. Each month it grows by 2%, then $50 is added. Write a function for the balance after n months.",
       "steps": [
         {
-          "say": "Type b(n):= then press [menu] and choose Functions & programs, then Func…EndFunc.",
-          "do": [{"type": "b(n):="}, {"key": "menu"}, {"menu": ["Functions & programs", "Func…EndFunc"]}],
-          "done": {"entry": "b(n):=Func::EndFunc"},
+          "say": "Type Define b(n)= then press [menu] and choose Functions & programs, then Func…EndFunc.",
+          "do": [{"type": "Define b(n)="}, {"key": "menu"}, {"menu": ["Functions & programs", "Func…EndFunc"]}],
+          "done": {"entry": "Define b(n)=Func::EndFunc"},
           "why": "The cursor is on the empty line, where the statements go."
         },
         {
           "say": "Type Local i,v and press [⏎]. Type v:=100 and press [⏎] again.",
-          "do": [{"type": "b(n):=Func:Local i,v:v:=100::EndFunc"}],
-          "done": {"entry": "b(n):=Func:Local i,v:v:=100::EndFunc"},
+          "do": [{"type": "Define b(n)=Func:Local i,v:v:=100::EndFunc"}],
+          "done": {"entry": "Define b(n)=Func:Local i,v:v:=100::EndFunc"},
           "why": "Local keeps i and v inside the function. v is the balance, and it starts at 100."
         },
         {
           "say": "Type For i,1,n and [⏎], then v:=1.02v+50 and [⏎], then EndFor and [⏎].",
-          "do": [{"type": "b(n):=Func:Local i,v:v:=100:For i,1,n:v:=1.02v+50:EndFor::EndFunc"}],
-          "done": {"entry": "b(n):=Func:Local i,v:v:=100:For i,1,n:v:=1.02v+50:EndFor::EndFunc"},
+          "do": [{"type": "Define b(n)=Func:Local i,v:v:=100:For i,1,n:v:=1.02v+50:EndFor::EndFunc"}],
+          "done": {"entry": "Define b(n)=Func:Local i,v:v:=100:For i,1,n:v:=1.02v+50:EndFor::EndFunc"},
           "why": "The line between For and EndFor is done n times, with i counting 1, 2, 3 and so on up to n."
         },
         {
           "say": "Type Return v and press [enter].",
           "do": [
-            {"type": "b(n):=Func:Local i,v:v:=100:For i,1,n:v:=1.02v+50:EndFor:Return v:EndFunc"},
+            {"type": "Define b(n)=Func:Local i,v:v:=100:For i,1,n:v:=1.02v+50:EndFor:Return v:EndFunc"},
             {"key": "enter"}
           ],
           "expect": "Done",
@@ -1368,10 +1368,10 @@
         "problem": "Write s(n) for the sum 1² + 2² + … + n², with a For loop, and find s(10).",
         "check": "ans=385",
         "answer": [
-          {"type": "s(n):="},
+          {"type": "Define s(n)="},
           {"key": "menu"},
           {"menu": ["Functions & programs", "Func…EndFunc"]},
-          {"type": "s(n):=Func:Local i,t:t:=0:For i,1,n:t:=t+i^2:EndFor:Return t:EndFunc"},
+          {"type": "Define s(n)=Func:Local i,t:t:=0:For i,1,n:t:=t+i^2:EndFor:Return t:EndFunc"},
           {"key": "enter"},
           {"type": "s(10)"},
           {"key": "enter"}
@@ -1387,27 +1387,27 @@
       "problem": "An investment grows by r% a year. Write a function for the number of whole years it takes to double.",
       "steps": [
         {
-          "say": "Type d(r):= then press [menu] and choose Functions & programs, then Func…EndFunc.",
-          "do": [{"type": "d(r):="}, {"key": "menu"}, {"menu": ["Functions & programs", "Func…EndFunc"]}],
-          "done": {"entry": "d(r):=Func::EndFunc"},
+          "say": "Type Define d(r)= then press [menu] and choose Functions & programs, then Func…EndFunc.",
+          "do": [{"type": "Define d(r)="}, {"key": "menu"}, {"menu": ["Functions & programs", "Func…EndFunc"]}],
+          "done": {"entry": "Define d(r)=Func::EndFunc"},
           "why": "The number of passes is not known at the start, so this needs While and not For."
         },
         {
           "say": "Type Local n,v and [⏎], then n:=0 and [⏎], then v:=1 and [⏎].",
-          "do": [{"type": "d(r):=Func:Local n,v:n:=0:v:=1::EndFunc"}],
-          "done": {"entry": "d(r):=Func:Local n,v:n:=0:v:=1::EndFunc"},
+          "do": [{"type": "Define d(r)=Func:Local n,v:n:=0:v:=1::EndFunc"}],
+          "done": {"entry": "Define d(r)=Func:Local n,v:n:=0:v:=1::EndFunc"},
           "why": "n counts the years. v is how many times the starting amount there is."
         },
         {
           "say": "Type While v<2 and [⏎], v:=v*(1+r/100) and [⏎], n:=n+1 and [⏎], then EndWhile and [⏎].",
-          "do": [{"type": "d(r):=Func:Local n,v:n:=0:v:=1:While v<2:v:=v*(1+r/100):n:=n+1:EndWhile::EndFunc"}],
-          "done": {"entry": "d(r):=Func:Local n,v:n:=0:v:=1:While v<2:v:=v*(1+r/100):n:=n+1:EndWhile::EndFunc"},
+          "do": [{"type": "Define d(r)=Func:Local n,v:n:=0:v:=1:While v<2:v:=v*(1+r/100):n:=n+1:EndWhile::EndFunc"}],
+          "done": {"entry": "Define d(r)=Func:Local n,v:n:=0:v:=1:While v<2:v:=v*(1+r/100):n:=n+1:EndWhile::EndFunc"},
           "why": "The test comes before each pass. The loop ends the first time v is 2 or more."
         },
         {
           "say": "Type Return n and press [enter].",
           "do": [
-            {"type": "d(r):=Func:Local n,v:n:=0:v:=1:While v<2:v:=v*(1+r/100):n:=n+1:EndWhile:Return n:EndFunc"},
+            {"type": "Define d(r)=Func:Local n,v:n:=0:v:=1:While v<2:v:=v*(1+r/100):n:=n+1:EndWhile:Return n:EndFunc"},
             {"key": "enter"}
           ],
           "expect": "Done",
@@ -1424,10 +1424,10 @@
         "problem": "Write h(a) for the number of times a can be halved before it is less than 1, and find h(100).",
         "check": "ans=7",
         "answer": [
-          {"type": "h(a):="},
+          {"type": "Define h(a)="},
           {"key": "menu"},
           {"menu": ["Functions & programs", "Func…EndFunc"]},
-          {"type": "h(a):=Func:Local n,v:n:=0:v:=a:While v≥1:v:=v/2:n:=n+1:EndWhile:Return n:EndFunc"},
+          {"type": "Define h(a)=Func:Local n,v:n:=0:v:=a:While v≥1:v:=v/2:n:=n+1:EndWhile:Return n:EndFunc"},
           {"key": "enter"},
           {"type": "h(100)"},
           {"key": "enter"}
@@ -1443,21 +1443,21 @@
       "problem": "Write a program that asks for the radius of a circle, then shows its circumference and its area.",
       "steps": [
         {
-          "say": "Type c():= then press [menu] and choose Functions & programs, then Prgm…EndPrgm.",
-          "do": [{"type": "c():="}, {"key": "menu"}, {"menu": ["Functions & programs", "Prgm…EndPrgm"]}],
-          "done": {"entry": "c():=Prgm::EndPrgm"},
+          "say": "Type Define c()= then press [menu] and choose Functions & programs, then Prgm…EndPrgm.",
+          "do": [{"type": "Define c()="}, {"key": "menu"}, {"menu": ["Functions & programs", "Prgm…EndPrgm"]}],
+          "done": {"entry": "Define c()=Prgm::EndPrgm"},
           "why": "A function gives one answer. A program does things: it can ask, and show as much as you like."
         },
         {
           "say": "Type Request \"Radius\",r and press [⏎].",
-          "do": [{"type": "c():=Prgm:Request \"Radius\",r::EndPrgm"}],
-          "done": {"entry": "c():=Prgm:Request \"Radius\",r::EndPrgm"},
+          "do": [{"type": "Define c()=Prgm:Request \"Radius\",r::EndPrgm"}],
+          "done": {"entry": "Define c()=Prgm:Request \"Radius\",r::EndPrgm"},
           "why": "Request shows the words in quotes, and puts the answer in r."
         },
         {
           "say": "Type Disp 2π*r and [⏎], then Disp π*r^2, and press [enter].",
           "do": [
-            {"type": "c():=Prgm:Request \"Radius\",r:Disp 2π*r:Disp π*r^2:EndPrgm"},
+            {"type": "Define c()=Prgm:Request \"Radius\",r:Disp 2π*r:Disp π*r^2:EndPrgm"},
             {"key": "enter"}
           ],
           "expect": "Done",
@@ -1480,10 +1480,10 @@
         "problem": "Write a program q() that asks for a number n and stores its square in s. Run it with 12, then show s.",
         "check": "ans=144",
         "answer": [
-          {"type": "q():="},
+          {"type": "Define q()="},
           {"key": "menu"},
           {"menu": ["Functions & programs", "Prgm…EndPrgm"]},
-          {"type": "q():=Prgm:Request \"Number\",n:s:=n^2:EndPrgm"},
+          {"type": "Define q()=Prgm:Request \"Number\",n:s:=n^2:EndPrgm"},
           {"key": "enter"},
           {"type": "q()"},
           {"key": "enter"},
@@ -1505,7 +1505,7 @@
         {
           "say": "Type the function, with [⏎] at the end of each line, and press [enter].",
           "do": [
-            {"type": "p(n):=Func:Local i,t:t:=0:For i,1,n:t:=t+2i-1:EndFor:Return t:EndFunc"},
+            {"type": "Define p(n)=Func:Local i,t:t:=0:For i,1,n:t:=t+2i-1:EndFor:Return t:EndFunc"},
             {"key": "enter"}
           ],
           "expect": "Done",
@@ -1546,7 +1546,7 @@
         "problem": "Write c(n) to add 3i² − 3i + 1 for i from 1 to n, and find c(5). Trace it to see what the totals are.",
         "check": "ans=125",
         "answer": [
-          {"type": "c(n):=Func:Local i,t:t:=0:For i,1,n:t:=t+3i^2-3i+1:EndFor:Return t:EndFunc"},
+          {"type": "Define c(n)=Func:Local i,t:t:=0:For i,1,n:t:=t+3i^2-3i+1:EndFor:Return t:EndFunc"},
           {"key": "enter"},
           {"type": "c(5)"},
           {"key": "enter"}
@@ -1564,7 +1564,7 @@
         {
           "say": "Type the function, with [⏎] at the end of each line, and press [enter].",
           "do": [
-            {"type": "g(n):=Func:Local i,s,t:s:=0:t:=5:For i,1,n:t:=2t:s:=s+t:EndFor:Return s:EndFunc"},
+            {"type": "Define g(n)=Func:Local i,s,t:s:=0:t:=5:For i,1,n:t:=2t:s:=s+t:EndFor:Return s:EndFunc"},
             {"key": "enter"}
           ],
           "expect": "Done",
@@ -1595,7 +1595,7 @@
           "say": "Press Close. Type the function with those two lines the other way round, and press [enter].",
           "do": [
             {"tap": "Close"},
-            {"type": "g(n):=Func:Local i,s,t:s:=0:t:=5:For i,1,n:s:=s+t:t:=2t:EndFor:Return s:EndFunc"},
+            {"type": "Define g(n)=Func:Local i,s,t:s:=0:t:=5:For i,1,n:s:=s+t:t:=2t:EndFor:Return s:EndFunc"},
             {"key": "enter"}
           ],
           "expect": "Done",
@@ -1612,7 +1612,7 @@
         "problem": "m(n) should multiply 1 × 2 × … × n, but a student starts with p:=0 and always gets 0. Write it correctly and find m(5).",
         "check": "ans=120",
         "answer": [
-          {"type": "m(n):=Func:Local i,p:p:=1:For i,1,n:p:=p*i:EndFor:Return p:EndFunc"},
+          {"type": "Define m(n)=Func:Local i,p:p:=1:For i,1,n:p:=p*i:EndFor:Return p:EndFunc"},
           {"key": "enter"},
           {"type": "m(5)"},
           {"key": "enter"}
@@ -1630,7 +1630,7 @@
         {
           "say": "Type the function, with [⏎] at the end of each line, and press [enter].",
           "do": [
-            {"type": "u(n):=Func:If n=1:Return 3:Return 2u(n-1)+1:EndFunc"},
+            {"type": "Define u(n)=Func:If n=1:Return 3:Return 2u(n-1)+1:EndFunc"},
             {"key": "enter"}
           ],
           "expect": "Done",
@@ -1676,7 +1676,7 @@
         "problem": "The highest common factor of a and b is a when b = 0, and otherwise that of b and mod(a,b). Write h(a,b) and find h(84,36).",
         "check": "ans=12",
         "answer": [
-          {"type": "h(a,b):=Func:If b=0:Return a:Return h(b,mod(a,b)):EndFunc"},
+          {"type": "Define h(a,b)=Func:If b=0:Return a:Return h(b,mod(a,b)):EndFunc"},
           {"key": "enter"},
           {"type": "h(84,36)"},
           {"key": "enter"}

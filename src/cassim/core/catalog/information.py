@@ -163,7 +163,7 @@ def get_variable_information(host: Host, args: list[Value]) -> Value:
     if not names:
         return Str("NONE")
     rows: list[tuple[Cell, ...]] = [
-        (Str(name), Str(_type_of(host.scope.get(name))), Str("[]"), _lock_state(host, name))
+        (Str(name), Str(_type_of(host.scope.get(name))), Str(""), _lock_state(host, name))
         for name in names
     ]
     return MatrixValue(tuple(rows))

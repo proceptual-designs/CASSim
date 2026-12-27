@@ -255,6 +255,8 @@ class ScientificState:
     ti_setting_op: int = 0  # 1 or 2 while 2nd set op1 or set op2 is being typed, 3 for K=
     ti_k_on: bool = False  # the TI-30XS's constant K: enter adds its operation to each entry
     ti_k_kept: bool = False  # K= was just entered: its line stays until the next key
+    ti_k_error: bool = False  # the error showing came from a line K added its operation to
+    ti_recalled: bool = False  # ▲ or ▼ was the last key: the line showing is an old one
     ti_op_count: tuple[int, int] = (0, 0)  # the op last used and how many times in a row (n=)
     ti_menu_at: int = 0  # the line a TI menu's cursor is on
     ti_lists: list[list[Number]] = field(default_factory=lambda: [[], [], []])  # L1, L2, L3
@@ -2000,6 +2002,12 @@ class ScientificState:
                 )
         return Display("message", title=self.error, footer=prompt)
 
+    def _ti_error_footer(self) -> str:
+        """`Error`, as the TI shows; with descriptive messages, that K added to the line too."""
+        if self.ti_k_error and not self.standard_errors:
+            return "Error: K adds to every line.\nClear, then 2nd K turns it off"
+        return "Error"
+
     def _history_waiting(self) -> bool:
         """The fx-82 and SX-II light ▲ on an empty line when there are answers to go back to
         (emulator check 5, Y1 and Y2)."""
@@ -2110,7 +2118,7 @@ class ScientificState:
                 return Display("message", title=self.message[0], footer=self.message[1])
             case "error" if self.dialect == "ti":
                 # DIVIDE BY 0 over Error, as TI-SmartView shows them (check of 2026-12-05, A9)
-                return Display("message", title=self.error, footer="Error")
+                return Display("message", title=self.error, footer=self._ti_error_footer())
             case "error":
                 return self._error_display()
             case "stat_editor":

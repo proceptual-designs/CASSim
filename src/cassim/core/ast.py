@@ -29,6 +29,7 @@ class Prec(IntEnum):
     MUL = 120
     CONCAT = 130
     NEGATE = 140
+    UNIT = 145  # `2_hr` typed without a `*`: CASSim's own level (deliberate differences)
     POWER = 150
     POST = 160
     ATOM = 170
@@ -209,6 +210,8 @@ class Binary(Node):
     op: str
     left: Expr
     right: Expr
+    # a quantity such as `2_hr`, its unit typed straight after the number (`Prec.UNIT`)
+    quantity: bool = field(default=False, compare=False)
 
     @property
     def prec(self) -> int:

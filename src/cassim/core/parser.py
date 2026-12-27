@@ -4,6 +4,9 @@ Precedence comes from the EOS table in the Reference Guide (see `Prec`). The gra
 guide does not settle are recorded in docs/decisions/0007-parser-grammar.md.
 """
 
+from collections.abc import Collection
+from dataclasses import replace
+
 from cassim.core.ast import (
     BINARY_PREC,
     COMPARE_OPS,
@@ -95,7 +98,14 @@ def _infix_prec(op: str) -> int:
 
 
 class _Parser:
-    def __init__(self, text: str, *, display: bool = False, syntax: Syntax | None = None) -> None:
+    def __init__(
+        self,
+        text: str,
+        *,
+        display: bool = False,
+        syntax: Syntax | None = None,
+        functions: Collection[str] = (),
+    ) -> None:
         syntax = syntax if syntax is not None else default_dialect().syntax
         self._commands = syntax.commands
         self._prefix_roots = syntax.prefix_roots
@@ -114,6 +124,9 @@ class _Parser:
         # True directly inside [ ] of a displayed result, where a space separates elements.
         self._in_row = False
         self._programs = syntax.programs
+        # The letters whose brackets multiply here. A displayed result says what it means.
+        self._products = frozenset() if display else syntax.product_letters - set(functions)
+        self._calling = ""  # the function whose arguments are being read
         self._blocks = 0  # how many of a program's blocks the parser is inside
         self._places: list[int] = []  # where the statements of the one being read start
 
@@ -188,10 +201,35 @@ class _Parser:
             return Assign(expr, self._body())
         if self._accept("→"):
             at = self._tok
-            target = self._expr(Prec.POST)
+            target = self._target()
             self._check_target(target, at)
             return Store(expr, target)
         return expr
+
+    def _target(self) -> Expr:
+        """What a value or a definition is stored to: `x(t)` is a function there."""
+        products, self._products = self._products, frozenset()
+        target = self._expr(Prec.POST)
+        self._products = products
+        return target
+
+    def _multiplies(self, token: Token) -> bool:
+        """Whether the bracket after this name multiplies it: `x(x+1)`, but not `x(t):=…`, nor
+        a condition of dSolve (`dSolve(y'=y,x,y,y(0)=2)`)."""
+        if token.text not in self._products or not self._at("("):
+            return False
+        at, depth = self._i, 0
+        while at < len(self._tokens) - 1:
+            text = self._tokens[at].text if self._tokens[at].kind is Kind.OP else ""
+            depth += (text == "(") - (text == ")")
+            at += 1
+            if not depth:
+                break
+            if depth == 1 and text == ",":  # two arguments are a function's
+                return False
+        after = self._tokens[at].text
+        first = self._i >= 2 and self._tokens[self._i - 2].text == ","  # noqa: PLR2004
+        return after != ":=" and not (after == "=" and first and self._calling == "dsolve")
 
     def _check_target(self, target: Expr, token: Token) -> None:
         if not isinstance(target, _ASSIGNABLE):
@@ -205,8 +243,10 @@ class _Parser:
         if self._tok.kind is Kind.NAME and self._tok.text.casefold() in _VISIBILITY:
             visibility = _VISIBILITY[self._advance().text.casefold()]
         at = self._tok
-        target = self._expr(Prec.POST)
+        target = self._target()
         self._check_target(target, at)
+        if isinstance(target, Call):
+            self._products -= {target.func}
         self._expect("=")
         return Define(target, self._body(), visibility)
 
@@ -470,6 +510,12 @@ class _Parser:
         return Index(base, subscripts)
 
     def _implicit_product(self, left: Expr, minimum: int) -> Expr | None:
+        if self._units and self._tok.kind is Kind.NAME and self._tok.text.startswith("_"):
+            # `1_km/2_hr` divides by two hours, where the device divides by 2 and multiplies by
+            # the hour (Simon, 2026-12-27; emulator run 14, CE1)
+            if minimum > Prec.UNIT:
+                return None
+            return Binary("*", left, self._expr(Prec.UNIT + 1), quantity=True)
         if minimum > Prec.MUL or not self._starts_factor(self._tok):
             return None
         if self._at("[") and self._next_row():  # `[1,2][3,4]` inside a matrix: two rows
@@ -508,8 +554,11 @@ class _Parser:
         if word in self._commands or word == _DEFINE:
             raise TISyntaxError(SYNTAX, token.pos)
         call_allowed = not (self._in_row and self._tok.space_before)
-        if call_allowed and self._accept("("):
-            return Call(token.text, self._items(")", MISSING_CLOSE_PAREN, gaps=True))
+        if call_allowed and not self._multiplies(token) and self._accept("("):
+            outer, self._calling = self._calling, word
+            items = self._items(")", MISSING_CLOSE_PAREN, gaps=True)
+            self._calling = outer
+            return Call(token.text, items)
         if token.text == "√" and self._prefix_roots:
             # `√3`, `√2/2`: the root takes the next operand, its powers included (`√x^2`)
             return Call("√", (self._expr(BINARY_PREC["^"]),))
@@ -542,6 +591,8 @@ class _Parser:
         expr = self._expr(0)
         if self._accept("∠"):  # `(2∠π/4+1)`: all that follows is the angle (check 6)
             expr = Binary("∠", expr, self._expr(0))
+        if isinstance(expr, Binary) and expr.quantity:  # `1_km/(2_hr)` says it for itself
+            expr = replace(expr, quantity=False)
         self._polar = polar
         self._expect(")", MISSING_CLOSE_PAREN)
         self._in_row = in_row
@@ -609,12 +660,12 @@ def _flatten_nested(matrix: Matrix) -> Matrix:
     return Matrix(tuple(inner))
 
 
-def parse(text: str, syntax: Syntax | None = None) -> Line:
+def parse(text: str, syntax: Syntax | None = None, functions: Collection[str] = ()) -> Line:
     """Parse one entry line in `syntax` (the Nspire's unless named). Raises TISyntaxError if it
-    cannot be read."""
+    cannot be read. `functions` are the stored ones among the syntax's `product_letters`."""
     if syntax is not None and syntax.closes_brackets:
         text = _closed(text, syntax)
-    return _Parser(text, syntax=syntax).line()
+    return _Parser(text, syntax=syntax, functions=functions).line()
 
 
 def _closed(text: str, syntax: Syntax) -> str:

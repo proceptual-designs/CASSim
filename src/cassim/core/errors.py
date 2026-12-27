@@ -78,6 +78,16 @@ NUMERIC_SOLUTION = "Solved numerically: there may be other solutions"
 # solve; and a `|` condition that is not a variable compared with a constant.
 DOMAIN_WIDER = "The result may be defined for values where the input is not"
 OLD_DATES = "dbd is an old name: dbd_MDY (month first) and dbd_DMY (day first) replace it"
+# CASSim's own way with a unit after a number, which the device reads differently (run 14, CE1)
+UNIT_WITH_NUMBER = (
+    "A number and its unit are read as one quantity. The calculator divides by the number alone:"
+    " there, put brackets round it, as in 1_km/(2_hr)"
+)
+ADDED_TO_DIAGONAL = "The number was added to the diagonal only: use .+ or .- for every entry"
+POINT_OF_NUMBER = (
+    "The point was read as part of the number, so this is not entry by entry: for that, put"
+    " brackets round the number, as in (2).^m"
+)
 MORE_SOLUTIONS = "Not solved: there may be solutions; try a guess or bounds"
 # CASSim's own wording: fMin found its answer where an exponential shrinks to nothing, and the
 # device warns that a value too small for it was taken as zero (emulator run 9, R9-A4).

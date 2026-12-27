@@ -16,8 +16,8 @@ from cassim.device.engine import (
 )
 from cassim.device.program_trace import Listing, ProgramTrace
 
-SAVINGS = "b(n):=Func:Local i,v:v:=100:For i,1,n:v:=1.02v+50:EndFor:Return v:EndFunc"
-FACTORIAL = "fac(n):=Func:If n=0:Return 1:Return n*fac(n-1):EndFunc"
+SAVINGS = "Define b(n)=Func:Local i,v:v:=100:For i,1,n:v:=1.02v+50:EndFor:Return v:EndFunc"
+FACTORIAL = "Define fac(n)=Func:If n=0:Return 1:Return n*fac(n-1):EndFunc"
 
 
 def _session(*definitions: str) -> Session:
@@ -61,7 +61,7 @@ def test_each_statement_of_a_loop_is_a_step_with_what_it_changed() -> None:
 
 
 def test_tests_are_steps_and_an_else_if_has_a_place_of_its_own() -> None:
-    text = "g(x):=Func:If x<0 Then:0:ElseIf x<2 Then:x^2:Else:√(x):EndIf:EndFunc"
+    text = "Define g(x)=Func:If x<0 Then:0:ElseIf x<2 Then:x^2:Else:√(x):EndIf:EndFunc"
     session = _session(text)
     found = [(s.at, s.test, s.holds) for s in _trace(session, "g(5)").steps if s.kind == "test"]
     assert found == [(0, "x<0", False), (2, "x<2", False)]
@@ -77,27 +77,27 @@ def test_a_call_inside_a_call_belongs_to_it() -> None:
 
 
 def test_an_error_is_one_step_where_it_happened() -> None:
-    inner = "r(x):=Func:Local k:k:=0:Return {1,2}[x]:EndFunc"
-    outer = "s(x):=Func:Return r(x):EndFunc"
+    inner = "Define r(x)=Func:Local k:k:=0:Return {1,2}[x]:EndFunc"
+    outer = "Define s(x)=Func:Return r(x):EndFunc"
     steps = _trace(_session(inner, outer), "s(5)").steps
     errors = [(s.function, s.at) for s in steps if s.kind == "error"]
     assert errors == [("r", 2)]
 
 
 def test_a_store_that_is_refused_is_not_shown_as_a_change() -> None:
-    steps = _trace(_session("h(x):=Func:k:=3:EndFunc"), "h(1)").steps
+    steps = _trace(_session("Define h(x)=Func:k:=3:EndFunc"), "h(1)").steps
     assert (steps[-1].kind, steps[-1].changes) == ("error", ())
     assert "k is not Local" in steps[-1].note
 
 
 def test_a_program_shows_what_it_asks_and_displays() -> None:
-    steps = _trace(_session('p():=Prgm:Request "R",r:Disp π*r^2:EndPrgm'), "p()", "3").steps
+    steps = _trace(_session('Define p()=Prgm:Request "R",r:Disp π*r^2:EndPrgm'), "p()", "3").steps
     assert dict(steps[1].changes) == {"r": "3"}
     assert steps[2].note == "9*π"
 
 
 def test_a_long_run_goes_on_past_what_is_kept() -> None:
-    text = "w(n):=Func:Local i,t:t:=0:For i,1,n:t:=t+1:EndFor:Return t:EndFunc"
+    text = "Define w(n)=Func:Local i,t:t:=0:For i,1,n:t:=t+1:EndFor:Return t:EndFunc"
     result = _session(text).eval("w(3000)", traced=True)
     assert result.text == "3000"
     assert result.trace is not None
@@ -137,7 +137,7 @@ def test_the_places_match_the_order_the_run_numbers_them() -> None:
 
 
 def test_get_key_says_it_is_not_in_cassim_yet() -> None:
-    result = _session("k():=Prgm:Disp getKey():EndPrgm").eval("k()", answers=())
+    result = _session("Define k()=Prgm:Disp getKey():EndPrgm").eval("k()", answers=())
     assert result.error is not None
     assert "getKey" in str(result.error)
 

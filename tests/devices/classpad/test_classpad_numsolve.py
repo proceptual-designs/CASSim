@@ -88,7 +88,7 @@ def test_the_letters_and_the_bounds_text() -> None:
 def test_the_window_keeps_in_a_document() -> None:
     window = model.Solver()
     window.store("y=x^2-2", {"y": "7"})
-    assert (window.chosen, window.values) == ("y", {"y": "7", "x": "0"})
+    assert (window.chosen, window.values) == ("y", {"y": "7", "x": ""})
     window.chosen, window.upper, window.digits = "x", "0", 8
     window.store("y=x^2-3", {})  # the same letters keep their values and the choice
     assert (window.chosen, window.values["y"]) == ("x", "7")
@@ -125,7 +125,7 @@ def test_the_emulators_cylinder() -> None:
     assert app.num.names() == ["equation", "=V", "=r", "=h", "lower", "upper"]
     assert (app.num.boxes["lower"].value, app.num.boxes["upper"].value) == ("-9ᴇ999", "9ᴇ999")
     assert solved(app, "r") == pytest.approx(2.52313252202016, rel=1e-13)
-    first, second = app.num.result.split("\n")
+    first, second, _ = app.num.result.split("\n")
     assert first == "r=2.5231325"
     assert second.startswith("Left-Right=")
 
@@ -152,15 +152,19 @@ def test_capitals_are_other_letters() -> None:
     assert solved(app, "A") == pytest.approx(4)
 
 
-def test_a_letter_starts_at_mains_value_and_main_is_left_alone() -> None:
+def test_the_letters_are_mains_variables() -> None:
+    """ClassPad check 7, BE1 and BE2: a new letter's box is empty, one with a value in Main
+    starts there, and solving sets Main's; the result says which changed."""
     app = started()
     asyncio.run(app.calculator.evaluate("7⇒k", keep_ans=True))
     app.show_app(NUM_APP)
     app.num.fill("equation", "k+m=10")
     app.num.exe()
     assert app.num.boxes["=k"].value == "7"
+    assert not app.num.boxes["=m"].value
     assert solved(app, "m") == pytest.approx(3)
-    assert not app.calculator.session.is_defined("m")
+    assert app.num.result.endswith("Now in Main: m=3")
+    assert asyncio.run(app.calculator.evaluate("k*m", keep_ans=True)).text == "21"
 
 
 def test_messages(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -61,6 +61,7 @@ SYNTAX = Syntax(
     # a long one into a near fraction: `0.0099999999999` is `999999999/99999999901`, and
     # `0.123456789012345` is `6858705/55555511` (check 2, H1c, H1d; our reading in near_fraction)
     decimal_fractions=15,
+    product_letters=frozenset("xyz"),
     single_letter_names=True,  # `ab` is `a·b` [TBC: the Computer view's typing rule]
     whole_names=frozenset({"MinValue", "MaxValue"}),
     constant_names=(("Undefined", "undef"),),  # as the ClassPad writes it (conventions.py)

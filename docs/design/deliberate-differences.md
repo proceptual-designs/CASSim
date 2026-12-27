@@ -14,6 +14,10 @@ CASSim aims to be close enough not to confuse a student or teacher (decision 002
 | Conics' letters | In the equation (how they get values is to check, BH1) | A box for each letter, and a first window that shows the whole curve | simulator-todo BH1 |
 | The Summary Table's arrows | Right-angled hooks | Curves, which show whether the graph is concave up or down | check 6, AV14 |
 | G-Plot and G-Connect from a table | The graph above, the table still below | The graph alone, with the Graph Editor above it; ◆ ▸ Link shows a graph and its table together | check 6, AV15 |
+| A letter before a bracket | A product when the letter comes from the *x* key or the Var keyboard, a function from the abc or a computer's keyboard, though the two look nearly the same | `x(x+1)`, and y and z, multiply from any keyboard; any letter does from the Var keyboard, with a × shown; another letter is a function. A stored function is always a function (Simon, 2026-12-27) | check 7, BG1 |
+| NumSolve sets Main's variables | Without saying so | The result names the ones that changed, as a value left in x changes later answers | check 7, BE2 |
+| Conics' first window | Stays as it was, so a far curve is out of sight | Shows the whole curve | check 7, BH4 |
+| The cobweb after Zoom Auto | EXE no longer steps, until Analysis ▸ Trace | EXE goes on stepping | check 7, CT75 |
 | CSV files | None on the calculator | Import and Export CSV under the Spreadsheet's File menu | decision 0033 |
 
 ## Noether (TI-Nspire)
@@ -26,6 +30,12 @@ CASSim aims to be close enough not to confuse a student or teacher (decision 002
 | A dragged curve's numbers | The plot label rounds shorter than the entry line (`15.5` beside `15.49`); a dragged line's constant moves only in steps of 0.01 | One rounding for both, finer steps in a narrow window, so small moves still show | run 11 P2 |
 | The typed-bound box at the bottom edge | Clipped or hidden | Kept on the plot, so it is never cut off | run 11 P7 |
 | Equal answers written another way | `angle(3-4ⅈ)` is `(2·tan⁻¹(3/4)-π)/2`; `(3+4ⅈ)·t` is `3·t+4·t·ⅈ`; `x+y+h` keeps its order; ▶sin and ▶cos rewrite a whole sum over one denominator | `-tan⁻¹(4/3)`; `t·(3+4·ⅈ)`; `x+h+y`; each term rewritten alone. The values are equal, and correctness is judged by value | run 13 AS22, AC2, AC3, AP1 |
+| A number with a unit after a division | `1_km/1_mi` divides by 1 and multiplies by the mile: `1609344.·_m²`. `1_km/(1_mi)` is `0.62137119` | A number and the unit typed straight after it are one quantity, so both are `0.62137119`, with a warning that the calculator needs the brackets. `1/2_m` is one over two metres (Simon, 2026-12-27) | run 14 CE1 |
+| Capitals in a unit | Not looked at: `5_Km` is `5_km` | `_Km` is a unit of the user's own, with a warning naming `_km`: guessing could turn a megagram into a milligram | run 14 BQ7 |
+| Large whole numbers in Hex or Bin | `ans` and what is stored from it keep only 64 bits | Shown in 64 bits, kept whole | run 14 BP3 |
+| Numbers in an expression in Hex or Bin | Changed, except one that multiplies: `10·y+0h14` | Left in decimal: two bases in one line are hard to read | run 14 BP2 |
+| `Lock` of a name with no value | `Done`, though nothing is locked | An error | run 14 BN2 |
+| `dbd_MDY` and `dbd_DMY` | An error for every date tried | They work, as the guide describes | run 14 BL7 |
 | `+` and `·` on strings | `"x"+"y"` is `"y"+"x"`, left unevaluated | An error: `&` joins strings, and a sum of two is a mistake worth showing | run 13 AS20 |
 | The zero vector in Spherical | An error, "Non-real result" | The vector as it is, since it is a real vector with no direction | run 13 AS23 |
 | nfMax or nfMin with no true extremum | `nfMax(-ⅇ^(-x),x)` is `2301.`, where its numbers underflow, with an underflow warning | `1.ᴇ13`, where the search ends, with a warning that the value only approaches a limit | run 11 Q6 |
@@ -35,3 +45,10 @@ CASSim aims to be close enough not to confuse a student or teacher (decision 002
 | ctrl+T on a spreadsheet page | An empty table, with a list of the functions open over its first column | Every function at once, so the values are there with no choosing; Choose and Delete column change it | run 13 AS14 |
 | A graph's colours | Fifteen in the palette; differential equations have two of their own, brown then magenta | Seven, chosen to stay readable in the Dark and Light themes; differential equations take them in order | run 13 AS7, AS12 |
 | Trace on a polar or parametric graph in Degree | Moves θ or t by 0.1 in Radian; Degree was not seen | 0.1 in Radian, and the graph's own step (7.5) in Degree, where 0.1 would take 3600 presses to go round | run 13 AB15 |
+
+## Scientific
+
+| What | The device | CASSim, and why | Evidence |
+|---|---|---|---|
+| An error that the TI-30XS's K causes | `SYNTAX` alone | The same error, with a line saying that K adds to every line and 2nd K turns it off; not shown with standard error messages (Simon, 2026-12-27) | check 6, AR8, AR10 |
+| Going back with ▲ on the TI-30XS | Stops on the answer, then on its entry | The entry and its answer together, as on the other models: one press each | check 6, AR3 |

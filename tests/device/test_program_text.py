@@ -39,7 +39,7 @@ def test_each_block_has_its_lines_and_how_many_it_is_in() -> None:
     ("text", "wanted"),
     [
         ("If n=0\nReturn 1\nReturn 2", []),  # with no Then, one statement and no block
-        ("b(n):=Func:For i,1,n\nx:=x+1\nEndFor:Return x\nEndFunc", [(0, 2, 0)]),
+        ("Define b(n)=Func:For i,1,n\nx:=x+1\nEndFor:Return x\nEndFunc", [(0, 2, 0)]),
         ("Loop:x:EndLoop\ny", []),  # on one line there is nothing to join
         ("EndIf\nEndFor\nx", []),  # more ends than starts
         ('Disp "For"\nx © Loop\ny', []),
@@ -69,7 +69,7 @@ def test_words_have_their_kinds() -> None:
     )  # fmt: skip
     for line in FULL.split("\n"):
         assert "".join(text for text, _ in coloured(line)) == line
-    assert is_program("f(x):=Func:x:EndFunc")
+    assert is_program("Define f(x)=Func:x:EndFunc")
     assert not is_program('func2(x)+"Func"')
 
 
@@ -98,7 +98,7 @@ def _layout(text: str) -> ml.Layout:
 
 
 def test_a_calculator_entry_has_brackets_and_its_lines_start_level() -> None:
-    lines = "f(n):=Func\nLoop\nIf n=0 Then\nReturn 1\nEndIf\nEndLoop\nEndFunc"
+    lines = "Define f(n)=Func\nLoop\nIf n=0 Then\nReturn 1\nEndIf\nEndLoop\nEndFunc"
     layout = _layout(lines)
     starts = [0, *(n + 1 for n, char in enumerate(lines) if char == "\n")]
     lefts = {layout.caret((), start)[0] for start in starts}
@@ -116,12 +116,12 @@ def test_only_a_program_has_its_words_coloured() -> None:
     def kinds(text: str) -> dict[str, str]:
         return {i.text: i.kind for i in _layout(text).items if isinstance(i, ml.Glyphs) and i.kind}
 
-    assert "Return" in kinds("f(n):=Func\nReturn 1\nEndFunc")
+    assert "Return" in kinds("Define f(n)=Func\nReturn 1\nEndFunc")
     assert kinds("solve(x=1 and y=2,x)") == {}
 
 
 def test_a_function_inside_a_template_is_coloured_too() -> None:
-    row = [*"f(x):=Func:Return ", Template(Kind.FRACTION, [[*"sin(x)"], [*"2"]]), *":EndFunc"]
+    row = [*"Define f(x)=Func:Return ", Template(Kind.FRACTION, [[*"sin(x)"], [*"2"]]), *":EndFunc"]
     kinds = {i.text: i.kind for i in ml.layout(row).items if isinstance(i, ml.Glyphs) and i.kind}
     assert kinds["sin"] == "function"
 

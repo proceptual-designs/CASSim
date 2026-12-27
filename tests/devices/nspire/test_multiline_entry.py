@@ -34,9 +34,9 @@ def _editor(text: str) -> Editor:
 
 def test_a_function_typed_on_several_lines_runs() -> None:
     state = AppState()
-    _type(state, "g(x):=Func⏎If x<0 Then⏎Return 0⏎EndIf⏎Return x^2⏎EndFunc")
+    _type(state, "Define g(x)=Func⏎If x<0 Then⏎Return 0⏎EndIf⏎Return x^2⏎EndFunc")
     page = _page(state)
-    wanted = "g(x):=Func\nIf x<0 Then\nReturn 0\nEndIf\nReturn x^(2)\nEndFunc"
+    wanted = "Define g(x)=Func\nIf x<0 Then\nReturn 0\nEndIf\nReturn x^(2)\nEndFunc"
     assert page.editor.linear() == wanted  # out of the exponent, then the new line
     state.key_event("Enter")
     assert page.error is None
@@ -72,9 +72,9 @@ def test_the_keypads_return_starts_a_line_only_in_a_function_or_program() -> Non
     state.run_action("select", "return")
     assert page.editor.linear() == "1+1"
     page.editor.clear()
-    _type(state, "p():=Prgm")
+    _type(state, "Define p()=Prgm")
     state.run_action("select", "return")
-    assert page.editor.linear() == "p():=Prgm\n"
+    assert page.editor.linear() == "Define p()=Prgm\n"
     assert not page.history
 
 
@@ -178,13 +178,13 @@ def test_lines_and_colons_are_the_same_to_the_engine(line: str) -> None:
 
 def test_a_picked_entry_comes_down_with_its_lines_and_the_document_keeps_them() -> None:
     state = AppState()
-    _type(state, "f(x):=Func⏎Return x⏎EndFunc")
+    _type(state, "Define f(x)=Func⏎Return x⏎EndFunc")
     state.key_event("Enter")
     page = calculator_on(loads(dumps(state.document)).current)
     assert page.history[-1].nodes == _page(state).history[-1].nodes
     for key in ("Arrow Up", "Arrow Up", "Enter"):
         state.key_event(key)
-    assert _page(state).editor.linear() == "f(x):=Func\nReturn x\nEndFunc"
+    assert _page(state).editor.linear() == "Define f(x)=Func\nReturn x\nEndFunc"
 
 
 def test_the_latex_and_the_estimates_have_the_lines_too() -> None:
@@ -196,12 +196,15 @@ def test_the_latex_and_the_estimates_have_the_lines_too() -> None:
 def test_a_lesson_takes_a_line_or_a_colon_and_points_to_return() -> None:
     """FR-TUT-003: `:` in a lesson is the end of a statement, typed either way; the `:` of
     `:=` and one in quotes are themselves. The ⏎ key glows for a new line."""
-    assert on_lines('p():=Prgm:Disp "a:b":a:=1:EndPrgm') == 'p():=Prgm\nDisp "a:b"\na:=1\nEndPrgm'
+    assert (
+        on_lines('Define p()=Prgm:Disp "a:b":a:=1:EndPrgm')
+        == 'Define p()=Prgm\nDisp "a:b"\na:=1\nEndPrgm'
+    )
     lesson = next(lesson for lesson in LESSONS if lesson.id == "program-that-asks")
     run = open_lesson(lesson)
     for act in lesson.steps[0].do:
         run.perform(act)
-    assert _page(run.state).editor.linear() == "c():=Prgm\n\nEndPrgm"
+    assert _page(run.state).editor.linear() == "Define c()=Prgm\n\nEndPrgm"
     for char in 'Request "Radius",r':
         run.state.key_event(char, shift=char.isupper())
     press = run.press()

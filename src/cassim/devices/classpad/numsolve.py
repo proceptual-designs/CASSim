@@ -49,11 +49,12 @@ class Solver:
 
     def store(self, equation: str, known: dict[str, str]) -> None:
         """EXE on the equation: its letters listed. One listed before keeps its value; a new
-        one starts at Main's value for it (`known`), or 0. Raises ValueError with a message."""
+        one starts at Main's value for it (`known`), or empty
+        (check 7, BE1). Raises ValueError with a message."""
         names = letters(equation)
         self.equation, self.names = equation, names
         for name in names:
-            self.values.setdefault(name, known.get(name, "0"))
+            self.values.setdefault(name, known.get(name, ""))
         if self.chosen not in names:
             self.chosen = names[0]
 
@@ -62,7 +63,7 @@ class Solver:
             return {}
         return {
             "equation": self.equation,
-            "values": {name: self.values.get(name, "0") for name in self.names},
+            "values": {name: self.values.get(name, "") for name in self.names},
             "chosen": self.chosen,
             "lower": self.lower,
             "upper": self.upper,

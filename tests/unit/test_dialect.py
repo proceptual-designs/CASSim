@@ -3,6 +3,7 @@
 document are built with a dialect. The Nspire's is the only one, and it is the default, so
 everything that names none behaves exactly as before."""
 
+from collections.abc import Collection
 from dataclasses import dataclass, field, replace
 
 import pytest
@@ -35,9 +36,9 @@ class Recording(NspireDialect):
     read: list[str] = field(default_factory=list)
     written: list[str] = field(default_factory=list)
 
-    def parse(self, line: str) -> ast.Line:
+    def parse(self, line: str, functions: Collection[str] = ()) -> ast.Line:
         self.read.append(line)
-        return super().parse(line)
+        return super().parse(line, functions)
 
     def default_settings(self) -> Settings:
         return Settings(calc=Calc.APPROXIMATE)
