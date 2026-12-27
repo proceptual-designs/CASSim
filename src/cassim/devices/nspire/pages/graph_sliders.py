@@ -75,6 +75,7 @@ class Slider:
     # the variable's value as the Problem last wrote it, and under which settings: another page
     # changed it when this does. None after the slider's own change, whose text is to come.
     known: tuple[str, object] | None = None
+    locked: bool = False  # its variable is: drawn in grey (emulator run 14, R14-BN5)
     asked: str = ""  # an exact value, `√(2)`, whose number the engine is asked for
 
     @property
@@ -170,7 +171,10 @@ def add(graphs: Graphs, slider: Slider) -> None:
 def set_value(graphs: Graphs, variable: str, value: float) -> None:
     """A slider moved: its value in the Problem, and every graph that uses it drawn again."""
     slider = find(graphs, variable)
-    if slider is None or _is_locked(graphs, variable):
+    if slider is None:
+        return
+    if _is_locked(graphs, variable):
+        graphs.slider_locked, slider.animating = variable, 0
         return
     slider.value = slider.snapped(value)
     slider.unset, slider.known, slider.asked = False, None, ""
@@ -191,7 +195,10 @@ def assign(graphs: Graphs, variable: str, part: str, value: float) -> bool:
         if not low < high:
             return False
         slider.minimum, slider.maximum = low, high
-    elif not _is_locked(graphs, variable):
+    elif _is_locked(graphs, variable):
+        graphs.slider_locked = variable
+        return True
+    else:
         slider.value = round(value, 12)
         slider.unset, slider.known, slider.asked = False, None, ""
         graphs.session.store_numbers({variable: slider.value})
@@ -221,7 +228,9 @@ def follow(graphs: Graphs) -> None:
             if not slider.unset:
                 slider.unset, slider.known, slider.animating = True, None, 0
                 graphs.redraw_using(slider.variable)
+            slider.locked = False
             continue
+        slider.locked = row.locked
         before, slider.known = slider.known, (row.text, session.settings)
         elsewhere = before is not None and before[1] == session.settings and before[0] != row.text
         if not (slider.unset or elsewhere):
@@ -272,6 +281,12 @@ def warning_wizard() -> Wizard:
     return Wizard(
         "Warning", (), steps=lambda _: [], message=OUTSIDE_RANGE, notice=True, variables=False
     )
+
+
+def locked_wizard(name: str) -> Wizard:
+    """What a slider says when its variable is locked (emulator run 14, R14-BN5): OK alone."""
+    message = f"{name} is locked, so the slider cannot change it. unLock {name} lets it change."
+    return Wizard("Error", (), steps=lambda _: [], message=message, notice=True, variables=False)
 
 
 def offer_wizard(graphs: Graphs) -> Wizard:
@@ -486,7 +501,10 @@ def _settle(graphs: Graphs, variable: str, values: dict[str, Any]) -> None:
     else:
         graphs.session.store_numbers({slider.variable: slider.value})
     if _is_locked(graphs, slider.variable):
+        wanted = slider.value
         take_values(graphs)  # it keeps the value it is locked at
+        if slider.value != wanted:
+            graphs.slider_locked = slider.variable
     graphs.redraw_using(slider.variable)
     if old != slider.variable:
         graphs.redraw_using(old)

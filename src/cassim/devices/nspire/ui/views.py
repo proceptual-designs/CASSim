@@ -16,7 +16,7 @@ import flet as ft
 import flet.canvas as cv
 
 from cassim.app import scene_canvas, screen_form
-from cassim.app.cassim_menu import GLYPH_MARKS, mark_control
+from cassim.app.cassim_menu import GLYPH_MARKS, LOCK_MARK, mark_control
 from cassim.app.code_text import CODE_FONT, CODE_FONT_FILE, CODE_FONT_SOURCE
 from cassim.app.math_canvas import PAD, MathLine, draw
 from cassim.app.orientation import SettingField
@@ -1798,7 +1798,7 @@ class CalculatorView:
         ):
             mark = (
                 mark_control(row.mark, px(10), colour)
-                if row.mark in GLYPH_MARKS or not row.mark
+                if row.mark in GLYPH_MARKS or row.mark in ("", LOCK_MARK)
                 else label_text(row.mark, size=px(11), color=colour, width=px(10))
             )
             parts.insert(1, mark)

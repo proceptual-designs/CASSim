@@ -3,7 +3,8 @@
 A colour is one of the theme's graph colours, by name, so it suits every theme. It is given to a
 cell, a whole row or a whole column, and the last one given is what shows. The colours belong to
 the page, as its column widths do: the engine knows nothing of them. They move with their cells
-when rows, columns or cells are put in or taken out.
+when rows, columns or cells are put in or taken out, and Copy, Cut and Fill take them along
+(emulator run 14, R14-BV5).
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from cassim.sheet.refs import COLUMNS, ROWS
 
 type Key = tuple[int, int]
 type Kind = Literal["fill", "text"]
+type Block = dict[tuple[Kind, int, int], str]
 
 KINDS: tuple[Kind, ...] = ("fill", "text")
 EVERY = -9  # as a key's row, the whole column; as its column, the whole row
@@ -106,6 +108,32 @@ class SheetColours:
         order.insert(to, order.pop(start))
         now = {was: at for at, was in enumerate(order)}
         self._move(lambda key: (now.get(key[0], key[0]), key[1]))
+
+    # ---- copying ---------------------------------------------------------------------------------
+
+    def taken(self, span: tuple[int, int, int, int]) -> Block:
+        """A block's colours, for Copy: (kind, columns across, rows down) to the colour."""
+        left, top, right, bottom = span
+        return {
+            (kind, c - left, r - top): token
+            for kind in KINDS
+            if self._given[kind]
+            for c in range(left, right + 1)
+            for r in range(top, bottom + 1)
+            if (token := self.of(kind, c, r))
+        }
+
+    def put(self, block: Block, source: tuple[int, int], target: tuple[int, int, int, int]) -> None:
+        """Give the cells of `target` a block's colours, the block (`source` wide and high)
+        repeated to fill it. A cell copied with no colour takes the colour off."""
+        left, top, right, bottom = target
+        for kind in KINDS:
+            for c in range(left, min(right, COLUMNS - 1) + 1):
+                for r in range(top, min(bottom, ROWS) + 1):
+                    at = (kind, (c - left) % source[0], (r - top) % source[1])
+                    token = block.get(at, NONE)
+                    if self.of(kind, c, r) != token:
+                        self._given[kind][(c, r)] = token
 
     # ---- keeping ---------------------------------------------------------------------------------
 

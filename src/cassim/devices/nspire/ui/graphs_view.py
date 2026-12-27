@@ -605,7 +605,7 @@ class GraphsView:
         label = ft.Text(
             shown,
             size=12 * scale,
-            color=self.theme.screen_text,
+            color=self._slider_ink(slider, self.theme.screen_text),
             bgcolor=self.theme.selection if typing else None,
         )
         rows: list[ft.Control] = []
@@ -681,7 +681,7 @@ class GraphsView:
                 max=slider.maximum,
                 divisions=steps if 0 < steps <= _SLIDER_STEPS else None,
                 width=width,
-                active_color=self.theme.screen_accent,
+                active_color=self._slider_ink(slider, self.theme.screen_accent),
                 # a value outside the range: no knob, drawn in the box's own colour (AE2)
                 thumb_color=None if slider.inside else self.theme.screen,
                 on_change=moving,
@@ -712,7 +712,7 @@ class GraphsView:
                 ft.Text(
                     focus.shown if focus is not None and typing else shown,
                     size=10 * scale,
-                    color=self.theme.screen_text,
+                    color=self._slider_ink(slider, self.theme.screen_text),
                     bgcolor=self.theme.selection if typing else None,
                 ),
                 on_tap=lambda _: self._act("graphs", f"slider_select:{slider.variable}:{part}"),
@@ -735,6 +735,11 @@ class GraphsView:
             )
             return [ft.Row([beside, ft.RotatedBox(3, track)], spacing=0, tight=True)]
         return [track, ft.Row(ends, alignment=apart, width=length)] if ends else [track]
+
+    @staticmethod
+    def _slider_ink(slider: graph_sliders.Slider, colour: str) -> str:
+        """A colour of a slider's, pale when its variable is locked (run 14, R14-BN5)."""
+        return ft.Colors.with_opacity(0.45, colour) if slider.locked else colour
 
     def _slider_length(self, slider: graph_sliders.Slider, scale: float) -> float:
         """How long a slider's track is: a vertical one's fits a short plot."""

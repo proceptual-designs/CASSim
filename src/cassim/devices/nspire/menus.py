@@ -955,7 +955,7 @@ DOC = MenuItem(
             MenuItem("Copy", "copy", key="4", hint="Ctrl+C"),
             MenuItem("Paste", "paste", key="5", hint="Ctrl+V"),
             MenuItem("Delete", "delete", key="6"),
-            todo_sub("Color", "7", "Fill color", "Text color"),
+            todo_sub("Color", "7", "Line color", "Fill color", "Text color"),
             MenuItem("Move page earlier", "move_page", "-1", hint="CASSim"),
             MenuItem("Move page later", "move_page", "1", hint="CASSim"),
             MenuItem("Move problem earlier", "move_problem", "-1", hint="CASSim"),
@@ -1377,6 +1377,15 @@ _COLOR = sub(
     "B",
     _colour_choices("Fill color", "fill", "1", "No color"),
     _colour_choices("Text color", "text", "2", "Usual color"),
+)
+
+# The same in Doc ▸ Edit, live on a sheet; a cell has no line (emulator run 14, R14-BV7)
+DOC_COLOR = sub(
+    "Color",
+    "7",
+    todo("Line color", "1"),
+    _colour_choices("Fill color", "fill", "2", "No color"),
+    _colour_choices("Text color", "text", "3", "Usual color"),
 )
 
 SHEET_MENU = MenuItem(
