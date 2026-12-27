@@ -79,6 +79,10 @@ class LiveRun:
             "wait": None if waits else pause.seconds,
         }
 
+    def close(self) -> None:
+        """Give the run up where it is: whoever drives it has been cancelled."""
+        self._steps.close()
+
     def _hear(self, raw: object) -> None:
         if not isinstance(raw, dict):
             return

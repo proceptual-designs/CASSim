@@ -1061,6 +1061,7 @@ class LocalEngine:
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(self._spoken.wait(), update["wait"])
         finally:
+            run.close()
             self._spoken = None
 
     def say(self, said: Said) -> None:

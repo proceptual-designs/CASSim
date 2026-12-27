@@ -99,3 +99,17 @@ def test_the_stop_button_stops_it() -> None:
         app.view.on_stop()
 
     assert played(READS.replace("getKey(1)", "getKey()"), act).history[-1].result.error == "Break"
+
+
+def test_the_keypad_types_in_a_programs_dialog() -> None:
+    """The program is still running, but the keys are the dialog's: they do not wait for it."""
+
+    async def act(app: App, calculator: Calculator) -> None:
+        while app.state.screen_form is None:
+            await asyncio.sleep(0)
+        for name in ("1", "2", "enter"):
+            app.press(name)
+        assert not app.typeahead
+
+    program = 'Define p()=Prgm:Request "Radius",r:Disp r+1:EndPrgm'
+    assert played(program, act).history[-1].result.printed == ("Radius 12", "13")

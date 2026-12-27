@@ -162,6 +162,8 @@ class Calculator:
     def perform(self, binding: Binding) -> None:
         """Do what a key says. While a dialog is showing, any key only dismisses it."""
         if self.pending is not None:
+            if binding.action == "answer" and self.live is not None:
+                self.answer(binding.arg)  # the running program's dialog
             return  # busy: the app's Runner owns the keyboard until the result arrives
         if self.error is not None:
             self.error, self.error_title = None, "Error"

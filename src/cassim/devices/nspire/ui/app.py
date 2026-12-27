@@ -723,11 +723,18 @@ class App:
 
     @property
     def busy(self) -> bool:
+        """Keys have to wait. Not while a program asks something: they are its dialog's."""
         return (
             self.starting
             or self.sheet_file_busy
-            or (self.runner is not None and not self.runner.idle)
+            or (self.runner is not None and not self.runner.idle and not self.asking)
         )
+
+    @property
+    def asking(self) -> bool:
+        """The running program's dialog is open."""
+        calculator = calculator_of(self.state.document.current)
+        return self.live is not None and calculator is not None and calculator.question is not None
 
     @property
     def running(self) -> bool:
