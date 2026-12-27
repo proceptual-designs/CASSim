@@ -125,8 +125,16 @@ def test_column_controls_can_be_enabled_from_system_settings(
         "keyboard column resize",
         seconds=8,
     )
+
+    def press_move() -> None:
+        # once the column has moved it is the leftmost, and this button is gone: a second press
+        # after a slow first one would wait for it in vain
+        if move.count():
+            move.focus()
+            page.keyboard.press("Enter")
+
     app.until(
-        lambda: (move.focus(), page.keyboard.press("Enter")),
+        press_move,
         lambda: (
             (box := button(page, "Hide pages Pages").bounding_box()) is not None
             and box["x"] > before["x"] + 100
