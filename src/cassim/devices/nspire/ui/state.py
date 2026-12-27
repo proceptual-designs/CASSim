@@ -724,7 +724,8 @@ class AppState:
             return
         if not self.can_present() and self.gate is None:
             return
-        box = (Field("answer", "Answer", optional=True),) if question.wants_answer else ()
+        answer = Field("answer", "Answer", question.value, optional=True)
+        box = (answer,) if question.wants_answer else ()
         self._show_wizard(
             Wizard(
                 "Program",

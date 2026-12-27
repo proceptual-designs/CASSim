@@ -160,10 +160,10 @@ def test_request_goes_on_from_where_it_was() -> None:
     watched = Watched('Define r()=Prgm:n:=1:Request "How many",a:n:=n+a:Text "ok":EndPrgm')
     watched.start("r()")
     assert watched.news is not None
-    assert watched.news["asks"] == {"prompt": "How many", "wants_answer": True}
+    assert watched.news["asks"] == {"prompt": "How many", "wants_answer": True, "value": ""}
     assert watched.value("1+1") == "2"
     watched.say(("answer", "4"))
-    assert watched.news["asks"] == {"prompt": "ok", "wants_answer": False}
+    assert watched.news["asks"] == {"prompt": "ok", "wants_answer": False, "value": ""}
     assert ended(watched.say(("answer", "")))["printed"] == ["How many 4", "ok"]
     assert watched.value("n") == "5"
 
@@ -268,3 +268,19 @@ def test_the_names_of_a_computers_keys() -> None:
     wanted = ["A", "enter", "esc", "left", " ", "tab", "del", "", ""]
     assert [computer_text(name) for name in names] == wanted
     assert typed_text("-") == "−"
+
+
+def test_requests_box_starts_with_the_present_value() -> None:
+    """BT7: the second time, the box holds what r is now; OK on an emptied box is an error."""
+    watched = Watched('Define ask()=Prgm:Request "Radius",r:RequestStr "Name",m:EndPrgm')
+    held = []
+    for _ in range(2):
+        watched.start("ask()")
+        assert watched.news is not None
+        held.append((watched.news["asks"] or {})["value"])
+        watched.say(("answer", "6/2"))
+        held.append((watched.news["asks"] or {})["value"])
+        ended(watched.say(("answer", "Kim")))
+    assert held == ["", "", "3", "Kim"]
+    watched.start("ask()")
+    assert ended(watched.say(("answer", "")))["error"]

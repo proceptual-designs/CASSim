@@ -30,7 +30,7 @@ from cassim.device.editor import (
 )
 from cassim.device.editor import Row as EditorRow
 from cassim.device.editor_ast import result_row, row_from_text
-from cassim.device.engine import RemoteSession, local_session
+from cassim.device.engine import RemoteSession, local_session, question_from
 from cassim.device.entry_session import EntryRules, EntrySession
 from cassim.device.program_trace import ProgramTrace
 from cassim.device.recall import full_selection
@@ -572,8 +572,7 @@ class Calculator:
         if self.live is None:
             self.live = LiveProgram(tell)
         self.live.hear(news)
-        asks = news["asks"]
-        self.question = None if asks is None else Question(asks["prompt"], asks["wants_answer"])
+        self.question = question_from(news["asks"])
 
     def stop_live(self) -> None:
         self.live = self.question = None

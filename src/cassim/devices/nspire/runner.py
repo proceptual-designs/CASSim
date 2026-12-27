@@ -12,7 +12,7 @@ import asyncio
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from cassim.core.results import Question, Result
+from cassim.core.results import Result
 from cassim.core.settings import Settings
 from cassim.device.engine import (
     Engine,
@@ -21,6 +21,7 @@ from cassim.device.engine import (
     RemoteSession,
     Reply,
     eval_op,
+    question_from,
     reopen_op,
     trace_from,
 )
@@ -135,7 +136,7 @@ class Runner:
                 found["hint"],
                 found["unread"],
                 tuple(found["printed"]),
-                None if asks is None else Question(asks["prompt"], asks["wants_answer"]),
+                question_from(asks),
                 None if ran is None else tuple((name, source) for name, source in ran),
                 trace_from(found.get("trace")),
             ),

@@ -115,7 +115,11 @@ class LiveRun:
             "lines": live.printed[start:],
             "asks": None
             if question is None
-            else {"prompt": question.prompt, "wants_answer": question.wants_answer},
+            else {
+                "prompt": question.prompt,
+                "wants_answer": question.wants_answer,
+                "value": question.value,
+            },
             "reads_keys": live.reads_keys,
             "waits": pause.for_key,
         }

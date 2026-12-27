@@ -17,6 +17,7 @@ class Question:
 
     prompt: str
     wants_answer: bool = True
+    value: str = ""  # what its box starts with: the variable's present value (run 14, BT7)
 
 
 @dataclass(frozen=True, slots=True)

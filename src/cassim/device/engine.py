@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, Literal, NotRequired, Protocol, TypedDict, cas
 from cassim.core.builtin_names import is_builtin
 from cassim.core.dialect import Dialect, default_dialect
 from cassim.core.live import Live, Steps, finished
-from cassim.core.results import Kept, Result, VariableInfo
+from cassim.core.results import Kept, Question, Result, VariableInfo
 from cassim.core.settings import Settings, updated, variable_key
 from cassim.core.tracing import Trace, TraceStep
 from cassim.core.values import Expr
@@ -277,6 +277,7 @@ class TracePayload(TypedDict):
 class QuestionPayload(TypedDict):
     prompt: str
     wants_answer: bool
+    value: str
 
 
 class Row(TypedDict):
@@ -865,6 +866,14 @@ def trace_from(raw: TracePayload | None) -> Trace | None:
     return Trace(tuple(found), raw["cut"])
 
 
+def question_payload(asks: Question) -> QuestionPayload:
+    return {"prompt": asks.prompt, "wants_answer": asks.wants_answer, "value": asks.value}
+
+
+def question_from(raw: QuestionPayload | None) -> Question | None:
+    return None if raw is None else Question(raw["prompt"], raw["wants_answer"], raw["value"])
+
+
 def _result_payload(done: Result) -> ResultPayload:
     asks = done.asks
     payload: ResultPayload = {
@@ -876,9 +885,7 @@ def _result_payload(done: Result) -> ResultPayload:
         "hint": done.hint,
         "unread": done.unread,
         "printed": list(done.printed),
-        "asks": None
-        if asks is None
-        else {"prompt": asks.prompt, "wants_answer": asks.wants_answer},
+        "asks": None if asks is None else question_payload(asks),
         "ran": None if done.ran is None else [list(each) for each in done.ran],
     }
     if done.trace is not None:

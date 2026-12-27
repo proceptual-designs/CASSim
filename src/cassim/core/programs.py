@@ -25,6 +25,7 @@ from cassim.core.errors import TIError
 from cassim.core.live import Live, Needs, Pause, Signal, Steps, finished
 from cassim.core.parser import parse
 from cassim.core.results import Question
+from cassim.core.scope import Function
 from cassim.core.tracing import Recorder
 from cassim.core.valueops import raw_of
 from cassim.core.values import Bool, Expr, Str, Value, Void
@@ -32,7 +33,6 @@ from cassim.core.values import Bool, Expr, Str, Value, Void
 if TYPE_CHECKING:
     from cassim.core.compat.sympy_adapter import Raw
     from cassim.core.evaluator import Evaluator
-    from cassim.core.scope import Function
 
 # Statements one entry may run, so that a loop with no end stops on the desktop too, where there
 # is no worker to end (in the browser, On or Esc ends the engine's worker: FR-EVAL-006)
@@ -526,7 +526,8 @@ def request(evaluator: Evaluator, args: Sequence[ast.Expr], *, as_text: bool) ->
         few = len(args) < 2  # noqa: PLR2004
         raise TIError(errors.TOO_FEW_ARGUMENTS if few else errors.TOO_MANY_ARGUMENTS)
     prompt = shown(evaluator, args[:1])
-    answer = evaluator.dialogue.ask(Question(prompt))
+    present = _present(evaluator, args[1], as_text=as_text)
+    answer = evaluator.dialogue.ask(Question(prompt, value=present))
     if answer is not None:
         if as_text:
             evaluator.store(args[1], Str(answer))
@@ -536,6 +537,18 @@ def request(evaluator: Evaluator, args: Sequence[ast.Expr], *, as_text: bool) ->
             evaluator.dialogue.show(f"{prompt} {answer}")
     if len(args) == _MOST_REQUEST:
         evaluator.store(args[3], Expr(cas.integer(int(answer is not None))))
+
+
+def _present(evaluator: Evaluator, target: ast.Expr, *, as_text: bool) -> str:
+    """The value a `Request`'s variable has now, as it would be typed; "" for none."""
+    if not isinstance(target, ast.Name):
+        return ""
+    value = evaluator.stored(evaluator.name_for_store(target.text))
+    if value is None or isinstance(value, Function):
+        return ""
+    if as_text:
+        return value.value if isinstance(value, Str) else ""
+    return evaluator.text(value)
 
 
 def message(evaluator: Evaluator, args: Sequence[ast.Expr]) -> None:
@@ -554,6 +567,8 @@ def _wanted(evaluator: Evaluator, flag: Sequence[ast.Expr]) -> bool:
 
 
 def _expression(evaluator: Evaluator, text: str) -> ast.Expr:
+    if not text.strip():
+        raise TIError(errors.ARGUMENT)  # OK on an emptied box (run 14, BT7)
     line = parse(text, evaluator.syntax)
     if len(line.statements) != 1:
         raise TIError(errors.SYNTAX)

@@ -44,7 +44,6 @@ SDD-19 part 2 has the reasons (FR-PROG-004).
 
 - A function that loops on `getKey()` is part of one statement, so it is stopped by its 100,000 statements and hears no key meanwhile. In a program the same loop works.
 - `getKey(1)` twice in one statement after a `getKey()` in it that found nothing: the first may find a key when the statement is run again.
-- `Request`'s box does not start with the variable's present value, as the device's does.
 
 ## 4. Limits
 

@@ -152,7 +152,7 @@ or, on one line:
 | Show something (programs only) | `Disp "x is",x`; `DispAt 1,x` writes over line 1 of what is shown (lines 1 to 8); `Text "message"` waits for OK |
 | Pause (programs only) | `Wait 2` waits two seconds |
 | Read a key | `getKey()` gives the next key pressed, or `""` if there is none; `getKey(1)` waits for one |
-| Ask for something (programs only) | `Request "Radius:",r`; `RequestStr` keeps the answer as text |
+| Ask for something (programs only) | `Request "Radius:",r` (the box starts with the value `r` has now); `RequestStr` keeps the answer as text |
 | Change a mode until the end | `setMode(2,1)`, from **Functions & programs ▸ Mode** |
 
 **While a program runs** its lines appear under the entry as they are made. Press **Stop** under them, or Ctrl+C, to end it: the lines and any variables it has changed stay, and the entry says `Break`. Esc stops it too, unless the program reads keys: then Esc is a key like any other.
