@@ -69,7 +69,7 @@ Most Catalog commands work as on the handheld. Some that are easy to miss:
 | Factorise a matrix, or find its characteristic polynomial | `LU`, `QR`, `charPoly` | `charPoly([1,2;3,4],x)` |
 | Value cash flows | `npv`, `irr`, `mirr` | `npv(10,-500,{200,200,200})` |
 | Count the days between two dates | `dbd_MDY`, `dbd_DMY` | `dbd_MDY(1.0126,12.2526)`: month, day, then the year's last two digits |
-| Compare several groups, or fit y to several lists | `ANOVA`, `ANOVA2way`, `MultReg`, `MultRegTests` | **Menu ▸ Statistics ▸ Stat tests** |
+| Compare several groups, or fit y to several lists | `ANOVA`, `ANOVA2way`, `MultReg`, `MultRegTests` | **Menu ▸ Statistics ▸ Stat tests**, which asks how many lists first; multiple linear regression is in **Stat calculations** |
 
 **Matrices and numbers:** `m+3` adds 3 down the diagonal of a square matrix; `m.+3` adds it to every element. In the same way `m*n` is the matrix product and `m.*n` multiplies the elements in the same places. `m[1,2]` is one element, and `m[1,2]:=7` changes it.
 
