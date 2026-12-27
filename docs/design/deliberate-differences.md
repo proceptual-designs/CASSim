@@ -45,3 +45,10 @@ CASSim aims to be close enough not to confuse a student or teacher (decision 002
 | ctrl+T on a spreadsheet page | An empty table, with a list of the functions open over its first column | Every function at once, so the values are there with no choosing; Choose and Delete column change it | run 13 AS14 |
 | A graph's colours | Fifteen in the palette; differential equations have two of their own, brown then magenta | Seven, chosen to stay readable in the Dark and Light themes; differential equations take them in order | run 13 AS7, AS12 |
 | Trace on a polar or parametric graph in Degree | Moves θ or t by 0.1 in Radian; Degree was not seen | 0.1 in Radian, and the graph's own step (7.5) in Degree, where 0.1 would take 3600 presses to go round | run 13 AB15 |
+
+## Scientific
+
+| What | The device | CASSim, and why | Evidence |
+|---|---|---|---|
+| An error that the TI-30XS's K causes | `SYNTAX` alone | The same error, with a line saying that K adds to every line and 2nd K turns it off; not shown with standard error messages (Simon, 2026-12-27) | check 6, AR8, AR10 |
+| Going back with ▲ on the TI-30XS | Stops on the answer, then on its entry | The entry and its answer together, as on the other models: one press each | check 6, AR3 |

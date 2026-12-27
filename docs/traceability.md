@@ -277,7 +277,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-FX-UI-002 | Should | `tests/devices/scientific/test_scientific_ui.py` |
 | FR-FX-UI-003 | Should | `tests/devices/scientific/test_scientific_ui.py` |
 | FR-FX-UI-004 | Must | `tests/devices/scientific/test_scientific_key_history.py`, `tests/devices/scientific/test_scientific_keys.py`, `tests/devices/scientific/test_scientific_ui.py` |
-| FR-FX-UI-005 | Should | `tests/devices/scientific/test_scientific_check3.py`, `tests/devices/scientific/test_scientific_check4.py`, `tests/devices/scientific/test_scientific_check5.py` and 12 more |
+| FR-FX-UI-005 | Should | `tests/devices/scientific/test_scientific_check3.py`, `tests/devices/scientific/test_scientific_check4.py`, `tests/devices/scientific/test_scientific_check5.py` and 13 more |
 | FR-FX-UI-007 | Should | `tests/devices/scientific/test_scientific_ui.py` |
 | FR-FX-UI-008 | Should | `tests/devices/scientific/test_scientific_check1.py`, `tests/devices/scientific/test_scientific_check2.py`, `tests/devices/scientific/test_scientific_ui.py` |
 | FR-TUT-001 | Must | `tests/app/test_pseudocode_tutorials.py`, `tests/app/test_tutorials_panel.py`, `tests/devices/classpad/test_classpad_lessons.py` and 9 more |
