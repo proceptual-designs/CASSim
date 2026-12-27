@@ -116,7 +116,7 @@ Results are in SI units unless **Unit system** in Document settings is Eng/US. T
 
 ### Circles, ellipses, parabolas and hyperbolas
 
-Graph one with **Menu ▸ Graph entry/edit ▸ Relation**, such as `x^2/9-y^2/4=1`, or from the equation templates. Then **Menu ▸ Analyze graph ▸ Analyze conics** marks its center, vertices, foci, axes of symmetry, directrix, asymptotes, radius, eccentricity or latus rectum (its length). Points show their coordinates and lines are dashed, with their equations. A parabola that is a function, such as `f1(x)=x^2`, works too. If the curve has no such feature, a message says so. The marks follow the graph when you change it; right-click one (or press and hold) to delete it.
+Graph one with **Menu ▸ Graph entry/edit ▸ Relation**, such as `x^2/9-y^2/4=1`, or from the equation templates. Then **Menu ▸ Analyze graph ▸ Analyze conics** marks its center, vertices, foci, axes of symmetry, directrix, asymptotes, radius, eccentricity or latus rectum (drawn through each focus, with its length). Numbers are exact, such as `y=2/3·x` or `√(13)`, unless the equation has a decimal or a variable in it or the document is in Approximate mode. With more than one conic on the page the tool stays on for the next one until Esc. Points show their coordinates and lines are dashed, with their equations. A parabola that is a function, such as `f1(x)=x^2`, works too. If the curve has no such feature, a message says so. The marks follow the graph when you change it; right-click one (or press and hold) to delete it.
 
 ### Conditions and logic
 
