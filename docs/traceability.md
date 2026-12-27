@@ -108,7 +108,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-CAT-004 | Should | `tests/devices/nspire/test_calculator_menus.py`, `tests/devices/nspire/test_menus.py`, `tests/unit/test_catalog_tabs.py` |
 | FR-CAT-005 | Must | `tests/unit/test_ref_matrix.py` |
 | FR-CAT-006 | Must | `tests/unit/test_conversions.py`, `tests/unit/test_scope.py` |
-| FR-CALC-001 | Must | `tests/device/test_calculator.py`, `tests/device/test_history_run5.py`, `tests/devices/nspire/test_calculator_comments.py` and 4 more |
+| FR-CALC-001 | Must | `tests/device/test_calculator.py`, `tests/device/test_history_run5.py`, `tests/devices/classpad/test_classpad_assistant.py` and 5 more |
 | FR-CALC-002 | Must | `tests/device/test_calculator.py` |
 | FR-CALC-003 | Must | `tests/device/test_calculator.py`, `tests/device/test_editor.py`, `tests/device/test_engine.py` and 2 more |
 | FR-CALC-004 | Must | `tests/app/test_keyboard.py`, `tests/app/test_math_canvas.py`, `tests/device/test_calculator.py` and 30 more |
@@ -227,7 +227,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-EDT-006 | Should | `tests/runtime/test_pseudocode_syntax.py` |
 | FR-CPD-001 | Could | `tests/devices/classpad/test_classpad_2d.py`, `tests/devices/classpad/test_classpad_examples.py`, `tests/devices/classpad/test_classpad_main.py` and 1 more |
 | FR-CPD-002 | Could | `tests/corpus/test_classpad_corpus.py`, `tests/devices/classpad/test_classpad_main.py`, `tests/unit/test_classpad_dialect.py` and 1 more |
-| FR-CPD-003 | Could | `tests/devices/classpad/test_classpad_areas.py`, `tests/devices/classpad/test_classpad_cobweb.py`, `tests/devices/classpad/test_classpad_conics.py` and 16 more |
+| FR-CPD-003 | Could | `tests/devices/classpad/test_classpad_areas.py`, `tests/devices/classpad/test_classpad_assistant.py`, `tests/devices/classpad/test_classpad_cobweb.py` and 17 more |
 | FR-CPD-004 | Could | `tests/devices/classpad/test_classpad_2d.py`, `tests/devices/classpad/test_classpad_graph_feedback.py`, `tests/devices/classpad/test_classpad_main.py` |
 | FR-CPD-005 | Could | `tests/devices/classpad/test_classpad_client.py`, `tests/devices/classpad/test_classpad_main.py`, `tests/e2e/test_classpad_browser.py` |
 | FR-FX-MOD-001 | Must | `tests/devices/scientific/test_scientific_calc.py` |

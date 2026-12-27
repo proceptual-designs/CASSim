@@ -4479,6 +4479,15 @@ def with_sides(relation: Raw, left: Raw, right: Raw) -> Raw:
     return relation.func(left, right, evaluate=False)
 
 
+def is_equation(raw: Raw) -> bool:
+    return isinstance(raw, sp.Eq)
+
+
+def turned_round(relation: Raw) -> Raw:
+    """An inequality with its sign the other way and its sides where they are: `<` for `>`."""
+    return relation.reversedsign.func(relation.lhs, relation.rhs, evaluate=False)
+
+
 def on_each_side(function: Callable[[Raw], Raw], raw: Raw) -> Raw:
     """`function` of an expression, or of each side of an equation or an inequality."""
     sides = relation_sides(raw)

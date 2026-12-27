@@ -498,7 +498,8 @@ class LessonRun:
         if name == "history":
             return len(app.area.pairs) == int(value)
         if name == "status":
-            return " ".join(basic_format.status_words(app.calculator.settings)[1:]) == value
+            words = basic_format.status_words(app.calculator.settings)[1:]
+            return " ".join(filter(None, words)) == value
         if name == "line":
             return app.app_name == GRAPH and app.graph_line == value
         if name == "drawn":  # on the graph as last drawn: EXE alone does not draw (CT17)

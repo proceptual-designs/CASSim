@@ -245,10 +245,14 @@ ABOVE_KEYS, BESIDE_KEYS = skin.ABOVE_KEYS, skin.BESIDE_KEYS
 # menu items drawn with the bundled symbols font after the theme's, for SetGraph's ☑ and ☐
 _MARKED = ft.ButtonStyle(text_style=ft.TextStyle(font_family_fallback=MARK_FONTS))
 _STATUS_ITEMS = ("assistant", "format", "domain", "angle")  # the status bar's words, in order
+_ASSISTANT_QUESTION = (
+    "In Assist an entry is shown as you typed it, not worked out, so you can do algebra a step "
+    "at a time. Use simplify, expand or another command to work something out."
+)
 SAVE_DATA = "Save Data"  # Table to List's dialog, the device's title (check 6, AV15)
 INPUT_TEXT = "Input Text"  # Sketch ▸ Text's dialog, the device's title (check 3, N6)
 _STATUS_TIPS = {
-    "assistant": "Algebra mode (Assistant is not built yet)",
+    "assistant": "Alg works an entry out, Assist shows it a step at a time: click to change",
     "format": "Standard or Decimal: click to change",
     "domain": "Real or Complex: click to change",
     "angle": "Radian, Degree or Grad: click to change",
@@ -3944,7 +3948,7 @@ class ClassPadApp:
             **{
                 word: lambda item=item: self.toggle(item)
                 for word, item in status.items()
-                if item != "assistant"  # Alg: Assistant is not built
+                if word  # Assist has no Standard or Decimal
             },
         }
         if (view := self._other_view()) is not None:  # its toolbar, and its own buttons
@@ -4954,7 +4958,7 @@ class ClassPadApp:
             padding=ft.Padding.symmetric(horizontal=8, vertical=3),
             border_radius=4,
             tooltip=_STATUS_TIPS[item],
-            on_click=None if item == "assistant" else lambda _, item=item: self.tap_status(item),
+            on_click=lambda _, item=item: self.tap_status(item),
             ink=False,
         )
         return box
@@ -5213,6 +5217,7 @@ class ClassPadApp:
             _STATUS_ITEMS, basic_format.status_words(self.calculator.settings), strict=True
         ):
             self.status_words[item].value = word
+            self.status_boxes[item].visible = bool(word)
             self.status_words[item].color = theme.screen_text if self.device else theme.panel_text
             self.status_words[item].size = self.plan.px(11) if self.device else self.cs(13)
             self.status_boxes[item].padding = (
@@ -6691,8 +6696,8 @@ class ClassPadApp:
 
     def open_basic_format(self) -> ft.AlertDialog:
         """Basic Format, as the emulator shows it (classpad-shots/B3-basic-format-default.png).
-        Only Number Format, Angle, Complex Format and Decimal Calculation are built; the other
-        boxes show the device's defaults, greyed."""
+        Number Format, Angle, Complex Format, Decimal Calculation and Assistant are built; the
+        other boxes show the device's defaults, greyed."""
         values = basic_format.basic_format(self.calculator.settings)
 
         def choice(label: str, value: str, options: tuple[tuple[str, str], ...]) -> ft.Dropdown:
@@ -6710,6 +6715,7 @@ class ClassPadApp:
         angle = choice(labels["angle"], values["angle"], basic_format.ANGLES)
         complex_box = ft.Checkbox(label=labels["complex"], value=values["complex"] == "1")
         decimal_box = ft.Checkbox(label=labels["decimal"], value=values["decimal"] == "1")
+        assistant_box = ft.Checkbox(label=labels["assistant"], value=values["assistant"] == "1")
         greyed = [
             ft.Checkbox(label=label, value=on, disabled=True)
             for label, on in basic_format.NOT_BUILT
@@ -6718,7 +6724,7 @@ class ClassPadApp:
         def reset(_: object) -> None:
             defaults = basic_format.basic_format(basic_format.default_settings())
             number.value, angle.value = defaults["number_format"], defaults["angle"]
-            complex_box.value = decimal_box.value = False
+            complex_box.value = decimal_box.value = assistant_box.value = False
             _safe_update(dialog)
 
         def done(_: object) -> None:
@@ -6728,6 +6734,7 @@ class ClassPadApp:
                 "angle": angle.value or "rad",
                 "complex": "1" if complex_box.value else "0",
                 "decimal": "1" if decimal_box.value else "0",
+                "assistant": "1" if assistant_box.value else "0",
             }
             self.use_settings(basic_format.from_basic_format(chosen, self.calculator.settings))
             self.refresh()
@@ -6736,7 +6743,9 @@ class ClassPadApp:
             modal=True,
             title=ft.Text(basic_format.TITLE),
             content=ft.Column(
-                [number, angle, complex_box, decimal_box, *greyed], tight=True, spacing=6
+                [number, angle, complex_box, decimal_box, assistant_box, *greyed],
+                tight=True,
+                spacing=6,
             ),
             actions=[
                 ft.TextButton("Default", on_click=reset),
@@ -6867,7 +6876,14 @@ class ClassPadApp:
         self.tap_tool(words[item])
 
     def toggle(self, item: str) -> None:
-        """A status bar word: the setting changes for the entries that follow."""
+        """A status bar word: the setting changes for the entries that follow. Alg asks first,
+        as on the device (check 6, AU17), but not in a lesson that has just asked for it."""
+        if item == "assistant" and self.gate is None and self.status_words[item].value == "Alg":
+            self.confirm("Assistant", _ASSISTANT_QUESTION, lambda: self._toggle(item))
+            return
+        self._toggle(item)
+
+    def _toggle(self, item: str) -> None:
         self.use_settings(basic_format.toggled(self.calculator.settings, item))
         self.refresh()
 

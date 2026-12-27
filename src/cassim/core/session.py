@@ -4,18 +4,29 @@ from collections.abc import Iterable, Sequence
 from dataclasses import replace
 
 from cassim.core import ast, errors
+from cassim.core.assistant import Assistant as StepAtATime
 from cassim.core.catalog.conversions import as_set
 from cassim.core.catalog.random_numbers import random_state, restore_random
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.compat.sympy_adapter import Raw
 from cassim.core.dialect import Dialect, default_dialect
-from cassim.core.errors import TIError
+from cassim.core.errors import TIError, TISyntaxError
 from cassim.core.evaluator import Evaluator
 from cassim.core.live import Live, Signal, Steps, finished
+from cassim.core.parser import parse_expression
 from cassim.core.programs import MOST_WAYS, Dialogue, Held, NeedAnswer, Undecided
 from cassim.core.results import Kept, Result, VariableInfo
 from cassim.core.scope import Function, Scope, definition
-from cassim.core.settings import Ascii, Calc, Case, Logic, Settings, updated, variable_key
+from cassim.core.settings import (
+    Ascii,
+    Assistant,
+    Calc,
+    Case,
+    Logic,
+    Settings,
+    updated,
+    variable_key,
+)
 from cassim.core.tracing import Recorder
 from cassim.core.valueops import map_value, parts_of, raw_of
 from cassim.core.values import (
@@ -37,6 +48,13 @@ __all__ = ["Result", "Session", "VariableInfo"]  # the two rows are defined in `
 NOT_RUN = "Not run"
 
 
+# Statements Assistant mode leaves as they are: a definition, a command, or part of a program
+_NOT_SHOWN = (
+    ast.Define | ast.Command | ast.Program | ast.If | ast.For | ast.Repeat | ast.Try
+    | ast.Return | ast.Jump | ast.Store | ast.Assign
+)  # fmt: skip
+
+
 class Session:
     """One Problem's calculations, read and written in `dialect` (the Nspire's unless named)."""
 
@@ -44,6 +62,7 @@ class Session:
         self.dialect = dialect = dialect if dialect is not None else default_dialect()
         self._settings = settings if settings is not None else dialect.default_settings()
         self._ans: Value | None = None
+        self._ans_shown: ast.Expr | None = None  # as Assistant mode showed it
         self.scope = Scope()
         # The Problem's last `c` and `n` numbers (emulator run 6, R6-B3)
         self._arbitrary = cas.ArbitraryConstants()
@@ -129,7 +148,7 @@ class Session:
             if kept.error is None and kept.text != "Done":
                 ans = self._evaluate(kept.full, approximate=False, remember=False)
                 if ans.value is not None and not isinstance(ans.value, Void):
-                    self._ans = parts_of(ans.value)
+                    self._ans, self._ans_shown = parts_of(ans.value), None
             text, full, error = kept.text, kept.full, kept.error
             return Result(text, "", None, error, full, printed=kept.printed, ran=kept.changes)
         before, random = self.scope.snapshot(), random_state()
@@ -261,8 +280,9 @@ class Session:
             if approximate:
                 value = _approximated(value, self.settings)
             dialect = self.dialect
+            shown = self._assisted(tree, value) if remember and not approximate else None
             result = value  # Ans keeps the value itself, whatever format or base shows it
-            value = as_set(evaluator, tree, value, based=based)
+            value = _as_shown(as_set(evaluator, tree, value, based=based), shown)
             text = dialect.text(value, self.settings)
             if self.settings.ascii is Ascii.ON:
                 text = dialect.ascii(text)
@@ -289,7 +309,7 @@ class Session:
             return Result(message, "", None, message)
         value = result
         if remember and not isinstance(value, Void):
-            self._ans = parts_of(value)
+            self._ans, self._ans_shown = parts_of(value), shown
         if remember:
             # Only the constants the answer shows are used up, not those of a discarded attempt,
             # and those an answer holds without showing them (emulator run 8, R8-A6).
@@ -300,11 +320,55 @@ class Session:
         warnings = tuple(evaluator.warnings)
         return Result(text, latex, value, None, full, warnings, printed=tuple(dialogue.printed))
 
+    def _assisted(self, tree: ast.Line, value: Value) -> ast.Expr | None:
+        """What Assistant mode shows for an entry (`core.assistant`): its last statement, or the
+        value stored. None where the answer is shown as usual: another mode, a definition, a
+        command with no answer, or one with a part that does not read back."""
+        if self.settings.assistant is Assistant.OFF:
+            return None
+        last = tree.statements[-1]
+        if isinstance(last, ast.Store | ast.Assign):
+            last = last.value
+        if isinstance(value, Void) or isinstance(last, _NOT_SHOWN):
+            return None
+        functions = Scope()  # a stored value goes in only with `replace` (check 7, BK5)
+        for name in self.scope.names():
+            item = self.scope.get(name)
+            if isinstance(item, Function):
+                functions.define(name, item)
+
+        def worked(node: ast.Expr) -> ast.Expr:
+            evaluator = Evaluator(
+                self.settings, self._ans, functions, dialect=self.dialect, dialogue=Dialogue()
+            )
+            with cas.arbitrary_constants(cas.ArbitraryConstants()):
+                return self._tree(evaluator.evaluated(node))
+
+        def stored(name: str) -> ast.Expr | None:
+            item = self.scope.get(variable_key(self.settings, name))
+            return None if item is None or isinstance(item, Function) else self._tree(item)
+
+        def name_of(name: str) -> str:
+            entry = self.dialect.catalog.lookup(name)
+            return "" if entry is None else entry.name
+
+        try:
+            ans = self._ans_shown
+            if ans is None and self._ans is not None:
+                ans = self._tree(self._ans)
+            return StepAtATime(name_of, worked, stored, ans).shown(last)
+        except TISyntaxError:
+            return None
+
+    def _tree(self, value: Value) -> ast.Expr:
+        """A value as a syntax tree: its text, read again."""
+        return parse_expression(self.dialect.text(value, self.settings), self.dialect.syntax)
+
     def set_ans(self, line: str | None) -> None:
         """Make `Ans` the value of `line`, the last result left in the history after an undo or a
         delete (emulator check 3, H5 g). None clears it. A line that fails changes nothing."""
         if line is None:
-            self._ans = None
+            self._ans = self._ans_shown = None
         elif line.strip():
             self._evaluate(line, approximate=False, remember=True)  # and runs no program
 
@@ -388,7 +452,7 @@ class Session:
             self.scope.define(variable_key(self.settings, name), Expr(raw))
 
     def new_problem(self) -> None:
-        self._ans = None
+        self._ans = self._ans_shown = None
         self.scope.clear()
         self._arbitrary = cas.ArbitraryConstants()
 
@@ -403,6 +467,13 @@ def _refuse_assigned_programs(tree: ast.Line, dialogue: Dialogue) -> None:
         if isinstance(statement, ast.Assign) and isinstance(statement.value, ast.Program):
             hint = f"use Define {statement.target}=… for a function or program with its own lines"
             raise TIError(errors.SYNTAX, hint=hint)
+
+
+def _as_shown(value: Value, shown: ast.Expr | None) -> Value:
+    """`value`, printed as Assistant mode shows it."""
+    if shown is None:
+        return value
+    return Shown(value.value if isinstance(value, Shown) else value, str(shown))
 
 
 def _arbitrary_numbers(value: Value) -> cas.ArbitraryConstants:

@@ -2,10 +2,11 @@
 
 Standard keeps exact results and Decimal gives decimals, as the Nspire's Auto and Approximate
 do; Real and Complex are the Nspire's Real and Rectangular; the Number Format is the formatter's
-`digits`. Algebra/Assistant and Descending Order have no core setting yet.
+`digits`; and Assistant shows an entry a step at a time (`core.assistant`). Descending Order has
+no core setting yet.
 """
 
-from cassim.core.settings import Angle, Calc, Case, Domain, Settings
+from cassim.core.settings import Angle, Assistant, Calc, Case, Domain, Settings
 
 DEFAULTS: dict[str, object] = {
     "format": "standard",
@@ -15,6 +16,7 @@ DEFAULTS: dict[str, object] = {
 }
 _CALC = {"standard": Calc.AUTO, "decimal": Calc.APPROXIMATE}
 _ANGLE = {"rad": Angle.RADIAN, "deg": Angle.DEGREE, "grad": Angle.GRADIAN}
+_ASSISTANT = {"0": Assistant.OFF, "1": Assistant.ON}
 _DOMAIN = {"real": Domain.REAL, "complex": Domain.RECTANGULAR}
 
 
@@ -64,6 +66,7 @@ def settings(basic_format: dict[str, object], base: Settings | None = None) -> S
         pretty=start.pretty,
         ascii=start.ascii,
         logic=start.logic,
+        assistant=_ASSISTANT.get(str(basic_format.get("assistant", "")), start.assistant),
     )
 
 
@@ -82,10 +85,10 @@ LABELS = {
     "angle": "Angle",
     "complex": "Complex Format",
     "decimal": "Decimal Calculation",
+    "assistant": "Assistant",
 }
 # The Advanced boxes CASSim does not build yet, with the device's defaults (Descending Order on)
 NOT_BUILT: tuple[tuple[str, bool], ...] = (
-    ("Assistant", False),
     ("Descending Order", True),
     ("Variable is Real", False),
     ("Q\u2081, Q\u2083 on Data", False),
@@ -101,6 +104,7 @@ def basic_format(current: Settings) -> dict[str, str]:
         "angle": _ANGLE_KEYS.get(current.angle, "rad"),
         "complex": "1" if current.domain is Domain.RECTANGULAR else "0",
         "decimal": "1" if current.calc is Calc.APPROXIMATE else "0",
+        "assistant": "1" if current.assistant is Assistant.ON else "0",
     }
 
 
@@ -112,6 +116,7 @@ def from_basic_format(values: dict[str, str], current: Settings) -> Settings:
             "angle": values.get("angle", ""),
             "domain": "complex" if values.get("complex") == "1" else "real",
             "format": "decimal" if values.get("decimal") == "1" else "standard",
+            "assistant": "1" if values.get("assistant") == "1" else "0",
         },
         base=current,
     )
@@ -125,20 +130,23 @@ _NEXT_ANGLE = {Angle.RADIAN: "deg", Angle.DEGREE: "grad", Angle.GRADIAN: "rad"}
 
 
 def status_words(current: Settings) -> tuple[str, str, str, str]:
-    """The status bar's words: Alg (Assistant is not built), Standard or Decimal, Real or
-    Cplx, and Rad, Deg or Gra."""
+    """The status bar's words: Alg or Assist, Standard or Decimal ("" in Assist, which has
+    neither: check 7, BK), Real or Cplx, and Rad, Deg or Gra."""
+    assist = current.assistant is Assistant.ON
     return (
-        "Alg",
-        _FORMAT_WORDS.get(current.calc, "Standard"),
+        "Assist" if assist else "Alg",
+        "" if assist else _FORMAT_WORDS.get(current.calc, "Standard"),
         _DOMAIN_WORDS.get(current.domain, "Real"),
         _ANGLE_WORDS.get(current.angle, "Rad"),
     )
 
 
 def toggled(current: Settings, item: str) -> Settings:
-    """The settings after tapping a status bar item: `format`, `domain` or `angle` (Rad, Deg,
-    Gra in turn)."""
-    if item == "format":
+    """The settings after tapping a status bar item: `assistant`, `format`, `domain` or `angle`
+    (Rad, Deg, Gra in turn)."""
+    if item == "assistant":
+        change = "0" if current.assistant is Assistant.ON else "1"
+    elif item == "format":
         change = "decimal" if current.calc is Calc.AUTO else "standard"
     elif item == "domain":
         change = "complex" if current.domain is Domain.REAL else "real"

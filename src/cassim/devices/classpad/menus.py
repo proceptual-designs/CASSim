@@ -122,8 +122,7 @@ _EQUATION = _menu(
     ),
 )
 _ASSISTANT = _menu("Assistant", *_commands("arrange replace invert Clear_a_z"))  # the guide's
-# Interactive's own Assistant ends with apply (book p. 51). apply works on part of a displayed
-# result, which needs 2D selection: it is greyed until then.
+# Interactive's own Assistant ends with apply (book p. 51; check 7, BK6)
 _INTERACTIVE_ASSISTANT = _menu("Assistant", *_commands("arrange replace invert apply"))
 _DISTRIBUTION = _menu(
     "Distribution/Inv. Dist",
@@ -337,6 +336,7 @@ READY = frozenset(
             "andConnect",
             "getRight",
             "getLeft",
+            "apply",
             "arrange",
             "replace",
             "invert",

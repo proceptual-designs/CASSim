@@ -22,7 +22,7 @@ HELP_PAGE = "Cauchy.html"  # docs/wiki/Cauchy.md
 
 def status(settings: object) -> str:
     """The status bar's text: `Alg Standard Real Rad` (SDD-16 section 4.2)."""
-    return " ".join(basic_format.status_words(settings))  # ty: ignore[invalid-argument-type]
+    return " ".join(filter(None, basic_format.status_words(settings)))  # ty: ignore[invalid-argument-type]
 
 
 PROFILE = Profile(

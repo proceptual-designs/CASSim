@@ -55,6 +55,7 @@ cassim/
                                     devices register theirs; the default serves an unnamed session (stage 3a)
       scope.py                      Document > Problem > Variables; library namespace (lib\fn); Local; Ans
       evaluator.py                  AST -> Value, mode-aware
+      assistant.py                  the ClassPad's Assistant mode: an entry shown a step at a time (FR-CPD-003)
       live.py                       pausing a program that the person watches run (SDD-09 section 3a)
       tracing.py                    what a traced run of a program records, statement by statement (SDD-09 section 7)
       catalog/                      command registry by area: algebra, calculus, linalg, lists, stats, prob,
