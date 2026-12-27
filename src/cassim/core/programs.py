@@ -347,7 +347,7 @@ class Dialogue:
         opening: bool = False,
         recorder: Recorder | None = None,
     ) -> None:
-        self._runs, self._opening = runs, opening
+        self.runs, self._opening = runs, opening  # `runs`: an entry someone has typed
         self.recorder = recorder  # takes down each statement of a traced entry
         self.ran = False
         self.choices = choices
@@ -358,7 +358,7 @@ class Dialogue:
         """A program is about to run: refuse it where it may not."""
         if self._opening:
             raise Held(name)
-        if not self._runs:
+        if not self.runs:
             raise TIError(errors.INVALID_IN_FUNCTION, hint=f"run {name} on a Calculator page")
         self.ran = True
 

@@ -5,6 +5,7 @@ guide does not settle are recorded in docs/decisions/0007-parser-grammar.md.
 """
 
 from collections.abc import Collection
+from dataclasses import replace
 
 from cassim.core.ast import (
     BINARY_PREC,
@@ -509,6 +510,12 @@ class _Parser:
         return Index(base, subscripts)
 
     def _implicit_product(self, left: Expr, minimum: int) -> Expr | None:
+        if self._units and self._tok.kind is Kind.NAME and self._tok.text.startswith("_"):
+            # `1_km/2_hr` divides by two hours, where the device divides by 2 and multiplies by
+            # the hour (Simon, 2026-12-27; emulator run 14, CE1)
+            if minimum > Prec.UNIT:
+                return None
+            return Binary("*", left, self._expr(Prec.UNIT + 1), quantity=True)
         if minimum > Prec.MUL or not self._starts_factor(self._tok):
             return None
         if self._at("[") and self._next_row():  # `[1,2][3,4]` inside a matrix: two rows
@@ -584,6 +591,8 @@ class _Parser:
         expr = self._expr(0)
         if self._accept("∠"):  # `(2∠π/4+1)`: all that follows is the angle (check 6)
             expr = Binary("∠", expr, self._expr(0))
+        if isinstance(expr, Binary) and expr.quantity:  # `1_km/(2_hr)` says it for itself
+            expr = replace(expr, quantity=False)
         self._polar = polar
         self._expect(")", MISSING_CLOSE_PAREN)
         self._in_row = in_row

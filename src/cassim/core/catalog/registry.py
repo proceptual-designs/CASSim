@@ -68,6 +68,10 @@ class Host(Protocol):
         """Change settings until the running function or program ends (`setMode`)."""
         ...
 
+    def each_way(self, work: Callable[[], Raw], variable: str) -> Raw:
+        """`work` done for each way that tests on `variable` can go, as one value in pieces."""
+        ...
+
     def bound(self, bindings: dict[str, Value]) -> AbstractContextManager[None]: ...
 
     def store(self, target: ast.Expr, value: Value | Function) -> None:

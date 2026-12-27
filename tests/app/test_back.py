@@ -1255,7 +1255,7 @@ def test_the_noether_closes_a_program_trace() -> None:
     app, page = handheld_app()
     state = app.state
     calculator = calculator_on(state.document.current)
-    calculator.editor.insert_linear("f(n):=Func\nReturn n+1\nEndFunc")
+    calculator.editor.insert_linear("Define f(n)=Func\nReturn n+1\nEndFunc")
     state.key_event("Enter")
     state.run_action("trace", "run:f(3)")
     assert calculator.trace is not None

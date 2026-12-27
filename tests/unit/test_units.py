@@ -69,7 +69,6 @@ def test_quantities_are_worked_out_in_si_units(line, wanted):
         ("3_m+2_s", "Inconsistent units"),
         ("3_m+2", "Inconsistent units"),
         ("5_m▶_kg", "Inconsistent units"),
-        ("20_°C▶_°F", "Inconsistent units"),
         ("tmpCnv(5_m,_°F)", "Invalid use of units"),
         ("tmpCnv(5_°C,_m)", "Invalid use of units"),
         ("_m:=3", "Invalid variable or function name"),
@@ -80,8 +79,8 @@ def test_errors(line, wanted):
     assert shown(line) == wanted
 
 
-def test_a_conversion_of_a_temperature_says_what_to_use():
-    assert "tmpCnv" in Session().eval("20_°C▶_°F").hint
+def test_a_sum_with_a_temperature_in_it_says_what_to_use():
+    assert "tmpCnv" in Session().eval("(20_°C+t)▶_°F").hint
     assert not Session().eval("5_m▶_kg").hint
 
 

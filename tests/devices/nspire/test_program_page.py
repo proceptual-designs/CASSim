@@ -140,7 +140,7 @@ def test_the_menu_has_the_statements_and_the_device_places() -> None:
 def test_open_shows_a_stored_function_on_a_page_of_its_own() -> None:
     state = app()
     session = state.document.problems[0].session
-    session.eval("f(x):=Func:If x<0 Then:Return -x:Else:Return x:EndIf:EndFunc")
+    session.eval("Define f(x)=Func:If x<0 Then:Return -x:Else:Return x:EndIf:EndFunc")
     state.run_action("program", "choose")
     assert state.form is not None
     assert state.finish_form({"name": "f"}) == []
@@ -182,7 +182,7 @@ def test_open_with_nothing_to_open_says_so() -> None:
 )
 def test_a_listing_reads_back_as_the_same_definition(body: str) -> None:
     first, second = Session(), Session()
-    assert first.eval(f"g(n):={body}").error is None
+    assert first.eval(f"Define g(n)={body}").error is None
     (row,) = first.variables()
     text = listing(row.source)
     assert second.eval(text).error is None

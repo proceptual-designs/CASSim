@@ -517,8 +517,8 @@ def test_pasting_nothing_leaves_the_selection() -> None:
 def test_a_function_of_several_lines_pasted_in_a_math_box_still_runs() -> None:
     state, notes = _notes_page()
     state.run_action("notes", "math_box")
-    state.run_action("paste", "f(n):=Func\nLocal v\nv:=n+1\nReturn v\nEndFunc\n")
-    assert notes.block.text == "f(n):=Func:Local v:v:=n+1:Return v:EndFunc"
+    state.run_action("paste", "Define f(n)=Func\nLocal v\nv:=n+1\nReturn v\nEndFunc\n")
+    assert notes.block.text == "Define f(n)=Func:Local v:v:=n+1:Return v:EndFunc"
     state.run_action("notes", "evaluate")
     state.run_action("insert", "f(3)")
     state.run_action("notes", "evaluate")

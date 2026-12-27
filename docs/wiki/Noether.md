@@ -73,7 +73,7 @@ Most Catalog commands work as on the handheld. Some that are easy to miss:
 
 **Matrices and numbers:** `m+3` adds 3 down the diagonal of a square matrix; `m.+3` adds it to every element. In the same way `m*n` is the matrix product and `m.*n` multiplies the elements in the same places. `m[1,2]` is one element, and `m[1,2]:=7` changes it.
 
-**Functions of a square matrix:** `sin(m)`, `ln(m)`, `ⅇ^m` and `2^m` are the matrix sine, logarithm and powers, not the function of each element, and are always decimals. For each element use the dot operator (`2.^m`), or make a list of them.
+**Functions of a square matrix:** `sin(m)`, `ln(m)`, `√(m)`, `ⅇ^m` and `2^m` are the matrix sine, logarithm, square root and powers, not the function of each element, and are always decimals. For each element use the dot operator with the number in brackets, `(2).^m`, or make a list of them. (In `2.^m` the point belongs to the number, so it is the matrix power, as on the calculator.) A number added to a matrix goes on the diagonal only; `m.+1` adds it to every entry.
 
 **A regression's equation** is saved as a function: the **Save RegEqn to** box of the regression dialogs starts at the first of `f1`, `f2`, … that is not in use. Clear the box to save nothing.
 
@@ -102,11 +102,13 @@ To see a vector's length and direction, put `▶Polar` after it (typed `@>Polar`
 
 ### Units
 
-A name that starts with an underscore is a unit: `3_m`, `60_km/_hr`, `5_kg`. On the keypad `_` is **ctrl** then the space key, and the Catalog's **Units** tab (3) lists the units by kind, with physical constants such as `_c` (the speed of light) and `_g` (acceleration due to gravity). Capital letters matter: `_mm` is a millimetre and `_Mm` is not a unit.
+A name that starts with an underscore is a unit: `3_m`, `60_km/_hr`, `5_kg`. On the keypad `_` is **ctrl** then the space key, and the Catalog's **Units** tab (3) lists the units by kind, with physical constants such as `_c` (the speed of light) and `_g` (acceleration due to gravity). Capital letters matter: `_mm` is a millimetre and `_Mm` is not a unit, so CASSim asks whether you meant `_mm`.
+
+A number and the unit typed straight after it are one quantity: `1_km/1_mi` is `0.62137119` and `100_km/2_hr` is `13.888889·_m/_s`. **Your calculator reads these differently:** it divides by the number alone and then multiplies by the unit, so there you need brackets, `1_km/(1_mi)`. CASSim shows a warning triangle to remind you. For half a metre type `(1/2)_m` or `0.5_m`, as `1/2_m` is one over two metres.
 
 Quantities are worked out in SI units, as decimals: `5_cm+1_in` is `0.0754·_m`, and `70_kg*_g` is `686.4655·_N`. Adding things that are not alike, such as `3_m+2_s`, gives "Inconsistent units".
 
-To change a unit, put `▶` and the new one last (`▶` is on the **π** key's list; on a computer, type `@>`): `60_mph▶_km/_hr` is `96.56064·_km/_hr`. Temperatures have their own functions, because their scales start in different places: `tmpCnv(100_°C,_°F)` is `212.·_°F`, and `ΔtmpCnv(` converts a rise or fall in temperature. Type `@d` for `°`.
+To change a unit, put `▶` and the new one last (`▶` is on the **π** key's list; on a computer, type `@>`): `60_mph▶_km/_hr` is `96.56064·_km/_hr`. Temperatures work the same way, `20_°C▶_°F` is `68.·_°F`, and so does `tmpCnv(100_°C,_°F)`, `212.·_°F`, and `ΔtmpCnv(` converts a rise or fall in temperature. Type `@d` for `°`.
 
 To make a unit of your own, store it: `_lap:=400_m`, and then `12_lap▶_km`.
 
@@ -122,10 +124,10 @@ Graph one with **Menu ▸ Graph entry/edit ▸ Relation**, such as `x^2/9-y^2/4=
 
 ### Functions and programs
 
-A function that needs a decision or a loop is written between `Func` and `EndFunc`, and a program, which does things instead of giving an answer, between `Prgm` and `EndPrgm`. Type them on a Calculator page with a line for each statement: **Alt+Enter** starts a new line (**⏎** beside the letters on the keypad). A `:` between statements does the same on one line. **Menu ▸ Functions & programs** types the longer statements with their lines. ▲ and ▼ move between the lines, and Enter, from any of them, stores the whole definition. Coloured brackets at the left join the start and end of each `If … EndIf`, loop and `Try`, and words are coloured by what they do: control words such as `If` and `Return`, words that make a function such as `Func` and `Local`, and the calculator's own commands and functions.
+A function that needs a decision or a loop is written between `Func` and `EndFunc`, and a program, which does things instead of giving an answer, between `Prgm` and `EndPrgm`. Type them on a Calculator page with a line for each statement: **Alt+Enter** starts a new line (**⏎** beside the letters on the keypad). A `:` between statements does the same on one line. Start with `Define`: like the calculator, CASSim does not take `:=` for these. **Menu ▸ Functions & programs** types the longer statements with their lines. ▲ and ▼ move between the lines, and Enter, from any of them, stores the whole definition. Coloured brackets at the left join the start and end of each `If … EndIf`, loop and `Try`, and words are coloured by what they do: control words such as `If` and `Return`, words that make a function such as `Func` and `Local`, and the calculator's own commands and functions.
 
 ```text
-tax(x):=Func
+Define tax(x)=Func
 If x≤18200 Then
 Return 0
 Else
