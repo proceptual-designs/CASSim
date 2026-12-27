@@ -284,11 +284,15 @@ def test_the_constant_on_an_empty_line_uses_the_last_answer() -> None:
     assert answer(press(state, k.EQ)) == "11"
 
 
-def test_the_constant_is_not_added_twice_after_an_error() -> None:
+def test_the_constant_stays_on_the_line_after_an_error() -> None:
+    """Check 6, AR4: clear leaves `5÷0×3`, the cursor before the ×; enter adds K again."""
     state = press(ti(), SECOND, "DIV", k.MUL, "3", k.EQ, "5", k.DIV, "0", k.EQ)
-    assert state.screen == "error"
-    press(state, k.AC, k.DEL, "5", k.EQ)
-    assert (shown_entry(state), answer(state)) == ("5÷5×3", "3")
+    assert (state.screen, state.display().title) == ("error", "DIVIDE BY 0")
+    press(state, k.AC)
+    assert shown_entry(state).startswith("5÷0")
+    assert len(state.editor.items) == 5
+    press(state, k.DEL, "5", k.EQ)
+    assert (shown_entry(state), answer(state)) == ("5÷5×3×3", "9")
 
 
 def test_an_empty_or_abandoned_constant_stays_off() -> None:
@@ -314,14 +318,39 @@ def test_classic_reset_and_another_calculator_turn_the_constant_off() -> None:
         assert (state.ti_k_on, state.ti_setting_op, state.display().title) == (False, 0, "")
 
 
-def test_the_constant_is_left_out_of_a_conversion() -> None:
-    """▸F◂▸D and ▸% change an answer's form; the constant would change its value (a guess, to
-    check on TI-SmartView: simulator-todo AR10)."""
+@pytest.mark.parametrize(
+    "line",
+    [
+        [Tok("2"), Tok("→"), Tok("x")],  # AR8
+        [Tok("Ans"), Tok("▸FD")],  # AR10
+        [Tok("2"), Tok("▸%")],
+    ],
+)
+def test_the_constant_makes_a_store_or_a_conversion_an_error(line: list[Tok]) -> None:
+    """Check 6, AR8 and AR10: K goes after `→x` and `▸%` too. Copied, and explained (Simon,
+    2026-12-27)."""
     state = press(ti(), SECOND, "DIV", k.MUL, "3", k.EQ, "2", k.EQ)
-    assert answer(state) == "6"
-    state.editor = Editor([Tok("Ans"), Tok("▸%")])
+    state.editor = Editor(list(line))
+    state.editor.end()
     state.showing_result = False
     press(state, k.EQ)
-    assert answer(state) == "600%"
-    assert state.annunciators()["K"]
-    assert answer(press(state, "2", k.EQ)) == "6"
+    shown = state.display()
+    assert shown.title == "SYNTAX"
+    assert "2nd K" in shown.footer
+    assert float(state.variables["x"]) == 0
+    state.standard_errors = True
+    assert "2nd K" not in state.display().footer
+    press(state, k.AC)
+    assert len(state.editor.items) == len(line) + 2
+    press(state, SECOND, "DIV")
+    assert not state.annunciators()["K"]
+    press(state, k.AC, "6", k.MUL, k.EQ)  # an error of the line's own says nothing of K
+    assert "2nd K" not in state.display().footer
+
+
+def test_enter_on_an_old_line_copies_it_first() -> None:
+    """Check 6, AR3: ▲ to `2×3`, enter writes it on a new line; enter again adds K."""
+    state = press(ti(), SECOND, "DIV", k.MUL, "3", k.EQ, "2", k.EQ, "5", k.EQ, k.UP, k.EQ)
+    assert not state.showing_result
+    press(state, k.EQ)
+    assert (shown_entry(state), answer(state)) == ("2×3×3", "18")
