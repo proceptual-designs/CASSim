@@ -41,9 +41,9 @@ from cassim.devices.nspire.pages import (
     graph_sliders,
     graph_table,
     graph_tools,
-    notes,
 )
 from cassim.devices.nspire.pages.graph_curves import CUSTOM, DIFFEQ, SEQUENCE
+from cassim.devices.nspire.pages.written import REPLY_BASE
 from cassim.doc.document import PageType
 from cassim.graph import conics, diffeq, implicit
 from cassim.graph.sampling import (
@@ -940,10 +940,10 @@ class Graphs:
         graph_sliders.follow(self)
         if not isinstance(self.session, RemoteSession):
             return
-        # a Notes page's Math Box answers are left for it (`notes.REPLY_BASE`), and a text
+        # a Notes page's Math Box answers are left for it (`REPLY_BASE`), and a text
         # object's for the Graphs page that asked, as two can be on a split page
         inbox = self.session.graph_calc_inbox
-        lists = [reply for reply in inbox if SCATTER_REPLIES <= reply["index"] < notes.REPLY_BASE]
+        lists = [reply for reply in inbox if SCATTER_REPLIES <= reply["index"] < REPLY_BASE]
         calculated = [reply for reply in inbox if reply["index"] in self.calculating]
         taken = {-1, *(reply["index"] for reply in (*lists, *calculated))}
         inbox[:] = [reply for reply in inbox if reply["index"] not in taken]

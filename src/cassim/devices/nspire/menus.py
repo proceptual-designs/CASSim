@@ -9,17 +9,20 @@ items, all greyed. A label ending in `…` opens a dialog (a `Wizard`).
 
 from __future__ import annotations
 
+import json
 import math
 from collections.abc import Mapping
 from dataclasses import replace
 
 from cassim.core.compat import finance as fin
+from cassim.core.settings import Angle
 from cassim.core.units import CONSTANT_NAMES, KINDS
 from cassim.device.editor import COMMENT, MARK
 from cassim.device.keys import Action, Binding
 from cassim.device.menu import MenuItem
 from cassim.device.wizard import Field, Wizard
 from cassim.devices.nspire import sheet_inference
+from cassim.devices.nspire.pages.notes import SHOWN, SIGNS, Attributes
 from cassim.devices.nspire.pages.sheet_colours import NONE, PALETTE
 from cassim.devices.nspire.pages.spreadsheet import STAT_CALCULATIONS
 from cassim.devices.nspire.statistics import INTERVALS, MULTIPLE, TESTS, command_wizard
@@ -1072,10 +1075,28 @@ def notes_actions(key: str, *, in_box: bool) -> MenuItem:
     )
 
 
+def notes_attributes(now: Attributes, digits: tuple[tuple[str, str], ...]) -> Wizard:
+    """Math box attributes (CD13), with the box's present ones."""
+
+    def steps(values: Mapping[str, str]) -> list[Binding]:
+        return [Binding("notes", "attributes:" + json.dumps(dict(values), ensure_ascii=False))]
+
+    angles = tuple((angle.value, angle.name.title()) for angle in Angle)
+    return Wizard(
+        "Math box attributes",
+        (
+            Field("show", "Input & output", now.show, choices=SHOWN),
+            Field("symbol", "Insert symbol", now.symbol, choices=SIGNS),
+            Field("digits", "Display digits", now.digits, choices=(("auto", "Auto"), *digits)),
+            Field("angle", "Angle", now.angle, choices=(("auto", "Auto"), *angles)),
+        ),
+        steps=steps,
+    )
+
+
 def notes_context(*, in_box: bool, selection: bool, variables: tuple[MenuItem, ...]) -> MenuItem:
     """On a Math Box, and on text: the device's items in its order, those not built greyed. Cut
-    and Copy are greyed with nothing selected; Delete is not. The device's list for text goes on
-    past Symbols (`simulator-todo.md` CD12)."""
+    and Copy are greyed with nothing selected; Delete is not (CD12, CD13)."""
     labels = ["Cut", "Copy", "Paste", "Delete", "Format text…", "Color"]
     labels = ["Show warning info…", *labels, "Math box attributes…"] if in_box else labels
     keys = {label: str(number) for number, label in enumerate(labels, 1)}
@@ -1084,6 +1105,7 @@ def notes_context(*, in_box: bool, selection: bool, variables: tuple[MenuItem, .
         "Copy": MenuItem("Copy", "copy", hint="Ctrl+C", enabled=selection),
         "Paste": MenuItem("Paste", "paste", hint="Ctrl+V"),
         "Delete": MenuItem("Delete", "delete", hint="Delete"),
+        "Math box attributes…": MenuItem("Math box attributes…", "notes", "attributes"),
     }
     items = [
         replace(built.get(label, MenuItem(label, enabled=False)), key=key)
@@ -1105,6 +1127,8 @@ def notes_context(*, in_box: bool, selection: bool, variables: tuple[MenuItem, .
                 items=variables or (MenuItem("(none)", "escape"),),
             ),
             MenuItem("Symbols…", "open_menu", "symbols", key="B"),
+            MenuItem("Math templates…", "open_menu", "templates", key="C"),
+            MenuItem("Shapes", key="D", enabled=False),
         ),
     )
 

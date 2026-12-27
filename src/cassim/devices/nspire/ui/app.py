@@ -60,8 +60,8 @@ from cassim.devices.nspire.pages.calculator import (
     Pending,
     calculator_of,
 )
-from cassim.devices.nspire.pages.notes import ARROW
-from cassim.devices.nspire.pages.program import ProgramPage
+from cassim.devices.nspire.pages.notes import Notes, Words
+from cassim.devices.nspire.pages.written import WrittenPage
 from cassim.devices.nspire.program_keys import computer_text, keypad_text, typed_text
 from cassim.devices.nspire.runner import Runner, Status
 from cassim.devices.nspire.ui import tutorials
@@ -169,7 +169,7 @@ def _sink_text(key: Binding) -> str:
 
 
 _SINK_KEYS = frozenset({"insert", "backspace", "enter", "delete_word_left", "delete_word_right"})
-# Keys a Notes page's text box takes itself while it has the focus: typing, moving, selecting
+# Keys the Program Editor's text box takes itself while it has the focus: typing, moving, selecting
 # and its own undo. Others (pages, menus, documents) are still the app's.
 _NOTE_KEYS = frozenset(
     {
@@ -180,7 +180,7 @@ _NOTE_KEYS = frozenset(
         "copy", "cut", "paste", "undo", "redo", "select_cells",
     }
 )  # fmt: skip
-_NOTE_REPORTS = frozenset({"notes_text", "notes_caret", "notes_focus"})
+_NOTE_REPORTS = frozenset({"box_text", "box_caret", "box_focus"})
 LIVE_PAUSE = 0.12  # seconds after a pan or pinch the page showed, before the plot is drawn again
 TOUCH_POLL = 0.03  # seconds between looks at whether a finger is down on the plot
 FLASH_SECONDS = 2.0  # how long a note such as "Saved" stays in the status line
@@ -726,15 +726,16 @@ class App:
         """`CASSIM: NOTES 1:2 'a '[2+3 ▶ 5]'b'`: the cursor (block and place) and each block of a
         Notes page, when they change. The end-to-end tests check typing with it."""
         notes = self.state.notes
-        if notes is None or isinstance(notes, ProgramPage):
+        if not isinstance(notes, Notes):
             return
-        shown = "".join(
-            f"[{block.text}{f' {ARROW} {block.result}' if block.result else ''}]"
-            if block.math
-            else repr(block.text)
-            for block in notes.blocks
-        )
-        line = f"{notes.current}:{notes.start} {shown}"
+        shown = ""
+        for block in notes.blocks:
+            if isinstance(block, Words):
+                shown += repr(block.text)
+                continue
+            answer = f" {block.attributes.symbol} {block.output}" if block.output else ""
+            shown += f"[{block.line}{answer}]"
+        line = f"{notes.current}:{notes.place.pos} {shown}"
         if line != self.notes_line:
             self.notes_line = line
             print(f"CASSIM: NOTES {line}", flush=True)
@@ -1129,14 +1130,19 @@ class App:
             return  # typed into the hidden box: on_sink turns it into keys
         notes = state.notes
         covered = state.covered  # a dialog or a menu over the page has the keys
-        if notes is not None and notes.focused and not covered and binding.action in _NOTE_KEYS:
-            if notes.takes(binding):
-                self.refresh()
-            return  # typed into the Notes page's text box, which keeps it itself
+        if notes is not None and notes.focused and not covered and self._box_takes(notes, binding):
+            return
         if self.busy:
             await self._key_while_busy(binding, e)
             return
         await self.run_binding(binding)
+
+    def _box_takes(self, notes: WrittenPage, binding: Binding) -> bool:
+        """Whether the page's text box has the key: a Notes page's hidden one reports what was
+        typed (`on_note_keys`), and the Program Editor's keeps it itself."""
+        if isinstance(notes, Notes):
+            return self.view.notes_view.takes(binding.action)
+        return binding.action in _NOTE_KEYS
 
     async def _key_while_busy(self, binding: Binding, e: ft.KeyboardEvent) -> None:
         """Ctrl+C stops a program, and one that reads keys has the others. Otherwise Esc cancels
@@ -1196,6 +1202,15 @@ class App:
             self.state.run(binding)
         self.refresh()
 
+    def on_note_keys(self, keys: list[Binding]) -> None:
+        """What was typed on a Notes page."""
+        for key in keys:
+            if self.busy:
+                self.keep(key)
+            else:
+                self.state.run(key)
+        self.refresh()
+
     def on_sink_submit(self, _: object = None) -> None:
         self.on_sink()
         if self.busy:
@@ -1222,6 +1237,11 @@ class App:
         self.refresh()
 
     def act(self, action: Action, arg: str = "") -> None:
+        if action == "box_focus" and self.state.notes is not None and self.state.covered:
+            # A press on the dialog over the page took the keyboard from its text box. Drawn again
+            # now, the dialog would have a new button under the finger, and the press would be lost
+            self.state.notes.focus(arg)
+            return
         # A Notes box's reports only record what the box already shows: dropping them while the
         # engine works would lose typing when an answer comes back and the boxes are redrawn.
         if self.busy and action not in _NOTE_REPORTS:
@@ -1410,6 +1430,7 @@ class App:
         )
         view.body_size = self.body_size
         view.on_stop = self.stop_program
+        view.notes_view.on_keys = self.on_note_keys
         view.touch_screen = self.shell.offers.touch
         return view
 

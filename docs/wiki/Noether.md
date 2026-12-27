@@ -224,14 +224,24 @@ These can be typed as plain characters, and become the symbol when you press Ent
 
 Type text anywhere on a Notes page, with the keyboard or the on-screen keypad. To work something out, insert a Math Box with Ctrl+M or **Menu ▸ Insert ▸ Math box**, type the maths, and:
 
-- press Enter to show the answer beside it, as in `2+3 ▶ 5`. A new empty Math Box opens after it;
+- press Enter to show the answer beside it, as in `2+3 ▶ 5`. If no text follows, a new empty Math Box opens on the line below;
 - press Ctrl+Enter for a decimal answer;
 - choose **Menu ▸ Actions ▸ Evaluate & replace** to put the answer in place of the maths, as text;
 - if you change the maths, the answer goes until you press Enter again, so an old answer is never left beside new maths;
-- put the cursor in the middle of some text first and the box goes in there, with the rest of the text after it;
+- put the cursor in the middle of some text first and the box goes in there, with the rest of the text after it. If some text is selected, it becomes the maths in the box;
 - press Backspace just after an answer to remove the answer and go back into the box;
 - press Esc in an empty Math Box to remove it. What you type next is text on the same line, after the answer; Enter there starts a new line.
 
+A Math Box sits in its line of text, and its maths is drawn as you would write it: fractions, powers and the templates all work in it. A dotted frame shows the box you are in. The arrow keys go into a box, through its answer and out the other side, and Shift with an arrow selects. You can copy an answer but not type in it.
+
 Right-click for a menu of what you can do there (Ctrl then menu on the on-screen keypad): one for text and one for a Math Box, with Paste, Delete, Actions and more, and Cut and Copy when something is selected.
+
+**Math box attributes…**, in a box's right-click menu or **Menu ▸ Math box options**, changes the box with the cursor:
+
+- **Input & output** shows both, or hides one of them. A hidden input is seen again while the cursor is in the box. **No calculation** leaves the maths as written, with no answer.
+- **Insert symbol** is the sign before the answer: `▶`, `=`, `≈` and others, or none.
+- **Display digits** and **Angle** are for this box alone. **Auto** follows the document's settings.
+
+Choosing a maths template while the cursor is in text opens a Math Box for it.
 
 Math Boxes use the Problem's variables, and are worked out again each time the page is shown, so they follow changes made on other pages.

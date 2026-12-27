@@ -103,6 +103,7 @@ class GraphCalcOp(TypedDict):
     line: str
     approximate: NotRequired[bool]  # ctrl+Enter in a Notes page's Math Box
     full: NotRequired[bool]  # every digit, for a scatter plot's list
+    settings: NotRequired[dict[str, str]]  # for this line alone: a Math Box's angle and digits
 
 
 type SheetAction = Literal[
@@ -449,14 +450,7 @@ def check_op(raw: object) -> Op:
     if name == "new_problem":
         return {"op": "new_problem"}
     if name == "settings":
-        values = raw.get("values")
-        if not isinstance(values, dict):
-            msg = "settings values must be a mapping"
-            raise EngineError(msg)
-        return {
-            "op": "settings",
-            "values": {_text(k, "a setting"): _text(v, k) for k, v in values.items()},
-        }
+        return _check_settings_op(raw.get("values"))
     if name == "store":
         numbers = raw.get("numbers")
         if not isinstance(numbers, dict) or not all(
@@ -484,6 +478,16 @@ def check_op(raw: object) -> Op:
     raise EngineError(msg)
 
 
+def _check_settings_op(values: object) -> SettingsOp:
+    if not isinstance(values, dict):
+        msg = "settings values must be a mapping"
+        raise EngineError(msg)
+    return {
+        "op": "settings",
+        "values": {_text(k, "a setting"): _text(v, k) for k, v in values.items()},
+    }
+
+
 def _check_graph_calc_op(raw: dict[str, object]) -> GraphCalcOp:
     index = raw.get("index")
     # -1: a line with no text object to answer by, Delete all's `DelVar f1,…` (review)
@@ -499,6 +503,8 @@ def _check_graph_calc_op(raw: dict[str, object]) -> GraphCalcOp:
         op["approximate"] = True
     if raw.get("full") is True:
         op["full"] = True
+    if raw.get("settings") is not None:
+        op["settings"] = _check_settings_op(raw["settings"])["values"]
     return op
 
 
@@ -674,22 +680,36 @@ def graph_compile_op(
 
 
 def graph_calc_op(
-    index: int, line: str, *, approximate: bool = False, full: bool = False
+    index: int,
+    line: str,
+    *,
+    approximate: bool = False,
+    full: bool = False,
+    settings: dict[str, str] | None = None,
 ) -> GraphCalcOp:
-    """`full`: the answer with every digit, not as Display digits shows it."""
+    """`full`: the answer with every digit, not as Display digits shows it. `settings` hold for
+    this line alone."""
     op: GraphCalcOp = {"op": "graph_calc", "index": index, "line": line}
     if approximate:
         op["approximate"] = True
     if full:
         op["full"] = True
+    if settings:
+        op["settings"] = settings
     return op
 
 
-def graph_calc(
-    session: Session, index: int, line: str, *, approximate: bool = False, full: bool = False
+def graph_calc(  # noqa: PLR0913 (each is a field of the op)
+    session: Session,
+    index: int,
+    line: str,
+    *,
+    approximate: bool = False,
+    full: bool = False,
+    settings: dict[str, str] | None = None,
 ) -> GraphCalcReply:
     """Text object `index`'s `line` worked out without changing Ans (R7-B10: `12` gives 12)."""
-    done = session.preview(line, approximate=approximate, based=not full)
+    done = session.preview(line, approximate=approximate, based=not full, changes=settings)
     if done.error is None:
         return {"index": index, "text": done.full if full else done.text}
     return {"index": index, "text": None, "error": done.error}
@@ -964,6 +984,7 @@ class EngineCore:
                         op["line"],
                         approximate=op.get("approximate", False),
                         full=op.get("full", False),
+                        settings=op.get("settings"),
                     )
                     if session.scope.revision != before:
                         calculated["stored"] = True

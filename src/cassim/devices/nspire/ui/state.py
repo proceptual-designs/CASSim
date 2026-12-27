@@ -39,6 +39,7 @@ from cassim.devices.nspire.menus import (
     entry_context,
     history_context,
     notes_actions,
+    notes_attributes,
     notes_context,
     todo,
 )
@@ -61,7 +62,7 @@ from cassim.devices.nspire.pages.graphs import (
     list_text,
     span_wizard,
 )
-from cassim.devices.nspire.pages.notes import Notes, notes_of
+from cassim.devices.nspire.pages.notes import Notes
 from cassim.devices.nspire.pages.program import (
     ProgramPage,
     as_define,
@@ -83,6 +84,7 @@ from cassim.devices.nspire.pages.spreadsheet import (
 from cassim.devices.nspire.pages.statistics import REGRESSIONS, Statistics, statistics_of
 from cassim.devices.nspire.pages.statistics_axis import key as statistics_axis_key
 from cassim.devices.nspire.pages.statistics_axis import perform as statistics_axis_tap
+from cassim.devices.nspire.pages.written import TextPage, WrittenPage, written_of
 from cassim.devices.nspire.screen import Screen, render
 from cassim.devices.nspire.ui.page_layout import FILL, PageLayout
 from cassim.doc.document import EMPTY, Document, Page
@@ -483,6 +485,7 @@ def _let_selection_go(graphs: Graphs, binding: Binding) -> None:
 
 # Shortcuts for another kind of page (ctrl+T a Graphs page's table, ctrl+M a Notes page's
 # Math Box) do nothing on a Calculator page: they crashed it before (Simon, 2026-12-18).
+_NOTES_ACTIONS = frozenset({"notes", "notes_place", "notes_extend", "notes_word", "context_menu"})
 _OTHER_PAGE_ACTIONS = frozenset({"graphs", "notes", "statistics"})
 
 
@@ -595,9 +598,9 @@ class AppState:
         return graphs_of(self.document.current)
 
     @property
-    def notes(self) -> Notes | None:
-        """The current page's Notes, if it is one."""
-        return notes_of(self.document.current)
+    def notes(self) -> WrittenPage | None:
+        """The current page, if it is a Notes or a Program Editor page."""
+        return written_of(self.document.current)
 
     def prepare(self) -> None:
         """Before drawing: the current sheet takes the engine's replies and asks for the cells
@@ -1024,46 +1027,65 @@ class AppState:
         elif notes is not None:
             self._notes_key(notes, binding)
 
-    def _notes_key(self, notes: Notes, binding: Binding) -> None:
-        """A Notes page: its text box's reports, and the on-screen keypad's keys."""
+    def _notes_key(self, notes: WrittenPage, binding: Binding) -> None:
+        """A Notes or Program Editor page: what its text box reports, clicks, and keys."""
         action = binding.action
-        if action == "notes_text":
-            notes.typed(binding.arg)
-        elif action == "notes_caret":
-            notes.caret(binding.arg)
-        elif action == "notes_focus":
+        if action == "box_focus":
             notes.focus(binding.arg)
-        elif action == "notes":
-            self._notes_action(notes, binding.arg)
-        elif action == "context_menu":
-            if program_of(self.document.current) is None:  # the device's is not recorded
-                notes.point(binding.arg)
-                self._open_menu("notes_context")
+        elif isinstance(notes, TextPage) and action in ("box_text", "box_caret"):
+            (notes.typed if action == "box_text" else notes.caret)(binding.arg)
+        elif isinstance(notes, Notes) and action in _NOTES_ACTIONS:
+            self._notes_action(notes, binding)
         elif action in ("copy", "cut"):
             self._notes_copy(notes, cut=action == "cut")
         elif action == "paste":
             text = binding.arg or self.document.clipboard.text
             if text:  # nothing to paste leaves the selection as it is
-                notes.perform(Binding("insert", text))
+                self._notes_paste(notes, text)
         elif action in ("undo", "redo"):
-            self._page_undo(action)
+            if not notes.perform(binding):
+                self._page_undo(action)
         else:
             notes.perform(binding)
 
-    def _notes_copy(self, notes: Notes, *, cut: bool) -> None:
+    def _notes_paste(self, notes: WrittenPage, text: str) -> None:
+        clipboard = self.document.clipboard
+        if notes.in_box and text == clipboard.text and clipboard.nodes:
+            notes.perform(Binding("paste"))  # maths keeps its fractions
+        else:
+            notes.perform(Binding("insert", text))
+
+    def _notes_copy(self, notes: WrittenPage, *, cut: bool) -> None:
         text = notes.selection()
         if not text:
             return
-        self.document.clipboard.nodes = list(text)
+        self.document.clipboard.nodes = (
+            notes.selected_nodes() if isinstance(notes, Notes) else list(text)
+        )
         if self.clipboard_out is not None:
             self.clipboard_out(text)
         if cut:
             notes.perform(Binding("delete"))
 
-    def _notes_action(self, notes: Notes, argument: str) -> None:
-        """The Notes menu's actions: `math_box`, `evaluate`, `approximate`, `replace`."""
-        if argument == "math_box":
+    def _notes_action(self, notes: Notes, binding: Binding) -> None:
+        """Clicks on a Notes page, and its menu's actions: `math_box`, `evaluate`,
+        `approximate`, `replace`."""
+        action, argument = binding.action, binding.arg
+        if action in ("notes_place", "notes_extend"):
+            extend = action == "notes_extend" or self.pending == "shift"
+            self.clear_pending()
+            notes.click(argument, extend=extend)
+        elif action == "notes_word":
+            notes.select_word(argument)
+        elif action == "context_menu":
+            notes.point(argument)
+            self._open_menu("notes_context")
+        elif argument == "math_box":
             notes.insert_math_box()
+        elif argument == "attributes" and notes.box is not None:
+            self._show_wizard(notes_attributes(notes.box.attributes, _DIGITS))
+        elif argument.startswith("attributes:"):
+            notes.set_attributes(json.loads(argument.removeprefix("attributes:")))
         elif argument in ("evaluate", "approximate", "replace"):
             notes.evaluate(approximate=argument == "approximate", replace=argument == "replace")
 
@@ -1636,7 +1658,7 @@ class AppState:
             return None
         variables = self._variables_menu()
         return notes_context(
-            in_box=notes.block.math,
+            in_box=notes.in_box,
             selection=bool(notes.selection()),
             variables=variables.items if variables is not None else (),
         )
@@ -1656,7 +1678,7 @@ class AppState:
         return MenuItem(
             "Menu",
             items=(
-                notes_actions("1", in_box=notes.block.math),
+                notes_actions("1", in_box=notes.in_box),
                 MenuItem(
                     "Templates",
                     key="2",
@@ -1688,7 +1710,12 @@ class AppState:
                         grey("Text color", "4"),
                     ),
                 ),
-                grey("Math box options", "5"),
+                MenuItem(
+                    "Math box options",
+                    key="5",
+                    enabled=notes.in_box,
+                    items=(MenuItem("Math box attributes…", "notes", "attributes", key="1"),),
+                ),
                 grey("Calculations", "6"),
             ),
         )
