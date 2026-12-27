@@ -68,6 +68,7 @@ class FinancialView:
 
     def __init__(self, host: ClassPadApp) -> None:
         self.host = host
+        self.calculator = host.calculator  # Main's, or in a strip the page's
         self.book = model.Book()
         self.tab = CALCULATION
         self.focus = ""  # the box the cursor is in
@@ -450,7 +451,7 @@ class FinancialView:
 
     def solve(self, name: str) -> None:
         """A box's button (or Solve): its value worked out from the others."""
-        if self.host.calculator.busy:
+        if self.calculator.busy:
             return
         self.host.page.run_task(self.work_out, name)
 
@@ -511,7 +512,7 @@ class FinancialView:
         value = typed_number(text)
         if value is not None:
             return float(value)
-        result = await self.host.calculator.evaluate(f"approx({text})", keep_ans=True)
+        result = await self.calculator.evaluate(f"approx({text})", keep_ans=True)
         found = None if result.error else typed_number(result.full or result.text)
         if found is None:
             raise model.FinanceError(model.ERROR)
@@ -519,7 +520,7 @@ class FinancialView:
 
     async def _flows(self, text: str) -> list[float]:
         """Cash: a list typed (`{-1000,500,600}`) or a list's name (`list1`)."""
-        result = await self.host.calculator.evaluate(f"approx({text})", keep_ans=True)
+        result = await self.calculator.evaluate(f"approx({text})", keep_ans=True)
         shown = (result.full or result.text or "").strip()
         if result.error or not (shown.startswith("{") and shown.endswith("}")):
             raise model.FinanceError(model.ERROR)

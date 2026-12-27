@@ -28,6 +28,7 @@ class BoxView:
 
     def __init__(self, host: ClassPadApp, bar: MenuBar) -> None:
         self.host = host
+        self.calculator = host.calculator  # Main's, or in a strip the page's
         self.bar = bar
         self.focus = ""  # the box the cursor is in
         self.clip = ""  # what Edit ▸ Cut or Copy took last
@@ -154,7 +155,7 @@ class BoxView:
         text = text.strip()
         value = stats.number(text) if text else None
         if value is None and text:
-            result = await self.host.calculator.evaluate(f"approx({text})", keep_ans=True)
+            result = await self.calculator.evaluate(f"approx({text})", keep_ans=True)
             value = None if result.error else stats.number(result.full or result.text)
         with contextlib.suppress(OverflowError):
             if value is not None and math.isfinite(value):

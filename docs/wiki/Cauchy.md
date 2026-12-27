@@ -181,13 +181,13 @@ Not built yet: the File menu's Open and Save (the lines are kept in the document
 
 Open it from **Menu ▸ eActivity**. It is a page that mixes text, calculations and other applications: a worksheet that works.
 
-- **A calculation row** is worked out by **EXE**, and so is every calculation below it. `ans` is the result of the calculation above, so changing one line carries down the page.
+- **A calculation row** is worked out by **EXE**, and so are the calculations below it, down to the next text row. `ans` is the result of the calculation above, so changing one line carries down. A mistake opens a box that says what it is, and the row has no answer.
 - **A text row** is for words. **B** makes it bold. The first toolbar button (**1+2** or **Abc**) changes the row the cursor is in from one kind to the other.
 - **Insert** adds a row, or a strip from **Strip(1)** or **Strip(2)**: Graph, Graph Editor, Spreadsheet or Notes, and Conics Editor, DiffEqGraph Editor, Financial, NumSolve, Sequence Editor or Verify. Type a title in its box, and tap its button to open it. **✕** or **Esc** goes back to the page.
 - Each strip keeps its own work, and does not change the application itself.
 - **A Graph or Graph Editor strip** opens Graph & Table with the strip's own graphs, window and table. Your own come back when you close it with **✕** (at the end of the menu bar; in Computer view, the last toolbar button) or go to another application. The two differ only in where they open: on the graph, or on the lines.
-- **↻** (**File ▸ Reload**) works out every row again. **Edit ▸ Delete** takes away the row the cursor is in, and **File ▸ New** clears the page after asking.
-- The page is part of the document: **Doc ▸ Save** keeps it, and **Doc ▸ Export** makes a file to give to a class. Variables are shared with Main.
+- **↻** (**File ▸ Reload**) works out every row again. **Edit ▸ Delete Line** takes away the row or strip the cursor is in, at once, and **File ▸ New** clears the page after asking.
+- The page is part of the document: **Doc ▸ Save** keeps it, and **Doc ▸ Export** makes a file to give to a class. The page has its own variables, as on the ClassPad: what you store in it is not in Main, and Main's are not in it. Its strips share the page's, and `y1` in a row is the line of the Graph strip you opened last. **Edit ▸ Clear All Variables** clears the page's.
 
 Not built yet: the other strips (Stat Graph, Stat Editor, Main, Conics Graph, DiffEqGraph and Probability among them), Geometry Link, strip help, and the File menu's Open and Save.
 

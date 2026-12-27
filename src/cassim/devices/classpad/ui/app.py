@@ -298,7 +298,7 @@ class ClassPadApp:
         self.page = shell.page
         self.appearance: Appearance = getattr(shell, "appearance", None) or Appearance()
         engine = shell.engine() if hasattr(shell, "engine") else None
-        self.calculator = Calculator(engine or LocalEngine(CLASSPAD))
+        self.main_calculator = Calculator(engine or LocalEngine(CLASSPAD))
         self.area = MainArea()
         self.editing: int | None = None  # the history entry the entry line is changing
         self.chosen: history_model.Chosen | None = None  # the selected entry or result (CT10)
@@ -1627,18 +1627,38 @@ class ClassPadApp:
         await self.store_variable(name, stats.list_text(texts))
         self.refresh()
 
-    async def store_variable(self, name: str, text: str) -> None:
+    @property
+    def calculator(self) -> Calculator:
+        """Main's, and the other applications'; an eActivity's own while its Graph strip has the
+        Graph & Table screen."""
+        return self.main_calculator if self._strip_row() is None else self.eact.calculator
+
+    @property
+    def shown_calculator(self) -> Calculator:
+        """The one that works for what is on the screen: eActivity has variables of its own
+        (check 7, BI1)."""
+        return self.eact.calculator if self.app_name == EACT_APP else self.calculator
+
+    def _strip_row(self) -> object | None:
+        strip = getattr(self, "graph_strip", None)  # none yet while the app is being made
+        return None if strip is None else strip.row
+
+    async def store_variable(
+        self, name: str, text: str, calculator: Calculator | None = None
+    ) -> None:
         """`text` stored by an application (Table to List, the Spreadsheet's Export), not by an
-        entry in Main: the document keeps the variable, as no entry makes it again."""
-        result = await self.calculator.evaluate(f"{text}⇒{name}", keep_ans=True)
+        entry in Main: the document keeps the variable, as no entry makes it again. One that
+        an eActivity's strip stores is its page's."""
+        calculator = calculator or self.calculator
+        result = await calculator.evaluate(f"{text}⇒{name}", keep_ans=True)
         if result.error:
             self.shell.notice(gsolve.ERROR_TITLE, result.error)
-        else:
+        elif calculator is self.main_calculator:
             self.stored.add(name)
 
     def _stored_values(self) -> dict[str, str]:
         """The variables no entry in Main made, as they are now; a deleted one is left out."""
-        rows = {row.name: row for row in self.calculator.session.variables()}
+        rows = {row.name: row for row in self.main_calculator.session.variables()}
         found: dict[str, str] = {}
         for name in sorted(self.stored):
             row = rows.get(variable_key(self.calculator.settings, name))
@@ -5354,12 +5374,6 @@ class ClassPadApp:
         """A result as Main's history draws it, for another application's rows (eActivity)."""
         return self._result(pair)
 
-    def last_answer(self) -> str | None:
-        """What `ans` stands for in Main: its last result, None with none."""
-        pairs = reversed(self.area.pairs)
-        last = next((p.full for p in pairs if p.error is None and p.full), None)
-        return f"({last})" if last else None
-
     def _result(self, pair: Pair) -> ft.Control:
         theme = self.theme
         size = self.plan.px(14) if self.device else self.cs(15)
@@ -5535,7 +5549,7 @@ class ClassPadApp:
         """The Form's lines, with the functions the user has defined in User and All."""
         names = [
             row.name
-            for row in self.calculator.session.variables()
+            for row in self.shown_calculator.session.variables()
             if row.is_function and not re.fullmatch(r"y[0-9]+", row.name)  # not the graphs
         ]
         return catalog_list.listed(self.catalog_form, catalog_list.user_entries(names))
@@ -6128,7 +6142,7 @@ class ClassPadApp:
             return key
         if letter in CLASSPAD.syntax.product_letters:
             return key  # the parser multiplies these from any keyboard
-        rows = self.calculator.session.variables()
+        rows = self.shown_calculator.session.variables()
         if any(row.name == letter and row.is_function for row in rows):
             return key
         return dataclasses.replace(key, text="*" + key.text)
@@ -6502,7 +6516,11 @@ class ClassPadApp:
 
     async def _clear_variables(self) -> None:
         if not self.busy:
-            await self.calculator.clear_variables()
+            calculator = self.shown_calculator
+            page = calculator is not self.main_calculator
+            await calculator.clear_variables(lines=page)
+            if page:
+                self.eact.page.graph = None
 
     def confirm(self, title: str, message: str, then: Callable[[], object]) -> ft.AlertDialog:
         """A question with Cancel and OK, as Clear All and Clear All Variables ask."""
@@ -6628,7 +6646,7 @@ class ClassPadApp:
         """New settings, for the entries that follow. A new angle unit draws the graphs again
         in it, as `sin(x)` is another curve, and a default tθ range is still one turn."""
         turned = settings.angle is not self.calculator.settings.angle
-        self.calculator.settings = settings
+        self.main_calculator.use(settings)
         if turned:
             self.graph.theta = theta_in(self.graph.theta, settings.angle)
             self.page.run_task(self._define_again)
@@ -7086,7 +7104,8 @@ class ClassPadApp:
         self._set_graphs(kept)
         self.lower, self.linked, self.table_active, self.table_kept = "graph", False, False, None
         self.graph_kind = Y_TYPE
-        self.stored |= {slider.name for slider in self.sliders}
+        if self.graph_strip.row is None:  # a strip's letters are its page's
+            self.stored |= {slider.name for slider in self.sliders}
         self._store_sliders()
         await self._define_graphs()
 

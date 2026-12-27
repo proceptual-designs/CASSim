@@ -83,6 +83,7 @@ class SequenceView:
 
     def __init__(self, host: ClassPadApp) -> None:
         self.host = host
+        self.calculator = host.calculator  # Main's, or in a strip the page's
         self.editor = model.SequenceEditor()
         self.graph = model.SequenceGraph()
         self.graph_on = False  # the graph in place of the editor
@@ -357,7 +358,7 @@ class SequenceView:
         self.host.page.run_task(_focus, self._focused_box(), select)
 
     def exe(self) -> None:
-        if self.host.calculator.busy:
+        if self.calculator.busy:
             return
         at, part = self.focus
         text = (self._focused_box().value or "").strip()
@@ -394,7 +395,7 @@ class SequenceView:
         if not text:
             line.formula, line.compiled, line.error = "", None, None
             return True
-        source, error = await self.host.calculator.define_graph(
+        source, error = await self.calculator.define_graph(
             name, model.engine_formula(text), "n", model.PARAMETERS
         )
         if source is None:
@@ -414,7 +415,7 @@ class SequenceView:
     async def _worked_out_shown(self, text: str) -> tuple[float | None, str]:
         """A first term the engine works out: its value, and its decimal as the device shows
         it (`1.414213562`)."""
-        result = await self.host.calculator.evaluate(f"approx({text})", keep_ans=True)
+        result = await self.calculator.evaluate(f"approx({text})", keep_ans=True)
         value = None if result.error else _float(result.full or result.text)
         return value, result.text
 

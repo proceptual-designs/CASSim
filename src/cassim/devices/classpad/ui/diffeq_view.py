@@ -341,7 +341,7 @@ class DiffEqView(BoxView):
     async def _draw_wanted(self) -> None:
         try:
             while self.redraw:
-                while self.host.calculator.busy:
+                while self.calculator.busy:
                     await asyncio.sleep(_WAIT)
                 self.redraw = False
                 await self.make_graph()
@@ -394,7 +394,7 @@ class DiffEqView(BoxView):
         return slopes
 
     async def _compiled(self, text: str, variable: str, others: str) -> Compiled:
-        source, error = await self.host.calculator.define_graph("seq98", text, variable, others)
+        source, error = await self.calculator.define_graph("seq98", text, variable, others)
         if source is None:
             raise ValueError(error or INVALID)
         return compile_many_source(source, 1 + len(others.split(",")))
