@@ -1,4 +1,4 @@
-"""FR-GRAPH-001, FR-GRAPH-002, FR-GRAPH-007: a sequence as a web plot, and its points connected
+"""FR-GRAPH-001, FR-GRAPH-002: a sequence as a web plot, and its points connected
 (its Attributes on a Noether Graphs page; emulator run 14, R14-CA5)."""
 
 import json
