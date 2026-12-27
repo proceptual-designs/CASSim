@@ -44,6 +44,7 @@ class NotesView:
         )
         self.control = ft.Container(self.pointer, expand=True)
         self.unseen: dict[int, ft.Text] = {}  # the text that gives a box its width
+        self.answers: dict[int, ft.Text] = {}  # by Math Box, to hide once the box is changed
         self.boxes: list[ft.TextField] = []
         self.lines = ProgramLines()  # a program's text in colour, over its box
         self.over = ft.Column([], spacing=0)
@@ -185,7 +186,8 @@ class NotesView:
         parts = [self._fitted(index, block)]
         if block.result:
             answer = f"{ARROW} {block.result}"
-            parts.append(ft.Text(answer, size=size, color=self.theme.graph_green))
+            self.answers[index] = ft.Text(answer, size=size, color=self.theme.graph_green)
+            parts.append(self.answers[index])
         shown: list[ft.Control] = [self._pointed(index, part) for part in parts]
         if notes.beside(index + 1):
             beside = self._fitted(index + 1, notes.blocks[index + 1])
@@ -238,9 +240,11 @@ class NotesView:
             and scale == self._scale
             and keys == self._keys
         ):
+            for index, answer in self.answers.items():
+                answer.visible = bool(notes.blocks[index].result)
             return
         self.boxes = [self._box(index, block) for index, block in enumerate(notes.blocks)]
-        self.unseen = {}
+        self.unseen, self.answers = {}, {}
         self.pointer.mouse_cursor = None if self._program else ft.MouseCursor.CONTEXT_MENU
         if not self._program:
             self.column.controls = [

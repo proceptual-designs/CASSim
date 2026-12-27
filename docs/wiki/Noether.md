@@ -227,6 +227,9 @@ Type text anywhere on a Notes page, with the keyboard or the on-screen keypad. T
 - press Enter to show the answer beside it, as in `2+3 ▶ 5`. A new empty Math Box opens after it;
 - press Ctrl+Enter for a decimal answer;
 - choose **Menu ▸ Actions ▸ Evaluate & replace** to put the answer in place of the maths, as text;
+- if you change the maths, the answer goes until you press Enter again, so an old answer is never left beside new maths;
+- put the cursor in the middle of some text first and the box goes in there, with the rest of the text after it;
+- press Backspace just after an answer to remove the answer and go back into the box;
 - press Esc in an empty Math Box to remove it. What you type next is text on the same line, after the answer; Enter there starts a new line.
 
 Right-click for a menu of what you can do there (Ctrl then menu on the on-screen keypad): one for text and one for a Math Box, with Paste, Delete, Actions and more, and Cut and Copy when something is selected.
