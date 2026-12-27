@@ -60,6 +60,8 @@ from cassim.devices.nspire.pages.calculator import (
     Pending,
     calculator_of,
 )
+from cassim.devices.nspire.pages.notes import ARROW
+from cassim.devices.nspire.pages.program import ProgramPage
 from cassim.devices.nspire.program_keys import computer_text, keypad_text, typed_text
 from cassim.devices.nspire.runner import Runner, Status
 from cassim.devices.nspire.ui import tutorials
@@ -274,7 +276,7 @@ class App:
         # Chromebook or phone with no tools (decision 0035 stage 4)
         self.keytime = "keytime" in (page.url or "")
         # the debug SHEET and TRACE lines last printed
-        self.sheet_line = self.sheet_selection_line = self.trace_line = ""
+        self.sheet_line = self.sheet_selection_line = self.trace_line = self.notes_line = ""
         self.plan: HandheldPlan | None = None  # the last Handheld arrangement
         self.shape: tuple[object, ...] | None = None  # what the layout is built from
         self.holder: ft.Container | None = None  # the splitter's box in a portrait layout
@@ -627,6 +629,7 @@ class App:
                     flush=True,
                 )
             self.print_sheet()
+            self.print_notes()
             self.print_trace()
         self.kick()
         self.drain_typeahead()
@@ -718,6 +721,23 @@ class App:
         if selection != self.sheet_selection_line:
             self.sheet_selection_line = selection
             print(f"CASSIM: SHEET SELECTION {selection or 'NONE'}", flush=True)
+
+    def print_notes(self) -> None:
+        """`CASSIM: NOTES 1:2 'a '[2+3 ▶ 5]'b'`: the cursor (block and place) and each block of a
+        Notes page, when they change. The end-to-end tests check typing with it."""
+        notes = self.state.notes
+        if notes is None or isinstance(notes, ProgramPage):
+            return
+        shown = "".join(
+            f"[{block.text}{f' {ARROW} {block.result}' if block.result else ''}]"
+            if block.math
+            else repr(block.text)
+            for block in notes.blocks
+        )
+        line = f"{notes.current}:{notes.start} {shown}"
+        if line != self.notes_line:
+            self.notes_line = line
+            print(f"CASSIM: NOTES {line}", flush=True)
 
     # ---- the engine -------------------------------------------------------------------------
 

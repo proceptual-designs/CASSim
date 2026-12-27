@@ -22,6 +22,15 @@ from cassim.device.keys import Action
 from cassim.devices.nspire.pages.notes import ARROW, Block, Notes
 from cassim.devices.nspire.pages.program import ProgramPage
 
+OUTLINE_GAP = 4  # px Flutter keeps clear inside each end of an outlined box, over its padding
+
+
+def _even(box: ft.TextField) -> ft.Container:
+    """`box` with its text at the same height everywhere: a computer's browser draws a box
+    tighter than a phone's does, with its text 4 px up."""
+    even = ft.Theme(visual_density=ft.VisualDensity.STANDARD)
+    return ft.Container(box, theme=even, dark_theme=even)
+
 
 class NotesView:
     def __init__(
@@ -44,7 +53,7 @@ class NotesView:
         )
         self.control = ft.Container(self.pointer, expand=True)
         self.unseen: dict[int, ft.Text] = {}  # the text that gives a box its width
-        self.answers: dict[int, ft.Text] = {}  # by Math Box, to hide once the box is changed
+        self.answers: dict[int, ft.Text] = {}  # by Math Box, kept up to date by `_answer`
         self.boxes: list[ft.TextField] = []
         self.lines = ProgramLines()  # a program's text in colour, over its box
         self.over = ft.Column([], spacing=0)
@@ -76,10 +85,7 @@ class NotesView:
         over.padding = ft.Padding.only(right=12, top=6)
         seen = ft.Semantics(content=ft.Stack([over]), exclude_semantics=True)
         cover = ft.Container(seen, left=0, right=0, top=0, bottom=0, ignore_interactions=True)
-        # A computer's browser draws a box tighter than a phone's does, 4 px up from its colours
-        even = ft.Theme(visual_density=ft.VisualDensity.STANDARD)
-        typed = ft.Container(box, theme=even, dark_theme=even)
-        both = ft.Stack([typed, cover], fit=ft.StackFit.PASS_THROUGH)  # as wide as the page
+        both = ft.Stack([_even(box), cover], fit=ft.StackFit.PASS_THROUGH)  # as wide as the page
         return ft.Row([ft.Container(both, expand=True)])
 
     def _recolour(self, text: str) -> None:
@@ -133,14 +139,17 @@ class NotesView:
     def _focused(self, index: int) -> None:
         """The box tapped has the cursor. With the device's keys it does not type itself, so the
         page keeps every key (Enter's new line too)."""
+        if self._cursor is not None and self._cursor[0] != index:
+            self._cursor = None  # the user has gone elsewhere
         self.on_action("notes_focus", str(index))
         if self.device_keys():
             self.on_action("notes_focus", "-1")
 
     def _selected(self, index: int, event: ft.TextSelectionChangeEvent) -> None:
         start, end = event.selection.start, event.selection.end
-        wanted, self._cursor = self._cursor, None
+        wanted = self._cursor
         if wanted is not None and wanted[0] == index and index < len(self.boxes):
+            self._cursor = None
             box = self.boxes[index]
             if start == end == len(box.value or ""):
                 box.selection = ft.TextSelection(base_offset=wanted[1], extent_offset=wanted[2])
@@ -158,16 +167,24 @@ class NotesView:
         box.hint_style = replace(style, color=self.theme.menu_disabled)
         box.content_padding = pad
         box.border = ft.InputBorder.OUTLINE if block.math else ft.InputBorder.NONE
-        box.left = box.right = box.top = box.bottom = 0
         unseen = ft.Text(style=style, no_wrap=block.math)
         self.unseen[index] = unseen
         self._fit(index, block.text)
-        room = ft.Padding.only(left=4 * scale, right=8 * scale, top=4 * scale, bottom=4 * scale)
+        gap = 2 * OUTLINE_GAP if block.math else 0
+        room = ft.Padding.only(
+            left=4 * scale, right=8 * scale + gap, top=4 * scale, bottom=4 * scale
+        )
         least = 0 if block.math else 160 * scale  # somewhere to tap
         size = ft.Container(unseen, padding=room, opacity=0)
         hidden = ft.Semantics(content=size, exclude_semantics=True)
         rest = [ft.Container(width=least)] if least else []
-        return ft.Stack([*rest, hidden, box])
+        over = _even(box)
+        over.left = over.right = over.top = over.bottom = 0
+        return ft.Stack([*rest, hidden, over])
+
+    def _answer(self, index: int, block: Block) -> None:
+        answer = self.answers[index]
+        answer.value, answer.visible = f"{ARROW} {block.result}", bool(block.result)
 
     def _fit(self, index: int, text: str) -> None:
         box, math = self.boxes[index], not self.boxes[index].multiline
@@ -184,10 +201,9 @@ class NotesView:
             return self._pointed(index, ft.Row([ft.Container(self.boxes[index], expand=True)]))
         size = 14 * self.scale()
         parts = [self._fitted(index, block)]
-        if block.result:
-            answer = f"{ARROW} {block.result}"
-            self.answers[index] = ft.Text(answer, size=size, color=self.theme.graph_green)
-            parts.append(self.answers[index])
+        self.answers[index] = ft.Text(size=size, color=self.theme.graph_green)
+        self._answer(index, block)
+        parts.append(self.answers[index])
         shown: list[ft.Control] = [self._pointed(index, part) for part in parts]
         if notes.beside(index + 1):
             beside = self._fitted(index + 1, notes.blocks[index + 1])
@@ -240,8 +256,8 @@ class NotesView:
             and scale == self._scale
             and keys == self._keys
         ):
-            for index, answer in self.answers.items():
-                answer.visible = bool(notes.blocks[index].result)
+            for index in self.answers:
+                self._answer(index, notes.blocks[index])
             return
         self.boxes = [self._box(index, block) for index, block in enumerate(notes.blocks)]
         self.unseen, self.answers = {}, {}

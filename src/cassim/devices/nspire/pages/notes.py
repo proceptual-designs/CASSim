@@ -47,6 +47,7 @@ class Block:
     result: str = ""  # a Math Box's answer, or its error
     id: int = 0  # stable while the page is open: an engine reply finds its box by it
     replacing: bool = False  # Evaluate & Replace is waiting for the engine's answer
+    seen: tuple[int, int] | None = None  # the cursor its box reported without the keyboard
     entered: str | None = None  # a Math Box's text when Enter was last pressed in it
 
     def dump(self) -> dict[str, Any]:
@@ -149,20 +150,33 @@ class Notes:
         self.pushed = True
 
     def caret(self, argument: str) -> None:
-        """`index:start,end`: block `index`'s cursor or selection."""
+        """`index:start,end`: block `index`'s cursor or selection. Every box reports one when it
+        is drawn, so only the block with the cursor moves it. A click elsewhere may say where
+        before it says that its box has the keyboard: that is kept for `focus`."""
         index, _, span = argument.partition(":")
         start, _, end = span.partition(",")
         try:
-            self.current = int(index)
-            self.start, self.end = sorted((int(start), int(end or start)))
+            at = int(index)
+            low, high = sorted((int(start), int(end or start)))
         except ValueError:
             return
-        self._clamp()
+        if at == self.current:
+            self.start, self.end = low, high
+            self._clamp()
+        elif 0 <= at < len(self.blocks):
+            self.blocks[at].seen = low, high
 
     def focus(self, argument: str) -> None:
         """`index` when block `index`'s box takes the keyboard, `-1` when it lets it go."""
-        if argument.lstrip("-").isdigit() and int(argument) >= 0:
-            self.current, self.focused = int(argument), True
+        if argument.isdigit() and int(argument) < len(self.blocks):
+            index = int(argument)
+            seen = self.blocks[index].seen
+            if index != self.current:
+                end = len(self.blocks[index].text)
+                self.start, self.end = seen or (end, end)
+            self.blocks[index].seen = None
+            self.current, self.focused = index, True
+            self._clamp()
         else:
             self.focused = False
 
@@ -286,10 +300,12 @@ class Notes:
         return True
 
     def _placed(self, block: Block, result: str) -> None:
+        """An answer beside its box, which the view shows without drawing the boxes again: it may
+        come while the user types in the next one, and a box drawn again loses what is typed."""
         block.result = result
         if block.replacing:  # Evaluate & Replace: the answer, as text, in the box's place
             block.math, block.text, block.result, block.replacing = False, result, "", False
-        self.pushed = True
+            self.pushed = True
 
     def _work_out(self, block: Block, *, approximate: bool = False) -> None:
         from cassim.device.engine import RemoteSession, graph_calc_op  # noqa: PLC0415

@@ -392,10 +392,28 @@ def test_enter_in_a_box_with_text_after_it_goes_on_to_the_text() -> None:
     _worked_out(state)
     state.run_action("escape")
     state.run_action("insert", "so far")
+    state.run_action("notes_focus", "1")
     state.run_action("notes_caret", "1:3,3")
     state.run_action("notes", "evaluate")
     assert [block.math for block in notes.blocks] == [False, True, False]
     assert (notes.current, notes.start) == (2, 0)
+
+
+def test_only_the_box_with_the_keyboard_moves_the_cursor() -> None:
+    """Every box reports a cursor when it is drawn; a click may report its place before it
+    reports the keyboard (found in the browser, 2026-12-27)."""
+    notes = Notes(None, [Block("before "), Block(math=True), Block("after")], current=1)
+    notes.caret("2:5,5")
+    notes.caret("0:7,7")
+    assert (notes.current, notes.start) == (1, 0)
+    notes.caret("2:1,3")
+    notes.focus("2")
+    assert (notes.current, notes.start, notes.end) == (2, 1, 3)
+    notes.caret("2:2,2")
+    assert (notes.start, notes.end) == (2, 2)
+    notes.focus("9")  # a box that has gone
+    notes.caret("9:1,1")
+    assert notes.current == 2
 
 
 @pytest.mark.parametrize(
@@ -450,6 +468,26 @@ def test_an_answer_to_what_a_box_was_is_left_out() -> None:
     notes.take_replies()
     assert notes.blocks[0].result == ""
     assert not session.graph_calc_inbox
+
+
+def test_an_answer_that_comes_while_typing_leaves_the_boxes_alone() -> None:
+    """In the browser the answer comes later, and a box drawn again loses what is typed in it
+    meanwhile (found in Handheld view, 2026-12-27)."""
+    state, _ = _notes_page()
+    session = RemoteSession(1)
+    notes = Notes(session, [Block("2+3", math=True)])
+    view = CalculatorView(state).notes_view
+    notes.evaluate()
+    view.refresh(notes)
+    boxes = view.boxes
+    assert not view.answers[0].visible
+    notes.typed("1:12")
+    session.graph_calc_inbox.append({"index": REPLY_BASE + notes.blocks[0].id, "text": "5"})
+    notes.take_replies()
+    view.refresh(notes)
+    assert view.boxes is boxes
+    assert (view.answers[0].value, view.answers[0].visible) == (f"{ARROW} 5", True)
+    assert notes.blocks[1].text == "12"
 
 
 def test_backspace_by_a_math_box() -> None:
