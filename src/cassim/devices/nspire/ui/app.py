@@ -34,6 +34,7 @@ from cassim.app.fit import Fitted, fits, reported
 from cassim.app.keyboard import (
     ARROW_KEYS,
     REPEAT_DELAY,
+    in_case,
     key_name,
     repeat_interval,
 )
@@ -1113,8 +1114,17 @@ class App:
         if self.arrow_event is e:
             self.page.run_task(self.repeat_arrow, e)
 
+    def _caps_key(self, binding: Binding) -> bool:
+        """Whether this was the Caps Lock key and the page has said which way it went, so the
+        app is not to turn the lock over itself: only CAPS in the title bar changes."""
+        if binding.action != "caps" or self.shell.caps_lock is None:
+            return False
+        self.refresh()
+        return True
+
     async def _handle_key(self, e: ft.KeyboardEvent) -> None:
         state = self.state
+        state.caps_heard(self.shell.caps_lock)
         if self.typing_dialog is not None and self.typing_dialog.open:
             return  # keys typed into a dialog's boxes are not calculator keys
         form = state.screen_form
@@ -1122,7 +1132,7 @@ class App:
             return  # the on-screen dialog's box is a text field for now: it has the keys
         self.shift = e.shift
         binding = state.binding_for(e.key, shift=e.shift, ctrl=e.ctrl, alt=e.alt, meta=e.meta)
-        if binding is None:
+        if binding is None or self._caps_key(binding):
             return
         if binding.action == "escape":
             state.clear_pending()
@@ -1148,6 +1158,7 @@ class App:
         """Ctrl+C stops a program, and one that reads keys has the others. Otherwise Esc cancels
         the run and what was typed after it, and other keys wait."""
         name = key_name(e.key, shift=e.shift, ctrl=e.ctrl, alt=e.alt, meta=e.meta)
+        name = in_case(name, caps=self.state.caps)
         text = computer_text(name or "")
         live = self.live is not None
         escape = binding.action == "escape"

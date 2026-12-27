@@ -56,10 +56,17 @@ instead of replacing the pending modifier). With the lock on, a typed letter swa
 still gives a small letter as on a PC. The title bar shows `CAPS`. Checked in the browser (key press
 on, `aNS`, key press off, `b`) and by `tests/devices/nspire/test_state.py` and the `methods-caps-lock` flow.
 
-Limits: the lock is tracked from its own key presses, so it is wrong if it was already on when the
-page loaded, or was toggled while the window was not focused. The page could read the real state
-(`getModifierState("CapsLock")` on any key event) and send it over the BroadcastChannel; that fits
-with the typed-character work below. On a Mac the browser sends the Caps Lock key down only when it
-turns on and key up only when it turns off; the Flet event is a key down, so turning it off may be
-missed there (not tested).
+Since 2026-12-27 the page says whether the lock is on: it reads `getModifierState("CapsLock")` on
+every key and press, before Flet has it, and sends it over the BroadcastChannel the first time, when
+it changes, and again after the window was left (`BODY_TAGS`, `Shell.caps_lock`). So a lock that was
+on before the app opened, or turned over in another window, counts, and so does one a Chromebook
+turns on with its own key combination. The Nspire app takes each change as its lock
+(`AppState.caps_heard`), so the keypad's ctrl then shift still turns it over between them; the
+ClassPad app, where `A` is not `a`, uses it for the letters typed on a computer (its own CAPS key is
+for the soft keyboard). The scientific calculators take either case for a key, and text fields and
+the code editor have the browser's own letters.
+
+Limits: on the desktop there is no page to ask, so the Nspire app still follows the Caps Lock key
+and the ClassPad app gives small letters. Tested with a stand-in for the lock, not a real keyboard,
+Mac or Chromebook.
 

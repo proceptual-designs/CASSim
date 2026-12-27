@@ -111,7 +111,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-CALC-001 | Must | `tests/device/test_calculator.py`, `tests/device/test_history_run5.py`, `tests/devices/nspire/test_calculator_comments.py` and 4 more |
 | FR-CALC-002 | Must | `tests/device/test_calculator.py` |
 | FR-CALC-003 | Must | `tests/device/test_calculator.py`, `tests/device/test_editor.py`, `tests/device/test_engine.py` and 2 more |
-| FR-CALC-004 | Must | `tests/app/test_math_canvas.py`, `tests/device/test_calculator.py`, `tests/device/test_click_place.py` and 27 more |
+| FR-CALC-004 | Must | `tests/app/test_keyboard.py`, `tests/app/test_math_canvas.py`, `tests/device/test_calculator.py` and 30 more |
 | FR-CALC-005 | Must | `tests/device/test_history_run5.py`, `tests/device/test_math_layout.py`, `tests/device/test_templates.py` and 6 more |
 | FR-CALC-006 | Should | `tests/device/test_calculator.py`, `tests/device/test_history_run5.py` |
 | FR-CALC-007 | Should | `corpus/seed/034_real_complex_setting.yaml`, `tests/device/test_calculator.py`, `tests/device/test_warning_triangle.py` and 12 more |

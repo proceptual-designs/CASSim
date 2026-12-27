@@ -524,8 +524,10 @@ class AppState:
         # Set by the GUI: app menu reflects the browser's current capabilities and status.
         self.cassim_menu: Callable[[], MenuItem] | None = None
         # Caps lock, set by the Caps Lock key or the keypad's ctrl+shift. Flet's key events do not
-        # say whether the lock is on, so it is tracked here from its own key presses.
+        # say whether the lock is on: the page does (`caps_heard`), and where there is none it is
+        # tracked from its own key presses.
         self.caps = False
+        self._caps_heard: bool | None = None
         self.system = System(mode)
         # The document's name as the title bar shows it, with `*` for unsaved changes (set by the
         # GUI, which knows the saved copies)
@@ -865,6 +867,12 @@ class AppState:
             return not graphs.functions[graphs.active_index].editing.editor.is_empty
         calculator = calculator_of(self.document.current)
         return calculator is not None and not calculator.editor.is_empty
+
+    def caps_heard(self, on: bool | None) -> None:
+        """What the page says of the computer's caps lock, before each of its keys. A change sets
+        the lock; the keypad may have changed it since, and that stands until the next one."""
+        if on is not None and on != self._caps_heard:
+            self._caps_heard = self.caps = on
 
     def _cased(self, binding: Binding | None) -> Binding | None:
         """With caps lock on, a typed letter swaps case (so Shift still gives a small letter)."""
