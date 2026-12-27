@@ -832,6 +832,15 @@ def compile_math(expression: Raw, variable: Raw) -> tuple[str, Callable[[float],
 _check_math_source = check_math_source
 
 
+def plain_number(raw: Raw) -> int | Fraction | float | None:
+    """A whole number, fraction or finite decimal as Python's own, or None for anything else."""
+    if raw.is_Integer:
+        return int(raw)
+    if raw.is_Rational:
+        return Fraction(int(raw.p), int(raw.q))
+    return float(raw) if raw.is_Float and raw.is_finite else None
+
+
 def from_float(value: float) -> Raw:
     return sp.Float(value, 15)
 
