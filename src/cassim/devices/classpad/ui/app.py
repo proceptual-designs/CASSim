@@ -5322,7 +5322,7 @@ class ClassPadApp:
         row = None if pair.line else result_row(pair.entry, CLASSPAD.name)
         if row is None:
             return ft.Text(pair.entry, size=text_size, color=self.theme.screen_text)
-        return draw(list(row), self.theme, maths_size)
+        return draw(list(row), self.theme, maths_size, menus.is_command)
 
     def _draw_entry(self, *, update: bool = True) -> None:
         """Draw the 2D line the keys type into again: the Graph Editor's selected line in Graph
@@ -5341,6 +5341,7 @@ class ClassPadApp:
             lambda path, pos: self._place_entry(path, pos, extend=False),
             hold=lambda path, pos: self._place_entry(path, pos, extend=True),
         )
+        line.is_command = menus.is_command
         drawn = line.build(self.entry2d.editor)
         # room after the line's end, so its last character can sit short of the edge
         ahead = self._entry_room() * ENTRY_AHEAD
@@ -5400,7 +5401,7 @@ class ClassPadApp:
         if row is None:  # text the shared tree does not read: shown as it is
             return ft.Text(pair.text, size=size, color=theme.screen_text, selectable=True)
         maths = self.plan.px(15) if self.device else self.cs(MATHS_SIZE)
-        return ft.Container(draw(list(row), theme, maths), tooltip=pair.text)
+        return ft.Container(draw(list(row), theme, maths, menus.is_command), tooltip=pair.text)
 
     def _draw_keyboard(self) -> None:
         """The soft keyboard: its tabs down the left, its keys beside them. On the device's
@@ -5897,12 +5898,13 @@ class ClassPadApp:
                 lambda path, pos: self._place_graph(path, pos, extend=False),
                 hold=lambda path, pos: self._place_graph(path, pos, extend=True),
             )
+            line.is_command = menus.is_command
             content: ft.Control = line.build(self.graph_2d.editor)
         else:
             text = field.value or ""
             row = result_row(text, CLASSPAD.name) if text else None
             content = (
-                draw(list(row), theme, size)
+                draw(list(row), theme, size, menus.is_command)
                 if row is not None
                 else ft.Text(text, size=size, color=theme.screen_text)
             )

@@ -12,6 +12,8 @@ from cassim.core import assistant
 from cassim.core.parser import parse_expression
 from cassim.core.session import Session
 from cassim.core.settings import Assistant
+from cassim.device import editor
+from cassim.devices.classpad import menus
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
 
@@ -154,3 +156,15 @@ def test_the_status_bar_asks_first_and_basic_format_has_the_box() -> None:
     box = next(c for c in dialog.content.controls if getattr(c, "label", "") == "Assistant")
     assert not box.value
     assert not box.disabled
+
+
+@pytest.mark.parametrize("name", ["simplify", "arrange", "rFactor", "expand", "sin", "ans"])
+def test_a_classpad_command_is_drawn_upright(name: str) -> None:
+    """`simplify(` was drawn as italic letters: only the Nspire's Catalog names were upright."""
+    styles = editor.name_styles(list(f"{name}(x)"), lambda _: False, menus.is_command)
+    assert set(styles) == set(range(len(name)))
+    assert set(styles.values()) == {editor.Style.ROMAN}
+
+
+def test_a_classpad_command_is_a_plain_name_elsewhere() -> None:
+    assert not editor.name_styles(list("simplify(x)"), lambda _: False)

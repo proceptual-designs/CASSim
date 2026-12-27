@@ -21,6 +21,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 
+from cassim.device.editor import is_catalog_name
 from cassim.device.wizard import Field, Wizard
 
 __all__ = [
@@ -355,6 +356,11 @@ READY = frozenset(
         ],
     ]
 )
+
+
+def is_command(name: str) -> bool:
+    """Whether `name` is drawn upright, as one of the ClassPad's commands or functions."""
+    return name in READY or is_catalog_name(name)
 
 
 def enabled(item: Item) -> bool:

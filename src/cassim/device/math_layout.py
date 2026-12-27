@@ -31,6 +31,7 @@ from cassim.device.editor import (
     Template,
     at_constants,
     constant_style,
+    is_catalog_name,
     line_span,
     name_styles,
     text_places,
@@ -761,15 +762,18 @@ def _program_kinds(row: Row) -> dict[int, str]:
 
 
 class _Builder:
-    def __init__(self, is_defined: Callable[[str], bool]) -> None:
+    def __init__(
+        self, is_defined: Callable[[str], bool], is_command: Callable[[str], bool]
+    ) -> None:
         self.is_defined = is_defined
+        self.is_command = is_command
         self.in_program = False
 
     def row(self, row: Row, path: Path, size: Size, closers: str = "") -> Box:
         if row or not path:
             setting = _Setting(
-                row, path, size, name_styles(row, self.is_defined), at_constants(row),
-                stretched_brackets(row),
+                row, path, size, name_styles(row, self.is_defined, self.is_command),
+                at_constants(row), stretched_brackets(row),
             )  # fmt: skip
             if not path:
                 self.in_program = is_program(_plain(row))
@@ -1242,11 +1246,16 @@ def _joined(items: list[Item]) -> list[Item]:
 
 
 def layout(
-    row: Row, is_defined: Callable[[str], bool] = lambda _: False, *, closers: str = ""
+    row: Row,
+    is_defined: Callable[[str], bool] = lambda _: False,
+    *,
+    is_command: Callable[[str], bool] = is_catalog_name,
+    closers: str = "",
 ) -> Layout:
-    """Set `row`. A name `is_defined` says the Problem defines is bold; `closers` are the
+    """Set `row`. A name `is_defined` says the Problem defines is bold, and one `is_command`
+    says is the calculator's own is upright; `closers` are the
     brackets Enter will add, drawn faintly after the row."""
-    box = _Builder(is_defined).row(row, (), _TEXT, closers)
+    box = _Builder(is_defined, is_command).row(row, (), _TEXT, closers)
     return Layout(box.width, box.height, box.depth, _joined(box.items), _places(box.marks))
 
 
