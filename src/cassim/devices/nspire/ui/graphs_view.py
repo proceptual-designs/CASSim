@@ -22,6 +22,7 @@ from cassim.core.results import latex_for_markdown
 from cassim.device.editor import format_target
 from cassim.device.keys import Action
 from cassim.device.math_layout import lines
+from cassim.device.text_flow import text_width
 from cassim.devices.nspire.pages import (
     graph_actions,
     graph_analyze,
@@ -51,7 +52,8 @@ from cassim.graph.sampling import Viewport, Window
 from cassim.graph.scene import Layer
 
 _FUNCTION_HEIGHT = 52
-_ERROR_HEIGHT = 16
+_ERROR_HEIGHT = 16  # of each line of an error
+_ERROR_LINES = 4  # the most it takes from the graph
 _CONTROL_SPACING = 2
 _WHEEL_ZOOM_STEP = 600
 _LABEL_MARGIN = 6
@@ -302,15 +304,18 @@ class GraphsView:
             else:
                 controls_height += self._curve_entry(graphs, index, entry, controls)
             if entry.error:
+                # its example is at its end, which one line of a phone's screen cut off
+                across = text_width(entry.error) * 11 * scale / (self._width * 0.92)
+                error_height = min(math.ceil(across), _ERROR_LINES) * _ERROR_HEIGHT * scale
                 controls.append(
                     ft.Text(
                         entry.error,
                         size=11 * scale,
                         color=self.theme.screen_error,
-                        height=_ERROR_HEIGHT * scale,
+                        height=error_height,
                     )
                 )
-                controls_height += _ERROR_HEIGHT * scale
+                controls_height += error_height
         self.functions.controls = controls
         self.functions.spacing = _CONTROL_SPACING * scale
         self._plot_top = controls_height + _CONTROL_SPACING * scale * max(len(controls) - 1, 0)

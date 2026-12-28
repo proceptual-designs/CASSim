@@ -3060,10 +3060,14 @@ window.CASSimTypingAids = function(editor, change) {
 
     def rename(self, column: str, name: str) -> None:
         """Rename a column of the vertical trace; an empty name gives back the code's."""
+        heading = self.heading(column, name)
         field = ft.TextField(
-            value=self.heading(column, name),
+            value=heading,
+            # selected, so that typing replaces it
+            selection=ft.TextSelection(base_offset=0, extent_offset=len(heading)),
             label="Heading",
             helper="Type F_n for Fₙ or x^2 for x². Leave it empty for the name in the code.",
+            helper_max_lines=3,  # a phone cut it off
             autofocus=True,
         )
 

@@ -301,7 +301,7 @@ CI runs `--check` (NFR-MAINT-006).
 | NFR-SEC-002 | Must | `tests/device/test_code_functions.py`, `tests/devices/nspire/test_code_pages.py`, `tests/devices/nspire/test_multiline_entry.py` and 1 more |
 | NFR-SEC-003 | Must | `tests/runtime/test_pseudocode_syntax.py` |
 | NFR-SEC-004 | Should | `tests/device/test_code_algebra.py`, `tests/device/test_code_functions.py` |
-| NFR-USE-001 | Must | `tests/devices/nspire/test_typeahead.py`, `tests/flows/test_exam_flows.py` |
+| NFR-USE-001 | Must | `tests/devices/nspire/test_graphs_view.py`, `tests/devices/nspire/test_typeahead.py`, `tests/flows/test_exam_flows.py` |
 | NFR-USE-002 | Should | `tests/app/test_pseudocode_view.py`, `tests/devices/scientific/test_scientific_key_history.py`, `tests/e2e/test_scientific_browser.py` and 2 more |
 | NFR-USE-003 | Should | `tests/app/test_appearance.py`, `tests/app/test_calculator_screen.py`, `tests/app/test_screen_form_drawing.py` and 1 more |
 | NFR-PORT-002 | Must | `tests/app/test_back.py`, `tests/app/test_fit.py`, `tests/app/test_math_canvas.py` and 5 more |
