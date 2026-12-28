@@ -865,6 +865,7 @@ class App:
         self.refresh()
 
     def press(self, name: str) -> None:
+        self.tutorials.frame.key(quiet=name in self.state.keypad_keys.modifiers)
         if self.busy and not self.typeahead and self._latch(name):
             self.refresh()  # [ctrl] lights at once while the engine works: it runs nothing
             return
@@ -1134,6 +1135,7 @@ class App:
         binding = state.binding_for(e.key, shift=e.shift, ctrl=e.ctrl, alt=e.alt, meta=e.meta)
         if binding is None or self._caps_key(binding):
             return
+        self.tutorials.frame.key()
         if binding.action == "escape":
             state.clear_pending()
         in_sink = self.sink_focused and self.soft_keyboard
@@ -1202,6 +1204,8 @@ class App:
     def on_sink(self, event: ft.Event[ft.TextField] | None = None) -> None:
         """Keys typed on the on-screen keyboard reach the calculator."""
         keys = soft_keys.heard(self.sink, self.typing, event)
+        if keys:
+            self.tutorials.frame.key()
         if self.busy:
             for key in keys:
                 if not self.tell_program(_sink_text(key)):

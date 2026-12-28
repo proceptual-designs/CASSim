@@ -5069,6 +5069,7 @@ class ClassPadApp:
         entry = self.line2d
         if name is None:
             return
+        self.tutorials.frame.key()
         if name == "Enter":
             self._enter()
             return
@@ -6147,6 +6148,7 @@ class ClassPadApp:
         pressed = self._shifted(key)
         if pressed is None:
             return
+        self.tutorials.frame.key(quiet=pressed.action in (kb.CAPS, kb.KEYBOARD))
         if self.screen_form is not None:  # a dialog on the screen takes the keys, past a lesson
             self._form_press(pressed)
             return

@@ -639,6 +639,21 @@ def test_store_glows_ctrl_then_templates_and_both_routes_type_it() -> None:
     assert run.session.step == 1
 
 
+def test_on_a_phone_a_key_with_no_lesson_open_tucks_the_box() -> None:
+    """FR-TUT-001, SDD-17 section 3.3 (Simon, 2026-12-28), but not ctrl or shift alone."""
+    app, page = handheld_app(412, 860)
+    page.overlay = []
+    app.show_dialog("panel:tutorials")
+    frame = app.tutorials.frame
+    app.press("ctrl")
+    app.press("ctrl")
+    assert frame.revealed
+    app.press("1")
+    app.refresh()
+    assert not frame.revealed
+    assert frame.tab.visible
+
+
 def test_on_a_phone_a_key_in_a_lesson_tucks_the_box_but_ctrl_shift_and_back_do_not() -> None:
     """FR-TUT-001, SDD-17 section 3.3 (Simon, 2026-12-16): the box over the handheld's
     screen slides out to its tab at the student's key, so the screen is seen; ctrl and shift

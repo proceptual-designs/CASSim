@@ -736,6 +736,22 @@ def press(app: ClassPadApp, label: str) -> None:
     app.refresh()
 
 
+def test_on_a_phone_a_key_with_no_lesson_open_tucks_the_box() -> None:
+    """FR-TUT-001, SDD-17 section 3.3 (Simon, 2026-12-28): the list of lessons hid the screen."""
+    app = phone(C.FIRST_CALCULATION)
+    frame = app.tutorials.frame
+    app.show_keyboard("abc")
+    press(app, "CAPS")
+    press(app, "CAPS")
+    app.show_keyboard("Math1")
+    press(app, "Keyboard")
+    press(app, "Keyboard")
+    assert frame.revealed
+    press(app, "1")
+    assert not frame.revealed
+    assert frame.tab.visible
+
+
 def test_on_a_phone_a_key_tucks_the_box_but_shift_caps_and_the_keyboards_do_not() -> None:
     """FR-TUT-001, SDD-17 section 3.3: a key of the student's slides the box out to its tab
     so the screen is seen; Shift, CAPS, the soft keyboard's tabs and the Keyboard key change
