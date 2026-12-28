@@ -41,6 +41,8 @@ _PSEUDOCODE_OPENS = frozenset({"define", "if", "else", "elseif", "for", "while",
 # What the calculator's keys put in, as Python has it
 PYTHON_KEYS = {"^": "**", "√(": "sqrt(", "≤": "<=", "≥": ">=", "≠": "!=", "→": " = ", ":=": " = ",
                "=": " = ", "π": "pi", "ᴇ": "e", "·": "*"}  # fmt: skip
+# A sign that = after it makes one sign with: `==`, `<=`, `+=`
+_WITH_EQUALS = re.compile(r"(?<![=<>!]) *(//|\*\*|[=<>!+\-*/%]) *$")
 _BLOCKS = {
     "python": (
         ("Function", f"def {MARK}():\n    return "),
@@ -274,7 +276,12 @@ class ProgramPage(TextPage):
                 self.replace("\n" + next_indent(before.rpartition("\n")[2], self.language))
             return True
         if self.language == "python" and binding.action in ("insert", "insert_linear"):
-            binding = replace(binding, arg=PYTHON_KEYS.get(binding.arg, binding.arg))
+            joined = _WITH_EQUALS.search(self.text[: self.start]) if binding.arg == "=" else None
+            if joined is not None and self.start == self.end:
+                self.start = joined.start()
+                binding = replace(binding, arg=f" {joined[1]}= ")
+            else:
+                binding = replace(binding, arg=PYTHON_KEYS.get(binding.arg, binding.arg))
         if binding.action == "insert_linear":
             text = binding.arg
             if self.language:  # a block's lines go as far in as the line it is put on

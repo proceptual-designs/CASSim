@@ -39,6 +39,7 @@ from cassim.device.lessons import (
     Tap,
     Type,
     Verdict,
+    in_order,
     key_parts,
     literal,
     plain,
@@ -403,6 +404,44 @@ def _code_lines(text: str) -> list[tuple[int, str]]:
     return [(len(line) - len(line.lstrip()), "".join(line.split())) for line in lines]
 
 
+def _starts_line(code: str) -> bool:
+    return not code.rpartition("\n")[2].strip(" ")
+
+
+def _past_space(code: str, at: int) -> int:
+    """`at`, or past a space there that `code` can do without (`f, x`; not `return x`)."""
+    before, after = code[at - 1 : at], code[at + 1 : at + 2]
+    needed = _starts_line(code[:at]) or (before.isalnum() and after.isalnum())
+    return at + 1 if code[at : at + 1] == " " and not needed else at
+
+
+def _along_code(code: str, wanted: str) -> int | None:
+    """How far along `wanted` the lines of `code` are, or None when they are not its start."""
+    at = 0
+    for index, char in enumerate(code):
+        if char == wanted[at : at + 1]:
+            at += 1
+        elif char == wanted[(on := _past_space(wanted, at)) : on + 1]:
+            at = on + 1
+        elif char != " " or _starts_line(code[:index]):
+            return None
+    return at
+
+
+def code_step(code: str, cursor: int, wanted: str) -> int | str:
+    """What brings a page of `code` nearer to `wanted`, from where its cursor is: the place in
+    `wanted` of the character to type, or the key to press (an arrow, or backspace)."""
+    before, after = code[:cursor], code[cursor:]
+    at = _along_code(before, wanted)
+    if at is None:  # go back to where something is missing, or take out what is wrong
+        missing = in_order("".join(code.split()), "".join(wanted.split()))
+        return "left" if missing else "del"
+    if after and (after[:1] == wanted[at : at + 1] or at == len(wanted)):
+        return "right"
+    at = _past_space(wanted, at)
+    return "right" if after and after[:1] == wanted[at : at + 1] else at
+
+
 def _numbers(text: str) -> list[float]:
     """The numbers in a check's value: `-2,6` or `(2,-9)`."""
     return [parse_window_value(part) for part in text.strip("()").split(",") if part.strip()]
@@ -655,6 +694,8 @@ class LessonRun:
         if not isinstance(act, Type):
             return None
         after = self.after_cursor()
+        if (program := self._program()) is not None:
+            return self._code_press(program, act.text)
         have = self.typed_so_far(self.entry(), act.text, after)
         if have is None:
             return None
@@ -667,6 +708,16 @@ class LessonRun:
         if on_lines(want)[have : have + 1] == NEW_LINE and self.state.can_add_row():
             return Press("return")
         return typing_press(self.state, want[have:], want[:have], after)
+
+    def _code_press(self, program: ProgramPage, wanted: str) -> Press | None:
+        """The key that brings the page of code nearer to the lesson's."""
+        at = code_step(program.text, program.start, wanted)
+        if isinstance(at, str):
+            return Press(at)
+        if at >= len(wanted):
+            return None
+        special = {"\n": "enter", " ": "space"}.get(wanted[at])
+        return Press(special) if special else typing_press(self.state, wanted[at:], wanted[:at])
 
     def choice(self, binding: Binding) -> bool:
         """An item chosen from the open menu. The step's own item runs; in a typing step any
@@ -894,13 +945,14 @@ class LessonRun:
             return False
 
     def after_cursor(self) -> str:
-        return self._split()[1]
+        program = self._program()
+        return self._split()[1] if program is None else program.text[program.start :]
 
     def typed_so_far(self, got: str, wanted: str, after: str) -> int | None:
         """How far along `wanted` the field is, reading past a template's own brackets; None
         when it has left the route or what is after the cursor is not the route's end."""
         if self._program() is not None:
-            return len(plain(wanted))  # no one key is next
+            return len(plain(wanted))  # judged whole; `press` says which key is next
         if got != self.entry():
             return typed_so_far(got, wanted, after)
         before, tail = self._split()

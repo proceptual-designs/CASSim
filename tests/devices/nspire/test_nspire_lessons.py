@@ -461,3 +461,24 @@ def test_a_page_of_code_is_typed_in_any_order_and_judged_whole() -> None:
     state.run(Binding("box_caret", "3:3"))  # looking round the page is free
     state.run(Binding("program", "store"))
     assert run.session.step == 4
+
+
+@pytest.mark.parametrize(
+    ("code", "step"),
+    [
+        ("def f(|):\n    return ", "x"),
+        ("def f(x|):\n    return ", "right"),  # over what is there already
+        ("def f(x):\n    return |", "="),
+        ("def f(x):\n    return ==  |", "x"),  # spaces do not count inside a line
+        ("def f():\n    return |", "left"),  # back to what was left out
+        ("def f(y|):\n    return ", "del"),
+        ("def f(x):\n  |", " "),  # but they do at its start
+        ("def f(x):\n    return == x|)", "right"),
+    ],
+)
+def test_the_next_key_for_a_page_of_code_is_found_from_its_cursor(code: str, step: str) -> None:
+    """FR-TUT-003"""
+    wanted = "def f(x):\n    return == x"
+    before, _, after = code.partition("|")
+    found = N.code_step(before + after, len(before), wanted)
+    assert (found if isinstance(found, str) else wanted[found]) == step

@@ -222,6 +222,19 @@ def test_the_calculators_keys_put_in_what_python_has() -> None:
         assert spelling.isascii()
 
 
+@pytest.mark.parametrize(
+    ("keys", "text"),
+    [("x==0", "x == 0"), ("x+=1", "x += 1"), ("x<=1", "x <= 1"), ("x//=2", "x //= 2"),
+     ("x·=2", "x *= 2"), ("x^=2", "x **= 2"), ("x=2", "x = 2"), ("x>==", "x >=  = ")],
+)  # fmt: skip
+def test_equals_after_a_sign_makes_one_sign_with_it(keys: str, text: str) -> None:
+    """FR-XLT-002: the keypad's = puts in ` = `, so pressed twice it gave ` =  = `."""
+    state = new("p", "Prgm")
+    for key in keys:
+        editor(state).perform(_insert(key))
+    assert editor(state).text == text
+
+
 def _insert(text: str):
     from cassim.device.keys import Binding  # noqa: PLC0415
 

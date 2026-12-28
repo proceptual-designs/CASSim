@@ -405,12 +405,12 @@ def typed_so_far(got: str, wanted: str, after: str = "") -> int | None:
     have, want, tail = (plain(text) for text in (got, wanted, after))
     if tail and have.endswith(tail) and len(want) >= len(have):
         before = have[: len(have) - len(tail)]
-        if want.startswith(before) and _in_order(tail, want[len(before) :]):
+        if want.startswith(before) and in_order(tail, want[len(before) :]):
             return len(before)  # `[|]` on the way to `[2,-1,2]⇒a`: its `]` comes later
     return len(have) if want.startswith(have) else None
 
 
-def _in_order(part: str, text: str) -> bool:
+def in_order(part: str, text: str) -> bool:
     """Whether `part`'s characters are all in `text`, in the same order."""
     rest = iter(text)
     return all(char in rest for char in part)
