@@ -21,8 +21,28 @@ CODE_FONT_FILE = "fonts/cassim-code.ttf"  # in a published build
 CODE_FONT_SOURCE = "fonts/RobotoMono-Regular.ttf"  # what it is made from; run from source
 LINE_HEIGHT = 1.4  # of the text's size
 BRACKET_ROOM = 0.6  # of the text's size, for each bracket beside a program's blocks
+CHARACTER = 0.6  # of the text's size: how wide each is in the code's font
+CARET = "|"  # drawn in the middle of a character's width
 FEWEST_BRACKETS = 3  # there is always room for these, so the text seldom moves across
 READABLE = 4.5  # the least contrast of small text with what is behind it
+
+
+def caret_over(line: str, at: int, theme: Theme, size: float, left: float) -> ft.Control:
+    """The cursor at place `at` of a line of code, to go over the line drawn from `left`: for a
+    page typed with a device's own keys, whose text box shows none. It is a line of the same
+    length, so that it wraps in the same places, with all but the cursor clear."""
+    clear = ft.TextStyle(color=ft.Colors.TRANSPARENT)
+    spans = [
+        ft.TextSpan(line[:at], clear),
+        ft.TextSpan(CARET, ft.TextStyle(color=theme.screen_accent, weight=ft.FontWeight.BOLD)),
+        ft.TextSpan(line[at + 1 :], clear),
+    ]
+    half = size * CHARACTER / 2  # back to between two characters
+    return ft.Container(
+        ft.Text(spans=spans, style=code_style(size)),
+        padding=ft.Padding.only(left=max(left - half, 0)),
+        margin=ft.Margin.only(right=half),
+    )
 
 
 def kind_colour(theme: Theme, kind: str) -> str:

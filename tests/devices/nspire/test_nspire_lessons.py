@@ -467,7 +467,9 @@ def test_a_page_of_code_is_typed_in_any_order_and_judged_whole() -> None:
     ("code", "step"),
     [
         ("def f(|):\n    return ", "x"),
-        ("def f(x|):\n    return ", "right"),  # over what is there already
+        ("def f(x|):\n    return ", "down"),  # over what is there already
+        ("def f(x|):\n    ret", "down"),
+        ("def f(x|):", "right"),
         ("def f(x):\n    return |", "="),
         ("def f(x):\n    return ==  |", "x"),  # spaces do not count inside a line
         ("def f():\n    return |", "left"),  # back to what was left out

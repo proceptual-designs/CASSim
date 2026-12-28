@@ -4,13 +4,17 @@
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
+from typing import Any
 
+import flet as ft
 import pytest
 
 from cassim.app.theme import THEMES
 from cassim.device.code_text import definitions
 from cassim.device.editor import MARK
 from cassim.device.engine import EngineCore, RemoteSession
+from cassim.device.keys import Binding
 from cassim.devices.nspire.document import PageKind, loads
 from cassim.devices.nspire.menus import RECALL_DEFINITION, MenuItem
 from cassim.devices.nspire.pages.calculator import calculator_on
@@ -243,9 +247,46 @@ def test_a_change_by_the_keypad_takes_the_last_checks_message_away() -> None:
     assert page.message == ""
 
 
-def _insert(text: str):
-    from cassim.device.keys import Binding  # noqa: PLC0415
+def test_the_arrows_move_between_the_lines() -> None:
+    """FR-XLT-002: ▲ and ▼ did nothing on a page of code (Pixel 6)."""
+    page = editor(new("p", "Prgm"))
+    page.show("x = 10\ny\nprint(x)", 5)
+    places = []
+    for key in ("down", "down", "down", "up", "up", "up"):
+        page.perform(Binding(key))
+        places.append(page.text[: page.start].replace("\n", "/"))
+    assert places == ["x = 10/y", "x = 10/y/p", "x = 10/y/print(x)", "x = 10/y", "x", ""]
 
+
+def test_the_cursor_is_drawn_when_the_devices_keys_type() -> None:
+    """FR-XLT-002: with the keypad the box shows no cursor, so the page draws one, over the
+    character after it and without moving the text."""
+    keys = [True]
+    view = ProgramView(THEMES["Dark"], lambda *_: None, lambda: 1.0, lambda: keys[0])
+    page = editor(new("f"))
+
+    def drawn() -> list[tuple[int, str]]:
+        found = []
+        for number, line in enumerate(view.over.controls):
+            if isinstance(line, ft.Stack) and len(line.controls) == 2:
+                caret = line.controls[1]
+                assert isinstance(caret, ft.Container)
+                assert isinstance(caret.content, ft.Text)
+                found.append((number, "".join(s.text or "" for s in caret.content.spans or [])))
+        return found
+
+    view.refresh(page)
+    assert drawn() == [(0, "def f(|:")]
+    view._cursor = None
+    tapped: Any = SimpleNamespace(selection=SimpleNamespace(start=8, end=8))
+    view._selected(tapped)
+    assert drawn() == [(0, "def f():|")]
+    keys[0] = False
+    view.refresh(page)
+    assert drawn() == []
+
+
+def _insert(text: str):
     return Binding("insert", text)
 
 

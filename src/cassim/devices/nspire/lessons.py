@@ -64,6 +64,7 @@ from cassim.devices.nspire.pages.calculator import calculator_of
 from cassim.devices.nspire.pages.graphs import Graphs, graphs_of
 from cassim.devices.nspire.pages.program import program_of
 from cassim.devices.nspire.pages.spreadsheet import NAME_ROW, letter, load, spreadsheet_of
+from cassim.devices.nspire.pages.written import line_away
 from cassim.graph.sampling import Window
 from cassim.graph.zoom import parse_window_value
 from cassim.sheet import refs
@@ -436,10 +437,12 @@ def code_step(code: str, cursor: int, wanted: str) -> int | str:
     if at is None:  # go back to where something is missing, or take out what is wrong
         missing = in_order("".join(code.split()), "".join(wanted.split()))
         return "left" if missing else "del"
-    if after and (after[:1] == wanted[at : at + 1] or at == len(wanted)):
-        return "right"
-    at = _past_space(wanted, at)
-    return "right" if after and after[:1] == wanted[at : at + 1] else at
+    spaced = _past_space(wanted, at)
+    if not after or (after[:1] not in (wanted[at : at + 1], wanted[spaced : spaced + 1])):
+        return "right" if after and at == len(wanted) else spaced
+    below = line_away(code, cursor, 1)
+    skips = below < len(code) or "\n" in after
+    return "down" if skips and _along_code(code[:below], wanted) is not None else "right"
 
 
 def _numbers(text: str) -> list[float]:

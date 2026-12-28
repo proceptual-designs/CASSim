@@ -11,7 +11,7 @@ from dataclasses import replace
 
 import flet as ft
 
-from cassim.app.code_text import ProgramLines, code_style
+from cassim.app.code_text import ProgramLines, caret_over, code_style
 from cassim.app.theme import Theme
 from cassim.device.keys import Action
 from cassim.devices.nspire.pages.program import ProgramPage, indented, new_line
@@ -71,9 +71,9 @@ class ProgramView:
             autocorrect=False,
             keyboard_type=ft.KeyboardType.MULTILINE,
             # Flet ignores `keyboard_type` on a multiline box, so with the device's keys the box
-            # is read-only: it takes taps and shows the cursor
+            # is read-only: it takes taps
             read_only=self.device_keys(),
-            show_cursor=True,
+            show_cursor=not self.device_keys(),  # none is seen then: `_draw_caret`
             # dim and not clear, so that a letter shows at once however late its colour is
             text_style=replace(style, color=self.theme.menu_disabled),
             hint_style=replace(style, color=self.theme.screen_text),
@@ -106,7 +106,20 @@ class ProgramView:
     def _recolour(self, text: str) -> None:
         self.lines.draw(text, self.theme, 13 * self.scale(), language=self._language)
         self.over.controls = list(self.lines.controls) if text else []  # empty: the hint
+        self._draw_caret(text)
         self.box.content_padding = ft.Padding.only(left=self.lines.left, right=8, top=6, bottom=8)
+
+    def _draw_caret(self, text: str) -> None:
+        if not self.device_keys():
+            return
+        before = text[: self._at]
+        number, line = before.count("\n"), before.rpartition("\n")[2]
+        whole = text.split("\n")[number]
+        caret = caret_over(whole, len(line), self.theme, 13 * self.scale(), self.lines.left)
+        if self.over.controls:
+            self.over.controls[number] = ft.Stack([self.over.controls[number], caret])
+        else:
+            self.over.controls = [caret]
 
     def _typed(self, text: str) -> None:
         started = new_line(self._text, text) if self._language else None
@@ -162,8 +175,12 @@ class ProgramView:
             self.box.selection = ft.TextSelection(base_offset=wanted[0], extent_offset=wanted[1])
             return
         if start is not None and end is not None:
-            self._at = end
+            moved, self._at = self._at != end, end
             self.on_action("box_caret", f"{start},{end}")
+            if moved and self.device_keys():
+                self._recolour(self._text)
+                with contextlib.suppress(RuntimeError):  # not on a page
+                    self.over.update()
 
     def refresh(self, page: ProgramPage, *, covered: bool = False) -> None:
         """Show the page. While a dialog or a menu is over it (`covered`) its box is read-only:

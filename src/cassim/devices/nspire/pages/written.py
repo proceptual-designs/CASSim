@@ -191,11 +191,28 @@ class TextPage(WrittenPage):
             self.start = self.end = at
             self._clamp()
             self.pushed = True
+        elif action in ("up", "down"):
+            at = self.start if action == "up" else self.end
+            self.start = self.end = line_away(self.text, at, -1 if action == "up" else 1)
+            self.pushed = True
         elif action == "clear":
             self.text, self.start, self.end, self.pushed = "", 0, 0, True
         else:
             return False
         return True
+
+
+def line_away(text: str, at: int, step: int) -> int:
+    """The place in the line `step` below that of `at`, as far along it; where there is no such
+    line, the start or the end of the text."""
+    lines = text.split("\n")
+    before = text[:at].split("\n")
+    number = len(before) - 1 + step
+    if number < 0:
+        return 0
+    if number >= len(lines):
+        return len(text)
+    return sum(len(line) + 1 for line in lines[:number]) + min(len(before[-1]), len(lines[number]))
 
 
 def written_of(page: Page | None) -> WrittenPage | None:
