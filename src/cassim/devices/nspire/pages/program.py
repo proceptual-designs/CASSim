@@ -20,6 +20,7 @@ from cassim.core.dialect import default_dialect
 from cassim.core.errors import TISyntaxError
 from cassim.core.scope import Function, definition
 from cassim.core.settings import variable_key
+from cassim.device.code_typing import BLOCKS, key_text, new_function, next_indent, set_in
 from cassim.device.editor import MARK
 from cassim.device.engine import RemoteSession, graph_calc_op
 from cassim.device.keys import Binding
@@ -34,35 +35,6 @@ if TYPE_CHECKING:
     from cassim.doc.document import Page, PageType, Problem
 
 ACTION = "program"  # the key action's name: `new:<Func or Prgm>:<name>`, `open:<name>`, ...
-INDENT = " " * 4
-_AT_ONCE = 4  # letters typed quickly that a text box may report together
-_DEFINE = {"python": ("def", ":"), "pseudocode": ("define", "")}  # before a name, and after it
-_PSEUDOCODE_OPENS = frozenset({"define", "if", "else", "elseif", "for", "while", "repeat"})
-# What the calculator's keys put in, as Python has it
-PYTHON_KEYS = {"^": "**", "√(": "sqrt(", "≤": "<=", "≥": ">=", "≠": "!=", "→": " = ", ":=": " = ",
-               "=": " = ", "π": "pi", "ᴇ": "e", "·": "*"}  # fmt: skip
-# A sign that = after it makes one sign with: `==`, `<=`, `+=`
-_WITH_EQUALS = re.compile(r"(?<![=<>!]) *(//|\*\*|[=<>!+\-*/%]) *$")
-_BLOCKS = {
-    "python": (
-        ("Function", f"def {MARK}():\n    return "),
-        ("If", f"if {MARK}:\n    "),
-        ("If and else", f"if {MARK}:\n    \nelse:\n    "),
-        ("For each number", f"for k in range({MARK}):\n    "),
-        ("While", f"while {MARK}:\n    "),
-        ("Print", f"print({MARK})"),
-        ("Return", f"return {MARK}"),
-    ),
-    "pseudocode": (
-        ("Function", f"define {MARK}()\n    return "),
-        ("If", f"if {MARK} then\n    \nend if"),
-        ("If and else", f"if {MARK} then\n    \nelse\n    \nend if"),
-        ("For each number", f"for k from 1 to {MARK}\n    \nend for"),
-        ("While", f"while {MARK} do\n    \nend while"),
-        ("Print", f"print {MARK}"),
-        ("Return", f"return {MARK}"),
-    ),
-}
 _NAME = re.compile(r"[^\W\d_]\w{0,15}")
 
 
@@ -99,9 +71,7 @@ class ProgramPage(TextPage):
         self.name, self.asks_name, self.message = name, False, ""
         self.language = language if language in LANGUAGES else ""
         if self.language:
-            head = f"{_DEFINE[self.language][0]} {name}("
-            text = f"{head}){_DEFINE[self.language][1]}\n{INDENT}return " if kind == "Func" else ""
-            self.show(text, len(head) if text else 0)
+            self.show(*(new_function(self.language, name) if kind == "Func" else ("", 0)))
             return
         head = f"Define {name}("
         text = f"{head})=\n{kind}\n\nEnd{kind}"
@@ -151,7 +121,7 @@ class ProgramPage(TextPage):
 
         self.mistaken = True
         try:
-            found = definitions(self.language, self.text, self.name)
+            found = definitions(self.language, self.text, self.name, is_function_name)
         except CodeMistake as mistake:
             self.message = mistake.said[:1].upper() + mistake.said[1:]
             if mistake.line:
@@ -179,7 +149,7 @@ class ProgramPage(TextPage):
         from cassim.device.code_text import CodeMistake, definitions  # noqa: PLC0415
 
         try:
-            return definitions(self.language, text, self.name)
+            return definitions(self.language, text, self.name, is_function_name)
         except CodeMistake:
             return {}
 
@@ -279,64 +249,20 @@ class ProgramPage(TextPage):
                 before = self.text[: self.start]
                 self.replace("\n" + next_indent(before.rpartition("\n")[2], self.language))
             return True
-        if self.language == "python" and binding.action in ("insert", "insert_linear"):
-            joined = _WITH_EQUALS.search(self.text[: self.start]) if binding.arg == "=" else None
-            if joined is not None and self.start == self.end:
-                self.start = joined.start()
-                binding = replace(binding, arg=f" {joined[1]}= ")
-            else:
-                binding = replace(binding, arg=PYTHON_KEYS.get(binding.arg, binding.arg))
+        if self.language and binding.action in ("insert", "insert_linear"):
+            before = self.text[: self.start] if self.start == self.end else ""
+            taken, text = key_text(self.language, binding.arg, before)
+            self.start -= taken
+            binding = replace(binding, arg=text)
         if binding.action == "insert_linear":
             text = binding.arg
             if self.language:  # a block's lines go as far in as the line it is put on
-                line = self.text[: self.start].rpartition("\n")[2]
-                text = text.replace("\n", "\n" + line[: len(line) - len(line.lstrip(" "))])
+                text = set_in(text, self.text[: self.start])
             before, _, after = text.partition(MARK)
             self.replace(before + after)
             self.start = self.end = self.start - len(after)
             return True
         return super().perform(binding)
-
-
-def next_indent(line: str, language: str) -> str:
-    """The spaces a new line after `line` starts with: further in after one that opens a block."""
-    here = line[: len(line) - len(line.lstrip(" "))]
-    code = line.strip()
-    if language == "python":
-        opens = code.endswith(":")
-    else:
-        opens = code.split(" ")[0].casefold() in _PSEUDOCODE_OPENS and "return" not in code
-    return here + INDENT if opens else here
-
-
-def new_line(before: str, now: str) -> int | None:
-    """The line (from 0) that Enter has just started, when that is what was typed: with a letter
-    or two after it, if they came as fast. None for anything else, such as text pasted in."""
-    more = len(now) - len(before)
-    if not 0 < more <= _AT_ONCE:
-        return None
-    pairs = zip(before, now, strict=False)
-    at = next((n for n, (old, new) in enumerate(pairs) if old != new), len(before))
-    typed = now[at : at + more]
-    if now[at + more :] != before[at:] or typed.count("\n") != 1:
-        return None
-    at += typed.index("\n")
-    while at and now[at - 1] == "\n":  # among new lines, any of them could be the one
-        at -= 1
-    return now.count("\n", 0, at) + 1
-
-
-def indented(text: str, lines: Iterable[int], cursor: int, language: str) -> tuple[str, int]:
-    """`text` with the spaces that the new `lines` (from 0) still lack, and the cursor with them."""
-    found = text.split("\n")
-    for number in sorted(lines):
-        if not 0 < number < len(found) or found[number].startswith(" "):
-            continue
-        spaces = next_indent(found[number - 1], language)
-        if cursor >= sum(len(line) + 1 for line in found[:number]):
-            cursor += len(spaces)
-        found[number] = spaces + found[number]
-    return "\n".join(found), cursor
 
 
 def _is_name(node: ast.Expr) -> TypeGuard[ast.Name]:
@@ -532,7 +458,7 @@ def program_menu(language: str = "") -> MenuItem:
     """The page's Menu, in the device's order (to be checked on the emulator, BU). A page of code,
     which the device does not have, has its own blocks in place of TI-Basic's statements."""
     if language:
-        blocks = (MenuItem(label, "insert_linear", text) for label, text in _BLOCKS[language])
+        blocks = (MenuItem(label, "insert_linear", text) for label, text in BLOCKS[language])
         menu = program_menu()
         return MenuItem("Menu", items=(*menu.items[:2], sub("Insert", "3", *blocks)))
     (local,) = (item for item in _device_menu_items() if item.label == "Local")

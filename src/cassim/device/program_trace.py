@@ -12,12 +12,13 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from cassim.core import ast
-from cassim.core.dialect import default_dialect
 from cassim.core.errors import TISyntaxError
 from cassim.core.tracing import ENTRY, Trace, TraceStep
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from cassim.core.dialect import Dialect
 
 
 @dataclass(frozen=True)
@@ -29,9 +30,10 @@ class Listing:
     language: str = ""  # "python" or "pseudocode"; empty for the calculator's own
 
     @staticmethod
-    def of(text: str) -> Listing:
+    def of(text: str, dialect: Dialect) -> Listing:
+        """One in the calculator's own language, as `dialect` reads it."""
         try:
-            statements = default_dialect().parse(text).statements
+            statements = dialect.parse(text).statements
         except TISyntaxError:
             return Listing()
         body = None

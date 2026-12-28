@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 from cassim.core.errors import TIError
 from cassim.core.parser import parse_expression
 from cassim.core.settings import PRESETS
+from cassim.device.code_lesson import code_lines, code_step
 from cassim.device.editor import MARK, NEW_LINE, Editor, Template, linear_text, quoted_at_end
 from cassim.device.editor_ast import normal_form
 from cassim.device.engine import RemoteSession
@@ -39,7 +40,6 @@ from cassim.device.lessons import (
     Tap,
     Type,
     Verdict,
-    in_order,
     key_parts,
     literal,
     plain,
@@ -64,7 +64,6 @@ from cassim.devices.nspire.pages.calculator import calculator_of
 from cassim.devices.nspire.pages.graphs import Graphs, graphs_of
 from cassim.devices.nspire.pages.program import program_of
 from cassim.devices.nspire.pages.spreadsheet import NAME_ROW, letter, load, spreadsheet_of
-from cassim.devices.nspire.pages.written import line_away
 from cassim.graph.sampling import Window
 from cassim.graph.zoom import parse_window_value
 from cassim.sheet import refs
@@ -397,52 +396,6 @@ def start_document(state: AppState, start: Start) -> Document:
         graphs.active_index = len(graphs.functions) - 1
         graphs.entry_shown = False  # the graphs are drawn, as after Enter
     return document
-
-
-def _code_lines(text: str) -> list[tuple[int, str]]:
-    """Each line that is not blank: how far in it is, and its text, whose spaces do not count."""
-    lines = [line for line in text.splitlines() if line.strip()]
-    return [(len(line) - len(line.lstrip()), "".join(line.split())) for line in lines]
-
-
-def _starts_line(code: str) -> bool:
-    return not code.rpartition("\n")[2].strip(" ")
-
-
-def _past_space(code: str, at: int) -> int:
-    """`at`, or past a space there that `code` can do without (`f, x`; not `return x`)."""
-    before, after = code[at - 1 : at], code[at + 1 : at + 2]
-    needed = _starts_line(code[:at]) or (before.isalnum() and after.isalnum())
-    return at + 1 if code[at : at + 1] == " " and not needed else at
-
-
-def _along_code(code: str, wanted: str) -> int | None:
-    """How far along `wanted` the lines of `code` are, or None when they are not its start."""
-    at = 0
-    for index, char in enumerate(code):
-        if char == wanted[at : at + 1]:
-            at += 1
-        elif char == wanted[(on := _past_space(wanted, at)) : on + 1]:
-            at = on + 1
-        elif char != " " or _starts_line(code[:index]):
-            return None
-    return at
-
-
-def code_step(code: str, cursor: int, wanted: str) -> int | str:
-    """What brings a page of `code` nearer to `wanted`, from where its cursor is: the place in
-    `wanted` of the character to type, or the key to press (an arrow, or backspace)."""
-    before, after = code[:cursor], code[cursor:]
-    at = _along_code(before, wanted)
-    if at is None:  # go back to where something is missing, or take out what is wrong
-        missing = in_order("".join(code.split()), "".join(wanted.split()))
-        return "left" if missing else "del"
-    spaced = _past_space(wanted, at)
-    if not after or (after[:1] not in (wanted[at : at + 1], wanted[spaced : spaced + 1])):
-        return "right" if after and at == len(wanted) else spaced
-    below = line_away(code, cursor, 1)
-    skips = below < len(code) or "\n" in after
-    return "down" if skips and _along_code(code[:below], wanted) is not None else "right"
 
 
 def _numbers(text: str) -> list[float]:
@@ -935,7 +888,7 @@ class LessonRun:
     def same_entry(self, got: str, wanted: str) -> bool:
         """The same text, or the same expression once both are read (`2x` and `2*x`)."""
         if "\n" in wanted:  # a Program Editor page, where how far in a line is counts
-            return _code_lines(got) == _code_lines(wanted)
+            return code_lines(got) == code_lines(wanted)
         if same_entry(got, wanted) or without_implied(got) == without_implied(wanted):
             return True
         if same_entry(got, as_typed(wanted)):  # a program with a power: it is no expression

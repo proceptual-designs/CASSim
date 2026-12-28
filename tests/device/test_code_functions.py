@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from cassim.core.builtin_names import is_function_name
 from cassim.core.code import quoted, unquoted
 from cassim.core.tracing import Trace
 from cassim.device.code_text import CodeMistake, definitions
@@ -37,7 +38,7 @@ class Problem:
         self.core = EngineCore()
 
     def store(self, source: str, name: str = "page", language: str = "python") -> list[str]:
-        lines = definitions(language, source, name)
+        lines = definitions(language, source, name, is_function_name)
         for line in lines.values():
             reply = self.core.apply(0, [graph_calc_op(3, line, wakes=True)])
             assert reply["graph_calcs"][0]["text"] == "Done", reply["graph_calcs"]
@@ -183,7 +184,7 @@ def test_a_default_may_be_left_out() -> None:
 def test_a_file_that_is_opened_runs_no_code() -> None:
     """A graph, an entry and a definition: nothing runs until the person runs something."""
     core = EngineCore()
-    (line,) = definitions("python", "def f(x):\n    return x + 1\n", "p").values()
+    (line,) = definitions("python", "def f(x):\n    return x + 1\n", "p", is_function_name).values()
     compiled = core.apply(0, [graph_calc_op(-1, line), graph_compile_op("f1", "f(x)")])
     assert "has not run" in (compiled["graph_compiles"][0]["error"] or "")
     opened = core.apply(0, [{**eval_op("f(2)", approximate=False), "opening": True}])
@@ -204,7 +205,7 @@ def test_an_answer_made_by_code_is_kept_with_its_entry() -> None:
 def test_a_definition_is_one_line_that_reads_back() -> None:
     source = 'def f(x):\n    # 50% "quoted" © @\n    return x\n'
     assert unquoted(quoted(source)) == source
-    (line,) = definitions("python", source, "p").values()
+    (line,) = definitions("python", source, "p", is_function_name).values()
     assert "\n" not in line
     core = EngineCore()
     reply = core.apply(0, [graph_calc_op(1, line)])
@@ -226,7 +227,7 @@ def test_a_definition_is_one_line_that_reads_back() -> None:
 )
 def test_a_mistake_in_the_text_has_its_line(source: str, line: int, said: str) -> None:
     with pytest.raises(CodeMistake) as found:
-        definitions("python", source, "p")
+        definitions("python", source, "p", is_function_name)
     assert found.value.line == line
     assert said in found.value.said
 
@@ -268,7 +269,7 @@ def test_reading_a_page_of_code_does_not_load_the_cas() -> None:
     """The interface reads it, where SymPy is never loaded (decision 0027)."""
     script = (
         "import sys; from cassim.device.code_text import definitions;"
-        "definitions('python', 'def f(x): return x', 'p');"
+        "definitions('python', 'def f(x): return x', 'p', lambda name: False);"
         "print('sympy' in sys.modules)"
     )
     assert _python(script) == "False"

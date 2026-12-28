@@ -13,6 +13,7 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Literal
 
+from cassim.core.dialect import default_dialect
 from cassim.core.results import Kept, Question, Result
 from cassim.core.settings import variable_key
 from cassim.device.clipboard import Clipboard
@@ -573,7 +574,7 @@ class Calculator:
         code = code_in(source)
         if code is not None:
             return Listing.of_code(code.source, code.language)
-        return Listing.of(listing(source))
+        return Listing.of(listing(source), default_dialect())
 
     def hear(self, news: News, tell: Callable[[Said], None]) -> None:
         """What the running program has shown or asks; `tell` is how it is answered."""

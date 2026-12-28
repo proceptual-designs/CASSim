@@ -8,7 +8,6 @@ from functools import lru_cache
 from typing import TYPE_CHECKING
 
 from cassim.core import ast
-from cassim.core.builtin_names import is_function_name
 from cassim.core.scope import Function, definition
 from cassim.runtime.pseudocode import python_to_program
 from cassim.runtime.pseudocode.errors import PseudocodeError
@@ -18,6 +17,8 @@ from cassim.runtime.pseudocode.translation_error import TranslationError
 from cassim.runtime.pseudocode.tree import Define, FuncAssign
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from cassim.runtime.pseudocode.tree import Program
 
 
@@ -49,9 +50,12 @@ def _read(language: str, source: str) -> Program:
     return python_to_program(source) if language == "python" else parse(source)
 
 
-def definitions(language: str, source: str, name: str) -> dict[str, str]:
+def definitions(
+    language: str, source: str, name: str, is_command: Callable[[str], bool]
+) -> dict[str, str]:
     """The lines that store what is on a page of code, by the name each defines: every function in
-    it, and where there is more than functions and their constants, the program `name()`."""
+    it, and where there is more than functions and their constants, the program `name()`.
+    `is_command` says which names are the calculator's own."""
     program = read_code(language, source)
     found: dict[str, str] = {}
     for stmt in program.body:
@@ -61,7 +65,7 @@ def definitions(language: str, source: str, name: str) -> dict[str, str]:
             params = stmt.params
         else:
             continue
-        if is_function_name(stmt.name):
+        if is_command(stmt.name):
             raise CodeMistake(
                 stmt.line, f"{stmt.name} is a command of the calculator's: use another name"
             )

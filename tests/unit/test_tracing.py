@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from cassim.core.dialect import default_dialect
 from cassim.core.session import Session
 from cassim.core.tracing import ENTRY, MOST_TRACED, Trace, TraceStep, numbered
 from cassim.device.engine import (
@@ -120,10 +121,10 @@ def test_every_statement_has_a_place_in_the_listing() -> None:
         "    Disp 2\n  Else\n    Disp 3\n  EndIf\nEndFor\nTry\n  Disp 4\nElse\n  Disp 5\nEndTry\n"
         "EndPrgm"
     )
-    places = Listing.of(text).places
+    places = Listing.of(text, default_dialect()).places
     assert places == (3, 4, 5, 6, 7, 8, 10, 13, 14, 16)
-    assert Listing.of("not a program") == Listing()
-    assert Listing.of("f(x):=(((") == Listing()
+    assert Listing.of("not a program", default_dialect()) == Listing()
+    assert Listing.of("f(x):=(((", default_dialect()) == Listing()
 
 
 def test_the_places_match_the_order_the_run_numbers_them() -> None:
@@ -176,7 +177,10 @@ def test_a_traced_entry_comes_back_from_the_worker() -> None:
 
 def _program_trace(session: Session, line: str) -> ProgramTrace:
     texts = {"b": SAVINGS.replace(":L", "\nL").replace(":F", "\nF").replace(":R", "\nR")}
-    return ProgramTrace(_trace(session, line), line, lambda name: Listing.of(texts.get(name, "")))
+    dialect = default_dialect()
+    return ProgramTrace(
+        _trace(session, line), line, lambda name: Listing.of(texts.get(name, ""), dialect)
+    )
 
 
 def test_stepping_forwards_and_back_shows_the_values_reached() -> None:
