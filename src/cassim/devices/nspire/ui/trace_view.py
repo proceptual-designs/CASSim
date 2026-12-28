@@ -12,14 +12,13 @@ from typing import Any, cast
 
 import flet as ft
 
-from cassim.app.code_text import ProgramLines, code_style, screen_spans
+from cassim.app.code_text import ProgramLines, code_colours, code_style, screen_spans
 from cassim.app.theme import Theme
 from cassim.app.trace_grid import Column, TraceGrid, fit_width
 from cassim.app.trace_view import Drawn, TraceView, control_style
 from cassim.device.keys import Action
 from cassim.device.program_text import coloured
 from cassim.device.program_trace import ProgramTrace
-from cassim.runtime.pseudocode.colouring import colour
 
 NO_VALUE = "The code used these names, which had no value, so they stayed as letters"
 SIDE_BY_SIDE = 520.0  # a page narrower than this shows the line reached, not the listing
@@ -193,6 +192,6 @@ class ProgramTraceView:
         runs: list[tuple[str, str]] = []
         if lines and at:
             line, language = lines[at - 1].strip(), trace.listing.language
-            words = colour(line, language)[0] if language else coloured(line)
+            words = code_colours(line, language)[0] if language else coloured(line)
             runs = [(f"{at}  ", "plain"), *words]
         self.reached.spans = screen_spans(runs or [(" ", "plain")], self.theme)

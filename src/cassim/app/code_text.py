@@ -9,7 +9,6 @@ import flet as ft
 
 from cassim.app.theme import DARK, LIGHT, Theme, contrast
 from cassim.device.program_text import Part, brackets, coloured
-from cassim.runtime.pseudocode.colouring import colour
 
 CODE_FONT = "CASSim Code"
 # The code's font: Roboto Mono with the arrows, operators, superscripts and shapes it lacks,
@@ -43,6 +42,14 @@ def caret_over(line: str, at: int, theme: Theme, size: float, left: float) -> ft
         padding=ft.Padding.only(left=max(left - half, 0)),
         margin=ft.Margin.only(right=half),
     )
+
+
+def code_colours(text: str, language: str) -> list[list[tuple[str, str]]]:
+    """Python or pseudocode cut into runs by kind, a list for each line. Its reader is loaded only
+    when there is some to colour: every app has this module, and most documents have no code."""
+    from cassim.runtime.pseudocode.colouring import colour  # noqa: PLC0415
+
+    return [list(line) for line in colour(text, language)]
 
 
 def kind_colour(theme: Theme, kind: str) -> str:
@@ -102,7 +109,7 @@ class ProgramLines:
         words: list[tuple[tuple[str, str], ...]]
         if language:
             found: list[list[tuple[int, Part]]] = [[] for _ in lines]
-            words = [tuple(line) for line in colour(text, language)]
+            words = [tuple(line) for line in code_colours(text, language)]
             self.left = before + size * BRACKET_ROOM
         else:
             found, words = brackets(text), [coloured(line) for line in lines]
