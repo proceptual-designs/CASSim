@@ -188,6 +188,7 @@ class Tutorials(CalculatorLessons["App", "lessons.LessonRun"]):
             case Type():
                 press = run.press() if run is not None else None
                 text = press.label if press is not None and press.label else target.char
+                text = text or "the lines"  # a Program Editor page: no one key is next
             case Fill(field, value):  # the box's name short, as the menus' (no "(Optional)")
                 name = field.split(" (", 1)[0]
                 text = f"{panel.short_label(name, 12)}: {value}"

@@ -444,3 +444,20 @@ def test_guide_me_points_past_a_times_sign_that_may_be_left_out() -> None:
     assert run.press() == after_times
     assert "×" not in (after_times.label or "")
     assert "*" not in (after_times.label or "")
+
+
+def test_a_page_of_code_is_typed_in_any_order_and_judged_whole() -> None:
+    """SDD-17: a Program Editor page has a text box, whose keys never reach the gate one by one."""
+    lesson = _by_id("function-in-python")
+    state, run = _played(lesson, 2)
+    assert state.document.current.kind == "program"
+    assert run.session.target() is not None
+    state.run(Binding("box_text", "def turning(f, x):\n    return 0"))
+    assert run.session.step == 2
+    typed = "def turning(f,x):\n    return solve(derivative(f, x)==0, x)\n"
+    state.run(Binding("box_text", typed))
+    assert run.session.step == 3
+    assert not run.holds("program=turning")
+    state.run(Binding("box_caret", "3:3"))  # looking round the page is free
+    state.run(Binding("program", "store"))
+    assert run.session.step == 4

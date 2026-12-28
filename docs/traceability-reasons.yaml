@@ -26,7 +26,6 @@ FR-RUN-010: "not built (M7c to M7f: pages, translation, editor, trace UI); the M
 FR-PSE-009: "not built (M7c to M7f: pages, translation, editor, trace UI); the M7b engine is covered by the cited tests"
 FR-PSE-010: "not built (M7c to M7f: pages, translation, editor, trace UI); the M7b engine is covered by the cited tests"
 FR-PSE-012: "unverified: exact (symbolic) pseudocode is partly built (Exact number mode); no test cites the ID"
-FR-XLT-002: "not built (M7c to M7f: pages, translation, editor, trace UI); the M7b engine is covered by the cited tests"
 FR-TRC-006: "not built (M7c to M7f: pages, translation, editor, trace UI); the M7b engine is covered by the cited tests"
 FR-TRC-007: "not built (M7c to M7f: pages, translation, editor, trace UI); the M7b engine is covered by the cited tests"
 FR-TRC-009: "not built (M7c to M7f: pages, translation, editor, trace UI); the M7b engine is covered by the cited tests"

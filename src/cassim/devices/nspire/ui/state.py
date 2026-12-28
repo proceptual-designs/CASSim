@@ -2642,7 +2642,7 @@ class AppState:
         action()
         self.retain_sheets()
         page = program_of(document.current)
-        if page is not None and page.asks_name and self.can_present():
+        if page is not None and page.asks_name and (self.can_present() or self.gate is not None):
             page.asks_name = False
             self._show_wizard(new_wizard(code=document.settings.code is CodeCalls.ON))
         return True

@@ -61,6 +61,7 @@ from cassim.devices.nspire.pages import (
 )
 from cassim.devices.nspire.pages.calculator import calculator_of
 from cassim.devices.nspire.pages.graphs import Graphs, graphs_of
+from cassim.devices.nspire.pages.program import program_of
 from cassim.devices.nspire.pages.spreadsheet import NAME_ROW, letter, load, spreadsheet_of
 from cassim.graph.sampling import Window
 from cassim.graph.zoom import parse_window_value
@@ -74,6 +75,7 @@ if TYPE_CHECKING:
     from cassim.device.menu import MenuItem
     from cassim.device.wizard import Field
     from cassim.devices.nspire.pages.calculator import Calculator
+    from cassim.devices.nspire.pages.program import ProgramPage
     from cassim.devices.nspire.ui.state import AppState, Form
 
 # Bindings that type into or edit the entry line: a typing step lets them all through
@@ -86,6 +88,8 @@ _HARMLESS = frozenset(
     {"left", "right", "up", "down", "home", "end", "caps", "copy", "select_all", "select_left"}
     | {"select_right", "select_to_end", "select_to_start", "select_word_left", "select_word_right"}
 )
+# What a Program Editor page's text box reports, and the keypad's Enter, a new line there
+_BOX = frozenset({"box_text", "box_caret", "box_focus", "enter"})
 _CASSIM_MENU = Binding("open_menu", "cassim")  # the CASSim key
 _MENUS = ("menu", "doc")  # the menus a `Menu` act's labels are looked up in, in this order
 # Templates whose boxes a lesson fills one at a time (Tab between them): a `Type` act builds the
@@ -391,6 +395,12 @@ def start_document(state: AppState, start: Start) -> Document:
         graphs.active_index = len(graphs.functions) - 1
         graphs.entry_shown = False  # the graphs are drawn, as after Enter
     return document
+
+
+def _code_lines(text: str) -> list[tuple[int, str]]:
+    """Each line that is not blank: how far in it is, and its text, whose spaces do not count."""
+    lines = [line for line in text.splitlines() if line.strip()]
+    return [(len(line) - len(line.lstrip()), "".join(line.split())) for line in lines]
 
 
 def _numbers(text: str) -> list[float]:
@@ -786,6 +796,11 @@ class LessonRun:
     def _calculator(self) -> Calculator | None:
         return calculator_of(self.state.document.current)
 
+    def _program(self) -> ProgramPage | None:
+        """The Program Editor page on show. Its text box is free: a page of code is written in any
+        order, so it is judged whole."""
+        return program_of(self.state.document.current)
+
     def _editor(self) -> Editor | None:
         """The entry line on show: the Calculator's, or the Graphs page's function entry."""
         calculator = self._calculator()
@@ -857,11 +872,16 @@ class LessonRun:
     def entry(self) -> str:
         """The field's text, with `:` for a new line: the two are the same to the engine, and a
         lesson takes either."""
+        program = self._program()
+        if program is not None:
+            return program.text
         field = self._field()
         return linear_text(field[0]).replace(NEW_LINE, ":") if field is not None else ""
 
     def same_entry(self, got: str, wanted: str) -> bool:
         """The same text, or the same expression once both are read (`2x` and `2*x`)."""
+        if "\n" in wanted:  # a Program Editor page, where how far in a line is counts
+            return _code_lines(got) == _code_lines(wanted)
         if same_entry(got, wanted) or without_implied(got) == without_implied(wanted):
             return True
         if same_entry(got, as_typed(wanted)):  # a program with a power: it is no expression
@@ -879,6 +899,8 @@ class LessonRun:
     def typed_so_far(self, got: str, wanted: str, after: str) -> int | None:
         """How far along `wanted` the field is, reading past a template's own brackets; None
         when it has left the route or what is after the cursor is not the route's end."""
+        if self._program() is not None:
+            return len(plain(wanted))  # no one key is next
         if got != self.entry():
             return typed_so_far(got, wanted, after)
         before, tail = self._split()
@@ -913,10 +935,15 @@ class LessonRun:
                 state.run(binding)
         finally:
             self._showing = None
+        program = self._program()
+        if isinstance(act, Type) and program is not None:
+            program.pushed = True  # the box did not type this, so it has to be shown it
 
     def _typing(self, text: str) -> list[Binding]:
         """The keys that bring the field to `text`: out of an exponent first, then what is
         still missing; from scratch if the field has left the route."""
+        if self._program() is not None:
+            return [Binding("box_text", text)]
         moves = 0
         while self.nested() and moves < len(text) + 8:  # bounded: each ▶ leaves one level
             self.state.run(Binding("right"))
@@ -986,6 +1013,7 @@ class LessonRun:
         function table shows), `slider:v=value` (the Graphs page's slider for v), `page=kind`
         (the page on show: `spreadsheet`, `statistics`, ...), `cell:D3=text` (a Lists &
         Spreadsheet cell shows this text) and, on a Data & Statistics page, `plot:x=list`,
+        `program=name` (the Program Editor page on show is stored, as name),
         `plot:y=list`, `plot:type=Box Plot` and `plot:regression=LinRegMx`. A variable's
         value is not asked for: in the browser the engine answers later, in another worker."""
         return all(self._holds(part.strip()) for part in check.split(" & "))
@@ -1039,12 +1067,15 @@ class LessonRun:
             return self.same_value(trace.value(variable), value)
         return trace.cursor == int(value)
 
-    def _holds_on_page(self, name: str, value: str) -> bool:
+    def _holds_on_page(self, name: str, value: str) -> bool:  # noqa: PLR0911 (as above)
         """The checks on sliders, the page on show, a sheet's cells and a statistics plot."""
         graphs, kind, _, detail = self.state.graphs, *name.partition(":")
         if kind == "slider":
             slider = graph_sliders.find(graphs, detail) if graphs is not None else None
             return slider is not None and _close(slider.value, parse_window_value(value))
+        if kind == "program":
+            program = self._program()
+            return program is not None and program.is_stored and program.name == value
         if kind == "page":
             return str(self.state.document.current.kind) == value
         if kind == "cell":
@@ -1076,6 +1107,7 @@ class LessonRun:
             or self._slider_move()
             or self._trace_move()
             or self._over_closer()
+            or (self._program() is not None and self._binding.action in _TYPING | _BOX)
         )
 
     def _over_closer(self) -> bool:
@@ -1164,7 +1196,7 @@ COMPLEX_SOLUTIONS = _BY_ID["complex-solutions"]
 
 # The named checks `LessonRun.holds` answers: `name=value`, or `setting:field=value` and
 # `graph:f1` with the name after the colon
-CHECKS = ("ans", "history", "form", "window", "point", "table", "page", "trace")
+CHECKS = ("ans", "history", "form", "window", "point", "table", "page", "trace", "program")
 CHECKS_WITH_NAME = ("setting", "graph", "slider", "cell", "plot", "trace")
 CHECK_JOIN = " & "
 

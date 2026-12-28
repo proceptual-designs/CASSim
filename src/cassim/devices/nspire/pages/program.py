@@ -81,6 +81,11 @@ class ProgramPage(TextPage):
         star = "*" if self.text != self.stored else ""
         return f"{star}{self.name}" if self.name else "Program Editor"
 
+    @property
+    def is_stored(self) -> bool:
+        """Whether what is written is what was stored, with no mistake in it."""
+        return bool(self.stored) and self.text == self.stored and not self.mistaken
+
     def show(self, text: str, cursor: int | None = None) -> None:
         self.text = text[:MAX_LENGTH]
         self.start = self.end = len(text) if cursor is None else cursor
