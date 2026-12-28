@@ -17,7 +17,7 @@ from collections.abc import Iterable
 from dataclasses import fields, is_dataclass
 from typing import get_args
 
-from cassim.runtime.pseudocode.tree import Stmt
+from cassim.runtime.pseudocode.tree import Name, Stmt
 
 PLACEHOLDER = "__cassim_comment_{}__"
 _PLACEHOLDER_LINE = re.compile(r"(?m)^([ \t]*)__cassim_comment_(\d+)__$")
@@ -60,6 +60,11 @@ def python_comments(source: str) -> list[tuple[int, str | None]]:
             continue
         found.append((row, token.string[1:]))
     return found
+
+
+def is_mark(node: object) -> bool:
+    """Whether an expression is a comment's placeholder."""
+    return isinstance(node, Name) and node.name.startswith("__cassim_comment_")
 
 
 def statement_lines(tree: object) -> list[int]:

@@ -144,6 +144,7 @@ class _Translator:
         self.modules: dict[str, str] = {}  # what the program calls math, cmath and random
         self.defined: set[str] = set()  # the program's own functions, by their Python names
         self.inside: set[str] = set()  # every name used in the program's functions
+        self.prompts = False  # the words of `input("Radius")` are printed first
         # Comments to write before a statement: its line -> placeholder numbers.
         self.comments_before: dict[int, list[int]] = {}
         # Every comment's text by placeholder number, when comments are kept: a function's
@@ -385,7 +386,10 @@ class _Translator:
             value = node.value
             if _is_input(value):
                 target = self.assignment_target(node.targets[0])
-                return [Input(target, node.lineno, _prompt(value))]
+                asked = _prompt(value)
+                if self.prompts and asked.strip():
+                    return [Print([Str(asked)], node.lineno), Input(target, node.lineno)]
+                return [Input(target, node.lineno, asked)]
             return [
                 Assign(
                     self.assignment_target(node.targets[0]),
@@ -895,7 +899,7 @@ def python_to_program(source: str) -> Program:
 
 
 def _python_program(
-    source: str, *, keep_comments: bool = False, degree: bool = False
+    source: str, *, keep_comments: bool = False, degree: bool = False, prompts: bool = False
 ) -> tuple[Program, list[str | None], list[int]]:
     """The tree, and with `keep_comments` the comment placeholders written into it (see
     `comments`): never when the tree is run, only when it is printed as text."""
@@ -923,6 +927,7 @@ def _python_program(
         line = error.lineno or 1
         raise TranslationError(line, "syntax", error.msg) from error
     translator = _Translator(renames, degree=degree)
+    translator.prompts = prompts
     translator.constants = _imported_constants(header)
     translator.defined = {n.name for n in ast.walk(module) if isinstance(n, ast.FunctionDef)}
     translator.inside = {
@@ -953,10 +958,26 @@ def python_to_pseudocode(
     """Translate Python to pseudocode using the selected syntax's emit style; `indent`, the
     app's Indent setting, as Autoformat's (Simon, 2026-12-21). With `degree`, `sin(radians(x))`
     is the pseudocode's `sin(x)`."""
-    program, texts, trailing = _python_program(source, keep_comments=True, degree=degree)
+    return pseudocode_and_tree(source, syntax, indent, degree=degree)[0]
+
+
+def pseudocode_and_tree(
+    source: str,
+    syntax: Syntax = DEFAULT,
+    indent: int | None = None,
+    *,
+    degree: bool = False,
+    prompts: bool = False,
+) -> tuple[str, Program]:
+    """`python_to_pseudocode`, with the tree it is printed from, whose lines are the Python's.
+    With `prompts`, the words of `input("Radius")` are printed first: `input` there has none."""
+    program, texts, trailing = _python_program(
+        source, keep_comments=True, degree=degree, prompts=prompts
+    )
     # `//` is the pseudocode's own comment (Simon, 2026-12-20); `#` only where `//` is refused
     marker = "//" if syntax.comments.get("//", "no") != "no" else "#"
-    return comments.restore(print_program(program, syntax, indent), texts, trailing, marker)
+    text = comments.restore(print_program(program, syntax, indent), texts, trailing, marker)
+    return text, program
 
 
 translate_to_pseudocode = python_to_pseudocode

@@ -246,6 +246,7 @@ class ProgramPage(TextPage):
         from cassim.device.code_text import CodeMistake  # noqa: PLC0415
         from cassim.device.code_translate import LANGUAGE_NAMES, translated  # noqa: PLC0415
 
+        notes: list[str] = []
         try:
             text = translated(
                 self.text,
@@ -255,6 +256,7 @@ class ProgramPage(TextPage):
                 dialect=default_dialect(),
                 is_command=is_function_name,
                 indent=self.indent,
+                notes=notes,
             )
         except CodeMistake as mistake:
             if mistake.line:
@@ -264,7 +266,7 @@ class ProgramPage(TextPage):
             return
         self.language, self.mistaken = target, False
         self.show(text, 0)
-        self.message = f"{LANGUAGE_NAMES[target]}. Ctrl+B stores it"
+        self.message = "; ".join([f"{LANGUAGE_NAMES[target]}. Ctrl+B stores it", *notes])
 
     def find(self, wanted: str) -> None:
         """Select the next `wanted` after the cursor, going round to the top. Capitals are not

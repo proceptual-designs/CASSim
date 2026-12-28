@@ -12,17 +12,19 @@ from cassim.device.code_text import CodeMistake, read_code
 from cassim.device.code_to_basic import to_basic
 from cassim.runtime.pseudocode import (
     TRANSLATION_MARKER,
+    comments,
     pseudocode_to_python,
-    python_to_pseudocode,
+    tree,
 )
 from cassim.runtime.pseudocode.autoformat import format_pseudocode
 from cassim.runtime.pseudocode.errors import PseudocodeError
+from cassim.runtime.pseudocode.from_python import pseudocode_and_tree
 from cassim.runtime.pseudocode.parser import parse
 from cassim.runtime.pseudocode.printer import PrintError
 from cassim.runtime.pseudocode.translation_error import TranslationError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable, Iterator
 
     from cassim.core.dialect import Dialect
 
@@ -38,42 +40,90 @@ def translated(  # noqa: PLR0913 (a page, the two languages and the calculator's
     dialect: Dialect,
     is_command: Callable[[str], bool],
     indent: int = 2,
+    notes: list[str] | None = None,
 ) -> str:
     """The page called `name`, whose `text` is in the language `start`, in `target`; both as
-    `ProgramPage.language` has them. `CodeMistake` says what cannot be."""
+    `ProgramPage.language` has them. `CodeMistake` says what cannot be, with its line in
+    `text`. `notes` is given what is not quite the same."""
     if start == target:
         return text
+    at: Callable[[int], int] = int  # a line of the pseudocode, as one of `text`
     try:
-        middle = _as_pseudocode(text, start, name, dialect)
+        middle, program = _as_pseudocode(text, start, name, dialect, [] if notes is None else notes)
+        if program is not None:
+            at = _line_finder(parse(middle), program)
         if target == "":
-            written = to_basic(name, parse(middle), dialect, is_command)
+            try:
+                written = to_basic(name, parse(middle), dialect, is_command)
+            except CodeMistake as mistake:
+                raise CodeMistake(at(mistake.line), mistake.said) from None
             dialect.parse(written)  # it is to read back, or is not offered
             return written
         if target == "pseudocode":
             return format_pseudocode(middle, indent).text
         whole = pseudocode_to_python(middle, indent=indent)
         code = whole.partition(TRANSLATION_MARKER)[2].strip("\n") + "\n"
-        read_code("python", code)
+        try:
+            read_code("python", code)
+        except CodeMistake as mistake:  # its line is one of the new code's
+            raise CodeMistake(0, mistake.said) from None
     except TISyntaxError as error:
         line = text.count("\n", 0, error.pos) + 1 if start == "" else 0
         raise CodeMistake(line, error.message_in(dialect)) from None
     except TranslationError as error:
         said = f"{error.construct}: {error.detail}" if error.detail else error.construct
-        raise CodeMistake(error.line, said) from None
+        raise CodeMistake(at(error.line), said) from None
     except PseudocodeError as error:
-        raise CodeMistake(error.line, error.message) from None
+        raise CodeMistake(at(error.line), error.message) from None
     except (PrintError, RecursionError) as error:
         raise CodeMistake(0, str(error) or "that is nested too deeply") from None
     return code
 
 
-def _as_pseudocode(text: str, start: str, name: str, dialect: Dialect) -> str:
+def _line_finder(written: tree.Program, source: tree.Program) -> Callable[[int], int]:
+    """From a line of the pseudocode `written` to the line it came from: `source` is the same
+    tree, whose statements have the lines of the page they were read from."""
+    theirs, ours = list(_lines(written.body)), list(_lines(source.body))
+    if len(theirs) != len(ours):
+        return lambda _: 0
+    lines = dict(zip(theirs, ours, strict=True))
+
+    def found(line: int) -> int:
+        before = [each for each in lines if each <= line]
+        return lines[max(before)] if line and before else 0
+
+    return found
+
+
+def _lines(body: Iterable[tree.Stmt]) -> Iterator[int]:
+    """The line of each statement and test, in the order they are written."""
+    for stmt in body:
+        if isinstance(stmt, tree.ExprStmt) and comments.is_mark(stmt.expr):
+            continue  # a comment's place
+        if isinstance(stmt, tree.If):
+            for _, inside, line in stmt.branches:
+                yield line
+                yield from _lines(inside)
+            yield from _lines(stmt.orelse or ())
+            continue
+        yield stmt.line
+        inside = getattr(stmt, "body", None)
+        if isinstance(inside, list):  # the body of `f(x) = …` is an expression
+            yield from _lines(inside)
+        if isinstance(stmt, tree.RepeatUntil):
+            yield stmt.until_line or stmt.line
+
+
+def _as_pseudocode(
+    text: str, start: str, name: str, dialect: Dialect, notes: list[str]
+) -> tuple[str, tree.Program | None]:
+    """The page in pseudocode, and the tree it was written from where it was in another."""
     if start == "pseudocode":
         parse(text)
-        return text
+        return text, None
     if start == "python":
         read_code("python", text)
-        return python_to_pseudocode(text)
+        return pseudocode_and_tree(text, prompts=True)
     statements = dialect.parse(text).statements
     if len(statements) == 1:
         (statement,) = statements
@@ -81,5 +131,5 @@ def _as_pseudocode(text: str, start: str, name: str, dialect: Dialect) -> str:
         body = statement.value if isinstance(statement, ast.Assign) else body
         target = statement.target if isinstance(statement, ast.Define | ast.Assign) else None
         if isinstance(target, ast.Call) and body is not None and not isinstance(body, ast.Code):
-            return to_pseudocode(name, target, body, text)
+            return to_pseudocode(name, target, body, text, notes)
     raise CodeMistake(1, "the page is to hold one definition: Define name(…)=")
