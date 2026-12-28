@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from time import monotonic
 from typing import TYPE_CHECKING
 
 from cassim.core import ast, errors
@@ -303,7 +304,7 @@ class Runner:
         try:
             return (yield from self._block(statement.body))
         except TIError as error:
-            if error.code == errors.TOO_MANY_STEPS:
+            if error.code in (errors.TOO_MANY_STEPS, errors.TOO_SLOW):
                 raise
             self._caught.append(error)
             self._evaluator.set_error_code(max(error.code, 0))
@@ -368,7 +369,8 @@ class Dialogue:
     `choices` are the ways that undecided tests are taken to go (`Session.each_way`).
     `runs` says whether a program may be run: only from an entry. A graph, a cell or a Math Box
     is worked out again unasked, so it may call a function but not a program. `ran` is set when
-    one has been, or a key read. `live` is there while the person watches the run."""
+    one has been, or a key read. `live` is there while the person watches the run. `until` is when
+    the work is given up, by `monotonic`: a graph's, which no one can stop."""
 
     def __init__(  # noqa: PLR0913 (each kind of run names what it allows)
         self,
@@ -379,8 +381,10 @@ class Dialogue:
         opening: bool = False,
         recorder: Recorder | None = None,
         live: Live | None = None,
+        until: float | None = None,
     ) -> None:
         self.live = live
+        self._until = until
         self._sleep = 0.0  # what a `Wait` just run asks for
         self.runs, self._opening = runs, opening  # `runs`: an entry someone has typed
         self.recorder = recorder  # takes down each statement of a traced entry
@@ -388,6 +392,10 @@ class Dialogue:
         self.choices = choices
         self._answers = None if answers is None else list(answers)
         self.printed: list[str] = [] if live is None else live.printed
+
+    @property
+    def out_of_time(self) -> bool:
+        return self._until is not None and monotonic() > self._until
 
     def call_code(self, name: str) -> None:
         """A function in another language is about to run. An entry's answer is then kept with it

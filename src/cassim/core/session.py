@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable, Sequence
 from dataclasses import replace
+from time import monotonic
 
 from cassim.core import ast, errors
 from cassim.core.assistant import Assistant as StepAtATime
@@ -185,16 +186,24 @@ class Session:
         approximate: bool = False,
         based: bool = False,
         changes: dict[str, str] | None = None,
+        seconds: float | None = None,
     ) -> Result:
         """Evaluate a line without changing Ans: graph compilation, Calculate on a graph's text,
         a Notes page's Math Box. `approximate` works it out as ctrl+Enter does; `based`
         shows whole numbers in the document's Base, for a result that is read by a person.
-        `changes` are settings for this line alone (a Math Box's own Angle)."""
+        `changes` are settings for this line alone (a Math Box's own Angle). A program in it
+        is stopped after `seconds`."""
         kept = self._settings
         if changes:
             self._settings = updated(kept, changes)
         try:
-            return self._evaluate(line, approximate=approximate, remember=False, based=based)
+            return self._evaluate(
+                line,
+                approximate=approximate,
+                remember=False,
+                based=based,
+                dialogue=None if seconds is None else Dialogue(until=monotonic() + seconds),
+            )
         finally:
             self._settings = kept
 

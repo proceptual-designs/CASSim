@@ -196,3 +196,11 @@ def test_the_prompt_is_read_from_python() -> None:
     (statement,) = python_to_program('x = float(input("x = "))').body
     assert isinstance(statement, interp.Input)
     assert statement.prompt == "x = "
+
+
+def test_a_word_typed_is_not_what_the_problem_has_under_that_name() -> None:
+    """The review of batch 2026-12-29: `a` was read as 5."""
+    watch = watched('n = input("name")\nprint(n == "a", n)\n')
+    watch.core.apply(0, [eval_op("a:=5", approximate=False)])
+    watch.start("p()")
+    assert ended(watch.say(("answer", "a")))["printed"] == ["TRUE a"]

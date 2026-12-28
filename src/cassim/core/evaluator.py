@@ -533,6 +533,8 @@ class Evaluator:
         self._steps = 0 if live else self._steps + 1
         if self._steps > programs.MOST_STEPS:
             raise TIError(errors.TOO_MANY_STEPS)
+        if self.dialogue.out_of_time:
+            raise TIError(errors.TOO_SLOW)
 
     def condition(self, node: ast.Expr) -> Value:
         return self._evaluated(node)

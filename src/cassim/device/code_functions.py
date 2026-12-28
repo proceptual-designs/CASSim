@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from cassim.core import ast, errors
 from cassim.core.errors import TIError
 from cassim.core.live import Interrupted, Signal
+from cassim.core.values import Void
 from cassim.device.code_algebra import SessionAlgebra, code_settings
 from cassim.device.code_talk import CodeTalk
 from cassim.device.code_text import CodeMistake, read_code
@@ -43,6 +44,8 @@ class CodeFunctions:
         asked = False
         try:
             found = interpreter.call_named(name, [algebra.given(arg) for arg in args])
+            if found is None and interpreter.output and evaluator.dialogue.runs:
+                return Void()  # it showed something, as a program does: `Done`
             if found is None:
                 raise TIError(errors.NO_VALUE_RETURNED)
             return algebra.taken(found)
@@ -126,5 +129,7 @@ def _said(name: str, error: PseudocodeError) -> TIError:
         message = "input is for programs: give the function its value as an argument"
     elif isinstance(error, RunLimitError) and error.limit == "depth":
         message = "it called itself more than 100 deep"
+    elif isinstance(error, RunLimitError) and error.limit == "time":
+        return TIError(errors.TOO_SLOW)
     where = f"{name}, line {error.line}" if error.line else name
     return TIError(errors.IN_CODE, f"{where}: {message}")

@@ -48,6 +48,11 @@ class Algebra(Protocol):
         """The value of `text` as the calculator reads it, with the program's `names`."""
         ...
 
+    @property
+    def out_of_time(self) -> bool:
+        """Whether the run is to be given up: it is one value of a graph, say."""
+        ...
+
     def decide(self, condition: object) -> bool | None:
         """Which way a test on an expression is to go, or None where nothing says."""
         ...

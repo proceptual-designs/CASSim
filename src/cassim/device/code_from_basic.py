@@ -6,7 +6,7 @@ cannot be said at all (`Goto`, `Try`) is refused, with its line.
 
 from __future__ import annotations
 
-import re
+from dataclasses import fields, is_dataclass
 from typing import TYPE_CHECKING, TypeGuard
 
 from cassim.core import ast
@@ -29,11 +29,24 @@ _CALLS = {
 _AS_TEXT = frozenset({"seq", "sumseq", "piecewise", "when", "ifn", "∑", "∏", "∫", "randint"})
 _BINARY = {"+": "+", "-": "-", "*": "*", "/": "÷", "^": "^", "&": "+", "and": "and", "or": "or"}
 _RANDINT_ARGS = 2
-_REMARKED = re.compile(r'((?:[^"©]|"[^"]*"?)*)©(.*)')  # code, then a remark
+# What gives a list, and what a name is given to only if it is one
+_GIVE_LISTS = frozenset({
+    "augment", "seq", "newlist", "list▶mat", "mat▶list", "cumulativesum", "δlist", "zeros",
+    "identity", "newmat", "randmat", "submat", "rref", "ref", "crossp", "unitv", "freqtable▶list",
+})  # fmt: skip
+_TAKE_LISTS = frozenset({"dim", "sum", "mean", "median", "product", "cumulativesum", "δlist"})
 
 
-def to_pseudocode(name: str, function: ast.Call, body: ast.Expr | ast.Program, text: str) -> str:
-    """`Define function=body`, whose whole text is `text`, on the page called `name`."""
+def to_pseudocode(
+    name: str,
+    function: ast.Call,
+    body: ast.Expr | ast.Program,
+    text: str,
+    notes: list[str],
+) -> tuple[str, tree.Program]:
+    """`Define function=body`, whose whole text is `text`, on the page called `name`: the
+    pseudocode, and its tree, whose lines are those of `text`. `notes` is given what a person
+    should know of it."""
     reader = _Reader(function, body, text)
     program = reader.program(name)
     try:
@@ -45,12 +58,24 @@ def to_pseudocode(name: str, function: ast.Call, body: ast.Expr | ast.Program, t
         raise CodeMistake(_first_difference(program), "a name here means something else")
     remarks: list[tuple[int, str | None]] = []
     for number, line in enumerate(text.split("\n"), 1):
-        if found := _REMARKED.fullmatch(line):
+        if (at := _remark(line)) >= 0:
             # one after a statement goes over it: a comment is for the statement after its line
-            remarks.append((number - 1 if found[1].strip() else number, found[2]))
+            remarks.append((number - 1 if line[:at].strip() else number, line[at + 1 :]))
     before, texts, trailing = comments.anchor(remarks, comments.statement_lines(program.body))
-    program.body = _with_marks(program.body, before)
-    return comments.restore(print_program(program), texts, trailing, "//")
+    marked = tree.Program(_with_marks(program.body, before), [])
+    notes += reader.notes
+    return comments.restore(print_program(marked), texts, trailing, "//"), marked
+
+
+def _remark(line: str) -> int:
+    """Where a line's remark starts, or -1: a © in text is a letter of it."""
+    quoted = False
+    for at, letter in enumerate(line):
+        if letter == '"':
+            quoted = not quoted
+        elif letter == "©" and not quoted:
+            return at
+    return -1
 
 
 def _first_difference(program: tree.Program) -> int:
@@ -96,6 +121,8 @@ class _Reader:
         self.function, self.body, self.text = function, body, text
         self.names: dict[str, str] = {}  # a name in small letters, as it was first written
         self.bound: set[str] = set()  # given a value here
+        self.lists: set[str] = set()  # known to hold a list or a matrix
+        self.notes: list[str] = []
         self.lines: dict[tuple[int, int], int] = {}
         if isinstance(body, ast.Program):
             keys = list(numbered(body.body))
@@ -111,6 +138,7 @@ class _Reader:
         self.bound = {param.name.casefold() for param in params}
         for step in _steps(self.body):
             self.bound |= {name.casefold() for name in _given(step)}
+        self.find_lists()
         body: list[tree.Stmt]
         if not isinstance(self.body, ast.Program):
             body = [tree.Return(self.expr(self.body), 1)]
@@ -122,12 +150,68 @@ class _Reader:
                 steps.pop()
             body = self.block(steps)
             if not params and self.function.func.casefold() == page.casefold():
+                self.say_locals()
                 return tree.Program(body, [])
+            self.refuse_stores({param.name.casefold() for param in params})
             if any(isinstance(stmt, tree.Input) for stmt in _statements(body)):
                 raise CodeMistake(0, "a program with arguments that also asks for a value")
         if not body:
             raise CodeMistake(0, "there is nothing in it")
         return tree.Program([tree.Define(self.function.func, params, body, 1)], [])
+
+    def locals(self) -> list[str]:
+        return [name for step in _steps(self.body) if _is_local(step) for name in _given(step)]
+
+    def say_locals(self) -> None:
+        """A program's lines have no names of their own in pseudocode or Python."""
+        if names := list(dict.fromkeys(map(self.spelled, self.locals()))):
+            are = "is not" if len(names) == 1 else "are not"
+            self.notes.append(f"{', '.join(names)} {are} local now: a run changes the Problem's")
+
+    def refuse_stores(self, params: set[str]) -> None:
+        """A program with arguments is a function in code, which changes nothing outside it."""
+        own = params | {name.casefold() for name in self.locals()}
+        for step in reversed(list(_steps(self.body))):
+            for name in (*_given(step), *_given_part(step)):
+                if name.casefold() not in own:
+                    self.at(step)
+                    raise self.fail(f"a program with arguments that stores {name} in the Problem")
+
+    def find_lists(self) -> None:
+        steps = list(_steps(self.body))
+        for node in _nodes(self.body):
+            match node:
+                case ast.Index(base=ast.Name(text=name)):
+                    self.lists.add(name.casefold())
+                case ast.Call(func=func, args=(ast.Name(text=name), *_)) if (
+                    func.casefold() in _TAKE_LISTS
+                ):
+                    self.lists.add(name.casefold())
+        while True:  # until no more are found: one can be given to another before it
+            before = len(self.lists)
+            for step in steps:
+                match step:
+                    case (
+                        ast.Assign(target=ast.Name(text=name), value=value)
+                        | ast.Store(target=ast.Name(text=name), value=value)
+                    ) if not isinstance(value, ast.Program | ast.Code) and self.is_list(value):
+                        self.lists.add(name.casefold())
+            if len(self.lists) == before:
+                return
+
+    def is_list(self, node: ast.Expr) -> bool:
+        match node:
+            case ast.ListLit() | ast.Matrix():
+                return True
+            case ast.Name(text=text):
+                return text.casefold() in self.lists
+            case ast.Call(func=func):
+                return func.casefold() in _GIVE_LISTS
+            case ast.Binary(op=op, left=left, right=right) if op in "+-*/^":
+                return self.is_list(left) or self.is_list(right)
+            case ast.Unary(operand=operand):
+                return self.is_list(operand)
+        return False
 
     # ---- statements -------------------------------------------------------------------------
 
@@ -263,6 +347,8 @@ class _Reader:
                 return self.variable(node)
             case ast.Unary(op="-" | "not" as op, operand=operand):
                 return tree.Unary(op, self.expr(operand), line)
+            case ast.Binary(op=op) if op in "+-*/^" and self.is_list(node):
+                return self.text_of(node)  # item by item there, and `+` joins two lists here
             case ast.Binary(op=op, left=left, right=right) if op in _BINARY and not node.quantity:
                 sides = self.expr(left, number=True), self.expr(right, number=True)
                 return tree.Binary(_BINARY[op], *sides, line)
@@ -327,6 +413,32 @@ def _steps(body: ast.Expr | ast.Program) -> Iterator[ast.Step]:
                 due += step.otherwise or ()
             case ast.For() | ast.Repeat():
                 due += step.body
+
+
+def _is_local(step: ast.Step) -> bool:
+    return isinstance(step, ast.Command) and step.name.casefold() == "local"
+
+
+def _nodes(node: object) -> Iterator[object]:
+    """Every part of a definition's body."""
+    due = [node]
+    while due:
+        node = due.pop()
+        yield node
+        if isinstance(node, tuple):
+            due += node
+        elif is_dataclass(node) and not isinstance(node, type):
+            due += [getattr(node, each.name) for each in fields(node)]
+
+
+def _given_part(step: ast.Step) -> Iterator[str]:
+    """The list or matrix a statement gives a new item."""
+    match step:
+        case (
+            ast.Assign(target=ast.Index(base=ast.Name(text=name)))
+            | ast.Store(target=ast.Index(base=ast.Name(text=name)))
+        ):
+            yield name
 
 
 def _given(step: ast.Step) -> Iterator[str]:

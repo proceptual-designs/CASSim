@@ -363,6 +363,7 @@ class GraphPointsReply(TypedDict):
     window: list[float] | None
     values: list[tuple[float, float | None]]
     error: str | None  # why there is no value anywhere
+    missed: list[float]  # those of `at` there was no time for: to be asked for again
 
 
 class GraphCalcReply(TypedDict):
@@ -765,28 +766,63 @@ def graph_points_op(
     return op
 
 
-SAMPLING_SECONDS = 2.0  # for a window: a slow function is then drawn from the values it has
+SAMPLING_SECONDS = 2.0  # for windows: a slow function is then drawn from the values it has
+VALUES_SECONDS = 1.0  # for single values: the rest of a table waits its turn, and keys go first
+_VALUE_SECONDS = 0.5  # for one value: its loop may never end, and no one can stop it
+_LEAST_SECONDS = 0.05  # for one of a window's, when others there have not ended
 
 
-def graph_points(session: Session, op: GraphPointsOp) -> GraphPointsReply:
+class PointsTime:
+    """What is left of the time that one send may spend on graphs' values, `windows` of them
+    being whole windows (AGENTS.md: the keys are not to wait on a loop that never ends)."""
+
+    def __init__(self, windows: int = 1) -> None:
+        self.window = SAMPLING_SECONDS / max(1, windows)
+        self.values = VALUES_SECONDS
+
+
+def graph_points(
+    session: Session, op: GraphPointsOp, allowed: PointsTime | None = None
+) -> GraphPointsReply:
     """The values asked for, each worked out as an entry would be, in decimals."""
     from cassim.core.compat.sympy_adapter import real_float  # noqa: PLC0415 (lazy SymPy import)
     from cassim.graph.sampled import sample  # noqa: PLC0415
 
     name, window = op["name"], op.get("window")
     first_error: list[str] = []
+    allowed = PointsTime() if allowed is None else allowed
 
-    def value(x: float) -> float | None:
+    def value(x: float, seconds: float = _VALUE_SECONDS) -> float | None:
         # written out in full, as each calculator has its own sign for a power of ten
-        done = session.preview(f"{name}({Decimal(repr(x)):f})", approximate=True)
+        line = f"{name}({Decimal(repr(x)):f})"
+        done = session.preview(line, approximate=True, seconds=seconds)
         if done.error is not None and not first_error:
             first_error.append(done.error)
         return real_float(done.value.raw) if isinstance(done.value, Expr) else None
 
-    found = {x: value(x) for x in op.get("at", [])}
+    found: dict[float, float | None] = {}
+    missed: list[float] = []
+    for x in op.get("at", []):
+        if allowed.values <= 0:
+            missed.append(x)
+            continue
+        began = time.monotonic()
+        found[x] = value(x)
+        allowed.values -= time.monotonic() - began
     if window is not None:
-        end = time.monotonic() + SAMPLING_SECONDS
-        found |= sample(value, Window(*window), lambda: time.monotonic() > end)
+        end = time.monotonic() + allowed.window
+        patience = _VALUE_SECONDS
+
+        def in_window(x: float) -> float | None:
+            """Less time for each value after one that did not end, so that others are reached."""
+            nonlocal patience
+            began = time.monotonic()
+            y = value(x, patience)
+            if y is None and time.monotonic() - began >= patience:
+                patience = max(patience / 2, _LEAST_SECONDS)
+            return y
+
+        found |= sample(in_window, Window(*window), lambda: time.monotonic() > end)
     none = all(y is None for y in found.values())
     return {
         "name": name,
@@ -794,6 +830,7 @@ def graph_points(session: Session, op: GraphPointsOp) -> GraphPointsReply:
         "window": window,
         "values": sorted(found.items()),
         "error": first_error[0] if none and first_error else None,
+        "missed": missed,
     }
 
 
@@ -1106,6 +1143,7 @@ class EngineCore:
         sheet_replies: dict[int, SheetReply] = {}
         graph_compiles: list[GraphCompileReply] = []
         points: list[GraphPointsReply] = []
+        allowed = PointsTime(sum(op["op"] == "graph_points" and "window" in op for op in checked))
         graph_calcs: list[GraphCalcReply] = []
         for op in checked:
             settings = session.settings
@@ -1142,7 +1180,7 @@ class EngineCore:
                         )
                     )
                 case "graph_points":
-                    points.append(graph_points(session, op))
+                    points.append(graph_points(session, op, allowed))
                 case "graph_calc":
                     if op.get("wakes"):
                         wake_code(session)

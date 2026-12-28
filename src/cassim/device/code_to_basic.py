@@ -4,6 +4,7 @@ through pseudocode. A TI-Basic page holds one function or program, so code with 
 
 from __future__ import annotations
 
+import re
 from dataclasses import fields, is_dataclass, replace
 from typing import TYPE_CHECKING
 
@@ -27,6 +28,7 @@ _CALLS = {
 }  # fmt: skip
 _OPS = {"+": "+", "-": "-", "*": "*", "÷": "/", "/": "/", "^": "^", "and": "and", "or": "or"}
 _LISTS, _TEXTS = "augment", "&"
+_WORD = re.compile(r"[^\W\d]\w*")
 
 
 def to_basic(
@@ -78,7 +80,7 @@ def to_basic(
         [f"{REMARK}{texts[n]}" for n in writer.before.pop(defined[0].line, ())] if defined else []
     )
     writer.block(inside)
-    local = writer.given if kind == "Func" else []
+    local = writer.given if defined else []  # in code, they were the function's own
     lines = [
         f"Define {head}=", kind, *first, *([f"Local {','.join(local)}"] if local else []),
         *writer.lines, *(f"{REMARK}{texts[n]}" for n in trailing), f"End{kind}",
@@ -97,6 +99,16 @@ def _walk(node: object) -> Iterator[object]:
     elif is_dataclass(node) and not isinstance(node, type):
         for each in fields(node):
             yield from _walk(getattr(node, each.name))
+
+
+def _names(node: object) -> list[str]:
+    """The names a part of the tree is written with, those in the calculator's text too."""
+    match node:
+        case tree.Call(name="cas", args=(tree.Str(value=text),)):
+            return _WORD.findall(text)
+        case tree.Name(name=name) | tree.Call(name=name):
+            return [name]
+    return []
 
 
 def _plain(node: tree.Expr) -> tree.Expr:
@@ -145,6 +157,7 @@ class _Writer:
             if value is not None and name and (kind := self.kind(value)):
                 self.kinds[name] = kind
         self.bound = {*params, *self.given}
+        self.read = {name.casefold() for node in _walk(body) for name in _names(node)}
 
     def fail(self, what: str) -> CodeMistake:
         return CodeMistake(self.line, what)
@@ -162,7 +175,7 @@ class _Writer:
 
     def fresh(self, name: str) -> str:
         """A name for a counter that the program did not need one for."""
-        taken = set(self.spelled)
+        taken = {*self.spelled, *self.read}
         while name in taken:
             name += "0" if name[-1].isdigit() else "1"
         self.spelled[name] = name
@@ -249,7 +262,8 @@ class _Writer:
                     raise self.fail("continue in a repeat … until, whose test it goes to")
                 self.add("Cycle")
             case tree.If(branches=branches, orelse=orelse):
-                for number, (test, body, _) in enumerate(branches):
+                for number, (test, body, line) in enumerate(branches):
+                    self.line = line or self.line
                     self.add(f"{'ElseIf' if number else 'If'} {self.expr(test)} Then")
                     self.block(body, until)
                 if orelse:

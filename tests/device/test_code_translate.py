@@ -4,6 +4,9 @@ translation is run beside the program it is from, and they are to give the same.
 
 from __future__ import annotations
 
+from time import perf_counter
+from typing import TYPE_CHECKING
+
 import pytest
 
 import cassim.devices.nspire.document  # noqa: F401 (its dialect is the one read here)
@@ -13,6 +16,9 @@ from cassim.core.settings import Settings
 from cassim.device.code_text import CodeMistake, definitions
 from cassim.device.code_translate import translated
 from cassim.device.engine import local_session, wake_code
+
+if TYPE_CHECKING:
+    from cassim.core.session import Session
 
 CODE = ("pseudocode", "python")
 
@@ -49,6 +55,13 @@ FUNCTIONS = {
     "a power of ten": ("x", "Return x*1ᴇ20+2.5ᴇ⁻3".replace("⁻", "-"), ("2",)),
     "not a letter": ("e", "Return e+1", ("4",)),
     "a chain": ("x", "If 0<x≤2 Then\nReturn x\nEndIf\nReturn 0", ("2", "3")),
+    "lists added": ("a", "Return a+{1,1}", ("{2,3}",)),
+    "a list held": (
+        "n",
+        "Local l,m\nl:={n,2}\nm:=l\nm:=m*2+l\nReturn m-1",
+        ("5",),
+    ),
+    "a list by its use": ("l,k", "If dim(l)=2 Then\nReturn l+k\nEndIf\nReturn 0", ("{1,2},{3,4}",)),
     "one line": ("x", "", ("3", "t")),
 }
 
@@ -134,6 +147,17 @@ def test_a_program_keeps_its_questions_and_its_remarks() -> None:
         ("Define f(x)=\nFunc\nx+\nEndFunc", "", "python", 3, "Syntax"),
         ("def a(x):\n  return x\ndef b(x):\n  return x", "python", "", 0, "a, b"),
         ("def f(x):\n  X = 1\n  return x", "python", "", 2, "one name in TI-Basic"),
+        ("def f(x):\n  if x > 1:\n    return 2\n  X = 1\n  return x", "python", "", 4, "one name"),
+        (
+            "def f(x):\n  while x > 9:\n    x = x - 1\n  if x > 1:\n    return 2\n"
+            "  elif radians(x) > 1:\n    return 3\n  return x",
+            "python",
+            "",
+            6,
+            "radians",
+        ),
+        ("Define f(n)=\nPrgm\ntotal:=n\nDisp n\nEndPrgm", "", "python", 3, "stores total"),
+        ("Define f(n)=\nPrgm\nDisp n\nl[1]:=n\nEndPrgm", "", "python", 4, "stores l"),
         ("def f(sum):\n  return 1", "python", "", 0, "a command of the calculator's"),
         ("def f(g, x):\n  return g(x, 1)", "python", "", 2, "given to this function"),
         ("def f(x):\n  print(x)\n  return x", "python", "", 0, "only a program can"),
@@ -147,4 +171,70 @@ def test_what_cannot_be_said_is_refused_with_its_line(
     with pytest.raises(CodeMistake) as mistake:
         to(text, start, target)
     assert said in mistake.value.said
-    assert line in (0, mistake.value.line)
+    assert mistake.value.line == line or not line
+
+
+def test_a_line_of_many_strings_is_read_at_once() -> None:
+    """The review of batch 2026-12-29: each string made it ten times slower."""
+    shown = ",".join(f'" solution {n} is ",a' for n in range(40))
+    began = perf_counter()
+    text = to(
+        f'Define f()=\nPrgm\nDisp {shown},"© is a letter" © and this a remark\nEndPrgm',
+        "",
+        "python",
+    )
+    assert perf_counter() - began < 5
+    assert "© is a letter" in text
+    assert text.startswith("# and this a remark\n") or text.startswith("#  and this a remark\n")
+
+
+def ran(text: str, language: str, call: str, *before: str) -> Session:
+    session = local_session(Settings())
+    wake_code(session)
+    lines = [text] if not language else definitions(language, text, "f", is_function_name).values()
+    for line in (*before, *lines, call):
+        done = session.eval(line)
+        assert done.error is None, (line, done.error)
+    return session
+
+
+@pytest.mark.parametrize("language", CODE)
+def test_a_program_with_arguments_is_done_when_it_has_shown_its_lines(language: str) -> None:
+    basic = "Define f(n)=\nPrgm\nLocal t\nt:=2*n\nDisp t\nEndPrgm"
+    code = to(basic, "", language)
+    for text, kind in ((basic, ""), (code, language), (to(code, language, ""), "")):
+        session = ran(text, kind, "f(3)", "t:=7")
+        done = session.eval("f(3)")
+        assert (done.text, done.printed) == ("Done", ("6",)), text
+        assert session.eval("t").text == "7", text
+
+
+def test_a_function_that_shows_and_gives_nothing_is_an_error_in_a_sum() -> None:
+    session = ran("def f(n):\n  print(n)", "python", "1")
+    assert session.eval("f(3)").text == "Done"
+    assert session.eval("f(3)+1").error is not None
+
+
+def test_a_program_whose_names_are_no_longer_local_says_so() -> None:
+    notes: list[str] = []
+    basic = "Define f()=\nPrgm\nLocal t,u\nt:=1\nu:=t\nDisp u\nEndPrgm"
+    translated(
+        basic, "", "python", name="f", dialect=default_dialect(), is_command=is_function_name,
+        notes=notes,
+    )  # fmt: skip
+    assert notes == ["t, u are not local now: a run changes the Problem's"]
+
+
+def test_a_counter_takes_no_name_that_the_program_reads() -> None:
+    code = "repeat 3 times\n  print i\nend repeat\n"
+    basic = to(code, "pseudocode", "")
+    session = ran(basic, "", "1", "i:=10")
+    assert session.eval("f()").printed == ("10", "10", "10")
+    assert session.eval("i").text == "10"
+    assert "For i1," in to('repeat 2 times\n  print cas("i!")\nend repeat', "pseudocode", "")
+
+
+def test_the_words_of_pythons_input_are_kept() -> None:
+    python = 'r = float(input("Radius in cm"))\nprint(r)\n'
+    assert 'Request "Radius in cm",r' in to(python, "python", "")
+    assert to(python, "python", "pseudocode") == 'print "Radius in cm"\ninput r\nprint r\n'
