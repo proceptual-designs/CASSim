@@ -399,6 +399,10 @@ def _one_bound(raw: Raw) -> Raw:
             strict = isinstance(low, sp.Gt), isinstance(high, sp.Lt)
             if both and (low.rhs > high.rhs or (low.rhs == high.rhs and any(strict))):
                 return sp.false
+            if both and low.rhs == high.rhs:  # `x≥1 and x≤1` (emulator run 14, BR3)
+                others.append(sp.Eq(letter, low.rhs, evaluate=False))
+                del kept[letter, False], kept[letter, True]
+                return raw.func(*others, *kept.values())
             if not both and (low.rhs < high.rhs or (low.rhs == high.rhs and not all(strict))):
                 return sp.true
     return raw.func(*others, *kept.values())
@@ -826,6 +830,15 @@ def compile_math(expression: Raw, variable: Raw) -> tuple[str, Callable[[float],
 
 
 _check_math_source = check_math_source
+
+
+def plain_number(raw: Raw) -> int | Fraction | float | None:
+    """A whole number, fraction or finite decimal as Python's own, or None for anything else."""
+    if raw.is_Integer:
+        return int(raw)
+    if raw.is_Rational:
+        return Fraction(int(raw.p), int(raw.q))
+    return float(raw) if raw.is_Float and raw.is_finite else None
 
 
 def from_float(value: float) -> Raw:
@@ -3133,6 +3146,12 @@ def euler_table(
     return [times, values]
 
 
+def pieces_integrated(pieces: Raw, variable: Raw, lower: Raw, upper: Raw) -> Raw:
+    """A definite integral of a function in pieces, as a decimal where its ends are numbers."""
+    exact = integrate(pieces, variable, lower, upper)
+    return numerical_integral(pieces, variable, lower, upper) if exact is None else sp.N(exact)
+
+
 def numerical_integral(expression: Raw, variable: Raw, lower: Raw, upper: Raw) -> Raw:
     return sp.Integral(expression, (variable, lower, upper)).evalf()
 
@@ -4024,15 +4043,18 @@ def _has_trig_power(raw: Raw, *, even: bool = False) -> bool:
     )
 
 
-def squares_joined(raw: Raw) -> Raw:
+def squares_joined(raw: Raw, *, one_less: bool = True) -> Raw:
     """`a·sin(u)²+a·cos(u)²` as `a`, anywhere in a result (corpus m4.trig.inverse-and-solve).
-    Nothing else changes: `1-cos(x)²` stays as it is."""
-    if not (isinstance(raw, sp.Basic) and raw.has(sp.sin) and raw.has(sp.cos)):
+    With `one_less`, `1-cos(x)²` is `sin(x)²`, and `cos(x)²-1` is `-sin(x)²` (emulator run 14,
+    BO4)."""
+    if not (isinstance(raw, sp.Basic) and raw.has(sp.sin, sp.cos)):
         return raw
-    return raw.replace(lambda part: isinstance(part, sp.Add), _join_squares)
+    return raw.replace(
+        lambda part: isinstance(part, sp.Add), lambda total: _join_squares(total, one_less=one_less)
+    )
 
 
-def _join_squares(total: Raw) -> Raw:
+def _join_squares(total: Raw, *, one_less: bool) -> Raw:
     terms = list(sp.Add.make_args(total))
     found: dict[tuple[Raw, Raw], Raw] = {}  # what multiplies each cos(u)², by it and u
     for term in terms:
@@ -4045,7 +4067,20 @@ def _join_squares(total: Raw) -> Raw:
             terms.remove(cosine)
             terms.remove(sine)
             terms.append(rest)
-    return sp.Add(*terms)
+    return (_one_less_square(terms) if one_less else None) or sp.Add(*terms)
+
+
+def _one_less_square(terms: list[Raw]) -> Raw | None:
+    """`a-a·cos(u)²` as `a·sin(u)²`, and the same with sin and cos the other way about; None for
+    any other sum."""
+    if len(terms) != 2:  # noqa: PLR2004
+        return None
+    for whole, square in (terms, terms[::-1]):
+        power = -square / whole
+        if isinstance(power, sp.Pow) and power.exp == 2 and isinstance(power.base, sp.sin | sp.cos):  # noqa: PLR2004
+            other = sp.cos if isinstance(power.base, sp.sin) else sp.sin
+            return whole * other(power.base.args[0]) ** 2
+    return None
 
 
 def _has_pythagorean_pair(raw: Raw) -> bool:
@@ -4453,6 +4488,15 @@ def with_sides(relation: Raw, left: Raw, right: Raw) -> Raw:
     return relation.func(left, right, evaluate=False)
 
 
+def is_equation(raw: Raw) -> bool:
+    return isinstance(raw, sp.Eq)
+
+
+def turned_round(relation: Raw) -> Raw:
+    """An inequality with its sign the other way and its sides where they are: `<` for `>`."""
+    return relation.reversedsign.func(relation.lhs, relation.rhs, evaluate=False)
+
+
 def on_each_side(function: Callable[[Raw], Raw], raw: Raw) -> Raw:
     """`function` of an expression, or of each side of an equation or an inequality."""
     sides = relation_sides(raw)
@@ -4653,10 +4697,11 @@ def lu_with_pivoting(rows: Rows, tolerance: Raw | None = None) -> tuple[Rows, Ro
 
 
 def orthogonal_factors(rows: Rows, tolerance: Raw | None = None) -> tuple[Rows, Rows]:
-    """Q, square with columns of length 1 at right angles, and R, upper triangular, with
-    Q·R = matrix, by Gram-Schmidt. A column that depends on the ones before it gives 0 on R's
-    diagonal, and Q is filled up with any columns at right angles to the rest, each with its
-    first nonzero entry positive."""
+    """Q, with columns of length 1 at right angles, and R, upper triangular, with
+    Q·R = matrix, by Gram-Schmidt. For more rows than columns Q has only as many columns as the
+    matrix, and R as many rows (emulator run 14, BL6). A column that depends on the ones before
+    it gives 0 on R's diagonal, and Q is filled up with any columns at right angles to the rest,
+    each with its first nonzero entry positive."""
     matrix = sp.Matrix(rows)
     smallest = _ref_tolerance(matrix, tolerance)
     if smallest is not None:
@@ -4676,7 +4721,8 @@ def orthogonal_factors(rows: Rows, tolerance: Raw | None = None) -> tuple[Rows, 
         rest, length = left_over(matrix[:, column])
         if _size(length) > (smallest or 0):
             columns[column] = (rest / length).applyfunc(sp.simplify)
-    for column in (c for c in range(height) if c not in columns):
+    size = min(height, width)
+    for column in (c for c in range(size) if c not in columns):
         for axis in range(height):
             rest, length = left_over(sp.eye(height)[:, axis])
             if _size(length) > (1e-9 if smallest is not None else 0):
@@ -4684,9 +4730,9 @@ def orthogonal_factors(rows: Rows, tolerance: Raw | None = None) -> tuple[Rows, 
                 first = next(entry for entry in unit if _size(entry) > 1e-12)  # noqa: PLR2004
                 columns[column] = -unit if first.is_negative else unit
                 break
-    q = sp.Matrix.hstack(*(columns[c] for c in range(height)))
-    r = sp.zeros(height, width)
-    for row in range(height):
+    q = sp.Matrix.hstack(*(columns[c] for c in range(size)))
+    r = sp.zeros(size, width)
+    for row in range(size):
         for column in range(row, width):
             entry = sp.simplify(q[:, row].dot(matrix[:, column]))
             r[row, column] = (

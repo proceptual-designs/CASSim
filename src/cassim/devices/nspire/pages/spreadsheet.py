@@ -22,6 +22,7 @@ from __future__ import annotations
 import copy
 import json
 import math
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Literal, cast
 
@@ -32,9 +33,9 @@ from cassim.device.keys import Action, Binding
 from cassim.device.menu import MenuItem
 from cassim.device.sheet_link import SheetLink, link_for
 from cassim.device.wizard import Field, Wizard
-from cassim.devices.nspire import sheet_inference
+from cassim.devices.nspire import sheet_inference, statistics
 from cassim.devices.nspire.editor_storage import dump_nodes, load_nodes
-from cassim.devices.nspire.pages.sheet_colours import KINDS, SheetColours
+from cassim.devices.nspire.pages.sheet_colours import KINDS, Block, SheetColours
 from cassim.devices.nspire.pages.statistics import Statistics, dump_statistics, load_statistics
 from cassim.devices.nspire.statistics_plot import AreaPlot, PValuePlot
 from cassim.sheet import refs
@@ -149,6 +150,7 @@ class Copied:
     rows: bool = False  # whole rows: a paste over data asks first (Data Loss)
     name: bool = False
     entries: tuple[tuple[int, int, Row], ...] = ()
+    colours: Block = field(default_factory=dict)
 
 
 @dataclass
@@ -412,6 +414,8 @@ class Spreadsheet:
         self.last: SheetOp | None = None
         self._pending_import: list[list[object]] | None = None
         self._undo: list[Snapshot] = []
+        # the colours and heights of a change that waits for Data Loss
+        self._held: tuple[SheetColours, dict[int, int]] | None = None
         self._redo: list[Snapshot] = []
 
     @property
@@ -435,10 +439,21 @@ class Spreadsheet:
     def op(self, action: str, **args: object) -> SheetOp:
         return {"op": "sheet", "page": self.id, "action": cast("SheetAction", action), "args": args}
 
-    def _send(self, action: str, *, undoable: bool = True, **args: object) -> None:
-        """Send an action that changes the sheet; it can be undone."""
+    def _send(
+        self,
+        action: str,
+        *,
+        undoable: bool = True,
+        layout: Callable[[], None] | None = None,
+        **args: object,
+    ) -> None:
+        """Send an action that changes the sheet; it can be undone. `layout` moves the colours
+        and row heights with it, in the same undo step, and they are put back if the engine
+        refuses the action."""
         if undoable:
             self._remember()
+        if layout is not None:
+            layout()
         op = self.op(action, **args)
         self.last = op
         self.link.send(op)
@@ -579,6 +594,8 @@ class Spreadsheet:
             again = json.dumps(
                 {"action": last["action"], "args": {**last["args"], "confirm": True}}
             )
+            self._held = (self.colours, dict(self.heights))  # for its OK
+            self._take_back()
             self.dialogs.append(
                 Dialog(
                     error["title"], error["message"], cancel=True, then=Binding("sheet_op", again)
@@ -595,8 +612,15 @@ class Spreadsheet:
             rows = {"cell": args.get("row"), "formula": FORMULA_ROW, "name": NAME_ROW}
             self.cursor = (cast("int", args["column"]), cast("int", rows[last["action"]]))
             self.begin_edit(str(args["text"]))
-        if self._undo:  # a refused change changed nothing
-            self._undo.pop()
+        self._take_back()
+
+    def _take_back(self) -> None:
+        """A refused change changed nothing: no undo step, and its colours and heights go."""
+        if self._undo:
+            before = self._undo.pop()
+            if before.shade_page is None:
+                self.colours = before.colours
+                self._set_heights(before.heights)
 
     # ---- what is shown ------------------------------------------------------------------------
 
@@ -1477,8 +1501,9 @@ class Spreadsheet:
 
     # ---- changing cells -----------------------------------------------------------------------
 
-    def clear(self) -> None:
-        """Del: empty the selected cells; on the name cell, unlink the column; on the formula
+    def clear(self, layout: Callable[[], None] | None = None) -> None:
+        """Del, and Cut, whose `layout` takes the colours too: empty the selected cells; on
+        the name cell, unlink the column; on the formula
         cell, drop the column formula, keeping its values (run 2, E20)."""
         column, row = self.cursor
         if self.selection() is None and row == NAME_ROW:
@@ -1494,7 +1519,10 @@ class Spreadsheet:
             if left <= c <= right and top <= r <= bottom
         ]
         if cleared:
-            self._send("put", cells=cleared, confirm=False)
+            self._send("put", layout=layout, cells=cleared, confirm=False)
+        elif layout is not None:
+            self._remember()
+            layout()
 
     def copy(self) -> None:
         column, row = self.cursor
@@ -1527,6 +1555,7 @@ class Spreadsheet:
             cells,
             rows=self.whole == "row",
             entries=entries,
+            colours=self.colours.taken((left, top, right, bottom)),
         )
         self.clipboard.copy_cells(copied, text)
 
@@ -1539,7 +1568,10 @@ class Spreadsheet:
 
     def cut(self) -> None:
         self.copy()
-        self.clear()
+        copied = self.clipboard.cells
+        coloured = isinstance(copied, Copied) and bool(copied.colours)
+        span = self._span()
+        self.clear((lambda: self.colours.put({}, (1, 1), span)) if coloured else None)
 
     def paste(self, text: str = "", *, confirm: bool = False) -> None:
         """Paste copied cells at the cursor, formulas moved with them (check 6, E11). Text from
@@ -1586,10 +1618,22 @@ class Spreadsheet:
                 if nodes is not None:
                     self.entry_nodes[(target, text_)] = copy.deepcopy(nodes)
         valid = [cell for key, cell in cells.items() if 0 <= key[0] < COLUMNS and key[1] <= ROWS]
-        if valid:
-            self._send("put", cells=valid, confirm=False)
+        size = (copied.width, copied.height)
+        place = (left, top, left + copied.width - 1, top + copied.height - 1)
+        self._put_copied(valid, lambda: self.colours.put(copied.colours, size, place))
         self.anchor = (left, top)
         self.cursor = (min(left + copied.width - 1, COLUMNS - 1), top + copied.height - 1)
+
+    def _put_copied(self, cells: list[list[object]], layout: Callable[[], None]) -> None:
+        """The cells pasted and their colours, one undo step; colours alone from empty cells."""
+        if cells:
+            self._send("put", layout=layout, cells=cells, confirm=False)
+            return
+        before = self.colours.dump()
+        self._remember()
+        layout()
+        if self.colours.dump() == before:
+            self._undo.pop()
 
     def _paste_text(self, text: str) -> None:
         column, row = self.cursor
@@ -1649,7 +1693,14 @@ class Spreadsheet:
         """Send an action built by a dialog (Sort, Generate Sequence, a Data Loss OK, a
         Conflict choice) as JSON: {"action": ..., "args": {...}}."""
         built = json.loads(arg)
-        self._send(built["action"], **built["args"])
+        held, self._held = self._held, None
+
+        def layout() -> None:
+            if held is not None and built["args"].get("confirm"):
+                self.colours = held[0]
+                self._set_heights(held[1])
+
+        self._send(built["action"], layout=layout, **built["args"])
 
     # ---- the Menu ------------------------------------------------------------------------------
 
@@ -1722,23 +1773,38 @@ class Spreadsheet:
             return False
         if name in ("insert_row", "delete_row", "insert_column", "delete_column"):
             verb, what = name.split("_")
-            self._send(verb, what=what, column=column, row=max(row, 1))
-            self.colours.shift(what, column, max(row, 1), 1 if verb == "insert" else -1)
-            if what == "row":
-                self._shift_heights(max(row, 1), 1 if verb == "insert" else -1)
+            by: Literal[1, -1] = 1 if verb == "insert" else -1
+
+            def layout() -> None:
+                self.colours.shift(what, column, max(row, 1), by)
+                if what == "row":
+                    self._shift_heights(max(row, 1), by)
+
+            self._send(verb, layout=layout, what=what, column=column, row=max(row, 1))
         elif name == "insert_cell" and (
             column in self.results_columns() or self.selection() is not None
         ):
             pass  # grey in a results column and with a range selected (run 6, R6-C8)
         elif name in ("insert_cell", "delete_cell"):
-            self._send(name.split("_", maxsplit=1)[0], what="cell", column=column, row=max(row, 1))
-            self.colours.shift("cell", column, max(row, 1), 1 if name == "insert_cell" else -1)
+            by = 1 if name == "insert_cell" else -1
+            self._send(
+                name.split("_", maxsplit=1)[0],
+                layout=lambda: self.colours.shift("cell", column, max(row, 1), by),
+                what="cell",
+                column=column,
+                row=max(row, 1),
+            )
         elif name == "delete_cells":
             left, top, right, bottom = self._span()
             for c in range(left, right + 1):
                 for _ in range(top, bottom + 1):
-                    self._send("delete", what="cell", column=c, row=top)
-                    self.colours.shift("cell", c, top, -1)
+                    self._send(
+                        "delete",
+                        layout=lambda c=c: self.colours.shift("cell", c, top, -1),
+                        what="cell",
+                        column=c,
+                        row=top,
+                    )
         elif name == "clear":
             self.clear()
         elif name == "fill":
@@ -2052,7 +2118,16 @@ class Spreadsheet:
         found = sheet_inference.inference(command)
         if found is None:
             raise ValueError(f"Unknown statistical command: {command}")
-        if found.method and not method:
+        lists = statistics.counted(command)
+        if lists is not None:
+            answers = method.split(":")
+            if lists.problems(answers):
+                return statistics.ask_wizard(lists, "sheet", "inference:")
+            boxes = lists.fields(answers)
+            boxes = (replace(boxes[0], default=sheet_inference.LIST), *boxes[1:])
+            order = tuple(field.name for field in boxes)
+            found = replace(found, data=sheet_inference.Form(boxes, order), method=True)
+        elif found.method and not method:
             methods = (("data", "Data"), *((("stats", "Stats"),) if found.stats else ()))
             return Wizard(
                 found.title,
@@ -2065,8 +2140,12 @@ class Spreadsheet:
             replace(field, default=here) if field.default == sheet_inference.LIST else field
             for field in form.fields
         ]
-        if found.save:
-            fields.insert(2, Field("save", "Save RegEqn to", self.free_function()))
+        saves = found.save or (lists is not None and lists.save)
+        if saves:
+            fields.insert(
+                2 if found.save else len(fields),
+                Field("save", "Save RegEqn to", self.free_function()),
+            )
         following = f"{letter(min(self.cursor[0] + 1, COLUMNS - 1))}[]"
         fields.append(Field("results", "1st Result Column", following))
         if found.shade:
@@ -2081,7 +2160,7 @@ class Spreadsheet:
             if target is None or len(column_name) != 1:
                 return [Binding("sheet", "dialog:Syntax Error:" + INVALID_INPUT)]
             formula = form.command(found.command, values)
-            if found.save and values.get("save", "").strip():
+            if saves and values.get("save", "").strip():
                 formula += f": CopyVar stat.RegEqn,{values['save'].strip()}"
             self._pending_shade = (
                 ShadePane(found.shade, int(values.get("alternative", "0")))
@@ -2176,8 +2255,12 @@ class Spreadsheet:
             elif action in ("enter", "select"):
                 self.mode = None
                 if self._move_to != self.cursor[0]:
-                    self._send("move", column=self.cursor[0], to=self._move_to)
-                    self.colours.move_column(self.cursor[0], self._move_to)
+                    self._send(
+                        "move",
+                        layout=lambda: self.colours.move_column(self.cursor[0], self._move_to),
+                        column=self.cursor[0],
+                        to=self._move_to,
+                    )
                     self.go((self._move_to, self.cursor[1]))
         elif self.mode == "resize":
             column = self.cursor[0]
@@ -2212,7 +2295,14 @@ class Spreadsheet:
         self.mode = None
         if source is None or marker is None:
             return
-        self._send("fill", source=list(source), target=list(marker))
+        left, top, right, bottom = source
+
+        def layout() -> None:
+            # the colours go with the cells (emulator run 14, R14-BV5)
+            size = (right - left + 1, bottom - top + 1)
+            self.colours.put(self.colours.taken(source), size, marker)
+
+        self._send("fill", layout=layout, source=list(source), target=list(marker))
         self.go((marker[0], marker[1]))
 
 

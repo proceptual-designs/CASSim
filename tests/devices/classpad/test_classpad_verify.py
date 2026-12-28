@@ -76,10 +76,12 @@ def test_a_rounded_answer_is_not_taken_as_equal() -> None:
 
 
 def test_steps_true_only_where_both_have_a_value() -> None:
+    """ClassPad check 7, BG2: a point may be lost, but not half the line."""
     assert step("(x^2-1)/(x-1)", "x+1").mark == model.RIGHT  # cancelled: x=1 goes unseen
     logs = step("ln(x^2)", "2ln(x)")
-    assert logs.mark == model.RIGHT
+    assert logs.mark == model.WRONG
     assert "this line has none" in logs.note
+    assert step("ln(x^2)", "2ln(x)", model.POSITIVE).mark == model.RIGHT
 
 
 def test_the_numbers_the_letters_stand_for() -> None:
@@ -107,9 +109,9 @@ def test_mains_variables_and_settings_are_left_alone() -> None:
 
 
 def test_a_letter_before_a_bracket_is_explained() -> None:
-    """`2x(x+12)` calls a function x (decision 0007); a function Main has is worked out."""
-    assert step("2x^2+12x", "2x(x+6)").note == model.PRODUCT.format(name="x")
-    assert step("2x^2+12x", "2x*(x+6)").mark == model.RIGHT
+    """`2x(x+6)` is a product (ClassPad check 7, BG1), and `a(b+c)` calls a function a; a
+    function Main has is worked out."""
+    assert step("2x^2+12x", "2x(x+6)").mark == model.RIGHT
     assert step("2x^2+12x", "2x*(x+12)").mark == model.WRONG
     assert checked("a(b+c)").verify.verdicts[0].note == model.PRODUCT.format(name="a")
     app = started()

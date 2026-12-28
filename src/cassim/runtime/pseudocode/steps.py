@@ -50,6 +50,7 @@ class RunResult:
     loop_body_runs: int = 0  # passes through a loop body, over all loops
     constants: tuple[str, ...] = ()
     functions: dict[str, str] = field(default_factory=dict)
+    symbols: tuple[str, ...] = ()  # the names used with no value, in a run with algebra
 
     @property
     def horizontal_eligible(self) -> bool:

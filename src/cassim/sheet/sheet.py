@@ -54,6 +54,7 @@ DURING_INSERTION = "Syntax error during insertion."
 CIRCULAR = "Circular definition"
 LINK_ERROR = "Link Error"
 LINKED_TWICE = "Cannot link to same list/variable twice"
+LOCKED = "This would change a locked list. Use unLock to let it change."
 STAT_VARIABLE = "Variable Error. You cannot use the Stat variable in the Lists & Spreadsheet."
 
 
@@ -175,6 +176,7 @@ class Sheet:
         self._name_readers: dict[str, set[Key]] = {}
         self._seen = session.scope.revision  # the Problem's revision this sheet is up to date at
         self.revision = 0  # raised by every change to what is drawn
+        self.refused = False  # a locked variable kept a list the sheet would have changed
         self._locks: tuple[set[str], set[str]] = (set(), set())  # (lists, read-only) it holds
 
     # ----- reading -------------------------------------------------------------------------
@@ -345,7 +347,7 @@ class Sheet:
         stored = self._session.scope.get(name)
         if stored is not None and not isinstance(stored, ListValue):
             raise SheetError(SYNTAX_ERROR, INVALID_INPUT)  # run 4, S14: k:=5, then a column named k
-        if name in self._session.scope.locked:
+        if name in self._session.scope.locked and (stored is None or info.formula is not None):
             raise SheetError(SYNTAX_ERROR, INVALID_INPUT)  # the sheet would have to write to it
         info.name, info.shown_name = name, text
         outcome = _Outcome()
@@ -850,6 +852,9 @@ class Sheet:
         if not values.items:
             values = ListValue((Empty(),))  # an empty linked column is {_} (check run 2, G20)
         if scope.get(name) != values:
+            if name in scope.locked:
+                self.refused = True
+                return
             scope.define(name, values)
         if self._seen == scope.revision - 1:
             self._seen = scope.revision  # the sheet's own write is not news to it

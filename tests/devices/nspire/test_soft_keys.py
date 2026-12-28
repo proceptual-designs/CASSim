@@ -7,17 +7,8 @@ from typing import Any
 
 from tests.devices.nspire.test_splitter_drag import handheld_app
 
-from cassim.device.keys import Binding
 from cassim.devices.nspire.pages.calculator import calculator_on
-from cassim.devices.nspire.ui.soft_keys import SENTINEL, keys_for
 from cassim.devices.nspire.ui.state import Mode
-
-
-def test_typed_text_becomes_keys() -> None:
-    assert keys_for(SENTINEL + "2x") == [Binding("insert", "2"), Binding("insert", "x")]
-    assert keys_for("") == [Binding("backspace")]  # the sentinel was deleted
-    assert keys_for("a" + SENTINEL) == [Binding("insert", "a")]  # typed before it
-    assert keys_for(SENTINEL) == []
 
 
 def touch_app(*, touch: bool) -> Any:
@@ -64,19 +55,45 @@ def test_no_keyboard_with_a_mouse_or_in_handheld() -> None:
     assert not page.tasks
 
 
+def report(app: Any, value: str) -> None:
+    app.on_sink(SimpleNamespace(data=value))
+
+
 def test_what_is_typed_reaches_the_entry_line() -> None:
     app, page = touch_app(touch=True)
-    app.sink.value = SENTINEL + "1+2"
-    app.on_sink()
-    assert app.sink.value == SENTINEL
+    start = app.sink.value
+    report(app, start + "1+2")
     calculator = calculator_on(app.state.document.current)
     assert calculator.editor.linear() == "1+2"
-    app.sink.value = ""  # Backspace
-    app.on_sink()
+    report(app, start + "1+")  # Backspace
     assert calculator.editor.linear() == "1+"
-    app.sink.value = SENTINEL + "3"
-    app.on_sink_submit()
+    report(app, start + "1+3")
+    report(app, start + "1+3\n")  # Enter
     assert calculator.history[-1].result.text == "4"
+    for _ in range(3):  # an answer's place in the box is not the entry line's
+        report(app, start + "1+3\n5")
+    assert calculator.editor.linear() == "5"
+    for task in page.tasks:
+        task.close()
+
+
+def test_a_key_typed_before_the_box_was_reset_counts_once() -> None:
+    """7*6 gave 462, 77*6, on a busy computer (2026-12-27)."""
+    app, page = touch_app(touch=True)
+    app.sink_focused = True
+    calculator = calculator_on(app.state.document.current)
+    old = app.sink.value
+    report(app, old + "7")
+    app.state.held = 0.0
+    import asyncio  # noqa: PLC0415
+
+    left = SimpleNamespace(key="Arrow Left", shift=False, ctrl=False, alt=False, meta=False)
+    asyncio.run(app.on_key(left))  # moves the page's cursor, and starts the box again
+    app.arrow_event = None
+    assert app.sink.value != old
+    report(app, old + "7*")  # the browser has not had the new text yet
+    report(app, old + "7*6")
+    assert calculator.editor.linear() == "*67"
     for task in page.tasks:
         task.close()
 

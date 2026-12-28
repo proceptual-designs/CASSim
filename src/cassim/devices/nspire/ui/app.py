@@ -34,6 +34,7 @@ from cassim.app.fit import Fitted, fits, reported
 from cassim.app.keyboard import (
     ARROW_KEYS,
     REPEAT_DELAY,
+    in_case,
     key_name,
     repeat_interval,
 )
@@ -54,9 +55,17 @@ from cassim.device.pointer import Pointer
 from cassim.device.wizard import Wizard
 from cassim.devices.nspire.document import check_app, loads
 from cassim.devices.nspire.pages import PAGES, graph_drag, graph_sliders, graph_tools
-from cassim.devices.nspire.pages.calculator import Calculator, Pending, calculator_of
+from cassim.devices.nspire.pages.calculator import (
+    Calculator,
+    LiveProgram,
+    Pending,
+    calculator_of,
+)
+from cassim.devices.nspire.pages.notes import Notes, Words
+from cassim.devices.nspire.pages.written import WrittenPage
+from cassim.devices.nspire.program_keys import computer_text, keypad_text, typed_text
 from cassim.devices.nspire.runner import Runner, Status
-from cassim.devices.nspire.ui import tutorials
+from cassim.devices.nspire.ui import soft_keys, tutorials
 from cassim.devices.nspire.ui.keypad import STICK_KEY, Keypad
 from cassim.devices.nspire.ui.layout import (
     COMPUTER_COLUMN_PADDING,
@@ -88,7 +97,7 @@ from cassim.devices.nspire.ui.layout import (
     tablet_width_for,
 )
 from cassim.devices.nspire.ui.sidebar import Sidebar
-from cassim.devices.nspire.ui.soft_keys import SENTINEL, TYPING_ACTIONS, keys_for
+from cassim.devices.nspire.ui.soft_keys import TYPING_ACTIONS
 from cassim.devices.nspire.ui.state import (
     COMPUTER_MAX_SIDEBAR,
     COMPUTER_MIN_SIDEBAR,
@@ -152,8 +161,15 @@ AUTOSAVE_DELAY = 0.5  # seconds
 SETTLE_DELAY = 0.25  # seconds after the last gesture or resize step, graphs are drawn in full
 # Keys the hidden text box takes itself while it has the focus. ctrl with Backspace or Delete
 # is the box's too: run here as well, the word went and then one more character.
-_SINK_KEYS = frozenset({"insert", "backspace", "enter", "delete_word_left", "delete_word_right"})
-# Keys a Notes page's text box takes itself while it has the focus: typing, moving, selecting
+_SINK_TEXTS = {"backspace": "del", "enter": "enter"}
+
+
+def _sink_text(key: Binding) -> str:
+    """What `getKey` gives for a key of the on-screen keyboard."""
+    return typed_text(key.arg) if key.action == "insert" else _SINK_TEXTS.get(key.action, "")
+
+
+# Keys the Program Editor's text box takes itself while it has the focus: typing, moving, selecting
 # and its own undo. Others (pages, menus, documents) are still the app's.
 _NOTE_KEYS = frozenset(
     {
@@ -164,7 +180,7 @@ _NOTE_KEYS = frozenset(
         "copy", "cut", "paste", "undo", "redo", "select_cells",
     }
 )  # fmt: skip
-_NOTE_REPORTS = frozenset({"notes_text", "notes_caret", "notes_focus"})
+_NOTE_REPORTS = frozenset({"box_text", "box_caret", "box_focus"})
 LIVE_PAUSE = 0.12  # seconds after a pan or pinch the page showed, before the plot is drawn again
 TOUCH_POLL = 0.03  # seconds between looks at whether a finger is down on the plot
 FLASH_SECONDS = 2.0  # how long a note such as "Saved" stays in the status line
@@ -260,7 +276,7 @@ class App:
         # Chromebook or phone with no tools (decision 0035 stage 4)
         self.keytime = "keytime" in (page.url or "")
         # the debug SHEET and TRACE lines last printed
-        self.sheet_line = self.sheet_selection_line = self.trace_line = ""
+        self.sheet_line = self.sheet_selection_line = self.trace_line = self.notes_line = ""
         self.plan: HandheldPlan | None = None  # the last Handheld arrangement
         self.shape: tuple[object, ...] | None = None  # what the layout is built from
         self.holder: ft.Container | None = None  # the splitter's box in a portrait layout
@@ -300,14 +316,8 @@ class App:
         self.typeahead: deque[Binding | str] = deque()
         # Computer view on a phone or tablet: a hidden text box in the toolbar row takes the
         # focus when typing is expected, so the on-screen keyboard opens (see soft_keys)
-        self.sink = ft.TextField(
-            value=SENTINEL,
-            autocorrect=False,
-            enable_suggestions=False,
-            on_change=self.on_sink,
-            on_submit=self.on_sink_submit,
-            on_focus=lambda _: setattr(self, "sink_focused", True),
-            on_blur=lambda _: setattr(self, "sink_focused", False),
+        self.typing, self.sink = soft_keys.box(
+            self.on_sink, lambda has: setattr(self, "sink_focused", has)
         )
         self.sink_focused = False
         # Not quite invisible: Flutter leaves a control with no opacity at all out of the
@@ -384,6 +394,7 @@ class App:
         page.bgcolor = self.theme.background
         page.padding = 0
         page.on_keyboard_event = self.on_key
+        self.watch_programs()
         self.steady = steady(page, self.on_resize, self.shell)
         page.on_resize = self.steady.handle
         page.on_app_lifecycle_state_change = self.on_lifecycle
@@ -612,6 +623,7 @@ class App:
                     flush=True,
                 )
             self.print_sheet()
+            self.print_notes()
             self.print_trace()
         self.kick()
         self.drain_typeahead()
@@ -704,15 +716,40 @@ class App:
             self.sheet_selection_line = selection
             print(f"CASSIM: SHEET SELECTION {selection or 'NONE'}", flush=True)
 
+    def print_notes(self) -> None:
+        """`CASSIM: NOTES 1:2 'a '[2+3 ▶ 5]'b'`: the cursor (block and place) and each block of a
+        Notes page, when they change. The end-to-end tests check typing with it."""
+        notes = self.state.notes
+        if not isinstance(notes, Notes):
+            return
+        shown = ""
+        for block in notes.blocks:
+            if isinstance(block, Words):
+                shown += repr(block.text)
+                continue
+            answer = f" {block.attributes.symbol} {block.output}" if block.output else ""
+            shown += f"[{block.line}{answer}]"
+        line = f"{notes.current}:{notes.place.pos} {shown}"
+        if line != self.notes_line:
+            self.notes_line = line
+            print(f"CASSIM: NOTES {line}", flush=True)
+
     # ---- the engine -------------------------------------------------------------------------
 
     @property
     def busy(self) -> bool:
+        """Keys have to wait. Not while a program asks something: they are its dialog's."""
         return (
             self.starting
             or self.sheet_file_busy
-            or (self.runner is not None and not self.runner.idle)
+            or (self.runner is not None and not self.runner.idle and not self.asking)
         )
+
+    @property
+    def asking(self) -> bool:
+        """The running program's dialog is open."""
+        calculator = calculator_of(self.state.document.current)
+        return self.live is not None and calculator is not None and calculator.question is not None
 
     @property
     def running(self) -> bool:
@@ -776,6 +813,41 @@ class App:
         await self.runner.sync(self.state.document)
         self.refresh()
 
+    def watch_programs(self) -> None:
+        """Draw what a running program shows as it runs."""
+        if self.runner is not None:
+            self.runner.on_news = self.live_news
+
+    @property
+    def live(self) -> LiveProgram | None:
+        """The program running now, if the engine has come to one."""
+        calculator = calculator_of(self.state.document.current)
+        return calculator.live if calculator is not None and self.running else None
+
+    def live_news(self) -> None:
+        """The running program has shown something, or waits."""
+        live = self.live
+        if live is not None:
+            self.status.value = "Running... Ctrl+C stops" if live.reads_keys else "Running..."
+            if self.debug:
+                print(f"CASSIM: LIVE {len(live.lines)} {(live.lines or [''])[-1]}", flush=True)
+        self.refresh()
+
+    def tell_program(self, key: str) -> bool:
+        """Give the running program a key, by its `getKey` text. False when it reads none."""
+        live = self.live
+        if live is None or not live.reads_keys:
+            return False
+        if key:
+            live.tell({"kind": "key", "text": key})
+        return True
+
+    def stop_program(self) -> None:
+        """The Stop button, Ctrl+C, and Esc in a program that does not read keys."""
+        if self.runner is not None and self.running:
+            self.typeahead.clear()
+            self.page.run_task(self.runner.stop)
+
     async def cancel(self) -> None:
         assert self.runner is not None
         self.say("Cancelling... restarting the calculator")
@@ -790,9 +862,17 @@ class App:
             self.refresh()  # [ctrl] lights at once while the engine works: it runs nothing
             return
         if self.busy:
-            if name == "esc":
+            layer = self.state.pending or ""
+            if self.live is not None and layer == "ctrl" and name == "c":
+                self.state.clear_pending()
+                self.stop_program()
+            elif self.tell_program(keypad_text(name, layer)):
+                self.state.clear_pending()
+            elif name == "esc":
                 self.typeahead.clear()
-                if self.running:
+                if self.live is not None:
+                    self.stop_program()
+                elif self.running:
                     self.page.run_task(self.cancel)
             else:
                 self.keep(name)  # a keypad key, run when the engine is free
@@ -1027,8 +1107,17 @@ class App:
         if self.arrow_event is e:
             self.page.run_task(self.repeat_arrow, e)
 
+    def _caps_key(self, binding: Binding) -> bool:
+        """Whether this was the Caps Lock key and the page has said which way it went, so the
+        app is not to turn the lock over itself: only CAPS in the title bar changes."""
+        if binding.action != "caps" or self.shell.caps_lock is None:
+            return False
+        self.refresh()
+        return True
+
     async def _handle_key(self, e: ft.KeyboardEvent) -> None:
         state = self.state
+        state.caps_heard(self.shell.caps_lock)
         if self.typing_dialog is not None and self.typing_dialog.open:
             return  # keys typed into a dialog's boxes are not calculator keys
         form = state.screen_form
@@ -1036,29 +1125,49 @@ class App:
             return  # the on-screen dialog's box is a text field for now: it has the keys
         self.shift = e.shift
         binding = state.binding_for(e.key, shift=e.shift, ctrl=e.ctrl, alt=e.alt, meta=e.meta)
-        if binding is None:
+        if binding is None or self._caps_key(binding):
             return
         if binding.action == "escape":
             state.clear_pending()
-        if self.sink_focused and self.soft_keyboard and binding.action in _SINK_KEYS:
+        in_sink = self.sink_focused and self.soft_keyboard
+        if in_sink and soft_keys.takes(self.sink, self.typing, binding.action):
             return  # typed into the hidden box: on_sink turns it into keys
         notes = state.notes
         covered = state.covered  # a dialog or a menu over the page has the keys
-        if notes is not None and notes.focused and not covered and binding.action in _NOTE_KEYS:
-            if notes.takes(binding):
-                self.refresh()
-            return  # typed into the Notes page's text box, which keeps it itself
-        if self.busy:  # Esc cancels the run and what was typed after it; other keys wait
-            if binding.action == "escape":
-                self.typeahead.clear()
-                if self.running:
-                    await self.cancel()
-                else:
-                    self.refresh()
-            else:
-                self.keep(binding)
+        if notes is not None and notes.focused and not covered and self._box_takes(notes, binding):
+            return
+        if self.busy:
+            await self._key_while_busy(binding, e)
             return
         await self.run_binding(binding)
+
+    def _box_takes(self, notes: WrittenPage, binding: Binding) -> bool:
+        """Whether the page's text box has the key: a Notes page's hidden one reports what was
+        typed (`on_note_keys`), and the Program Editor's keeps it itself."""
+        if isinstance(notes, Notes):
+            return self.view.notes_view.takes(binding.action)
+        return binding.action in _NOTE_KEYS
+
+    async def _key_while_busy(self, binding: Binding, e: ft.KeyboardEvent) -> None:
+        """Ctrl+C stops a program, and one that reads keys has the others. Otherwise Esc cancels
+        the run and what was typed after it, and other keys wait."""
+        name = key_name(e.key, shift=e.shift, ctrl=e.ctrl, alt=e.alt, meta=e.meta)
+        name = in_case(name, caps=self.state.caps)
+        text = computer_text(name or "")
+        live = self.live is not None
+        escape = binding.action == "escape"
+        if live and (binding.action == "copy" or (escape and not self.tell_program(text))):
+            self.stop_program()
+        elif live and (escape or self.tell_program(text)):
+            pass  # it is the program's
+        elif not escape:
+            self.keep(binding)
+        else:
+            self.typeahead.clear()
+            if self.running:
+                await self.cancel()
+            else:
+                self.refresh()
 
     async def run_binding(self, binding: Binding) -> None:
         """One key, typed now or kept while the engine worked."""
@@ -1083,13 +1192,13 @@ class App:
     def soft_keyboard(self) -> bool:
         return self.state.mode is Mode.COMPUTER and self.shell.offers.touch
 
-    def on_sink(self, _: object = None) -> None:
+    def on_sink(self, event: ft.Event[ft.TextField] | None = None) -> None:
         """Keys typed on the on-screen keyboard reach the calculator."""
-        keys = keys_for(self.sink.value or "")
-        self.sink.value = SENTINEL
+        keys = soft_keys.heard(self.sink, self.typing, event)
         if self.busy:
             for key in keys:
-                self.keep(key)
+                if not self.tell_program(_sink_text(key)):
+                    self.keep(key)
             return
         for binding in keys:
             if binding.action in ("undo", "redo") and self.variable_history_action(binding.action):
@@ -1097,14 +1206,14 @@ class App:
             self.state.run(binding)
         self.refresh()
 
-    def on_sink_submit(self, _: object = None) -> None:
-        self.on_sink()
-        if self.busy:
-            self.keep(Binding("enter"))  # after the characters it follows
-        else:
-            self.state.run(Binding("enter"))
-            self.refresh()
-        self.page.run_task(self.sink.focus)  # Enter would otherwise close the keyboard
+    def on_note_keys(self, keys: list[Binding]) -> None:
+        """What was typed on a Notes page."""
+        for key in keys:
+            if self.busy:
+                self.keep(key)
+            else:
+                self.state.run(key)
+        self.refresh()
 
     def offer_keyboard(self, action: str) -> None:
         """After a tap where typing goes, open the on-screen keyboard."""
@@ -1122,6 +1231,11 @@ class App:
         self.refresh()
 
     def act(self, action: Action, arg: str = "") -> None:
+        if action == "box_focus" and self.state.notes is not None and self.state.covered:
+            # A press on the dialog over the page took the keyboard from its text box. Drawn again
+            # now, the dialog would have a new button under the finger, and the press would be lost
+            self.state.notes.focus(arg)
+            return
         # A Notes box's reports only record what the box already shows: dropping them while the
         # engine works would lose typing when an answer comes back and the boxes are redrawn.
         if self.busy and action not in _NOTE_REPORTS:
@@ -1309,6 +1423,8 @@ class App:
             self.state, self.theme, self.act, lambda: self.shift, self.cycle_setting
         )
         view.body_size = self.body_size
+        view.on_stop = self.stop_program
+        view.notes_view.on_keys = self.on_note_keys
         view.touch_screen = self.shell.offers.touch
         return view
 

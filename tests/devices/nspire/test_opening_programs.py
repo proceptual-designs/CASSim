@@ -150,7 +150,7 @@ def with_editor(text: str) -> AppState:
     """A Calculator page, then a Program Editor page after it that has stored `text`."""
     state = AppState()
     state.run_action("add_page", "program")
-    state.run_action("notes_text", f"0:{text}")
+    state.run_action("box_text", f"{text}")
     state.run_action("program", "store")
     page = program_of(state.document.current)
     assert page is not None
@@ -176,7 +176,7 @@ def test_a_calculator_page_before_the_editor_finds_its_function() -> None:
 
 def test_a_change_that_was_not_stored_does_not_lose_what_was() -> None:
     state = with_editor(SQUARE)
-    state.run_action("notes_text", f"0:{SQUARE.replace('x^2', 'x^')}")
+    state.run_action("box_text", f"{SQUARE.replace('x^2', 'x^')}")
     document = reopened(state)
     page = program_of(document.problems[0].pages[1])
     assert page is not None
@@ -192,7 +192,7 @@ def test_the_definition_in_use_is_the_one_that_was() -> None:
     state = AppState()
     enter(state, "f(x):=x+1")
     state.run_action("add_page", "program")
-    state.run_action("notes_text", f"0:{SQUARE}")
+    state.run_action("box_text", f"{SQUARE}")
     state.run_action("program", "store")
     assert reopened(state).problems[0].session.eval("f(3)").text == "9"
     state.document.go(0, 0)
@@ -202,9 +202,9 @@ def test_the_definition_in_use_is_the_one_that_was() -> None:
 
 def test_run_checks_again_after_a_mistake_is_put_right() -> None:
     state = with_editor(SQUARE)
-    state.run_action("notes_text", f"0:{SQUARE.removesuffix('EndFunc')}")
+    state.run_action("box_text", f"{SQUARE.removesuffix('EndFunc')}")
     state.run_action("program", "check")
-    state.run_action("notes_text", f"0:{SQUARE}")
+    state.run_action("box_text", f"{SQUARE}")
     state.run_action("program", "run")
     page = calculator_of(state.document.current)
     assert page is not None

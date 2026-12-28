@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from typing import Any
 
 import pytest
 from tests.devices.classpad.test_classpad_main import started
 
+from cassim.core.settings import Angle
 from cassim.devices.classpad import document
 from cassim.devices.classpad import eactivity as model
 from cassim.devices.classpad import keyboards as kb
-from cassim.devices.classpad.graph_table import DEFAULT_WINDOW
+from cassim.devices.classpad.graph_table import DEFAULT_WINDOW, PARAMETRIC, POLAR
 from cassim.devices.classpad.ui.app import APP_LABELS, EACT_APP, GRAPH_APP, ClassPadApp
 from cassim.devices.classpad.ui.financial_view import FinancialView
 from cassim.devices.classpad.ui.spreadsheet_view import SpreadsheetView
@@ -71,9 +73,9 @@ def test_the_toolbar_says_which_kind_of_row_the_cursor_is_in() -> None:
 
 def test_an_error_and_an_empty_row_do_not_stop_the_rows_below() -> None:
     app = opened(calc("-2"), calc("1+("), calc(""), calc("ans^2"))
-    first, second, third, fourth = results(app)
-    assert (first, third, fourth) == ("-2", None, "4")
-    assert second
+    assert results(app) == ["-2", None, None, "4"]
+    assert app.eact.page.rows[1].failed
+    assert not app.eact.page.unworked()  # it is not tried again on each way in
 
 
 def test_mains_ans_and_history_are_left_alone() -> None:
@@ -84,7 +86,74 @@ def test_mains_ans_and_history_are_left_alone() -> None:
     asyncio.run(app.eact.reload())
     assert app.area.entries() == ["10"]
     assert asyncio.run(app.calculator.evaluate("ans+1")).text == "11"
-    assert asyncio.run(app.calculator.evaluate("k")).text == "7"  # a variable is shared
+
+
+def test_a_page_has_its_own_variables() -> None:
+    """Check 7, BI1: what is stored in one is not in the other; the settings are shared."""
+    app = started()
+    asyncio.run(app.area.submit("6⇒c", app.calculator))
+    app.show_app(EACT_APP)
+    asyncio.run(app.eact.load({"rows": [calc("8⇒b"), calc("b+c")]}))
+    asyncio.run(app.eact.reload())
+    assert results(app) == ["8", "c+8"]
+    assert value(app, "b") == "b"
+    app.use_settings(replace(app.calculator.settings, angle=Angle.DEGREE))
+    asyncio.run(app.eact.load({"rows": [calc("sin(30)")]}))
+    asyncio.run(app.eact.reload())
+    assert results(app) == ["1/2"]
+    asyncio.run(app._clear_variables())  # the page's, while it is on the screen
+    assert page_value(app, "b") == "b"
+    assert value(app, "c") == "6"
+
+
+def test_a_strip_works_with_the_pages_variables() -> None:
+    app = opened(calc("8⇒b"), {"kind": "strip", "app": "spreadsheet"})
+    asyncio.run(app.eact.open_strip(1))
+    strip = app.eact.strip
+    assert isinstance(strip, SpreadsheetView)
+    assert strip.calculator is app.eact.calculator
+    asyncio.run(app.store_variable("d", "4", strip.calculator))
+    assert page_value(app, "b+d") == "12"
+    assert value(app, "b+d") == "b+d"
+    assert app._stored_values() == {}
+
+
+def test_opening_a_document_empties_both() -> None:
+    app = opened(calc("8⇒b"))
+    asyncio.run(app._open(document.Saved("new", app.calculator.settings, ())))
+    assert page_value(app, "b") == "b"
+
+
+def test_exe_works_out_to_the_next_text_row() -> None:
+    """Check 7, BI3: and the cursor goes to the row after the last of them."""
+    app = opened(calc("2⇒k"), calc("k+1"), calc("k+2"), note("then"), calc("k+3"))
+    tasks(app)  # those of showing it
+    view = app.eact
+    view.fill("0", "5⇒k")
+    view.focus = "0"
+    view.press(EXE)
+    tasks(app)
+    assert results(app) == ["5", "6", "7", None, "5"]
+    assert view.focus == "3"  # a new row, before the text
+    assert view.row == model.Row()
+    view.focus = "0"
+    view.press(EXE)  # the empty row is there already
+    tasks(app)
+    assert (view.focus, len(view.page.rows)) == ("3", 6)
+
+
+def test_an_error_opens_a_box_and_keeps_the_cursor(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Check 7, BI3; `1/0` is an answer."""
+    app = opened(calc("1/0"), calc("[1,2]+[1]"))
+    said: list[str] = []
+    monkeypatch.setattr(app.shell, "notice", lambda _title, text: said.append(text))
+    app.eact.focus = "1"
+    app.eact.press(EXE)
+    tasks(app)
+    assert results(app)[0] == "Undefined"
+    assert results(app)[1] is None
+    assert len(said) == 1
+    assert app.eact.focus == "1"
 
 
 def test_exe_and_the_keys() -> None:
@@ -92,6 +161,7 @@ def test_exe_and_the_keys() -> None:
     view = app.eact
     view.press(kb.Key("4", "4"))
     view.press(EXE)
+    tasks(app)
     assert [row.kind for row in view.page.rows] == [model.CALC, model.CALC]
     assert view.focus == "1"
     view.press(EXE)  # an empty last row does not make another
@@ -230,6 +300,29 @@ def with_graphs(expression: str = "x^2") -> ClassPadApp:
 
 def value(app: ClassPadApp, entry: str) -> str:
     return asyncio.run(app.calculator.evaluate(entry)).text
+
+
+def page_value(app: ClassPadApp, entry: str) -> str:
+    return asyncio.run(app.eact.calculator.evaluate(entry)).text
+
+
+def test_a_page_has_the_y1_of_the_graph_strip_opened_last() -> None:
+    """Check 7, BI7: after it is closed too, and in the document; Graph & Table's never."""
+    app = with_graphs()
+    assert page_value(app, "y1(3)") == "y1(3)"
+    asyncio.run(app.eact.open_strip(1))
+    asyncio.run(app._define_graph("y1", "x-1"))
+    app.tap_tool("Close the strip")
+    tasks(app)
+    assert page_value(app, "y1(3)") == "2"
+    assert value(app, "y1(3)") == "9"
+    app.eact._go(app.eact.page.below(1, model.Row(text="y1(3)")))
+    kept = document.loads(app.dump_document())
+    asyncio.run(app._open(kept))
+    assert results(app) == ["2"]
+    asyncio.run(app._clear_variables())
+    assert page_value(app, "y1(3)") == "y1(3)"
+    assert value(app, "y1(3)") == "9"
 
 
 def test_a_graph_strip_borrows_graph_and_table_and_gives_it_back() -> None:
@@ -400,3 +493,46 @@ def test_financial_format_is_the_strips_while_one_is_open(monkeypatch: pytest.Mo
     app.show_app("main")
     app.settings_action("financial_format")
     assert asked == [app.eact.strip, app.fin]
+
+
+def test_what_a_strip_stored_is_kept_with_the_page() -> None:
+    """Review of the 2026-12-28 batch: `list1` had no value in a document opened again."""
+    app = opened(calc("mean(list1)"), {"kind": "strip", "app": "spreadsheet"})
+    asyncio.run(app.eact.open_strip(1))
+    assert app.eact.strip is not None
+    asyncio.run(app.store_variable("list1", "{1,2,6}", app.eact.strip.calculator))
+    app.eact.close_strip()
+    kept = document.loads(app.dump_document())
+    asyncio.run(app._open(kept))
+    assert results(app) == ["3"]
+    asyncio.run(app._clear_variables())
+    assert app.eact.page.stored == {}
+    assert model.Page.from_dict({"stored": {"a b": "1", "c": 2, "d": "3"}}).stored == {"d": "3"}
+
+
+def test_a_graph_strips_polar_and_parametric_lines_are_defined_again() -> None:
+    app = opened(
+        calc("r1(3)"), calc("xt2(3)+yt2(1)"), calc("y1(3)"), {"kind": "strip", "app": "graph"}
+    )
+    asyncio.run(app.eact.open_strip(3))
+    first, second = app.graph.functions[:2]
+    first.kind, first.expression = POLAR, "2θ"
+    second.kind, second.expression, second.expression2 = PARAMETRIC, "t^2", "t+1"
+    asyncio.run(app._define_graphs())
+    app.tap_tool("Close the strip")
+    tasks(app)
+    asyncio.run(app.eact.work_out(0))
+    before = results(app)
+    assert before == ["6", "11", "y1(3)"]
+    kept = document.loads(app.dump_document())
+    asyncio.run(app._open(kept))
+    assert results(app) == before
+
+
+def test_a_graph_strips_letters_have_their_values_again() -> None:
+    data = {"functions": [], "sliders": [["k", 3]]}
+    app = opened(calc("k+1"))
+    page = {"rows": [calc("k+1"), {"kind": "strip", "app": "graph", "data": data}], "graph": 1}
+    asyncio.run(app.eact.load(page))
+    asyncio.run(app.eact.reload())
+    assert results(app) == ["4"]

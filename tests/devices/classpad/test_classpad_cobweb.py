@@ -75,6 +75,36 @@ def test_the_step_button_enter_and_zoom_auto() -> None:
     assert app.seq.cobweb is None
 
 
+@pytest.mark.parametrize("handheld", [True, False])
+def test_every_ticked_line_is_drawn_and_down_goes_to_the_next(handheld: bool) -> None:
+    """Check 7, BD1: bₙ₊₁ from its own first term."""
+    app = with_sequence(handheld=handheld)
+    assert asyncio.run(app.seq.store(model.RECURSIVE, 1, FORMULA, "2bₙ"))
+    assert asyncio.run(app.seq.store(model.RECURSIVE, 1, 0, "0.5"))
+    app.seq.draw_cobweb()
+    first, second = app.seq.cobwebs
+    assert app.seq.cobweb is first
+    app.seq.next_stroke()
+    if handheld:
+        app.seq.press(kb.Key("▼", action=kb.DOWN))
+    else:
+        app.seq.computer_key("Arrow Down")
+    assert app.seq.cobweb is second
+    app.seq.next_stroke()
+    assert (first.strokes, second.path()) == (1, [(0.5, 0), (0.5, 1)])
+    alone = first.scene(app.seq.graph.window, app.seq.graph.scales, 300, 200, 12)
+    both = first.scene(app.seq.graph.window, app.seq.graph.scales, 300, 200, 12, [second])
+    counts = [
+        sum(isinstance(s, Polyline) for s in layer.shapes)
+        for layer in (alone.layer("curves"), both.layer("curves"))
+        if layer is not None
+    ]
+    assert counts[1] == counts[0] + 2  # its curve and its stroke
+    assert "Next sequence" in [tool.label for tool in app.seq.tools()]
+    app.seq.next_cobweb()
+    assert app.seq.cobweb is first
+
+
 def test_a_cobweb_stops_where_there_is_no_next_term() -> None:
     app = with_sequence("√(aₙ-1)", "2")
     app.seq.draw_cobweb()
@@ -90,7 +120,7 @@ def test_a_cobweb_stops_where_there_is_no_next_term() -> None:
 def test_a_formula_in_anything_but_its_own_term_is_refused(formula: str) -> None:
     app = with_sequence(formula)
     with pytest.raises(ValueError, match=model.BAD_TERM):
-        cobweb.cobweb_of(app.seq.editor)
+        cobweb.cobwebs_of(app.seq.editor)
     app.seq.draw_cobweb()
     assert not app.seq.graph_on
 
@@ -98,11 +128,11 @@ def test_a_formula_in_anything_but_its_own_term_is_refused(formula: str) -> None
 def test_the_other_messages() -> None:
     editor = model.SequenceEditor()
     with pytest.raises(ValueError, match=model.NO_SEQUENCES):
-        cobweb.cobweb_of(editor)
+        cobweb.cobwebs_of(editor)
     app = with_sequence()
     app.seq.editor.kind = model.KINDS[2]
     with pytest.raises(ValueError, match="one term"):
-        cobweb.cobweb_of(app.seq.editor)
+        cobweb.cobwebs_of(app.seq.editor)
 
 
 # ---- Table to List ----------------------------------------------------------------------------
@@ -132,13 +162,15 @@ def test_table_to_list_stores_the_cursors_column() -> None:
     assert [float(item) for item in items] == [2.5, 3.25, 3.625, 3.8125, 3.90625]
 
 
-def test_a_column_with_an_undefined_cell_is_refused() -> None:
+def test_an_undefined_cell_keeps_its_place_in_the_list() -> None:
+    """ClassPad check 7, BD2"""
     app = with_sequence()
     app.open_save_list([None, 1.0])
     form: Any = app.screen_form
     form.set("name", "d")
     form.on_press("OK")
-    assert "Invalid data type" in str(form.problems)
+    run(app)
+    assert _items(app, "d") == ["Undefined", "1"]
 
 
 def test_graph_and_tables_table_to_list() -> None:

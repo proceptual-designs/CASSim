@@ -8,8 +8,8 @@ from collections.abc import Callable
 from typing import cast
 
 # A compiled source's arguments, in order: x, then a relation's y, then more (a ClassPad
-# sequence's terms, which are in n, aₙ, aₙ₊₁, bₙ and the rest)
-ARGUMENTS = ("x", "y", "z", "u", "v", "w", "s", "t")
+# sequence's terms, which are in n, aₙ, aₙ₊₁, bₙ and the rest, or a tenth-order system's)
+ARGUMENTS = ("x", "y", "z", "u", "v", "w", "s", "t", "p", "q", "r")
 
 _MATH_NAMES = frozenset(
     {

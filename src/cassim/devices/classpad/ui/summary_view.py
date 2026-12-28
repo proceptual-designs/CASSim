@@ -75,13 +75,26 @@ class SummaryView:
         return model.described(table.columns[at - 1], self.cursor.row)
 
     def place(self) -> tuple[str, float] | None:
-        """The graph, and the x of the cursor's column (the one before it, between two)."""
+        """The graph, and the x of the cursor's column: on a sign, half way between the columns
+        beside it (check 7, BJ4)."""
         table = self.table()
         if table is None:
             return None
-        places = table.columns[: max(1, self.cursor.column)]
-        x = next(c.x for c in reversed(places) if isinstance(c, model.Place))
+        at = max(0, self.cursor.column - 1)
+        beside = [c.x for c in table.columns[max(0, at - 1) : at + 2] if isinstance(c, model.Place)]
+        here = table.columns[at]
+        x = here.x if isinstance(here, model.Place) else sum(beside) / len(beside)
         return self.name, x
+
+    def places(self) -> dict[str, tuple[float, ...]]:
+        """The x-values of every ticked graph's own table, for G-Plot (check 7, BJ5)."""
+        graph = self.host.graph
+        compiled = {name: graph.named(name).compiled for name in self.names()}
+        return {
+            name: tuple(place.x for place in model.summary(function, graph.window).places)
+            for name, function in compiled.items()
+            if function is not None
+        }
 
     def draw(self, width: float, height: float) -> None:
         self.canvas.width, self.canvas.height = width, height

@@ -31,6 +31,7 @@ from typing import Any, Protocol
 import flet as ft
 
 from cassim.device.engine import EngineError, Op, Reply, check_reply
+from cassim.device.live import News, Said
 
 # Below this much memory (in GB, as `navigator.deviceMemory` reports it) Automatic keeps no spare.
 SPARE_MEMORY_GB = 6.0
@@ -114,6 +115,12 @@ class EngineWorker(Protocol):
 
     async def send(self, message: dict[str, Any]) -> dict[str, Any]: ...
 
+    async def live(
+        self, message: dict[str, Any], heard: Callable[[News], None]
+    ) -> dict[str, Any]: ...
+
+    def say(self, said: Said) -> None: ...
+
     def terminate(self) -> None: ...
 
 
@@ -162,6 +169,13 @@ class SpareEngine:
 
     async def run(self, problem: int, ops: list[Op]) -> Reply:
         return check_reply(await self._active.send({"op": "run", "problem": problem, "ops": ops}))
+
+    async def live(self, problem: int, ops: list[Op], heard: Callable[[News], None]) -> Reply:
+        message = {"problem": problem, "ops": ops}
+        return check_reply(await self._active.live(message, heard))
+
+    def say(self, said: Said) -> None:
+        self._active.say(said)
 
     async def reset(self, journals: dict[int, list[Op]]) -> None:
         await self._active.send({"op": "reset", "journals": journals})

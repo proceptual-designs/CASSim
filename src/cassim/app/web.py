@@ -22,6 +22,7 @@ from pyodide.ffi import create_proxy, to_js  # ty: ignore[import-not-found]
 from cassim.app.spare_engine import SpareEngine
 from cassim.app.worker_script import worker_source
 from cassim.device.engine import EngineError
+from cassim.device.live import News, Said
 
 
 def _absolute(path: str) -> str:
@@ -41,6 +42,7 @@ class _Worker:
             self._url, to_js({"type": "module"}, dict_converter=js.Object.fromEntries)
         )
         self._pending: dict[int, asyncio.Future[str]] = {}
+        self._heard: Callable[[News], None] | None = None  # of the live run going on
         self._next = 0
         self._callback = create_proxy(self._on_message)
         self._worker.onmessage = self._callback
@@ -48,6 +50,10 @@ class _Worker:
 
     def _on_message(self, event: js.MessageEvent) -> None:
         data = event.data
+        if getattr(data, "news", None):
+            if self._heard is not None and int(data.id) in self._pending:
+                self._heard(json.loads(str(data.value)))
+            return
         future = self._pending.pop(int(data.id), None)
         if future is None or future.done():
             return
@@ -76,6 +82,19 @@ class _Worker:
     async def send(self, message: dict[str, Any]) -> dict[str, Any]:
         await self.ready
         return json.loads(await self._call(op="message", message=json.dumps(message)))
+
+    async def live(self, message: dict[str, Any], heard: Callable[[News], None]) -> dict[str, Any]:
+        await self.ready
+        self._heard = heard
+        try:
+            return json.loads(await self._call(op="live", message=json.dumps(message)))
+        finally:
+            self._heard = None
+
+    def say(self, said: Said) -> None:
+        if self._heard is not None:
+            message = {"op": "said", "message": json.dumps(said)}
+            self._worker.postMessage(to_js(message, dict_converter=js.Object.fromEntries))
 
     def terminate(self) -> None:
         self._worker.terminate()
@@ -132,6 +151,7 @@ class Bridge:
         # `cassim.app.fold`
         self.segments: tuple[tuple[float, float, float, float], ...] = ()
         self.posture = ""
+        self.caps_lock: bool | None = None  # the computer's, once there has been a key or tap
         self.offline_state = "checking"
         self.offline_message = "Checking offline availability..."
         self.offline_retry = False
@@ -195,6 +215,8 @@ class Bridge:
             if self.offline_state == "update_failed":
                 self.update_fetching = False
             self._changed()
+        elif op == "caps":
+            self.caps_lock = bool(event.data.on)
         elif op == "activated":
             self.on_activated()
 

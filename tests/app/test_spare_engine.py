@@ -28,6 +28,7 @@ from cassim.app.spare_engine import (
     read_choice,
     wants_spare,
 )
+from cassim.device.live import News, Said
 
 # ---- the policy ---------------------------------------------------------------------------------
 
@@ -83,6 +84,12 @@ class FakeWorker:
     async def send(self, message: dict[str, Any]) -> dict[str, Any]:
         self.sent.append(message)
         return {"ok": True, "results": [], "variables": []}
+
+    async def live(self, message: dict[str, Any], heard: Callable[[News], None]) -> dict[str, Any]:
+        raise NotImplementedError
+
+    def say(self, said: Said) -> None:
+        raise NotImplementedError
 
     def terminate(self) -> None:
         self.terminated = True

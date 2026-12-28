@@ -663,6 +663,12 @@ class Shell:
     # ---- what the browser offers --------------------------------------------------------------
 
     @property
+    def caps_lock(self) -> bool | None:
+        """Whether the computer's caps lock is on, or None where the page has not said (and on
+        the desktop, where there is no page to say)."""
+        return getattr(self.bridge, "caps_lock", None)
+
+    @property
     def offers(self) -> BrowserOffers:
         bridge = self.bridge
         if bridge is None:

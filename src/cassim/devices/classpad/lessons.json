@@ -454,6 +454,71 @@
       }
     },
     {
+      "id": "solve-an-equation-a-step-at-a-time",
+      "title": "Solve an equation a step at a time",
+      "topic": "Algebra",
+      "course": ["methods", "specialist"],
+      "problem": "Solve 2x + 3 = 7 by doing the same thing to both sides, with the calculator doing one step at a time.",
+      "steps": [
+        {
+          "say": "Tap Alg in the status bar.",
+          "do": [{"tap": "Alg"}],
+          "done": {"holds": "status=Real Rad"},
+          "why": "It now says Assist. In Assist an entry is shown as you typed it, not worked out. The calculator asks you first when no lesson is open."
+        },
+        {
+          "say": "Type 2x+3=7 and press [EXE].",
+          "do": [{"type": "2x+3=7"}, {"key": "EXE"}],
+          "done": {"result": "2·x+3=7"},
+          "expect": "2·x+3=7"
+        },
+        {
+          "say": "Take 3 from both sides: type ans-3 and press [EXE].",
+          "do": [{"type": "ans-3"}, {"key": "EXE"}],
+          "done": {"result": "2·x+3-3=7-3"},
+          "expect": "2·x+3-3=7-3",
+          "why": "ans is the equation. The 3 is taken from each side, and nothing is worked out yet."
+        },
+        {
+          "say": "Type simplify(ans) and press [EXE].",
+          "do": [{"type": "simplify(ans)"}, {"key": "EXE"}],
+          "done": {"result": "2·x=4"},
+          "expect": "2·x=4"
+        },
+        {
+          "say": "Divide both sides by 2: type ans/2 and press [EXE].",
+          "do": [{"type": "ans/2"}, {"key": "EXE"}],
+          "done": {"result": "2·x/2=4/2"},
+          "expect": "2·x/2=4/2"
+        },
+        {
+          "say": "Type simplify(ans) and press [EXE].",
+          "do": [{"type": "simplify(ans)"}, {"key": "EXE"}],
+          "done": {"result": "x=2"},
+          "expect": "x=2",
+          "why": "The working is the same as on paper. Tap Assist to go back to Alg, where answers are worked out."
+        }
+      ],
+      "challenge": {
+        "problem": "In Assist, solve 5x − 4 = 11 a step at a time.",
+        "check": "status=Real Rad;ans=x=3",
+        "answer": [
+          {"tap": "Alg"},
+          {"type": "5x-4=11"},
+          {"key": "EXE"},
+          {"type": "ans+4"},
+          {"key": "EXE"},
+          {"type": "simplify(ans)"},
+          {"key": "EXE"},
+          {"type": "ans/5"},
+          {"key": "EXE"},
+          {"type": "simplify(ans)"},
+          {"key": "EXE"}
+        ],
+        "hint": "Add 4 to both sides and simplify, then divide by 5 and simplify."
+      }
+    },
+    {
       "id": "solve-simultaneous-equations",
       "title": "Solve simultaneous equations",
       "topic": "Algebra",
@@ -843,18 +908,18 @@
           "say": "Choose Analysis, then Modify.",
           "do": [{"menu": ["Analysis", "Modify"]}],
           "done": {"holds": "modify=x^2-4"},
-          "why": "The rule shows under the graph with its last number marked."
+          "why": "The rule shows under the graph with a box round the whole of it."
         },
         {
           "say": "Press [▶] twice.",
           "do": [{"key": "▶"}, {"key": "▶"}],
           "done": {"holds": "modify=x^2-2"},
-          "why": "Each press adds 1: -4 became -2, and the graph moved up 2. The first graph stays, to compare."
+          "why": "Each press adds 1 to the whole rule: -4 became -2, and the graph moved up 2. The first graph stays, to compare."
         },
         {
-          "say": "Press [EXE] to choose the number before.",
-          "do": [{"key": "EXE"}],
-          "why": "The power is marked now. Tapping a number chooses it too."
+          "say": "Press [EXE] twice to choose the power.",
+          "do": [{"key": "EXE"}, {"key": "EXE"}],
+          "why": "The first press chooses the last number, and the next one the number before it. Tapping a number chooses it too, and tapping it again goes back to the whole rule. On a ClassPad, drag across the 2 in the message bar before you press [EXE]."
         },
         {
           "say": "Press [▶].",
@@ -971,16 +1036,22 @@
           "expect": "xc=-2 yc=0"
         },
         {
-          "say": "Choose Analysis, G-Solve, then Asymptotes. Press [▶] for the second.",
-          "do": [{"menu": ["Analysis", "G-Solve", "Asymptotes"]}, {"key": "▶"}],
-          "why": "The gradients are ±B/A = ±2/3, and both lines go through the centre."
+          "say": "Choose Analysis, G-Solve, then Asymptotes.",
+          "do": [{"menu": ["Analysis", "G-Solve", "Asymptotes"]}],
+          "done": {"holds": "readout=y=-2·(x-1)/3,y=2·(x-1)/3"},
+          "why": "Both are drawn at once. The gradients are ±B/A = ±2/3, and both lines go through the centre."
         }
       ],
       "challenge": {
         "problem": "Draw x²/16 − y²/9 = 1 and find the focus on the right.",
         "check": "plot=hyperbola;readout=xc=5 yc=0",
-        "answer": [{"type": "x^2/16-y^2/9=1"}, {"tap": "Draw"}, {"menu": ["Analysis", "G-Solve", "Focus"]}],
-        "hint": "Type the equation, draw it, then Analysis, G-Solve, Focus."
+        "answer": [
+          {"type": "x^2/16-y^2/9=1"},
+          {"tap": "Draw"},
+          {"menu": ["Analysis", "G-Solve", "Focus"]},
+          {"key": "▶"}
+        ],
+        "hint": "Type the equation, draw it, then Analysis, G-Solve, Focus. The left one comes first: press [▶]."
       }
     },
     {
@@ -1121,7 +1192,7 @@
               "tap": "Close the strip"
             }
           ],
-          "why": "The strip keeps its graph. Tap its button to see it again."
+          "why": "The strip keeps its graph. Tap its button to see it again. On a ClassPad the first ✕ closes only the graph: tap the lines, then ✕ again."
         }
       ],
       "challenge": {
@@ -2782,7 +2853,7 @@
         {
           "say": "Choose SetGraph, then Setting.... Set YList to list3 and tap OK.",
           "do": [{"menu": ["SetGraph", "Setting..."]}, {"fill": "ylist", "text": "list3"}, {"tap": "OK"}],
-          "why": "A residual plot has the same x values, with the residuals up the y-axis."
+          "why": "A residual plot has the same x values, with the residuals up the y-axis. If a ClassPad draws the old line too, untick Previous Reg in SetGraph."
         },
         {
           "say": "Tap the draw button (the toolbar's first).",
@@ -3075,7 +3146,11 @@
           "done": {"holds": "plot=cobweb"},
           "why": "The diagram has the rule y = 0.5x + 3 and the line y = x."
         },
-        {"say": "Tap Zoom Auto to fit the window to the diagram.", "do": [{"tap": "Zoom Auto"}]},
+        {
+          "say": "Tap Zoom Auto to fit the window to the diagram.",
+          "do": [{"tap": "Zoom Auto"}],
+          "why": "On a ClassPad this ends the steps: choose Analysis, then Trace, to go on."
+        },
         {
           "say": "Press [EXE] twice.",
           "do": [{"key": "EXE"}, {"key": "EXE"}],

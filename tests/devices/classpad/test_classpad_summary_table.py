@@ -170,9 +170,9 @@ def test_t_fact_changes_the_rows() -> None:
     assert xs(app) == (1, 2, 3, 2.5, 3, 4, 5)
     assert app._table_columns()[1].values[3] == pytest.approx(8.125)
     app.table_cursor.row = 0
-    for _ in range(9):  # every row, and no more
+    for _ in range(9):  # every row but the last (check 7, BJ8)
         app.graph_menu_action("row:delete")
-    assert xs(app) == ()
+    assert xs(app) == (5,)
     app.graph_menu_action("row:add")
     app._table_x((1.0,))
     app.graph_menu_action("retable")
@@ -270,7 +270,7 @@ def test_link_with_the_summary_table_and_with_no_graph() -> None:
     assert pointer(app) == ("y1", -7.7)
     for _ in range(4):
         app.press(kb.Key("▶", action=kb.RIGHT))
-    assert pointer(app) == ("y1", -1)  # between -1 and 0
+    assert pointer(app) == ("y1", -0.5)  # half way between -1 and 0 (check 7, BJ4)
     app.tap_tool("Graph Editor")
     assert not app.linked
     empty = app_with()
@@ -278,6 +278,13 @@ def test_link_with_the_summary_table_and_with_no_graph() -> None:
     empty.graph_menu_action("link")
     shell: Any = empty.shell
     assert shell.notices[-1][0] == "Link"
+
+
+def test_g_plot_draws_each_graphs_own_places() -> None:
+    """Check 7, BJ5."""
+    app = opened(CUBIC)
+    app.graph_menu_action("g_plot")
+    assert [x for x, _ in (app.graph.points or {})["y1"]][1:-1] == [-1, 0, 1]
 
 
 def test_a_vertical_tangent_where_the_graph_bends_over_has_no_gradient() -> None:

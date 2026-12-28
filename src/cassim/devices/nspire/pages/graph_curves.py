@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from fractions import Fraction
 from typing import TYPE_CHECKING, Any
 
@@ -22,8 +22,8 @@ from cassim.device.keys import Binding
 from cassim.device.wizard import Field, Wizard
 from cassim.devices.nspire.pages import graph_tools
 from cassim.graph import curves, diffeq, implicit, sequences
-from cassim.graph.sampling import Viewport
-from cassim.graph.scene import Dots, Stroke
+from cassim.graph.sampling import Viewport, sample_function
+from cassim.graph.scene import Dots, Polyline, Stroke
 from cassim.graph.zoom import parse_window_value, window_text
 
 if TYPE_CHECKING:
@@ -201,6 +201,39 @@ def sequence_terms(graphs: Graphs, entry: FunctionEntry) -> list[tuple[int, floa
     return [(n, value) for n, value in found[:: max(1, int(entry.span[2]))] if value is not None]
 
 
+def has_web(entry: FunctionEntry) -> bool:
+    """Whether a sequence can be a web plot: its rule takes the term before, and no n."""
+    return (
+        entry.kind == SEQUENCE
+        and entry.relation is not None
+        and bool(entry.initial)
+        and sequences.web_rule(number_of(entry), entry.expression, entry.uses)
+    )
+
+
+def as_web(graphs: Graphs, entry: FunctionEntry) -> bool:
+    """Whether a sequence is drawn as a web plot. One whose rule was changed to one that has none
+    is a time plot until it is changed back."""
+    found = graphs.attributes.get(entry.name)
+    return found is not None and found.web and has_web(entry)
+
+
+def _next_term(entry: FunctionEntry) -> Callable[[float], float]:
+    """u(n) as a function of u(n-1), for a sequence with a web plot."""
+    rule = entry.relation
+    assert rule is not None
+    return lambda x: float(rule(entry.span[0], x))
+
+
+def web_points(entry: FunctionEntry) -> list[TracePoint]:
+    """A web plot's corners, n first: from (u(1), 0) up to the rule's line and across to y = x
+    (emulator run 14, R14-CA5). A corner on the rule's line is half way to the next n."""
+    low, high, _ = entry.span
+    terms = min(int(high - low), sequences.MAX_TERMS)
+    found = sequences.web(_next_term(entry), entry.initial[0], 2 * terms)
+    return [(low + at / 2, x, y) for at, (x, y) in enumerate(found)]
+
+
 def define_sequences(graphs: Graphs) -> None:
     """Store each sequence's terms in the Problem, so `u1(5)` works in the Calculator within
     its n, as on the device (R12-AF4), one with no value as `undef`. Only when they have
@@ -260,24 +293,14 @@ def shapes(
     graphs: Graphs, entry: FunctionEntry, viewport: Viewport, stroke: Stroke
 ) -> tuple[Shape, ...]:
     window, width, height = viewport.window, viewport.width, viewport.height
-    if entry.kind == CUSTOM:  # separate dots, as a sequence's
-        dots = tuple(
-            window.to_screen(x, y, width, height) for _, x, y in custom_points(graphs, entry)
-        )
-        return (Dots(dots, stroke.colour, 4 + 2 * stroke.width),) if dots else ()
+    if entry.kind == CUSTOM:
+        return _dotted(graphs, entry, viewport, stroke, custom_points(graphs, entry))
     if entry.relation is None:
         return ()
     if entry.kind == SEQUENCE:
-        # separate dots, the initial terms' with a green edge
-        points = sequence_terms(graphs, entry)
-        size = 4 + 2 * stroke.width
-        first = int(entry.span[0]) + len(entry.initial)
-        given = tuple(window.to_screen(n, v, width, height) for n, v in points if n < first)
-        dots = tuple(window.to_screen(n, v, width, height) for n, v in points)
-        found: list[Shape] = [Dots(given, "graph_green", size + 3)] if given else []
-        return (*found, Dots(dots, stroke.colour, size)) if dots else ()
+        return _dotted(graphs, entry, viewport, stroke, _parameter_points(graphs, entry))
     how = entry.solving
-    found = []
+    found: list[Shape] = []
     if how.field == diffeq.FIELD_SLOPE:
         found += diffeq.slope_field(entry.relation, viewport, how.resolution, Stroke("axis", 1))
     if entry.start is not None:
@@ -286,6 +309,48 @@ def shapes(
         x, y = window.to_screen(*entry.start, width, height)
         if 0 <= x <= width and 0 <= y <= height:
             found.append(Dots(((x, y),), stroke.colour, 6))
+    return tuple(found)
+
+
+def _dotted(
+    graphs: Graphs,
+    entry: FunctionEntry,
+    viewport: Viewport,
+    stroke: Stroke,
+    points: list[TracePoint],
+) -> tuple[Shape, ...]:
+    """A sequence or a custom plot: separate dots, connected if its attributes say so, the
+    initial terms' with a green edge. A web plot has its steps, the rule's line and y = x."""
+    if not points:
+        return ()
+    found: list[Shape] = []
+    attributes = graphs.attributes.get(entry.name)
+    web = as_web(graphs, entry)
+    if web:
+        thin = Stroke("axis", 1)
+        found += sample_function(_next_term(entry), viewport, stroke=thin)
+        found += sample_function(lambda x: x, viewport, stroke=thin)
+    window, width, height = viewport.window, viewport.width, viewport.height
+    first = entry.span[0] + (0.5 if web else len(entry.initial))
+    placed = [(n, *window.to_screen(x, y, width, height)) for n, x, y in points]
+    if web:  # one that grows is soon far off both ways: its steps are upright or level, so a
+        # corner drawn a plot away leaves them where they are
+        placed = [
+            (n, min(max(x, -width), 2 * width), min(max(y, -height), 2 * height))
+            for n, x, y in placed
+        ]
+        found.append(Polyline(tuple((x, y) for _, x, y in placed), stroke))
+    elif attributes is not None and attributes.joined:
+        found += diffeq.curve([(x, y) for _, x, y in points], viewport, stroke)
+    size = 4 + 2 * stroke.width
+    if entry.kind == CUSTOM:  # where either sequence has an initial term (R14-CA4's shot)
+        known = _sequences(graphs)
+        used = [known[number] for number in plotted_sequences(entry) if number in known]
+        first = 1 + max((len(each.initial) for each in used), default=0)
+    given = tuple((x, y) for n, x, y in placed if n < first)
+    if given:
+        found.append(Dots(given, "graph_green", size + 3))
+    found.append(Dots(tuple((x, y) for _, x, y in placed), stroke.colour, size))
     return tuple(found)
 
 
@@ -371,7 +436,7 @@ def lines(graphs: Graphs, entry: FunctionEntry) -> list[curves.Line]:
         *(entry.initial, entry.relation, *entry.traced),
     )
     if entry.kind in (SEQUENCE, CUSTOM):  # it may use the others
-        key = (*key, *entry.texts, *_rules(graphs).items())
+        key = (*key, *entry.texts, as_web(graphs, entry), *_rules(graphs).items())
     if entry.lines is None or entry.lines[0] != key:
         if entry.kind == "relation":
             found = _relation_lines(graphs, entry)
@@ -493,7 +558,8 @@ def _parameter_points(
     from cassim.devices.nspire.pages.graphs import PARAMETRIC, POLAR  # noqa: PLC0415
 
     if entry.kind == SEQUENCE:
-        return [(float(n), float(n), value) for n, value in sequence_terms(graphs, entry)]
+        terms = [(float(n), float(n), value) for n, value in sequence_terms(graphs, entry)]
+        return web_points(entry) if as_web(graphs, entry) else terms
     if entry.kind == CUSTOM:
         return custom_points(graphs, entry)
     if entry.kind == DIFFEQ:

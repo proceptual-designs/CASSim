@@ -6,7 +6,7 @@ Status: the language (FR-PROG-001) and the Program Editor page (FR-PROG-002) are
 
 | Part | Where |
 |---|---|
-| Reading | `core/parser.py`: `Func…EndFunc` and `Prgm…EndPrgm` after `Define f(x)=` or `f(x):=`, only where the dialect's `Syntax.programs` is on (the Nspire). A new line ends a statement, as `:` does; `©` starts a remark |
+| Reading | `core/parser.py`: `Func…EndFunc` and `Prgm…EndPrgm` after `Define f(x)=` (`f(x):=` is refused in an entry, as on the device, but still read from a file: `Session.eval`), only where the dialect's `Syntax.programs` is on (the Nspire). A new line ends a statement, as `:` does; `©` starts a remark |
 | Tree | `core/ast.py`: `Program`, `If`, `For`, `Repeat` (While and Loop), `Try`, `Return`, `Jump` (Exit, Cycle, Stop, Goto, Lbl). `Program.source` keeps the text as typed, so that saving and the variable list keep its lines and remarks |
 | Running | `core/programs.py`: `Runner` walks the tree and asks the evaluator for every expression. Python's `exec` and `eval` are not used |
 | Showing | `Result.printed`, drawn between the entry and `Done` |
@@ -21,7 +21,7 @@ A call has an `Activation`: its parameters and its `Local` variables. A read loo
 
 ## 3. Asking the person
 
-The engine runs in a worker and cannot wait in the middle of an entry. So a `Request`, `RequestStr` or `Text` with no answer stops the entry: the session puts back the variables and the random numbers, and the result carries the question (`Result.asks`). The page shows the dialog, then runs the entry again from its start with the answers so far.
+An entry from a Calculator page is run live where there is an engine to run it (section 3a), and then waits for its answer. The rest of this section is any other run, such as the desktop version's, which cannot wait in the middle of an entry. There a `Request`, `RequestStr` or `Text` with no answer stops the entry: the session puts back the variables and the random numbers, and the result carries the question (`Result.asks`). The page shows the dialog, then runs the entry again from its start with the answers so far.
 
 Only an entry of a Calculator page runs a program (`Dialogue.run_program`). A graph, a cell and a Math Box are worked out again unasked, whenever a variable changes, so they can call a function and not a program.
 
@@ -29,18 +29,33 @@ Opening a document runs no program either (NFR-SEC-002). A page's entries are wo
 
 The cost is that a program with many questions repeats its work. That is not noticeable for the programs a class writes.
 
+## 3a. Live runs
+
+SDD-19 part 2 has the reasons (FR-PROG-004).
+
+| Part | Where |
+|---|---|
+| Pausing | `core/live.py`. The session, the evaluator's lines and the runner are generators (`Steps`). In a live run they yield a `Pause` every 20 ms and whenever the program waits; in any other run they never do, and `finished` gives the answer |
+| Waiting | A statement, or a test, that needs a key or an answer that has not come is dropped (`Needs`) and run again when it comes (`Dialogue.worked`). A statement changes nothing before its values are worked out, so it may ask anywhere in it, a function it calls included. The keys it took, the random numbers and the trace go back first |
+| Slices | `device/live.py`: `LiveRun.advance` runs one slice and says what is new (at most ten times a second while the program runs on) and how long to rest. `app/worker_script.py` drives it in the browser, `LocalEngine.live` in tests and with `CASSIM_ENGINE=remote` |
+| Keys | `devices/nspire/program_keys.py` names them. A program with `getKey` in it has every key from its start; any other leaves them to wait for the end, as a long calculation does |
+| Stopping | `Runner.stop` sends a Stop, heard at the next pause: the error is `Break`, which `Try` does not catch. If nothing is heard in 0.8 s, one long step is running, and the engine is replaced as before |
+| Rebuilding | A live program is not run again after a Cancel: the journal keeps what it left, as a saved document does (`Result.ran`) |
+
+- A function that loops on `getKey()` is part of one statement, so it is stopped by its 100,000 statements and hears no key meanwhile. In a program the same loop works.
+- `getKey(1)` twice in one statement after a `getKey()` in it that found nothing: the first may find a key when the statement is run again.
+
 ## 4. Limits
 
-One entry may run 100,000 statements (`MOST_STEPS`), calls included; Esc ends the engine's worker sooner. `Try` does not catch that limit. Calls nest as other functions' do.
+One entry may run 100,000 statements (`MOST_STEPS`), calls included. A live program has no limit, since it can be stopped; each statement of it does, for the functions it calls. `Try` does not catch that limit. Calls nest as other functions' do.
 
 ## 5. Differences and gaps
 
 - Two or more things in a `Disp` have a space between them, and are text, not drawn as maths.
 - A function with `If` cannot be differentiated or integrated by the CAS, since its condition is neither true nor false for a symbol. The piecewise template can.
 - A graph of one is worked out in pieces (`Session.each_way`): each time a test cannot be decided for the graph's variable, the function is run again for each way it can go, and the answers become one piecewise expression, which the graph draws like any other. A test met again, or its opposite, goes the way already taken. More than 200 runs (a loop whose end depends on the variable) is the undecided-test error. The device works out each point instead; the graph is the same.
-- `Wait` checks its time and does not pause, since what a program shows appears when it ends. For the same reason `getKey` is not built: there is nothing on the screen to answer with a key.
 - `DispAt` leaves the lines above it empty if nothing has written on them. That is a guess (row BT13).
-- Not built: `LibPub` and `LibPriv`, `getKey`, `Get`, `Send`, `warnCodes`.
+- Not built: `LibPub` and `LibPriv`, `Get`, `Send`, `warnCodes`.
 
 ## 6. The Program Editor page
 
@@ -66,7 +81,6 @@ A CASSim extra (FR-PROG-003; SDD-19 part 3 has the reasons). An entry is traced 
 
 - **Ways in:** Trace… (ctrl+T) in the Calculator's Functions & programs menu and in the Program Editor's Check syntax & store menu. Both ask for the entry, and run it with the action `trace` and `run:<entry>`.
 - **An error** is one row, at the statement that made it, in the innermost call.
-- **`getKey()`** gives "Not implemented yet" until live runs are built (SDD-19 part 2).
 - **Not built:** the Code view's horizontal table (a row to a loop's pass) for TI-Basic; a trace kept with a saved document.
 
 ## 8. Brackets and colour

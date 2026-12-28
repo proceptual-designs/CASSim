@@ -40,7 +40,7 @@ from cassim.device.lessons import (
     same_entry,
     typed_so_far,
 )
-from cassim.devices.classpad import document, gsolve, lessons, number_table, spreadsheet
+from cassim.devices.classpad import document, gsolve, lessons, menus, number_table, spreadsheet
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
@@ -498,7 +498,8 @@ class LessonRun:
         if name == "history":
             return len(app.area.pairs) == int(value)
         if name == "status":
-            return " ".join(basic_format.status_words(app.calculator.settings)[1:]) == value
+            words = basic_format.status_words(app.calculator.settings)[1:]
+            return " ".join(filter(None, words)) == value
         if name == "line":
             return app.app_name == GRAPH and app.graph_line == value
         if name == "drawn":  # on the graph as last drawn: EXE alone does not draw (CT17)
@@ -827,7 +828,11 @@ class Tutorials(CalculatorLessons["ClassPadApp", "LessonRun"]):
         """A step's expected screen drawn as the history draws a result (fractions stacked,
         powers raised), or None when the text is not maths the history would draw."""
         row = result_row(text, CLASSPAD.name)
-        return None if row is None else draw(list(row), self.app.theme, EXPECTED_SIZE)
+        return (
+            None
+            if row is None
+            else draw(list(row), self.app.theme, EXPECTED_SIZE, menus.is_command)
+        )
 
     def target_text(self, target: Target) -> str:
         """What the panel's Next box says: the key, the menu's path, or the next character."""

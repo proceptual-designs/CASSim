@@ -7,6 +7,7 @@ CASSim's own where the device's are not known.
 
 from cassim.core.errors import (
     ARGUMENT,
+    BREAK,
     CANNOT_ASK,
     CAS_RESTRICTED,
     CIRCULAR,
@@ -95,5 +96,6 @@ MESSAGES: dict[int, str] = {
     LABEL_NOT_FOUND: "There is no such label",
     DISPLAY_LINE: "DispAt needs a line from 1 to 8",
     CANNOT_ASK: "Only a program run on a Calculator page can ask for this",
+    BREAK: "Break",
     TOO_MANY_STEPS: "Stopped after 100,000 steps: does a loop never end?",
 }

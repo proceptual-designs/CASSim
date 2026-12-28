@@ -22,6 +22,15 @@ class Function:
 type Variable = Value | Function
 
 
+def definition(name: str, function: Function) -> str:
+    """The line that defines a function: `f(x):=…`, or `Define f(x)=Func…` for one with lines
+    of its own, which `:=` does not take."""
+    head = f"{name}({','.join(function.params)})"
+    if isinstance(function.body, ast.Program):
+        return f"Define {head}={function.body}"
+    return f"{head}:={function.body}"
+
+
 class Scope:
     """The variables of one Problem. Names arrive already folded (see `variable_key`)."""
 

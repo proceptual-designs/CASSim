@@ -4,14 +4,15 @@
 From the emulator (check 6 AX8): there is no dialog, the View Window is used as it stands, the
 pointer starts on the x-axis at the first term, and each EXE draws one stroke, up or down to the
 curve and then across to y = x. For `aₙ₊₁=0.5aₙ+2` with a₀=1: (1, 0), (1, 2.5), (2.5, 2.5),
-(2.5, 3.25)… Guesses (row BD1): the first ticked line is the one drawn, a formula that uses n
-or another sequence is refused, and the window does not follow the pointer. Nothing here imports
-Flet or SymPy.
+(2.5, 3.25)… Every ticked line is drawn, each from its own first term, and ▲ ▼ take the pointer
+to another; a formula that uses n or another sequence is refused, and the window does not follow
+the pointer (check 7, BD1). Nothing here imports Flet or SymPy.
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from cassim.devices.classpad.graph_table import Scales, axes
@@ -27,6 +28,7 @@ from cassim.devices.classpad.sequence_editor import (
 from cassim.devices.classpad.statistics import box_text
 from cassim.graph.sampling import Viewport, Window, sample_function
 from cassim.graph.scene import Align, Label, Layer, Polyline, Scene, Segments, Shape, Stroke
+from cassim.graph.sequences import web
 
 ONLY_ONE_BACK = "A cobweb diagram needs a recursion from one term: Type ▸ aₙ₊₁"
 MOST_STROKES = 500
@@ -56,17 +58,7 @@ class Cobweb:
     def path(self, strokes: int | None = None) -> list[tuple[float, float]]:
         """The corners from the first term on the x-axis, one more for each stroke; it stops
         early at a term that has none after it."""
-        points = [(self.start, 0.0)]
-        for at in range(self.strokes if strokes is None else strokes):
-            x, y = points[-1]
-            if at % 2:  # across to y = x
-                points.append((y, y))
-                continue
-            try:
-                points.append((x, self.step(x)))
-            except ArithmeticError, TypeError, ValueError:
-                break
-        return points
+        return web(self.step, self.start, self.strokes if strokes is None else strokes)
 
     def advance(self) -> None:
         """EXE: one more stroke, if there is one."""
@@ -77,23 +69,35 @@ class Cobweb:
         """The points Zoom Auto shows."""
         return self.path(max(self.strokes, _FIRST_LOOK))
 
-    def scene(
-        self, window: Window, scales: Scales, width: float, height: float, size: float
+    def _drawn(self, viewport: Viewport) -> list[Shape]:
+        """The curve in the line's colour, and the strokes."""
+        paint = f"curve{NAMES.index(self.line.name) + 1}"
+        shapes: list[Shape] = [*sample_function(self.step, viewport, stroke=Stroke(paint, 1.5))]
+        window, width, height = viewport.window, viewport.width, viewport.height
+        screen = tuple(window.to_screen(x, y, width, height) for x, y in self.path())
+        if len(screen) > 1:
+            shapes.append(Polyline(screen, Stroke("curve4", 1.5)))
+        return shapes
+
+    def scene(  # noqa: PLR0913, PLR0917 (the window and its scales, the size, and the other lines)
+        self,
+        window: Window,
+        scales: Scales,
+        width: float,
+        height: float,
+        size: float,
+        others: Sequence[Cobweb] = (),
     ) -> Scene:
-        """The axes, the curve in the line's colour, y = x, the strokes and the pointer, whose
-        place is read in a line under the graph."""
+        """The axes, the other lines' curves and strokes, this one's, y = x, and the pointer,
+        whose place is read in a line under the graph."""
         foot = height - size * 1.6
         viewport = Viewport(window, width, foot)
-        paint = f"curve{NAMES.index(self.line.name) + 1}"
         shapes: list[Shape] = [
-            *sample_function(self.step, viewport, stroke=Stroke(paint, 1.5)),
+            *(shape for each in (*others, self) for shape in each._drawn(viewport)),
             *sample_function(lambda x: x, viewport, stroke=Stroke("ink", 1)),
         ]
         corners = self.path()
-        screen = tuple(window.to_screen(x, y, width, foot) for x, y in corners)
-        if len(screen) > 1:
-            shapes.append(Polyline(screen, Stroke("curve4", 1.5)))
-        x, y = screen[-1]
+        x, y = window.to_screen(*corners[-1], width, foot)
         cross = ((x - _ARM, y), (x + _ARM, y), (x, y - _ARM), (x, y + _ARM))
         shapes += [
             Segments(cross, Stroke("curve2", 3)),
@@ -104,14 +108,18 @@ class Cobweb:
         return Scene(width, height, layers)
 
 
-def cobweb_of(editor: SequenceEditor) -> Cobweb:
-    """The diagram for the first ticked line. Raises ValueError with the message to show."""
+def cobwebs_of(editor: SequenceEditor) -> list[Cobweb]:
+    """A diagram for each ticked line. Raises ValueError with the message to show."""
     ticked = editor.ticked()
     if not ticked:
         raise ValueError(NO_SEQUENCES)
     if editor.tab != RECURSIVE or editor.kind.ahead != 1:
         raise ValueError(ONLY_ONE_BACK)
-    line, start = ticked[0], ticked[0].values[0]
+    return [_cobweb(line) for line in ticked]
+
+
+def _cobweb(line: Line) -> Cobweb:
+    start = line.values[0]
     if start is None or line.compiled is None:
         raise ValueError(BAD_TERM)
     found = Cobweb(line, start)

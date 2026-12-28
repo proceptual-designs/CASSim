@@ -63,6 +63,8 @@ FUNCTIONS: dict[str, Callable[[mp.mpc], mp.mpc]] = {
     "arccosh": mp.acosh,
     "arctanh": mp.atanh,
     "ln": mp.log,
+    "√": mp.sqrt,
+    "sqrt": mp.sqrt,
     "exp": mp.exp,
 }
 

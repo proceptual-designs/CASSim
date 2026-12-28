@@ -61,23 +61,31 @@ def test_cancel_lets_the_program_go_on_with_no_answer() -> None:
 
 
 def test_the_engine_carries_the_question_and_the_answer() -> None:
+    """The run stays open while the program asks, and goes on from there (FR-PROG-004)."""
+
     async def run() -> Calculator:
-        session = RemoteSession(1)
-        page = Calculator(session)
+        page = Calculator(RemoteSession(1))
         runner = Runner(LocalEngine())
-        for line in (ASK, "ask()"):
-            page.editor.insert_linear(line)
-            page.perform(Binding("enter"))
-            await runner.evaluate(page)
-        assert page.question is not None
-        assert (page.question.prompt, len(page.history)) == ("Radius:", 1)
+
+        async def asked(prompt: str) -> None:
+            while page.question is None or page.question.prompt != prompt:
+                await asyncio.sleep(0)
+
+        page.editor.insert_linear(ASK)
+        page.perform(Binding("enter"))
+        await runner.evaluate(page)
+        page.editor.insert_linear("ask()")
+        page.perform(Binding("enter"))
+        going = asyncio.ensure_future(runner.evaluate(page))
+        await asked("Radius:")
+        assert len(page.history) == 1
         page.answer("2")
-        await runner.evaluate(page)
+        await asked("Working")
         page.answer("")
-        await runner.evaluate(page)
+        await going
         return page
 
-    page = asyncio.run(run())
+    page = asyncio.run(asyncio.wait_for(run(), 20))
     assert page.question is None
     assert page.history[-1].result.printed[-1] == "Area 4*π"
 

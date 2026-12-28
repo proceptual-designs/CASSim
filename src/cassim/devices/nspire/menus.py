@@ -9,20 +9,29 @@ items, all greyed. A label ending in `…` opens a dialog (a `Wizard`).
 
 from __future__ import annotations
 
+import json
 import math
 from collections.abc import Mapping
 from dataclasses import replace
 
 from cassim.core.compat import finance as fin
+from cassim.core.settings import Angle
 from cassim.core.units import CONSTANT_NAMES, KINDS
 from cassim.device.editor import COMMENT, MARK
 from cassim.device.keys import Action, Binding
 from cassim.device.menu import MenuItem
 from cassim.device.wizard import Field, Wizard
 from cassim.devices.nspire import sheet_inference
+from cassim.devices.nspire.pages.notes import SHOWN, SIGNS, Attributes
 from cassim.devices.nspire.pages.sheet_colours import NONE, PALETTE
 from cassim.devices.nspire.pages.spreadsheet import STAT_CALCULATIONS
-from cassim.devices.nspire.statistics import INTERVALS, MULTIPLE, TESTS, command_wizard
+from cassim.devices.nspire.statistics import (
+    COUNTED,
+    INTERVALS,
+    TESTS,
+    ask_wizard,
+    command_wizard,
+)
 from cassim.devices.nspire.syntax import COMMANDS, CONVERSIONS, FUNCTIONS, PROGRAM
 
 NOT_YET = "Not in CASSim yet"
@@ -360,8 +369,9 @@ _DISTRIBUTIONS = (
 
 _STAT_INFERENCE_WIZARDS = {
     name.casefold(): command_wizard(title, name, fields)
-    for title, name, _, fields in (*INTERVALS, *TESTS, MULTIPLE)
-}
+    for title, name, _, fields in (*INTERVALS, *TESTS)
+    if fields
+} | {each.command.casefold(): ask_wizard(each, "wizard") for each in COUNTED}
 
 WIZARDS: dict[str, Wizard] = {
     "derivative_at": Wizard(
@@ -952,7 +962,7 @@ DOC = MenuItem(
             MenuItem("Copy", "copy", key="4", hint="Ctrl+C"),
             MenuItem("Paste", "paste", key="5", hint="Ctrl+V"),
             MenuItem("Delete", "delete", key="6"),
-            todo_sub("Color", "7", "Fill color", "Text color"),
+            todo_sub("Color", "7", "Line color", "Fill color", "Text color"),
             MenuItem("Move page earlier", "move_page", "-1", hint="CASSim"),
             MenuItem("Move page later", "move_page", "1", hint="CASSim"),
             MenuItem("Move problem earlier", "move_problem", "-1", hint="CASSim"),
@@ -1050,6 +1060,23 @@ def entry_context(*, selection: bool, variables: tuple[MenuItem, ...]) -> MenuIt
     )
 
 
+def program_context(*, selection: bool, variables: tuple[MenuItem, ...]) -> MenuItem:
+    """On a Program Editor page (emulator run 14, R14-CD14)."""
+    _, *edits, variable, symbols, templates = entry_context(
+        selection=selection, variables=variables
+    ).items
+    templates = replace(templates, enabled=False)  # the page is plain text
+    checks = (
+        MenuItem("Check syntax & store", "program", "store", hint="Ctrl+B"),
+        MenuItem("Check syntax", "program", "check"),
+    )
+    items = (*edits, *checks, variable, symbols, templates)
+    return MenuItem(
+        "Program Editor",
+        items=tuple(replace(item, key=str(n)) for n, item in enumerate(items, 1)),
+    )
+
+
 # ---- a Notes page's context menus (emulator notes N3, check 6 run 5) ----------------------------
 
 
@@ -1072,10 +1099,28 @@ def notes_actions(key: str, *, in_box: bool) -> MenuItem:
     )
 
 
+def notes_attributes(now: Attributes, digits: tuple[tuple[str, str], ...]) -> Wizard:
+    """Math box attributes (CD13), with the box's present ones."""
+
+    def steps(values: Mapping[str, str]) -> list[Binding]:
+        return [Binding("notes", "attributes:" + json.dumps(dict(values), ensure_ascii=False))]
+
+    angles = tuple((angle.value, angle.name.title()) for angle in Angle)
+    return Wizard(
+        "Math box attributes",
+        (
+            Field("show", "Input & output", now.show, choices=SHOWN),
+            Field("symbol", "Insert symbol", now.symbol, choices=SIGNS),
+            Field("digits", "Display digits", now.digits, choices=(("auto", "Auto"), *digits)),
+            Field("angle", "Angle", now.angle, choices=(("auto", "Auto"), *angles)),
+        ),
+        steps=steps,
+    )
+
+
 def notes_context(*, in_box: bool, selection: bool, variables: tuple[MenuItem, ...]) -> MenuItem:
     """On a Math Box, and on text: the device's items in its order, those not built greyed. Cut
-    and Copy are greyed with nothing selected; Delete is not. The device's list for text goes on
-    past Symbols (`simulator-todo.md` CD12)."""
+    and Copy are greyed with nothing selected; Delete is not (CD12, CD13)."""
     labels = ["Cut", "Copy", "Paste", "Delete", "Format text…", "Color"]
     labels = ["Show warning info…", *labels, "Math box attributes…"] if in_box else labels
     keys = {label: str(number) for number, label in enumerate(labels, 1)}
@@ -1084,6 +1129,7 @@ def notes_context(*, in_box: bool, selection: bool, variables: tuple[MenuItem, .
         "Copy": MenuItem("Copy", "copy", hint="Ctrl+C", enabled=selection),
         "Paste": MenuItem("Paste", "paste", hint="Ctrl+V"),
         "Delete": MenuItem("Delete", "delete", hint="Delete"),
+        "Math box attributes…": MenuItem("Math box attributes…", "notes", "attributes"),
     }
     items = [
         replace(built.get(label, MenuItem(label, enabled=False)), key=key)
@@ -1105,6 +1151,8 @@ def notes_context(*, in_box: bool, selection: bool, variables: tuple[MenuItem, .
                 items=variables or (MenuItem("(none)", "escape"),),
             ),
             MenuItem("Symbols…", "open_menu", "symbols", key="B"),
+            MenuItem("Math templates…", "open_menu", "templates", key="C"),
+            MenuItem("Shapes", key="D", enabled=False),
         ),
     )
 
@@ -1266,11 +1314,203 @@ def _typed_only(item: MenuItem) -> MenuItem | None:
     return replace(item, key="", items=kept) if kept else None
 
 
+def _part(root: MenuItem, *labels: str) -> MenuItem:
+    """The menu under `root` with these labels, one inside the other, with only what it types."""
+    for label in labels:
+        (root,) = (item for item in root.items if item.label == label)
+    kept = _typed_only(root)
+    assert kept is not None
+    return kept
+
+
+def _signs(*signs: str) -> tuple[MenuItem, ...]:
+    """Operators under their own names; a word such as `and` with the spaces it needs."""
+    return tuple(
+        MenuItem(sign, "insert", f" {sign} " if sign.isalpha() else sign, hint=sign)
+        for sign in signs
+    )
+
+
+def _named(*rows: tuple[str, str]) -> tuple[MenuItem, ...]:
+    return tuple(fn(label, name) for label, name in rows)
+
+
+def _written(*rows: tuple[str, str]) -> tuple[MenuItem, ...]:
+    """Signs and conversions, typed as they are."""
+    return tuple(MenuItem(label, "insert", text, hint=text) for label, text in rows)
+
+
+_LOGIC = ("and", "nand", "nor", "not", "or", "xor", "⇒", "⇔")
+_RATIOS = (
+    ("sine", "sin"),
+    ("cosine", "cos"),
+    ("tangent", "tan"),
+    ("cosecant", "csc"),
+    ("secant", "sec"),
+    ("cotangent", "cot"),
+)
+
+
+def _trigonometry(*, hyperbolic: bool) -> MenuItem:
+    kind, end = ("hyperbolic ", "h") if hyperbolic else ("", "")
+    ratios = [(f"{kind}{label}", name + end) for label, name in _RATIOS]
+    rows = [*ratios, *((f"inverse {label}", f"{name}⁻¹") for label, name in ratios)]
+    title = "Hyperbolic" if hyperbolic else "Trigonometry"
+    return sub(title, "", *_named(*((label.capitalize(), name) for label, name in rows)))
+
+
+def _statistics_topic(distributions: MenuItem) -> MenuItem:
+    """The commands themselves: the Calculator's own menu has their dialogs."""
+    calculations = (
+        ("One-variable statistics", "OneVar"),
+        ("Two-variable statistics", "TwoVar"),
+        *((title, name) for title, name, _ in _REGRESSIONS),
+        ("Multiple linear regression", "MultReg"),
+    )
+    typed = {
+        title: [
+            MenuItem(name, "insert", f"{command} ", hint=command) for name, command, *_ in entries
+        ]
+        for title, entries in (("Confidence intervals", INTERVALS), ("Stat tests", TESTS))
+    }
+    return sub(
+        "Statistics",
+        "",
+        sub(
+            "Stat calculations",
+            "",
+            *(cmd(title, name) for title, name in calculations),
+            fn("Correlation matrix", "corrMat"),
+        ),
+        _part(MENU, "Statistics", "List math"),
+        _part(MENU, "Statistics", "List operations"),
+        distributions,
+        *(sub(title, "", *items) for title, items in typed.items()),
+    )
+
+
 def _math_functions() -> tuple[MenuItem, ...]:
-    """Tab 2: the functions by topic, as the Calculator's menu groups them, for the pages whose
-    own menu does not have them. The device's groups were not captured (`simulator-todo.md`)."""
-    topics = [item for item in MENU.items if item.label not in ("Actions", "Functions & programs")]
-    return tuple(kept for item in topics if (kept := _typed_only(item)) is not None)
+    """Tab 2: the device's sixteen topics in its order (emulator run 14, R14-BQ5a), each item
+    typing what it names, so that it works on every page. Where the Calculator's Menu has the
+    same list, it is that one."""
+    distributions = sub("Distributions", "", *_named(*((row[0], row[1]) for row in _DISTRIBUTIONS)))
+    probability = _part(MENU, "Probability")
+    programs = _part(MENU, "Functions & programs")
+    algebra, calculus = _part(MENU, "Algebra"), _part(MENU, "Calculus")
+    solving = sub(
+        "Solve system of equations",
+        "",
+        fn("Solve system of equations", "solve"),
+        fn("Solve system of linear equations", "linSolve"),
+    )
+    equations = (
+        fn("Derivative at a point", "derivative"),
+        fn("Differential equation solver", "deSolve"),
+    )
+    whole = calculus.items
+    at = next(n for n, item in enumerate(whole) if item.label == "Implicit differentiation")
+    calculus = replace(
+        calculus, items=(whole[0], equations[0], *whole[1:at], equations[1], *whole[at:])
+    )
+    six = 6  # Solve to Numerical solve come before the submenus
+    algebra = replace(algebra, items=(*algebra.items[:six], solving, *algebra.items[six:]))
+    return (
+        _part(MENU, "Number"),
+        sub(
+            "Angle",
+            "",
+            *_written(
+                ("Degrees", "°"),
+                ("Radians", "ʳ"),
+                ("Gradians", "ᵍ"),
+                ("Minutes", "'"),
+                ("Seconds", '"'),
+            ),
+            MenuItem("Degrees minutes seconds", "template", "dms", hint="30°15'20\""),
+            *_named(
+                ("Polar to rectangular x", "P▶Rx"),
+                ("Polar to rectangular y", "P▶Ry"),
+                ("Rectangular to polar r", "R▶Pr"),
+                ("Rectangular to polar θ", "R▶Pθ"),
+            ),
+            *_written(
+                ("Angle input", "∠"),
+                ("Convert to DMS", "▶DMS"),
+                ("Convert to decimal degrees", "▶DD"),
+                ("Convert to gradians", "▶Grad"),
+                ("Convert to radians", "▶Rad"),
+            ),
+        ),
+        sub(
+            "List",
+            "",
+            replace(_part(MENU, "Statistics", "List math"), label="Math"),
+            replace(_part(MENU, "Statistics", "List operations"), label="Operations"),
+            sub(
+                "Logic",
+                "",
+                *_named(
+                    ("If", "ifFn"),
+                    ("Count", "count"),
+                    ("CountIf", "countIf"),
+                    ("SumIf", "sumIf"),
+                    ("Frequency", "frequency"),
+                ),
+            ),
+        ),
+        replace(_part(MENU, "Matrix & vector"), label="Matrix"),
+        algebra,
+        _trigonometry(hyperbolic=False),
+        _trigonometry(hyperbolic=True),
+        calculus,
+        replace(probability, items=(*probability.items, distributions)),
+        _statistics_topic(distributions),
+        _part(MENU, "Finance"),
+        sub(
+            "Test",
+            "",
+            *_written(
+                ("Equal to", "="),
+                ("Not equal to", "≠"),
+                ("Less than", "<"),
+                ("Less than or equal to", "≤"),
+                ("Greater than", ">"),
+                ("Greater than or equal to", "≥"),
+            ),
+            *_signs(*_LOGIC),
+            fn("Is prime", "isPrime"),
+        ),
+        sub(
+            "Base",
+            "",
+            *(conv(f"Convert to base {base}", f"▶Base{base}") for base in (2, 10, 16)),
+            *_signs(*_LOGIC),
+            *_named(("Shift", "shift"), ("Rotate", "rotate")),
+        ),
+        programs,
+        sub(
+            "String",
+            "",
+            *_named(
+                ("Convert to string", "string"),
+                ("Convert to expression", "expr"),
+                ("String dimension", "dim"),
+            ),
+            *_written(("Concatenate", "&")),
+            *_named(
+                ("Left", "left"),
+                ("Mid", "mid"),
+                ("Right", "right"),
+                ("Position in string", "inString"),
+                ("String format", "format"),
+                ("Character", "char"),
+                ("Numeric code", "ord"),
+            ),
+        ),
+        sub(
+            "Math operators", "", *_signs("→", "+", "-", "*", "/", "^", "%", "!", "|", "^2", "^-1")
+        ),
+    )
 
 
 def _unit_items() -> tuple[MenuItem, ...]:
@@ -1278,15 +1518,22 @@ def _unit_items() -> tuple[MenuItem, ...]:
     constants = (
         MenuItem(f"{name}  {of}", "insert", name, hint=of) for name, of in CONSTANT_NAMES.items()
     )
+    converters = (_catalog_entry("tmpCnv"), _catalog_entry("ΔtmpCnv"))
     kinds = (
-        MenuItem(kind, items=tuple(MenuItem(name, "insert", name, hint=kind) for name in names))
+        MenuItem(
+            kind,
+            items=(
+                *(converters if kind == "Temperature" else ()),
+                *(MenuItem(name, "insert", name, hint=kind) for name in names),
+            ),
+        )
         for kind, names in KINDS.items()
     )
     return (
-        MenuItem("Convert to a unit (▶)", "insert", "▶", hint="2_km▶_mi"),
+        todo("Conversion assistant"),
+        MenuItem("Conversion symbol (▶)", "insert", "▶", hint="2_km▶_mi"),
         MenuItem("Constants", items=tuple(constants)),
         *kinds,
-        todo("Conversion assistant"),
     )
 
 
@@ -1353,6 +1600,15 @@ _COLOR = sub(
     "B",
     _colour_choices("Fill color", "fill", "1", "No color"),
     _colour_choices("Text color", "text", "2", "Usual color"),
+)
+
+# The same in Doc ▸ Edit, live on a sheet; a cell has no line (emulator run 14, R14-BV7)
+DOC_COLOR = sub(
+    "Color",
+    "7",
+    todo("Line color", "1"),
+    _colour_choices("Fill color", "fill", "2", "No color"),
+    _colour_choices("Text color", "text", "3", "Usual color"),
 )
 
 SHEET_MENU = MenuItem(

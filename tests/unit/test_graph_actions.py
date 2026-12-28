@@ -213,14 +213,15 @@ def test_calculate_in_the_browser_goes_through_the_engine() -> None:
 def test_attributes_problems_show_in_the_dialog_and_a_loaded_step_is_kept() -> None:
     """A bad Number of points is reported before the dialog closes, and changing another
     attribute keeps the discrete step the document was saved with."""
-    assert graph_actions.attributes_problems({"points": "abc"}) == [
+    graphs = graphs_with("x^2")
+    entry = graphs.functions[0]
+    assert graph_actions.attributes_problems(entry, {"points": "abc"}) == [
         "Number of points must be a whole number."
     ]
-    assert graph_actions.attributes_problems({"points": "5000"}) == [
+    assert graph_actions.attributes_problems(entry, {"points": "5000"}) == [
         "Number of points must be from 1 to 1000."
     ]
-    assert graph_actions.attributes_problems({"points": "40"}) == []
-    graphs = graphs_with("x^2")
+    assert graph_actions.attributes_problems(entry, {"points": "40"}) == []
     graphs.attributes["f1"] = graph_actions.Attributes(discrete=True, step=0.5)
     graph_actions.apply_attributes(graphs, "f1", {"weight": "2", "discrete": "1", "points": "40"})
     assert graphs.attributes["f1"].step == 0.5
@@ -1012,7 +1013,7 @@ def test_a_dragged_point_label_stays_when_the_point_moves_by_a_redefinition() ->
     graphs.submit(1, "x+1")
     assert corner(0) == pytest.approx((300, 50))
     point = next(p for i, p, _, _ in graph_analyze.point_labels(graphs, view) if i == 1)
-    graph_actions.move_point(graphs, 1, point[0] + 20)
+    graph_actions.move_point(graphs, 1, point[0] + 20, 0)
     moved = next(p for i, p, _, _ in graph_analyze.point_labels(graphs, view) if i == 1)
     assert corner(1)[0] == pytest.approx(50 + moved[0] - point[0])
     assert corner(1)[1] == pytest.approx(50 + moved[1] - point[1])
@@ -1060,8 +1061,6 @@ def test_redefine_moves_a_point_onto_another_graph() -> None:
     assert graphs.tools.redefined is None
     tap(graphs, 2, 4)
     assert graphs.tools.redefined == 0
-    tap(graphs, 6, -6)  # no graph there: nothing moves
-    assert graphs.objects == [AnalysisObject("point", ("f1",), (2.0,))]
     tap(graphs, -5, -4)
     assert graphs.objects[0].names == ("f2",)
     assert place_of(graphs) == pytest.approx((-5, -4))
@@ -1069,6 +1068,50 @@ def test_redefine_moves_a_point_onto_another_graph() -> None:
     assert graphs.tools.tool is graph_tools.Tool.REDEFINE  # on until Esc, as the other tools
     graphs.undo()
     assert graphs.objects == [AnalysisObject("point", ("f1",), (2.0,))]
+
+
+def test_redefine_onto_empty_space_makes_a_free_point() -> None:
+    """Emulator run 14, R14-BZ1. It goes anywhere when dragged, is saved, and can be put on a
+    graph again; a slope needs a graph, so it stays."""
+    graphs = graphs_with("x^2")
+    graphs.objects.append(AnalysisObject("point", ("f1",), (2.0,)))
+    graph_tools.perform(graphs, "tool:redefine")
+    tap(graphs, 2, 4)
+    tap(graphs, 6, -6)
+    assert place_of(graphs) == pytest.approx((6, -6))
+    graphs.submit(0, "x+1")
+    assert place_of(graphs) == pytest.approx((6, -6))
+    x, y = graphs.window.to_screen(-3, 5, 400, 400)
+    graph_tools.perform(graphs, f"drag_point:0,{x},{y}")
+    assert place_of(graphs) == pytest.approx((-3, 5))
+    assert AnalysisObject.load(graphs.objects[0].dump()) == graphs.objects[0]
+    tap(graphs, -3, 5)
+    tap(graphs, 3, 4)
+    assert (graphs.objects[0].kind, graphs.objects[0].names) == ("point", ("f1",))
+    graphs.objects[:] = [AnalysisObject("dydx", ("f1",), (2.0,))]
+    tap(graphs, 2, 3)
+    tap(graphs, 6, -6)
+    assert place_of(graphs) == pytest.approx((2, 3))
+
+
+@pytest.mark.parametrize(
+    ("values", "wrong"),
+    [
+        ({"show_when": "a>"}, ["Show when: a> is not a complete expression"]),
+        ({"line_colour": "2+", "fill_colour": "(4"}, ["Line color", "Fill color"]),
+        ({"show_when": "a>0 and x<2", "line_colour": "a+1"}, []),
+        ({}, []),
+    ],
+)
+def test_a_condition_that_is_not_an_expression_is_said(
+    values: dict[str, str], wrong: list[str]
+) -> None:
+    """Emulator run 14, R14-BW4: the dialog stays, with why (FR-GRAPH-005)."""
+    graphs = graphs_with("x^2")
+    form = graph_actions.conditions_wizard(graphs.functions[0], graph_actions.Attributes())
+    found = form.problems(values)
+    assert len(found) == len(wrong)
+    assert all(text.startswith(start) for text, start in zip(found, wrong, strict=True))
 
 
 def test_redefine_at_a_crossing_makes_an_intersection_that_follows_the_graphs() -> None:

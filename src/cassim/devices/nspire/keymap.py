@@ -109,7 +109,7 @@ HANDHELD: Keymap = {
 }
 
 COMPUTER: Keymap = {
-    "ctrl+k": Binding("page_layout", "next"),  # Select app: the next pane of a split page
+    "ctrl+k": Binding("page_layout", "select"),  # Select app; again, the next one
     "ctrl+Tab": Binding("page_layout", "next"),  # in a browser's tab, the browser's own
     "ctrl+4": Binding("page_layout", "group"),
     "ctrl+6": Binding("page_layout", "ungroup"),

@@ -30,6 +30,7 @@ from cassim.graph.conics import (
     Conic,
     Number,
     Point,
+    equation_of,
     features,
     tidy,
 )
@@ -68,7 +69,38 @@ FEATURES = frozenset().union(*COMMANDS.values())
 
 def answers(shape: Conic, command: str) -> list[Answer]:
     """A G-Solve command's answers, in the order ◀ and ▶ go through them."""
-    return features(shape, command) if command in COMMANDS[shape.kind] else []
+    if command not in COMMANDS[shape.kind]:
+        return []
+    found = features(shape, command)
+    if command == FOCUS and shape.kind == HYPERBOLA:  # the left one first (check 7, BH2)
+        found.sort(key=lambda answer: answer.point or (0.0, 0.0))
+    return found
+
+
+def asymptotes_text(found: Sequence[Number], shape: Conic) -> str:
+    """Both asymptotes as the device writes them: `y=-3·(x-1)/2+2,y=3·(x-1)/2+2`, exact where
+    the equation is (check 7, BH2)."""
+    a, b, c, *_ = found
+    if abs(b) > ZERO * max(abs(v) for v in found) or not a or not c:
+        lines = [answer.line for answer in features(shape, ASYMPTOTES)]
+        return ",".join(equation_of(line, _text) for line in lines if line is not None)
+    steep = -a / c  # the gradient squared
+    slope = _root(steep) if isinstance(steep, Fraction) else None
+    slope = math.sqrt(steep) if slope is None else slope
+    across, up = -found[3] / (2 * a), -found[4] / (2 * c)
+    top, under = (slope.numerator, slope.denominator) if isinstance(slope, Fraction) else (slope, 1)
+    x = "x" if across == 0 else f"(x{'-' if across > 0 else '+'}{_text(abs(across))})"
+    size = "" if top == 1 else f"{_text(top) if isinstance(top, float) else top}·"
+    part = f"{size}{x}" + (f"/{under}" if under != 1 else "")
+    rise = "" if up == 0 else f"{'+' if up > 0 else '-'}{_text(abs(up))}"
+    return f"y=-{part}{rise},y={part}{rise}"
+
+
+def _root(value: Fraction) -> Fraction | None:
+    """The exact square root, where there is one."""
+    top, bottom = math.isqrt(value.numerator), math.isqrt(value.denominator)
+    exact = top * top == value.numerator and bottom * bottom == value.denominator
+    return Fraction(top, bottom) if exact else None
 
 
 def crossings(found: Sequence[Number], command: str, given: float = 0.0) -> list[Answer]:
@@ -139,8 +171,8 @@ def _centred(found: Sequence[Number], form: str) -> str:
     if form.startswith("circle") and along > 0 and abs(a - c) <= ZERO * abs(a):
         if form == "circle_2":
             return _sum((a, "x^2"), (a, "y^2"), (d, "x"), (e, "y"), (f, "")) + "=0"
-        return f"{x}+{y}={_squared(along)}"
-    if form == "ellipse" and along > 0 and across > 0:
+        return f"{x}+{y}={_text(along)}"  # `=4`, not `=2^2` (check 7, BH3)
+    if form == "ellipse" and along > 0 and across > 0 and abs(a - c) > ZERO * abs(a):
         return f"{x}/{_squared(along)}+{y}/{_squared(across)}=1"
     if form == "horizontal_hyperbola" and along > 0 > across:
         return f"{x}/{_squared(along)}-{y}/{_squared(-across)}=1"

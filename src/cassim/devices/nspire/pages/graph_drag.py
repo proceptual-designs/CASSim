@@ -736,7 +736,7 @@ def move_object(graphs: Graphs, target: tuple[str, str], x: float, y: float) -> 
     its anchor at screen point (x, y)."""
     kind, which = target
     if kind == graph_pick.POINT:
-        graph_actions.move_point(graphs, int(which), x)
+        graph_actions.move_point(graphs, int(which), x, y)
     elif kind == graph_pick.POINT_LABEL:
         graph_actions.move_point_label(graphs, int(which), x, y)
     elif kind == graph_pick.TEXT:

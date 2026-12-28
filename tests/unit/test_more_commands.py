@@ -217,7 +217,7 @@ def test_characters_and_strings():
 
 def test_what_the_problem_holds():
     shown = run("n1:=3 ;; f(x):=x^2 ;; getVarInfo()").text
-    assert shown == '["f","FUNC","[]",0;"n1","NUM","[]",0]'
+    assert shown == '["f","FUNC","",0;"n1","NUM","",0]'
 
 
 def test_logarithms_in_another_base():
@@ -341,9 +341,7 @@ def test_getlockinfo_and_the_list_of_variables_say_what_is_locked():
         assert session.eval(line).error is None
     states = [session.eval(f"getLockInfo({name})").text for name in ("a", "b", "f", "nosuch")]
     assert states == ["1", "0", "1", "0"]
-    assert (
-        session.eval("getVarInfo()").text == '["a","NUM","[]",1;"b","NUM","[]",0;"f","FUNC","[]",1]'
-    )
+    assert session.eval("getVarInfo()").text == '["a","NUM","",1;"b","NUM","",0;"f","FUNC","",1]'
     assert session.eval("a+f(3)").text == "10"  # still used as before
 
 

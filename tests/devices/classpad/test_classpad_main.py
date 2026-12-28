@@ -12,7 +12,7 @@ import json
 import math
 from collections.abc import Callable, Coroutine, Sequence
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import flet as ft
 import pytest
@@ -169,6 +169,7 @@ class FakeShell:
         self.offers = BrowserOffers()  # what the browser reports: a mouse, not a finger
         self.route = ""  # the page's address fragment: `/doc=...` when opened from a link
         self.shared: list[tuple[str, str]] = []  # the Share link dialogs shown: (url, what)
+        self.caps_lock: bool | None = None  # the computer's, as the page reports it
         self.avoid_cutout = False  # the shell's shared Avoid cutout (`cassim.app.cutout`)
 
     def toggle_avoid_cutout(self) -> bool:
@@ -537,7 +538,7 @@ def test_the_menus_follow_the_book_and_grey_what_is_not_built() -> None:
         "Σ",
         "∏",
     ]
-    assert not menus.enabled(apply)  # needs 2D selection
+    assert menus.enabled(apply)  # check 7, BK6
     assert all(menus.enabled(menus.Item(name, command=name)) for name in menus.WORDS)
 
 
@@ -2785,3 +2786,15 @@ def test_factor_of_a_number_shows_its_prime_powers() -> None:
     assert pair.latex == r"2^{3} \cdot 3^{2} \cdot 5"
     type_entry(app, "ans+1")
     assert app.area.pairs[-1].text == "361"
+
+
+def test_caps_lock_gives_capitals_in_the_entry() -> None:
+    """FR-CALC-004: the page says the lock is on; `A` is not `a` on a ClassPad."""
+    app = started(line=False)
+    shell = cast("Any", app.shell)
+    for lock, shift in ((True, False), (True, True), (False, False), (False, True), (None, False)):
+        shell.caps_lock = lock
+        event = SimpleNamespace(key="A", shift=shift, ctrl=False, alt=False, meta=False)
+        app._entry_key(cast("ft.KeyboardEvent", event))
+    assert app.line2d is not None
+    assert app.line2d.editor.linear() == "AaaAa"

@@ -1581,13 +1581,18 @@ def _commands() -> Mapping[str, str]:
         return {}
 
 
-def name_styles(row: Row, is_defined: Callable[[str], bool]) -> dict[int, Style]:
+def name_styles(
+    row: Row,
+    is_defined: Callable[[str], bool],
+    is_command: Callable[[str], bool] = is_catalog_name,
+) -> dict[int, Style]:
     """The style of each letter that belongs to a name which is not a plain variable: Catalog
     names (`Define`, `solve`, `sin`, `ans`, `and`) upright, and names the Problem defines (any
     value or function, and `tvm.pmt` style system variables once something has set them) bold.
     Any other name is italic. The device draws bold only on the entry line: a history row is
     drawn with `is_defined` false for every name (emulator check 4, A4). Letters inside a string
-    (between quotes) are text, so they are upright too."""
+    (between quotes) are text, so they are upright too. `is_command` says which names are the
+    calculator's own: the Catalog's, unless the app has others."""
     styles: dict[int, Style] = {}
     run: list[int] = []
     text = text_places(row)
@@ -1616,7 +1621,7 @@ def name_styles(row: Row, is_defined: Callable[[str], bool]) -> dict[int, Style]
                 else Style.BOLD
                 if is_defined(name)
                 else Style.ROMAN
-                if is_catalog_name(name) or (name[0] == "_" and len(name) > 1)
+                if is_command(name) or (name[0] == "_" and len(name) > 1)
                 else None
             )
             if style is not None:

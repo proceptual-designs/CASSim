@@ -16,11 +16,12 @@ import flet as ft
 import flet.canvas as cv
 
 from cassim.app import scene_canvas, screen_form
-from cassim.app.cassim_menu import GLYPH_MARKS, mark_control
+from cassim.app.cassim_menu import GLYPH_MARKS, LOCK_MARK, mark_control
 from cassim.app.code_text import CODE_FONT, CODE_FONT_FILE, CODE_FONT_SOURCE
 from cassim.app.math_canvas import PAD, MathLine, draw
 from cassim.app.orientation import SettingField
 from cassim.app.press import pressable
+from cassim.app.screen_form import choice_style
 from cassim.app.theme import DARK, Theme
 from cassim.app.warning import warning_mark
 from cassim.core.results import latex_for_markdown
@@ -33,6 +34,8 @@ from cassim.device.menu import MenuView, Panel, Row
 from cassim.device.pointer import Pointer
 from cassim.device.wizard import Field, Wizard
 from cassim.devices.nspire.pages.calculator import calculator_of
+from cassim.devices.nspire.pages.notes import Notes
+from cassim.devices.nspire.pages.program import ProgramPage
 from cassim.devices.nspire.pages.spreadsheet import AreaPane, Spreadsheet, pane_boxes
 from cassim.devices.nspire.screen import Line, Screen, Tile
 from cassim.devices.nspire.statistics_plot import area_scene, p_value_scene
@@ -41,6 +44,7 @@ from cassim.devices.nspire.ui.graph_table_view import GraphTableView
 from cassim.devices.nspire.ui.graphs_view import GraphsView
 from cassim.devices.nspire.ui.layout import COMPUTER_COLUMN_PADDING, SCREEN_H, SCREEN_W
 from cassim.devices.nspire.ui.notes_view import NotesView
+from cassim.devices.nspire.ui.program_view import ProgramView
 from cassim.devices.nspire.ui.sheet_view import SheetView
 from cassim.devices.nspire.ui.split_view import SplitView
 from cassim.devices.nspire.ui.state import AUTO_VIEW, MATH_SIZES, SORTER, AppState, Mode
@@ -499,6 +503,7 @@ class DragSteps:
         return steps
 
 
+LIVE_LINES = 60  # of a running program: more would make each redraw slow
 STATUS_FIELDS = ("angle", "calc", "domain")  # the order of the words in the status line
 
 
@@ -514,6 +519,7 @@ class CalculatorView:
 
     _strips: dict[str, Strip]  # long lines scrolled sideways: "entry", "recall"
     touch_screen = False  # fingers are used (the App says): plots get larger text and handles
+    on_stop: Callable[[], None] = staticmethod(lambda: None)  # a running program's Stop button
     in_pane = False  # this draws a split page's pane that is not in use: its body alone shows
     pointer_shape = ""  # the pointer's arrow, or what a drag from it does (`POINTER_SHAPES`)
 
@@ -631,14 +637,10 @@ class CalculatorView:
         )
         self.sheet_view.shift = shift
         self.graphs_view = self._graphs_view(theme, on_action)
-        self.statistics_view, self.notes_view = (
+        self.statistics_view, self.notes_view, self.program_view = (
             StatisticsView(theme, on_action, lambda: state.scale, self.plot_text_scale),
-            NotesView(
-                theme,
-                on_action,
-                lambda: state.scale,
-                lambda: self.touch_screen and state.mode is not Mode.COMPUTER,
-            ),
+            NotesView(theme, on_action, lambda: state.scale, self._device_keys, shift),
+            ProgramView(theme, on_action, lambda: state.scale, self._device_keys),
         )
         # A sheet page's panes (decision 0034 item 2): the sheet and up to three more, placed by
         # `pane_boxes`; `pane_boxes_shown` keeps where each went, for pointer clicks.
@@ -777,6 +779,7 @@ class CalculatorView:
             ft.Container(height=self.state.px(6)),  # the first line is not cut off by the title bar
             *pairs,
             self.entry,
+            *self._live_program(),
             ft.Container(height=self.state.px(ENTRY_ROOM)),
         ]
         self._calculator_shown = True
@@ -785,7 +788,7 @@ class CalculatorView:
         # end, when the page, the history or the entry line has changed (a redraw for nothing
         # else leaves a history the user has scrolled back through where it is)
         shown = (id(self.state.document.current), len(screen.lines), screen.entry, picked)
-        self._to_end = picked is None and shown != self._last_drawn
+        self._to_end = picked is None and (shown != self._last_drawn or self._running())
         self._last_drawn = shown
         if picked is None:  # the view goes to its end, which Flet may not report
             self._scroll = None
@@ -812,13 +815,24 @@ class CalculatorView:
         self._menu(screen.menu)
         return True
 
+    def _device_keys(self) -> bool:
+        """Handheld and Tablet view on a touch screen: the device's keys type, as on the device,
+        and the phone's keyboard stays down."""
+        return self.touch_screen and self.state.mode is not Mode.COMPUTER
+
     def _refresh_notes(self, screen: Screen) -> bool:
         notes = self.state.notes
         if notes is None:
             return False
         self._calculator_shown = False
-        self.body.controls = [self.notes_view.control]
-        self.notes_view.refresh(notes, covered=self.state.covered)
+        if isinstance(notes, Notes):
+            self.body.controls = [self.notes_view.control]
+            covered = self.state.covered or self.in_pane
+            self.notes_view.touch = self.touch_screen
+            self.notes_view.refresh(notes, *self.page_size(), covered=covered)
+        elif isinstance(notes, ProgramPage):
+            self.body.controls = [self.program_view.control]
+            self.program_view.refresh(notes, covered=self.state.covered)
         self._follow = False
         self._error(screen)
         self._menu(screen.menu)
@@ -1050,6 +1064,8 @@ class CalculatorView:
             return self.statistics_view.click_at(x, y)
         if self.state.graphs is not None and self.body.controls == [self.graphs_view.control]:
             return self.graphs_view.click_at(x, y, ctrl=ctrl)
+        if self.body.controls == [self.notes_view.control]:
+            return self.notes_view.click_at(x, y)
         return self.history_click(x, y)
 
     def _pane_click(self, x: float, y: float) -> bool:
@@ -1177,6 +1193,8 @@ class CalculatorView:
         same for the Calculators of a split page's other panes."""
         for _, view in self.split.others.values():
             view.follow_selection()
+        if isinstance(self.state.notes, Notes):
+            self.notes_view.settle()
         if self.trace_view.trace is not None:
             with contextlib.suppress(RuntimeError):  # not on a page yet
                 self.history.page.run_task(self.trace_view.follow)
@@ -1240,6 +1258,23 @@ class CalculatorView:
             on_secondary_tap_down=lambda _: self._context_entry(),
             mouse_cursor=ft.MouseCursor.CONTEXT_MENU,
         )
+
+    def _running(self) -> bool:
+        calculator = calculator_of(self.state.document.current)
+        return calculator is not None and calculator.live is not None
+
+    def _live_program(self) -> list[ft.Control]:
+        """Under the entry while its program runs: the lines shown so far, the last of them if
+        there are many, and a Stop button (FR-PROG-004)."""
+        calculator = calculator_of(self.state.document.current)
+        live = None if calculator is None else calculator.live
+        if live is None:
+            return []
+        said = "Press a key" if live.waits else "Running"
+        note = ft.Text(said, size=self.state.px(12), color=self.theme.screen_text, italic=True)
+        stop = ft.OutlinedButton("Stop", on_click=lambda _: self.on_stop(), tooltip="Ctrl+C")
+        row = ft.Row([note, stop], spacing=self.state.px(8), alignment=ft.MainAxisAlignment.END)
+        return [*(self._printed(text) for text in live.lines[-LIVE_LINES:]), row]
 
     def _taps(self, target: str) -> int:
         """How many clicks in a row this one is (1, 2, 3...): each at the same place and within
@@ -1763,7 +1798,7 @@ class CalculatorView:
         ):
             mark = (
                 mark_control(row.mark, px(10), colour)
-                if row.mark in GLYPH_MARKS or not row.mark
+                if row.mark in GLYPH_MARKS or row.mark in ("", LOCK_MARK)
                 else label_text(row.mark, size=px(11), color=colour, width=px(10))
             )
             parts.insert(1, mark)
@@ -2090,9 +2125,15 @@ def field_box(
             label=field.label,
             value=field.default,
             options=[
-                ft.DropdownOption(key=value, text=text, disabled=value in field.greyed)
+                ft.DropdownOption(
+                    key=value,
+                    text=text,
+                    disabled=value in field.greyed,
+                    style=ft.ButtonStyle(text_style=choice_style(text)),
+                )
                 for value, text in field.choices
             ],
+            text_style=choice_style(*(text for _, text in field.choices)),
             width=280,
         )
     return ft.TextField(

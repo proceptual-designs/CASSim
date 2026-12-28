@@ -41,9 +41,9 @@ from cassim.devices.nspire.pages import (
     graph_sliders,
     graph_table,
     graph_tools,
-    notes,
 )
 from cassim.devices.nspire.pages.graph_curves import CUSTOM, DIFFEQ, SEQUENCE
+from cassim.devices.nspire.pages.written import REPLY_BASE
 from cassim.doc.document import PageType
 from cassim.graph import conics, diffeq, implicit
 from cassim.graph.sampling import (
@@ -194,9 +194,9 @@ def curve_latex(entry: FunctionEntry, is_defined: Callable[[str], bool]) -> str:
         if all(text.strip().isidentifier() for text in entry.texts):
             return f"({bodies[0]},{bodies[1]})"
         return rf"\mathbf{{{entry.name}}}\text{{:user-defined}}"
-    if entry.kind == CUSTOM:  # as a scatter plot's (a guess: check list)
+    if entry.kind == CUSTOM:  # emulator run 14, R14-CA1
         one, two = graph_curves.plotted_sequences(entry)
-        return rf"(\mathbf{{u{one}}},\mathbf{{u{two}}})"
+        return rf"{entry.name}{{:}}(\mathbf{{u{one}}}(n),\mathbf{{u{two}}}(n))"
     if entry.kind in (RELATION, SEQUENCE):
         return label_latex(entry.parts[0].editor.root, is_defined)
     variable = r"\theta" if entry.kind == POLAR else entry.variable
@@ -418,6 +418,7 @@ class Graphs:
         self.slider_offer: tuple[int, tuple[str, ...]] | None = None
         # a value set outside its slider's range waits here for the Warning dialog (run 12 AE2)
         self.slider_warning = False
+        self.slider_locked = ""  # and a locked variable a slider was asked to change (R14-BN5)
         first = self._next_function_name(reserved)
         self.functions = [self._entry(first)] if int(first[1:]) <= _MAX_FUNCTION_NUMBER else []
         self.active_index = 0
@@ -940,10 +941,10 @@ class Graphs:
         graph_sliders.follow(self)
         if not isinstance(self.session, RemoteSession):
             return
-        # a Notes page's Math Box answers are left for it (`notes.REPLY_BASE`), and a text
+        # a Notes page's Math Box answers are left for it (`REPLY_BASE`), and a text
         # object's for the Graphs page that asked, as two can be on a split page
         inbox = self.session.graph_calc_inbox
-        lists = [reply for reply in inbox if SCATTER_REPLIES <= reply["index"] < notes.REPLY_BASE]
+        lists = [reply for reply in inbox if SCATTER_REPLIES <= reply["index"] < REPLY_BASE]
         calculated = [reply for reply in inbox if reply["index"] in self.calculating]
         taken = {-1, *(reply["index"] for reply in (*lists, *calculated))}
         inbox[:] = [reply for reply in inbox if reply["index"] not in taken]
@@ -1356,12 +1357,13 @@ class Graphs:
                 return x, y
         return None
 
-    def sequence_points(self) -> list[tuple[float, float]]:
-        """The shown sequences' and custom plots' points, for Zoom - Fit."""
+    def sequence_points(self, *kinds: str) -> list[tuple[float, float]]:
+        """The shown sequences' and custom plots' points (or those of `kinds`), for Zoom - Fit
+        and Zoom - Data."""
         return [
             (x, y)
             for entry in self.functions
-            if self.shown(entry) and entry.kind in (SEQUENCE, CUSTOM)
+            if self.shown(entry) and entry.kind in (kinds or (SEQUENCE, CUSTOM))
             for _, x, y in graph_curves.trace_points(self, entry)
         ]
 

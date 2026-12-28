@@ -97,7 +97,7 @@ def test_the_squares_of_a_sine_and_cosine_make_one(line, wanted):
     assert evaluated(line).text == wanted
 
 
-@pytest.mark.parametrize("line", ["1-cos(x)^2", "sin(x)^2+cos(y)^2", "2*sin(x)^2+cos(x)^2"])
+@pytest.mark.parametrize("line", ["2-cos(x)^2", "sin(x)^2+cos(y)^2", "2*sin(x)^2+cos(x)^2"])
 def test_other_squares_are_left(line):
     text = evaluated(line).text
     assert "cos" in text

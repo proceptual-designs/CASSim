@@ -1687,11 +1687,23 @@ def test_the_statistics_menu():
     )
 
 
-def test_anova_leaves_out_its_empty_boxes():
-    """FR-STAT-004: List 1 is the cursor's column; Lists 3 to 6 may be left empty."""
+def test_anova_asks_how_many_lists_first():
+    """FR-STAT-004 (emulator run 14, R14-BL9): just that many boxes follow, List 1 the cursor's
+    column, none of them left empty; Esc goes back to the number."""
     state, _ = stats_sheet()
     state.run(Binding("sheet", "inference:ANOVA"))
+    ask = state.wizards[-1]
+    assert [(f.label, f.default) for f in ask.fields] == [
+        ("Data Input Method", "data"),
+        ("Number of Groups", "2"),
+    ]
+    assert ask.problems(ask.defaults() | {"count": "1"})
+    assert ask.steps is not None
+    (step,) = ask.steps(ask.defaults())
+    state.run(step)
     wizard = state.wizards[-1]
+    assert [f.label for f in wizard.fields] == ["List 1", "List 2", "1st Result Column"]
+    assert wizard.back == (Binding("sheet", "inference:ANOVA"),)
     assert dict((f.name, f.default) for f in wizard.fields)["list1"] == "c[]"
     assert wizard.steps is not None
     values = wizard.defaults() | {"list2": "{1,2,4}", "results": "d[]"}
@@ -1699,6 +1711,27 @@ def test_anova_leaves_out_its_empty_boxes():
     assert json.loads(step.arg)["args"]["formula"] == "ANOVA c[],{1,2,4}"
     (refused,) = wizard.steps(values | {"list2": ""})
     assert refused.arg.startswith("dialog:Input Error")
+    # a two-factor design has the row factor's levels too, and a regression saves its equation
+    state.run(Binding("sheet", "inference:ANOVA2way:factor:2"))
+    assert [f.label for f in state.wizards[-1].fields] == [
+        "List 1",
+        "List 2",
+        "Lvls of Row Factor",
+        "1st Result Column",
+    ]
+    state.run(Binding("sheet", "inference:MultReg:2"))
+    regression = state.wizards[-1]
+    assert [f.label for f in regression.fields] == [
+        "Y List",
+        "X1 List",
+        "X2 List",
+        "Save RegEqn to",
+        "1st Result Column",
+    ]
+    assert regression.fields[0].default == "c[]"
+    state.run(Binding("sheet", "inference:MultRegIntervals:1"))
+    labels = [f.label for f in state.wizards[-1].fields]
+    assert labels[:4] == ["Y List", "X1 List", "XVal List", "C-Level"]
     state.run(step)
     assert shown(state, D, 2) == "F"  # the results are laid out from column D
 

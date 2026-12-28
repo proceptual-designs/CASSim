@@ -100,3 +100,10 @@ def key_name(
     return (
         ("ctrl+" if command else "") + ("alt+" if alt else "") + ("shift+" if shift else "") + base
     )
+
+
+def in_case(name: str | None, *, caps: bool) -> str | None:
+    """A typed letter's name with caps lock on or off: on, it swaps case (Shift gives a small
+    letter). Flet does not say which it is; the page does (`Shell.caps_lock`)."""
+    letter = name is not None and len(name) == 1 and name.isalpha()
+    return name.swapcase() if caps and letter and name is not None else name

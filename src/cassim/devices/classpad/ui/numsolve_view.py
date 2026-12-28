@@ -91,7 +91,7 @@ class NumSolveView(BoxView):
     def _text(self, box: str) -> str:
         """What the window holds for a box."""
         if box.startswith("="):
-            return self.solver.values.get(box[1:], "0")
+            return self.solver.values.get(box[1:], "")
         return str(getattr(self.solver, box))
 
     def _make_boxes(self) -> None:
@@ -185,7 +185,7 @@ class NumSolveView(BoxView):
 
     def _known(self) -> dict[str, str]:
         """Main's variables that hold a number: where a new letter starts."""
-        rows = self.host.calculator.session.variables()
+        rows = self.calculator.session.variables()
         return {
             row.name: row.text
             for row in rows
@@ -249,7 +249,7 @@ class NumSolveView(BoxView):
 
     def execute(self) -> None:
         """Solve: an equation typed but not stored is stored first."""
-        if not self.host.calculator.busy and self.store():
+        if not self.calculator.busy and self.store():
             self.host.page.run_task(self.work_out)
 
     async def work_out(self) -> bool:
@@ -273,14 +273,29 @@ class NumSolveView(BoxView):
         text = f"{root:.15g}".replace("e+", "ᴇ").replace("e", "ᴇ")
         self._put(f"={chosen}", text)
         self.result = f"{chosen}={stats.shown(root)}\nLeft-Right={stats.shown(residual(root))}"
+        kept = await self._keep(texts | {chosen: text})
+        self.result += f"\nNow in Main: {kept}" if kept else ""
         self.host.show_answer("Result", self.result)
         self.host.refresh()
         return True
 
+    async def _keep(self, texts: dict[str, str]) -> str:
+        """The letters are Main's own variables (a strip's are its page's), as on the device
+        (check 7, BE2); those that changed are named under the answer, since x then has a value
+        everywhere."""
+        before, changed = self._known(), list[str]()
+        for name, text in texts.items():
+            if before.get(name) == text:
+                continue
+            await self.host.store_variable(name, text, self.calculator)
+            if (now := self._known().get(name)) != before.get(name):
+                changed.append(f"{name}={now}")
+        return ", ".join(changed)
+
     async def _residual(self, given: dict[str, float]) -> model.Residual:
         """Left - Right as a function of the chosen letter, the others at their values."""
         others = [name for name in self.solver.names if name != "x"]
-        source, error = await self.host.calculator.define_graph(
+        source, error = await self.calculator.define_graph(
             _NAME, model.residual(self.solver.equation), "x", ",".join(others) or "y"
         )
         if source is None:

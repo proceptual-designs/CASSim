@@ -23,6 +23,7 @@ _POWERS = 16  # conics up to about 10^15 units across
 
 type Number = Fraction | float
 type Point = tuple[float, float]
+_MOST_DENOMINATOR, _MOST_NUMERATOR = 1000, 100_000  # of a number written exactly
 
 
 @dataclass(frozen=True)
@@ -262,6 +263,48 @@ def equation_of(line: Line, shown: Callable[[float], str]) -> str:
     if abs(slope) <= ZERO:
         return f"y={shown(rise)}"
     text = {"1": "", "-1": "-"}.get(shown(slope), shown(slope))
+    if "/" in text or ")" in text:
+        text += "·"  # y=2/3·x: not 2/(3x)
     if abs(rise) <= ZERO * max(1.0, abs(slope)):
         return f"y={text}x"
     return f"y={text}x{'+' if rise > 0 else '-'}{shown(abs(rise))}"
+
+
+def chords(shape: Conic) -> list[tuple[Point, Point]]:
+    """The latus rectum as drawn: the chord across the axis through each focus."""
+    if LATUS not in HAS[shape.kind]:
+        return []
+    if shape.kind == PARABOLA:
+        places, half = [shape.a], 2 * shape.a
+    else:
+        ellipse = shape.kind == ELLIPSE
+        c = math.sqrt(shape.a**2 - shape.b**2) if ellipse else math.hypot(shape.a, shape.b)
+        places, half = [c, -c], shape.b**2 / shape.a
+    return [(shape.at(place, half), shape.at(place, -half)) for place in places]
+
+
+def exact(value: float, base: float = 0.0) -> str | None:
+    """A feature of a conic with whole or fraction coefficients as the calculator writes it:
+    `-21/4`, `√(13)`, `3·√(5)/2`, and from a centre at `base`, `√(13)+1` or `1-√(13)`. None for
+    any other number."""
+    if (whole := _simple(value)) is not None:
+        return str(whole)
+    start, square = _simple(base), _simple((value - base) ** 2)
+    if start is None or square is None:
+        return None
+    outside, inside = 1, square.numerator * square.denominator
+    for factor in range(2, math.isqrt(inside) + 1):
+        while inside % factor**2 == 0:
+            outside, inside = outside * factor, inside // factor**2
+    share = Fraction(outside, square.denominator)
+    root = f"{'' if share.numerator == 1 else f'{share.numerator}·'}√({inside})"
+    root += "" if share.denominator == 1 else f"/{share.denominator}"
+    if value < base:
+        return f"{start or ''}-{root}"
+    return f"{root}{'+' if start > 0 else ''}{start or ''}"
+
+
+def _simple(value: float) -> Fraction | None:
+    near = Fraction(value).limit_denominator(_MOST_DENOMINATOR)
+    close = abs(float(near) - value) <= 1e-11 * max(1.0, abs(value))
+    return near if close and abs(near.numerator) <= _MOST_NUMERATOR else None

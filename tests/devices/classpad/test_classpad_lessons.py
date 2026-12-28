@@ -32,7 +32,7 @@ from cassim.devices.classpad.ui.tutorials import LessonRun, find_key
 # The places a lesson may tap, and the dialog fields it may fill (`ClassPadApp.tap_tool`)
 TAPS = {"View Window", "Table input", "Table", "Graph", "OK", "Main", "Graph & Table"}
 TAPS |= {"Draw", "Default"}  # the draw button; View Window's Default
-TAPS |= {"Standard", "Decimal", "Real", "Cplx", "Rad", "Deg", "Gra"}
+TAPS |= {"Alg", "Assist", "Standard", "Decimal", "Real", "Cplx", "Rad", "Deg", "Gra"}
 FIELDS = {*VIEW_FIELDS, "Start", "End", "Step"}
 # The other applications' toolbar buttons and own buttons a lesson taps, and a wizard's Next >>
 OTHER_TAPS = {"Draw stat graph", "Set StatGraphs", "Next >>", "Solve", "Recursive", "Explicit"}

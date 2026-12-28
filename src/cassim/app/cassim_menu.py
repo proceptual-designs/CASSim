@@ -32,6 +32,7 @@ MARKS = {"check": "✓", "radio": "●"}  # drawn before the label when the item
 MARK_FONTS = ["Symbols", "CASSim Symbols"]
 SYMBOLS_FILE = "fonts/NotoSansSymbols2-Regular.ttf"  # in the app's assets
 GLYPH_MARKS = {glyph: mark for mark, glyph in MARKS.items()}
+LOCK_MARK = "lock"  # a padlock before a locked variable's name, as in the variable list
 NOT_ON_A_PHONE = "Not on a phone"
 OFFLINE_LABELS = {
     "checking": "Offline: preparing",
@@ -216,6 +217,8 @@ def mark_control(glyph: str, size: float, colour: str | None = None) -> ft.Conta
         icon = ft.Icon(ft.Icons.CHECK, size=size, color=colour)
     elif mark == "radio":
         icon = ft.Icon(ft.Icons.CIRCLE, size=round(size * 0.55, 1), color=colour)
+    elif mark == LOCK_MARK:
+        icon = ft.Icon(ft.Icons.LOCK_OUTLINE, size=size, color=colour, semantics_label="Locked")
     glyph = MARKS.get(mark, "")
     box = ft.Container(icon, width=size + 3, height=size + 3, alignment=ft.Alignment.CENTER)
     box.data = glyph  # what it shows, for the tests and a screen reader's label

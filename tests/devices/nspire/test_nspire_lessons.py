@@ -97,13 +97,14 @@ def test_another_key_does_not_run_and_the_wanted_one_does() -> None:
 
 
 def test_another_key_that_does_the_same_is_the_steps_key() -> None:
-    """ctrl+K and ctrl then tab both go to the next pane of a split page."""
+    """ctrl+K twice and ctrl then tab both go to the next pane of a split page."""
     for key, ctrl in (("k", True), ("tab", False)):
         lesson = next(item for item in N.LESSONS if item.id == "two-applications-on-a-page")
         state, run = opened(lesson)
         for act in lesson.steps[0].do:
             run.perform(act)
         if ctrl:
+            state.key_event(key, ctrl=True)  # marks the application in use
             state.key_event(key, ctrl=True)
         else:
             state.press_keypad("ctrl")

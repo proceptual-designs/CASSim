@@ -512,7 +512,8 @@ def _equations(catalog: Catalog) -> None:
         sides = [cas.expand(cas.substitute(side, variable, found[0])) for side in (left, right)]
         return Expr(cas.with_sides(raw_of(args[0]), *sides))
 
-    # With the Assistant in Alg, an entry is worked out before these see it (AU17)
+    # In Alg an entry is worked out before these see it (AU17); Assist is `core.assistant`
+    eager("apply", 1, into=catalog)(lambda _host, args: args[0])
     eager("arrange", 1, into=catalog)(lambda _host, args: args[0])
     eager("replace", 1, into=catalog)(lambda _host, args: args[0])
 

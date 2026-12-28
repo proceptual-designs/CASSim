@@ -7,15 +7,21 @@ from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager
 from functools import reduce
 from itertools import pairwise
-from typing import Any
+from typing import Any, cast
 
 from cassim.core import angles, ast, builtin_names, catalog, errors, programs, units
-from cassim.core.catalog.conversions import is_turned, polar_form, rectangular_parts
+from cassim.core.catalog.conversions import (
+    is_turned,
+    polar_form,
+    rectangular_parts,
+    temperature_shown,
+)
 from cassim.core.catalog.matrices import matrix_power
 from cassim.core.catalog.matrix_functions import exponential
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.dialect import Dialect, default_dialect
 from cassim.core.errors import TIError
+from cassim.core.live import Interrupted, Steps, finished
 from cassim.core.scope import Function, Scope
 from cassim.core.settings import Angle, Calc, CasMode, Domain, Settings, updated, variable_key
 from cassim.core.syntax import Syntax
@@ -110,12 +116,26 @@ def _logic(op: str, left: Value, right: Value) -> Value:
         return map_value(lambda item: _logic(op, item, right), left)
     if isinstance(right, ListValue):
         return map_value(lambda item: _logic(op, left, item), right)
+    if isinstance(left, MatrixValue) or isinstance(right, MatrixValue):
+        return _logic_of_matrices(op, left, right)
     if isinstance(left, Empty) or isinstance(right, Empty):
         return Empty()
     result = cas.logic(op, as_expr(left).raw, as_expr(right).raw)
     if result is None:
         raise TIError(errors.DATA_TYPE)
     return Expr(result) if result.is_Integer else _from_truth(result)
+
+
+def _logic_of_matrices(op: str, left: Value, right: Value) -> Value:
+    """`[true,false] and [true,true]`, entry by entry (emulator run 14, BR4)."""
+    if not isinstance(left, MatrixValue):
+        return map_value(lambda item: _logic(op, left, item), right)
+    if not isinstance(right, MatrixValue):
+        return map_value(lambda item: _logic(op, item, right), left)
+    a, b = (ListValue(tuple(ListValue(row) for row in side.rows)) for side in (left, right))
+    found = _logic(op, a, b)
+    assert isinstance(found, ListValue)
+    return _rows_of(found.items)
 
 
 _ORDER: dict[str, Callable[[str, str], bool]] = {
@@ -168,7 +188,40 @@ def _rows_of(rows: tuple[Value, ...]) -> MatrixValue:
 def _arithmetic(op: str, left: Value, right: Value) -> Value:
     if isinstance(left, Empty) or isinstance(right, Empty):
         return Empty()  # 3+_ is _
-    return Expr(cas.ARITHMETIC[op](as_expr(left).raw, as_expr(right).raw))
+    first, second = as_expr(left).raw, as_expr(right).raw
+    sides = _each_side(op, first, second)
+    return Expr(cas.ARITHMETIC[op](first, second) if sides is None else sides)
+
+
+def _each_side(op: str, left: Raw, right: Raw) -> Raw | None:
+    """Arithmetic with an equation or an inequality, done to each side: `(2x+3=7)-3` is
+    `2*x=4`, and two equations are taken side by side. An inequality times or over a negative
+    number is turned round. None with neither a relation; an error where the result would not
+    follow, such as an inequality times a letter that may be negative."""
+    ours, theirs = cas.relation_sides(left), cas.relation_sides(right)
+    if ours is None and theirs is None:
+        return None
+    work = cas.ARITHMETIC[op]
+    relation = left if ours is not None else right
+    pairs = zip(ours or (left, left), theirs or (right, right), strict=True)
+    sides = [work(a, b) for a, b in pairs]
+    whole = cas.with_sides(relation, *sides)
+    if all(cas.is_equation(each) for each in (left, right) if cas.relation_sides(each)):
+        return whole
+    if ours is not None and theirs is not None:
+        raise TIError(errors.DATA_TYPE)
+    if op == "+" or (op == "-" and ours is not None):
+        return whole
+    other = right if ours is not None else left
+    size = cas.real_float(other)
+    if op == "-":  # `5-(x<2)`
+        return cas.turned_round(whole)
+    if op == "*" or (op == "/" and ours is not None):
+        if size is not None and size > 0:
+            return whole
+        if size is not None and size < 0:
+            return cas.turned_round(whole)
+    raise TIError(errors.DATA_TYPE)
 
 
 def _elementwise_lists(op: str, left: ListValue, right: ListValue) -> Value:
@@ -273,7 +326,7 @@ def _combine(op: str, left: Value, right: Value) -> Value:
     if op == "^" and (isinstance(left, MatrixValue) or isinstance(right, MatrixValue)):
         return _matrix_power(left, right)
     if op == "/" and isinstance(right, MatrixValue):
-        raise _unsupported("/ by a matrix")
+        raise TIError(errors.DATA_TYPE)  # emulator run 14, BL2
     if isinstance(left, ListValue | MatrixValue):
         return map_value(lambda item: _combine(op, item, right), left)
     if isinstance(right, ListValue | MatrixValue):
@@ -350,6 +403,7 @@ class Evaluator:
         self._substitutions: list[dict[str, Value]] = []
         self._non_real = False
         self._python_limit = sys.getrecursionlimit()  # put back when the calls end
+        self._converted = False  # the entry ended in a conversion such as ▶sin
         self.warnings: list[str] = []  # for the entry's warning triangle (FR-CALC-007)
         # The call of a Func or Prgm being run, with its own variables; and what the entry's
         # programs have shown with Disp, a line each (FR-PROG-001)
@@ -407,17 +461,46 @@ class Evaluator:
         return None if stored is None or isinstance(stored, Function) else stored
 
     def line(self, line: ast.Line) -> Value | None:
+        """An entry's value, where it is not a live run."""
+        return finished(self.steps(line))
+
+    def steps(self, line: ast.Line) -> Steps[Value | None]:
         result: Value | None = None
         try:
             for statement in line.statements:
-                result = self.statement(statement)
+                result = yield from self.statement_steps(statement)
         except programs.Stopped:
             return Void()
+        except Interrupted:
+            raise TIError(errors.BREAK) from None
         except TIError, RecursionError, programs.Signal:
             raise
         except Exception as error:
             raise errors.internal(error) from error
         return result
+
+    def statement_steps(self, statement: ast.Stmt) -> Steps[Value]:
+        """A statement that may wait, and may be a program's call."""
+        function = self._program_called(statement)
+        if function is None or not isinstance(statement, ast.Call):
+            return (yield from self.dialogue.worked(lambda: self.statement(statement)))
+        args = yield from self.dialogue.worked(lambda: self._arguments(statement))
+        self._check_call(function, statement, args)
+        reads = "getkey" in map(str.casefold, _called(function.body))
+        self.dialogue.run_program(statement.func, reads_keys=reads)
+        program = cast(ast.Program, function.body)
+        with self._running(function, statement, args) as activation:
+            assert activation is not None
+            return (yield from programs.Runner(self, activation).steps(program))
+
+    def _program_called(self, statement: ast.Stmt) -> Function | None:
+        """The program that a statement calls: `p()` alone, and not in a function."""
+        if not isinstance(statement, ast.Call) or self._in_function:
+            return None
+        stored = self.stored(self._key(statement.func))
+        if not isinstance(stored, Function) or not isinstance(stored.body, ast.Program):
+            return None
+        return None if stored.body.is_function else stored
 
     def statement(self, statement: ast.Stmt) -> Value:
         if isinstance(statement, ast.Assign):
@@ -432,9 +515,10 @@ class Evaluator:
 
     # What a running program asks (`core.programs`)
 
-    def step(self) -> None:
-        """One more statement of a program is run."""
-        self._steps += 1
+    def step(self, *, live: bool = False) -> None:
+        """One more statement of a program is run. A live program can be stopped by hand, so it
+        has no limit; each function it calls has the whole of it."""
+        self._steps = 0 if live else self._steps + 1
         if self._steps > programs.MOST_STEPS:
             raise TIError(errors.TOO_MANY_STEPS)
 
@@ -443,6 +527,31 @@ class Evaluator:
 
     def number(self, node: ast.Expr) -> Raw:
         return as_expr(self._evaluated(node)).raw
+
+    def each_way(self, work: Callable[[], Raw], variable: str) -> Raw:
+        """`work` done once for each way that tests on `variable` can go (`If x<0` in a function
+        being integrated over x), as one value in pieces."""
+        outer = self.dialogue.choices
+        ways = 0
+
+        def worked(choices: dict[Raw, bool]) -> Raw:
+            nonlocal ways
+            ways += 1
+            if ways > programs.MOST_WAYS:
+                raise TIError(errors.UNDECIDED_TEST)
+            self.dialogue.choices = {**(outer or {}), **choices}
+            try:
+                return work()
+            except programs.Undecided as test:
+                condition = test.condition
+            finally:
+                self.dialogue.choices = outer
+            if cas.names_in(condition) != {variable}:  # another letter decides it
+                raise TIError(errors.UNDECIDED_TEST)
+            holds = worked({**choices, condition: True})
+            return cas.when(condition, holds, worked({**choices, condition: False}))
+
+        return worked({})
 
     def assign_value(self, target: ast.Name, value: Value) -> None:
         self._put(self._variable_name(target), value)
@@ -507,8 +616,8 @@ class Evaluator:
     def note_non_real(self) -> None:
         self._non_real = True
 
-    def text(self, value: Value) -> str:
-        return self._writer(value, self._settings)
+    def text(self, value: Value, settings: Settings | None = None) -> str:
+        return self._writer(value, settings or self._settings)
 
     def message(self, error: TIError) -> str:
         """An error in this dialect's words, with its hint."""
@@ -702,7 +811,9 @@ class Evaluator:
             raise TIError(errors.INCONSISTENT_UNITS)
         if self._settings.cas_mode != CasMode.ON and cas.is_symbolic(cas.without_units(value.raw)):
             raise TIError(errors.CAS_RESTRICTED)
-        joined = cas.squares_joined(value.raw) if self._syntax.squares_make_one else value.raw
+        joined = value.raw
+        if self._syntax.squares_make_one:
+            joined = cas.squares_joined(value.raw, one_less=not self._converted)
         finished = Expr(cas.finish(joined, self._settings))
         if self._non_real and cas.is_non_real_number(finished.raw):
             raise TIError(errors.NON_REAL)  # only ever set in Real mode
@@ -758,7 +869,12 @@ class Evaluator:
     def _unknown(self, text: str, name: str) -> Value:
         """A name with no value: a symbol, or on the ClassPad single-letter variables, `ab` as
         `a·b`."""
+        if self._syntax.programs and text.casefold() in ("exit", "cycle"):
+            raise TIError(errors.OUTSIDE_LOOP, hint=text.capitalize())  # run 14, BT9
         if self._syntax.units and text.startswith("_"):
+            meant = units.spelled_like(text)
+            if meant:  # the device takes `5_Km` for `5_km`, and so `_Mg` for `_mg` (run 14, BQ7)
+                self.warn(f"{text} is not a unit CASSim knows. Did you mean {' or '.join(meant)}?")
             return Expr(cas.unit_symbol(text))  # a unit of the user's own, or a temperature's
         if self._split is None or not self._splits(text):
             return Expr(cas.symbol(name))
@@ -885,7 +1001,7 @@ class Evaluator:
     def _unresolved(self, name: str, node: ast.Call) -> Value:
         """A call to a name that is not a function stays as typed, with its arguments evaluated."""
         if name == "getkey":  # a program would go on with the call itself as the key pressed
-            raise _unsupported("getKey, which reads a key while a program runs")
+            return self._get_key(node)
         if self._syntax.own_name_call_errors and any(
             self._key(text) == name for arg in node.args for text in _names_in(arg, calls=False)
         ):
@@ -899,26 +1015,50 @@ class Evaluator:
             return Expr(cas.undefined_function(name, tuple(as_expr(arg).raw for arg in args)))
         return Unevaluated(name, tuple(args))
 
-    def _user_call(self, function: Function, node: ast.Call) -> Value:
-        args = self._arguments(node)
-        if len(args) != len(function.params):
-            code = (
-                errors.TOO_FEW_ARGUMENTS
-                if len(args) < len(function.params)
-                else errors.TOO_MANY_ARGUMENTS
-            )
-            count = len(function.params)
+    def _get_key(self, node: ast.Call) -> Value:
+        """`getKey([0|1])`: the next key pressed, by its name; 1 waits for one."""
+        if len(node.args) > 1:
+            raise TIError(errors.TOO_MANY_ARGUMENTS, hint=_takes(node.func, 0, 1))
+        wait = bool(node.args) and self.number(node.args[0]) != cas.integer(0)
+        return Str(self.dialogue.key(wait=wait))
+
+    def _check_call(self, function: Function, node: ast.Call, args: list[Value]) -> None:
+        count = len(function.params)
+        if len(args) != count:
+            few = len(args) < count
+            code = errors.TOO_FEW_ARGUMENTS if few else errors.TOO_MANY_ARGUMENTS
             raise TIError(code, hint=_takes(node.func, count, count))
         if self._calls >= _MAX_CALL_DEPTH:
             raise TIError(errors.RECURSION)
+
+    def _user_call(self, function: Function, node: ast.Call) -> Value:
+        """A function's call. A program's is a statement of its own (`statement_steps`)."""
+        args = self._arguments(node)
+        self._check_call(function, node, args)
         body = function.body
         whole = node is self._whole
         if isinstance(body, ast.Program) and not body.is_function:
-            if self._in_function or not whole:
-                hint = f"{node.func} is a program, not a function"
-                raise TIError(errors.INVALID_IN_FUNCTION, hint=hint)
-            self.dialogue.run_program(node.func)
-        # The body sees its parameters and the Problem's variables, not the caller's bindings.
+            hint = f"{node.func} is a program, not a function"
+            raise TIError(errors.INVALID_IN_FUNCTION, hint=hint)
+        with self._running(function, node, args):
+            value = self._dispatch[type(body)](body)
+            # only when the call is the whole result: inside a larger expression the factored
+            # form would leave `f(x+h)-f(x)` half factored (batch review)
+            plain = whole and not isinstance(body, ast.Program)
+            if self._syntax.sum_argument_factored and len(args) == 1 and plain:
+                (argument,) = args
+                if isinstance(value, Expr) and isinstance(argument, Expr):
+                    # `f(x+h)` for f(x)=x²-3·x is `(x+h)·(x+h-3)` (tutorials check, T10)
+                    value = Expr(cas.sum_factored_out(value.raw, argument.raw))
+            return value
+
+    @contextmanager
+    def _running(
+        self, function: Function, node: ast.Call, args: list[Value]
+    ) -> Generator[programs.Activation | None]:
+        """The inside of a call. The body sees its parameters and the Problem's variables, not
+        the caller's bindings."""
+        body = function.body
         names = dict(zip(function.params, args, strict=True))
         caller, self._frames = self._frames, [names]
         running, self._activation = self._activation, None
@@ -930,16 +1070,7 @@ class Evaluator:
             self._python_limit = sys.getrecursionlimit()
             sys.setrecursionlimit(max(self._python_limit, _CALL_FRAMES))
         try:
-            value = self._dispatch[type(body)](body)
-            # only when the call is the whole result: inside a larger expression the factored
-            # form would leave `f(x+h)-f(x)` half factored (batch review)
-            plain = whole and not isinstance(body, ast.Program)
-            if self._syntax.sum_argument_factored and len(args) == 1 and plain:
-                (argument,) = args
-                if isinstance(value, Expr) and isinstance(argument, Expr):
-                    # `f(x+h)` for f(x)=x²-3·x is `(x+h)·(x+h-3)` (tutorials check, T10)
-                    value = Expr(cas.sum_factored_out(value.raw, argument.raw))
-            return value
+            yield self._activation
         finally:
             self._calls -= 1
             self._frames = caller
@@ -1203,13 +1334,13 @@ class Evaluator:
         return {self._key(name.text) for name in names if isinstance(name, ast.Name)}
 
     def _dotted(self, node: ast.Binary, left: Value, right: Value) -> Value | None:
-        """A dot operator with a matrix, or None for another operator. In `2.^m` the point
-        belongs to the operator, though the lexer read `2.`."""
+        """A dot operator with a matrix, or None for another operator. In `2.^m` the point is
+        the number's, as on the device (emulator run 14, BL14): the entry is told so."""
         if node.op in _ELEMENTWISE:
             return _cell_by_cell(_ELEMENTWISE[node.op], left, right)
         typed = node.left.text if isinstance(node.left, ast.Number) else ""
-        if typed.endswith(".") and node.op in _ELEMENTWISE.values():
-            return _cell_by_cell(node.op, self._number(ast.Number(typed[:-1])), right)
+        if typed.endswith(".") and node.op in ("^", "+", "-"):
+            self.warn(errors.POINT_OF_NUMBER)
         return None
 
     def _binary(self, node: ast.Binary) -> Value:
@@ -1220,12 +1351,16 @@ class Evaluator:
             power = ast.Binary("^", last[1], node.right)
             return self.expr(ast.Binary("*", last[0], power))
         left, right = self.expr(node.left), self.expr(node.right)
+        if node.op == "/" and isinstance(node.right, ast.Binary) and node.right.quantity:
+            self.warn(errors.UNIT_WITH_NUMBER)
         if isinstance(left, MatrixValue) or isinstance(right, MatrixValue):
             dotted = self._dotted(node, left, right)
             if dotted is not None:
                 return dotted
         op = _ELEMENTWISE.get(node.op, node.op)
         if op in ("+", "-") and self._syntax.number_added_to_diagonal:
+            if isinstance(left, MatrixValue) != isinstance(right, MatrixValue):
+                self.warn(errors.ADDED_TO_DIAGONAL)  # emulator run 14, BL1
             left, right = _on_diagonal(left, right), _on_diagonal(right, left)
         if op == "^" and isinstance(left, Expr) and isinstance(right, Expr):
             return Expr(self._power(left.raw, right.raw))
@@ -1253,6 +1388,8 @@ class Evaluator:
     def _power(self, base: Raw, exponent: Raw) -> Raw:
         """`base^exponent`. In Real mode an odd root of a negative number is real, and a complex
         result from real operands (the square root of -4, written (-4)^(1/2)) is flagged."""
+        if (sides := _each_side("^", base, exponent)) is not None:
+            return sides
         if self._settings.domain == Domain.REAL and base.is_real is True and exponent.is_real:
             real = cas.real_power(base, exponent)
             if real is not None:
@@ -1285,16 +1422,22 @@ class Evaluator:
         if not isinstance(target, ast.Name | ast.Call) or (
             self._syntax.units and str(target).startswith("_")
         ):
-            return self._in_units(self.expr(node.value), target)
+            return self._in_units(node.value, target)
         name = target.text if isinstance(target, ast.Name) else target.func
         run = self._catalog.lookup_conversion(name)
         if run is None:
             raise _unsupported(f"▶{target}")
         args = [] if isinstance(target, ast.Name) else self._arguments(target)
+        self._converted = True  # `cos(x)^2▶sin` is `1-sin(x)^2`, and stays so
         return run(self, self.expr(node.value), args)
 
-    def _in_units(self, value: Value, target: ast.Expr) -> Value:
+    def _in_units(self, typed: ast.Expr, target: ast.Expr) -> Value:
         """`2_km▶_mi`: only the display changes; what is kept is in base units."""
+        value = self.expr(typed)
+        if isinstance(target, ast.Name) and target.text in units.TEMPERATURES:
+            temperature = temperature_shown(self, typed, value, target.text)
+            if temperature is not None:
+                return temperature
         unit = raw_of(self.expr(target))
 
         def convert(item: Value) -> Value:

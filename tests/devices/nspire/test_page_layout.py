@@ -13,12 +13,14 @@ from cassim.devices.nspire.document import loads
 from cassim.devices.nspire.pages import graph_actions, spreadsheet
 from cassim.devices.nspire.pages.graph_actions import TextObject
 from cassim.devices.nspire.pages.graphs import Graphs, graphs_of
-from cassim.devices.nspire.pages.notes import notes_of
+from cassim.devices.nspire.pages.notes import MathBox, Notes
+from cassim.devices.nspire.pages.written import written_of
 from cassim.devices.nspire.screen import thumbnail
 from cassim.devices.nspire.ui.page_layout import SPLIT, SWAP
 from cassim.devices.nspire.ui.state import AppState, Mode
 from cassim.devices.nspire.ui.views import CalculatorView
 from cassim.doc import layouts
+from cassim.doc.document import EMPTY, Page
 from cassim.doc.serialize import DocumentFileError, dumps
 
 FOUR = ("calculator", "graphs", "spreadsheet", "notes")
@@ -42,8 +44,8 @@ def split(*apps: str, number: int | None = None) -> AppState:
     """Page 1.1 split, with these applications in its panes and the last in use."""
     state = AppState()
     layout(state, f"layout:{number or layouts.for_count(len(apps))}")
-    for app in apps[1:]:
-        layout(state, "next")
+    for place, app in enumerate(apps[1:], 1):
+        layout(state, f"focus:{place}")
         state.run_action("fill_pane", app)
     return state
 
@@ -153,14 +155,87 @@ def test_a_damaged_split_page_is_refused(damage: dict[str, object]) -> None:
         loads(json.dumps(data))
 
 
-def test_focus_moves_with_ctrl_k_and_comes_back_to_the_first() -> None:
-    state = split("calculator", "graphs", "notes")
-    for expected in (0, 1, 2, 0):
-        state.key_event("k", ctrl=True)
+def test_ctrl_tab_goes_clockwise() -> None:
+    """Emulator run 14, R14-BM2: layout 8, then layout 4."""
+    state = split(*FOUR)
+    layout(state, "focus:0")
+    for expected in (1, 3, 2, 0):
+        state.press_keypad("ctrl")
+        state.press_keypad("tab")
         assert state.document.whole.focus == expected
-    state.press_keypad("ctrl")
-    state.press_keypad("tab")
+    state = split("calculator", "graphs", "notes", number=4)
+    layout(state, "focus:0")
+    for expected in (2, 1, 0):
+        state.key_event("Tab", ctrl=True)
+        assert state.document.whole.focus == expected
+
+
+def test_ctrl_k_selects_the_application_and_backspace_deletes_it() -> None:
+    """Emulator run 14, R14-BM2. CASSim's own: Ctrl+K again goes to the next one."""
+    state = split("calculator", "graphs", "notes")
+    layout(state, "focus:1")
+    state.key_event("k", ctrl=True)
     assert state.document.whole.focus == 1
+    assert state.layout.mode is not None
+    state.key_event("Backspace")
+    assert kinds(state) == ["calculator", "notes"]
+    assert state.layout.mode is None
+    assert state.document.whole.focus == 0  # the first left, clockwise
+    state.run_action("undo")
+    assert kinds(state) == ["calculator", "graphs", "notes"]
+    layout(state, "focus:0")
+    state.key_event("k", ctrl=True)
+    state.key_event("k", ctrl=True)
+    assert state.document.whole.focus == 1
+    state.key_event("Escape")
+    state.key_event("Backspace")  # the mode is over: nothing of the page goes
+    assert len(state.document.whole.panes) == 3
+    layout(state, "focus:0")
+    state.key_event("k", ctrl=True)
+    typed(state, "2+3")  # any other key ends it and does its work
+    calculator: Any = state.document.current.model
+    assert calculator.history[-1].result.text == "5"
+    assert state.layout.mode is None
+
+
+def test_group_takes_up_to_four_applications_clockwise() -> None:
+    """Emulator run 14, R14-BM6: one and three, two and two; not two and three."""
+    state = AppState()
+    state.run_action("add_page", "graphs")
+    layout(state, "layout:4")
+    document = state.document
+    document.focus_pane(2)
+    document.fill_pane("notes")
+    document.focus_pane(1)
+    document.fill_pane("spreadsheet")
+    document.go(0, 0)
+    assert document.can_group()
+    layout(state, "group")
+    assert document.whole.layout == 8
+    # clockwise: the calculator, then graphs, notes at its lower right, the sheet
+    assert kinds(state) == ["calculator", "graphs", "spreadsheet", "notes"]
+    layout(state, "ungroup")
+    pages = document.problems[0].pages
+    assert [str(page.kind) for page in pages] == ["calculator", "graphs", "notes", "spreadsheet"]
+    document.go(0, 2)
+    layout(state, "group")
+    document.go(0, 0)
+    layout(state, "group")
+    assert [len(page.panes) for page in document.problems[0].pages] == [2, 2]
+    layout(state, "group")
+    assert document.whole.layout == 8
+    state.run_action("add_page", "notes")
+    document.go(0, 0)
+    assert not document.can_group()  # five
+
+
+def test_grouping_with_an_empty_page_leaves_the_applications_as_they_are() -> None:
+    state = split("calculator", "graphs", "notes", number=5)
+    pages = state.document.problems[0].pages
+    pages.append(Page(EMPTY))
+    layout(state, "group")
+    assert len(pages) == 1
+    assert (state.document.whole.layout, kinds(state)) == (5, ["calculator", "graphs", "notes"])
 
 
 def test_delete_application_and_undo() -> None:
@@ -209,10 +284,10 @@ def test_a_swap_with_any_of_four_never_with_itself() -> None:
     for _ in range(3):
         state.key_event("ArrowRight")
         seen.append(mode.target)
-    assert seen == [0, 1, 2, 0]
+    assert seen == [2, 0, 1, 2]  # clockwise (emulator run 14, R14-BM3)
     state.key_event("ArrowLeft")
     state.key_event("Enter")
-    assert kinds(state) == ["calculator", "graphs", "notes", "spreadsheet"]
+    assert kinds(state) == ["calculator", "notes", "spreadsheet", "graphs"]
 
 
 def test_custom_split_moves_the_dividers_as_one_undo_step() -> None:
@@ -302,9 +377,11 @@ def test_the_panes_not_in_use_follow_the_problem() -> None:
     state.prepare()
     typed(state, "a:=4")
     state.prepare()
-    beside = notes_of(state.document.whole.panes[1])
-    assert beside is not None
-    assert beside.blocks[1].result == "5"
+    beside = written_of(state.document.whole.panes[1])
+    assert isinstance(beside, Notes)
+    box = beside.blocks[1]
+    assert isinstance(box, MathBox)
+    assert box.result == "5"
     assert state.document.whole.focus == 0
 
 

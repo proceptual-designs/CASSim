@@ -171,11 +171,40 @@ def test_a_regression_saves_its_equation() -> None:
     assert "CopyVar" not in _calculator(state).history[-1].text
 
 
-def test_inference_dialogs_leave_out_empty_lists() -> None:
-    state = _finish("multreg", y="{2,4,7,8}", list1="{1,2,3,4}", list2="{1,0,0,2}")
-    assert _calculator(state).history[-1].text == "MultReg {2,4,7,8},{1,2,3,4},{1,0,0,2}"
-    state = _finish("anova", list1="{1,2,3}", list2="{2,4,6}", list3="{5,6,7}")
+def _counted(name: str, asked: dict[str, str], **values: str) -> tuple[AppState, list[str]]:
+    """The first box answered, then the second: the app, and the second's labels."""
+    state = AppState()
+    shown: list[Wizard] = []
+    state.show_wizard = shown.append
+    state.run(Binding("wizard", name))
+    assert state.finish_wizard(shown[-1], {**shown[-1].defaults(), **asked}) == []
+    assert len(shown) == 2
+    second = shown[-1]
+    assert second.problems(second.defaults())  # no list may be left empty
+    assert state.finish_wizard(second, {**second.defaults(), **values}) == []
+    return state, [field.label for field in second.fields]
+
+
+def test_a_command_on_several_lists_asks_how_many_first() -> None:
+    """Emulator run 14, R14-BL9: then just that many boxes."""
+    lists = {"y": "{2,4,7,8,3}", "list1": "{1,2,3,4,7}", "list2": "{1,0,0,2,5}"}
+    state, labels = _counted("multreg", {"count": "2"}, **lists, save="g")
+    assert labels == ["Y List", "X1 List", "X2 List", "Save RegEqn to"]
+    entry = _calculator(state).history[-1]
+    assert entry.text == ("MultReg {2,4,7,8,3},{1,2,3,4,7},{1,0,0,2,5}: CopyVar stat.RegEqn,g")
+    assert entry.result.error is None
+    groups = {"list1": "{1,2,3,5}", "list2": "{2,4,6,6}", "list3": "{5,6,7,9}"}
+    state, labels = _counted("anova", {"count": "3"}, **groups)
+    assert labels == ["List 1", "List 2", "List 3"]
+    assert _calculator(state).history[-1].text == "ANOVA {1,2,3,5},{2,4,6,6},{5,6,7,9}"
     assert _calculator(state).history[-1].result.text == "Done"
+    del groups["list3"]
+    state, labels = _counted("anova2way", {"design": "factor"}, **groups, levels="2")
+    assert labels == ["List 1", "List 2", "Lvls of Row Factor"]
+    assert _calculator(state).history[-1].text == "ANOVA2way {1,2,3,5},{2,4,6,6},2"
+    assert _calculator(state).history[-1].result.text == "Done"
+    state, labels = _counted("anova2way", {}, **groups)
+    assert (labels, _calculator(state).history[-1].result.text) == (["List 1", "List 2"], "Done")
 
 
 def test_inference_dialogs_build_and_run_commands() -> None:

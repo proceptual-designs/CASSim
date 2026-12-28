@@ -601,6 +601,21 @@ BODY_TAGS = """<div id="cassim-safe-area" aria-hidden="true"></div>
   }
   document.addEventListener("pointerup", activated, true);
   window.addEventListener("keydown", activated, true);
+  // Caps lock (decision 0024): Flet's key events do not say whether it is on. Told with the first
+  // key or tap, before Flet has the key, and when it changes; and again after the window was left,
+  // as it may have been changed elsewhere (or another tab's page may have told this one's app).
+  var capsLock = null;
+  function tellCaps(event) {
+    if (!event.getModifierState) return;  // autofill sends key events that are not
+    var on = event.getModifierState("CapsLock");
+    if (on === capsLock) return;
+    capsLock = on;
+    bus.postMessage({op: "caps", on: on});
+  }
+  ["keydown", "keyup", "pointerdown"].forEach(function (type) {
+    window.addEventListener(type, tellCaps, true);
+  });
+  window.addEventListener("blur", function () { capsLock = null; });
   document.addEventListener("fullscreenchange", tell);
   window.addEventListener("resize", function () { requestAnimationFrame(tell); });
   // A fold can change the segments without a resize (measured with DevTools' emulation): the
@@ -627,7 +642,7 @@ BODY_TAGS = """<div id="cassim-safe-area" aria-hidden="true"></div>
   });
   bus.onmessage = function (m) {
     var op = m.data && m.data.op;
-    if (op === "hello") tell();
+    if (op === "hello") { capsLock = null; tell(); }
     else if (op === "install" && window.cassimInstallEvent) {
       var e = window.cassimInstallEvent;
       window.cassimInstallEvent = null;

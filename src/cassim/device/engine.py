@@ -18,16 +18,20 @@ where it enters the engine (PLAN.md section 12, A1).
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import re
 from dataclasses import asdict, fields
 from typing import TYPE_CHECKING, Literal, NotRequired, Protocol, TypedDict, cast
 
 from cassim.core.builtin_names import is_builtin
 from cassim.core.dialect import Dialect, default_dialect
-from cassim.core.results import Kept, Result, VariableInfo
+from cassim.core.live import Live, Steps, finished
+from cassim.core.results import Kept, Question, Result, VariableInfo
 from cassim.core.settings import Settings, updated, variable_key
 from cassim.core.tracing import Trace, TraceStep
 from cassim.core.values import Expr
+from cassim.device.live import LiveRun, News, Said
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Sequence
@@ -75,6 +79,7 @@ class EvalOp(TypedDict):
     approximate: bool
     answers: NotRequired[list[str | None]]  # for a program's dialogs (`Session.eval`)
     traced: NotRequired[bool]  # and each statement its programs run (FR-PROG-003)
+    live: NotRequired[bool]  # the person watches it run (`device.live`, FR-PROG-004)
     opening: NotRequired[bool]  # an entry of a file being opened: runs no program
     kept: NotRequired[KeptPayload]  # and what its program had left (`Session.reopen`)
     keep_ans: NotRequired[bool]  # leave Ans as it was (a Stat Editor cell: Cauchy's Statistics)
@@ -98,6 +103,7 @@ class GraphCalcOp(TypedDict):
     line: str
     approximate: NotRequired[bool]  # ctrl+Enter in a Notes page's Math Box
     full: NotRequired[bool]  # every digit, for a scatter plot's list
+    settings: NotRequired[dict[str, str]]  # for this line alone: a Math Box's angle and digits
 
 
 type SheetAction = Literal[
@@ -272,6 +278,7 @@ class TracePayload(TypedDict):
 class QuestionPayload(TypedDict):
     prompt: str
     wants_answer: bool
+    value: str
 
 
 class Row(TypedDict):
@@ -378,6 +385,8 @@ def _check_eval_op(raw: dict[str, object]) -> EvalOp:
         ]
     if raw.get("traced") is True:
         checked["traced"] = True
+    if raw.get("live") is True:
+        checked["live"] = True
     if raw.get("opening") is True:
         checked["opening"] = True
         if raw.get("kept") is not None:
@@ -441,14 +450,7 @@ def check_op(raw: object) -> Op:
     if name == "new_problem":
         return {"op": "new_problem"}
     if name == "settings":
-        values = raw.get("values")
-        if not isinstance(values, dict):
-            msg = "settings values must be a mapping"
-            raise EngineError(msg)
-        return {
-            "op": "settings",
-            "values": {_text(k, "a setting"): _text(v, k) for k, v in values.items()},
-        }
+        return _check_settings_op(raw.get("values"))
     if name == "store":
         numbers = raw.get("numbers")
         if not isinstance(numbers, dict) or not all(
@@ -476,6 +478,16 @@ def check_op(raw: object) -> Op:
     raise EngineError(msg)
 
 
+def _check_settings_op(values: object) -> SettingsOp:
+    if not isinstance(values, dict):
+        msg = "settings values must be a mapping"
+        raise EngineError(msg)
+    return {
+        "op": "settings",
+        "values": {_text(k, "a setting"): _text(v, k) for k, v in values.items()},
+    }
+
+
 def _check_graph_calc_op(raw: dict[str, object]) -> GraphCalcOp:
     index = raw.get("index")
     # -1: a line with no text object to answer by, Delete all's `DelVar f1,…` (review)
@@ -491,6 +503,8 @@ def _check_graph_calc_op(raw: dict[str, object]) -> GraphCalcOp:
         op["approximate"] = True
     if raw.get("full") is True:
         op["full"] = True
+    if raw.get("settings") is not None:
+        op["settings"] = _check_settings_op(raw["settings"])["values"]
     return op
 
 
@@ -615,13 +629,14 @@ def settings_op(settings: Settings) -> SettingsOp:
     return {"op": "settings", "values": {k: str(v) for k, v in asdict(settings).items()}}
 
 
-def eval_op(
+def eval_op(  # noqa: PLR0913 (each is a field of the op)
     line: str,
     *,
     approximate: bool,
     keep_ans: bool = False,
     answers: Sequence[str | None] | None = None,
     traced: bool = False,
+    live: bool = False,
 ) -> EvalOp:
     """Evaluate `line`; with `keep_ans`, Ans stays as it was (a store from another app). With
     `answers`, its programs may ask (`Session.eval`)."""
@@ -630,6 +645,8 @@ def eval_op(
         op["answers"] = list(answers)
     if traced:
         op["traced"] = True
+    if live:
+        op["live"] = True
     if keep_ans:
         op["keep_ans"] = True
     return op
@@ -648,7 +665,7 @@ def reopen_op(line: str, *, approximate: bool, kept: Kept | None) -> EvalOp:
 # or θ (r=)
 GRAPH_VARIABLES = frozenset({"x", "y", "t", "θ", "n"})  # n: a ClassPad sequence's
 # A relation's y, or a sequence's terms: up to seven names after the first variable
-_SECONDS = re.compile(r"[A-Za-z]\w{0,15}(?:,[A-Za-z]\w{0,15}){0,6}")
+_SECONDS = re.compile(r"[A-Za-z]\w{0,15}(?:,[A-Za-z]\w{0,15}){0,9}")
 
 
 def graph_compile_op(
@@ -663,22 +680,36 @@ def graph_compile_op(
 
 
 def graph_calc_op(
-    index: int, line: str, *, approximate: bool = False, full: bool = False
+    index: int,
+    line: str,
+    *,
+    approximate: bool = False,
+    full: bool = False,
+    settings: dict[str, str] | None = None,
 ) -> GraphCalcOp:
-    """`full`: the answer with every digit, not as Display digits shows it."""
+    """`full`: the answer with every digit, not as Display digits shows it. `settings` hold for
+    this line alone."""
     op: GraphCalcOp = {"op": "graph_calc", "index": index, "line": line}
     if approximate:
         op["approximate"] = True
     if full:
         op["full"] = True
+    if settings:
+        op["settings"] = settings
     return op
 
 
-def graph_calc(
-    session: Session, index: int, line: str, *, approximate: bool = False, full: bool = False
+def graph_calc(  # noqa: PLR0913 (each is a field of the op)
+    session: Session,
+    index: int,
+    line: str,
+    *,
+    approximate: bool = False,
+    full: bool = False,
+    settings: dict[str, str] | None = None,
 ) -> GraphCalcReply:
     """Text object `index`'s `line` worked out without changing Ans (R7-B10: `12` gives 12)."""
-    done = session.preview(line, approximate=approximate, based=not full)
+    done = session.preview(line, approximate=approximate, based=not full, changes=settings)
     if done.error is None:
         return {"index": index, "text": done.full if full else done.text}
     return {"index": index, "text": None, "error": done.error}
@@ -855,6 +886,14 @@ def trace_from(raw: TracePayload | None) -> Trace | None:
     return Trace(tuple(found), raw["cut"])
 
 
+def question_payload(asks: Question) -> QuestionPayload:
+    return {"prompt": asks.prompt, "wants_answer": asks.wants_answer, "value": asks.value}
+
+
+def question_from(raw: QuestionPayload | None) -> Question | None:
+    return None if raw is None else Question(raw["prompt"], raw["wants_answer"], raw["value"])
+
+
 def _result_payload(done: Result) -> ResultPayload:
     asks = done.asks
     payload: ResultPayload = {
@@ -866,9 +905,7 @@ def _result_payload(done: Result) -> ResultPayload:
         "hint": done.hint,
         "unread": done.unread,
         "printed": list(done.printed),
-        "asks": None
-        if asks is None
-        else {"prompt": asks.prompt, "wants_answer": asks.wants_answer},
+        "asks": None if asks is None else question_payload(asks),
         "ran": None if done.ran is None else [list(each) for each in done.ran],
     }
     if done.trace is not None:
@@ -893,6 +930,12 @@ class EngineCore:
     def apply(self, problem: int, ops: Iterable[object]) -> Reply:
         """Apply `ops` in order; the reply holds the last `eval`'s result and the variables that
         changed since the previous reply for this Problem."""
+        return finished(self.applying(problem, ops))
+
+    def applying(  # noqa: PLR0912 (a case for each op)
+        self, problem: int, ops: Iterable[object], live: Live | None = None
+    ) -> Steps[Reply]:
+        """`apply`, pausing in an entry that is run live (`device.live.LiveRun`)."""
         checked = [check_op(op) for op in ops]  # all of them before any runs
         session = self.sessions.get(problem)
         if session is None:
@@ -913,7 +956,15 @@ class EngineCore:
                 case "ans":
                     session.set_ans(op["line"])
                 case "eval":
-                    done = _evaluated(session, op)
+                    if live is not None and op.get("live"):
+                        done = yield from session.live(
+                            op["line"],
+                            live,
+                            approximate=op["approximate"],
+                            traced=op.get("traced", False),
+                        )
+                    else:
+                        done = _evaluated(session, op)
                     result = _result_payload(done)
                 case "graph_compile":
                     graph_compiles.append(
@@ -933,6 +984,7 @@ class EngineCore:
                         op["line"],
                         approximate=op.get("approximate", False),
                         full=op.get("full", False),
+                        settings=op.get("settings"),
                     )
                     if session.scope.revision != before:
                         calculated["stored"] = True
@@ -992,6 +1044,14 @@ class Engine(Protocol):
 
     async def run(self, problem: int, ops: list[Op]) -> Reply: ...
 
+    async def live(self, problem: int, ops: list[Op], heard: Callable[[News], None]) -> Reply:
+        """`run`, with an entry that the person watches: `heard` is told what it shows and asks,
+        and `say` is how they answer."""
+        ...
+
+    def say(self, said: Said) -> None:
+        """Tell the live run what the person did. Nothing happens when there is none."""
+
     async def reset(self, journals: dict[int, list[Op]]) -> None:
         """Replace the engine's state with a replay of `journals` (after a Cancel)."""
 
@@ -1005,9 +1065,37 @@ class LocalEngine:
 
     def __init__(self, dialect: Dialect | None = None) -> None:
         self.core = EngineCore(dialect)
+        self._said: list[Said] = []
+        self._spoken: asyncio.Event | None = None  # there while a live run goes on
 
     async def run(self, problem: int, ops: list[Op]) -> Reply:
         return self.core.apply(problem, ops)
+
+    async def live(self, problem: int, ops: list[Op], heard: Callable[[News], None]) -> Reply:
+        self._said, self._spoken = [], asyncio.Event()
+        run = LiveRun(self.core, problem, ops)
+        try:
+            while True:
+                said, self._said = self._said, []
+                self._spoken.clear()
+                update = run.advance(said)
+                if update["reply"] is not None:
+                    return update["reply"]
+                if update["news"] is not None:
+                    heard(update["news"])
+                if update["wait"] == 0:
+                    await asyncio.sleep(0)
+                    continue
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(self._spoken.wait(), update["wait"])
+        finally:
+            run.close()
+            self._spoken = None
+
+    def say(self, said: Said) -> None:
+        if self._spoken is not None:
+            self._said.append(said)
+            self._spoken.set()
 
     async def reset(self, journals: dict[int, list[Op]]) -> None:
         self.core.reset(journals)
@@ -1188,7 +1276,7 @@ class RemoteSession:
         while taken < min(len(sent), len(self.outbox)) and sent[taken] is self.outbox[taken]:
             taken += 1
         del self.outbox[:taken]
-        self.journal.extend(_kept_ops(sent, reply.get("graph_calcs", [])))
+        self.journal.extend(_kept_ops(sent, reply))
         self.store.apply(reply)
         for sheet in reply.get("sheets", []):
             self.sheet_inbox.setdefault(sheet["page"], []).append(sheet)
@@ -1212,14 +1300,29 @@ class RemoteSession:
         ]
 
 
-def _kept_ops(sent: list[Op], calculated: list[GraphCalcReply]) -> Iterator[Op]:
+def _kept_ops(sent: list[Op], reply: Reply) -> Iterator[Op]:
     """The ops that changed something the engine keeps, which a replay needs. A `graph_calc` did
-    if its reply says so: a Math Box may store (`a:=5`, `CopyVar a,b`)."""
-    replies = iter(calculated)
+    if its reply says so: a Math Box may store (`a:=5`, `CopyVar a,b`). A program run live had
+    keys and answers that a replay does not, so what it left is kept in its place."""
+    replies = iter(reply.get("graph_calcs", []))
+    result = reply["result"]
     for op in sent:
-        if op["op"] == "graph_calc":
-            reply = next(replies, None)
-            if reply is not None and reply.get("stored"):
+        if op["op"] == "eval" and op.get("live"):
+            yield _after_live(op, result)
+        elif op["op"] == "graph_calc":
+            answered = next(replies, None)
+            if answered is not None and answered.get("stored"):
                 yield op
         elif not (op["op"] == "sheet" and op["action"] == "view"):
             yield op
+
+
+def _after_live(op: EvalOp, result: ResultPayload | None) -> EvalOp:
+    """What a replay does for an entry that was run live."""
+    line, approximate = op["line"], op["approximate"]
+    if result is None or result["ran"] is None:
+        return eval_op(line, approximate=approximate)
+    changes = tuple((name, source) for name, source in result["ran"])
+    printed = tuple(result["printed"])
+    kept = Kept(result["text"], result["full"], result["error"], printed, changes)
+    return reopen_op(line, approximate=approximate, kept=kept)

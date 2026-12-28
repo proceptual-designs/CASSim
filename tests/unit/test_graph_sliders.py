@@ -2,7 +2,7 @@
 
 import math
 from collections.abc import Callable
-from typing import cast
+from typing import Any, cast
 
 import flet as ft
 
@@ -109,10 +109,20 @@ def test_a_slider_on_a_locked_variable_stays_where_it_is() -> None:
     graph_sliders.add(graphs, Slider("b", value=2.0))
     session = state.document.problems[0].session
     session.eval("Lock b")
-    graph_sliders.set_value(graphs, "b", 4.0)
+    asked: list[Wizard] = []
+    state.show_wizard = asked.append
+    state.run_action("graphs", "slider_value:b:4")
+    state.prepare()
+    # it says so, and the slider is drawn in grey (emulator run 14, R14-BN5)
+    assert [(form.title, form.notice) for form in asked] == [("Error", True)]
+    assert "b is locked" in asked[0].message
     slider = graph_sliders.find(graphs, "b")
     assert slider is not None
+    assert slider.locked
     assert (slider.value, session.eval("b").text) == (2, "2")
+    slider.animating = 1
+    graph_sliders.tick(graphs)
+    assert not slider.animating  # it stops, and does not ask again and again
     wizard = graph_sliders.settings_wizard(graphs, "b")
     assert wizard.steps is not None
     for binding in wizard.steps({**wizard.defaults(), "value": "4"}):
@@ -585,7 +595,7 @@ def test_style_vertical_stands_the_track_up_and_is_kept() -> None:
     assert controls.track is not None
     turned = view._slider_track(graphs.sliders[0], controls.track, 1.0)[0]
     assert isinstance(turned, ft.Row)
-    box, ends = turned.controls
+    ends, box = turned.controls  # the ends to the left (emulator run 14, R14-CB2)
     assert isinstance(box, ft.RotatedBox)
     assert box.quarter_turns == 3
     assert isinstance(ends, ft.Column)
@@ -594,6 +604,42 @@ def test_style_vertical_stands_the_track_up_and_is_kept() -> None:
     length = view._slider_length(graphs.sliders[0], 1.0)
     height = 12 * 1.35 + 6 + 2 + length
     assert cast("float", controls.placed.top) + height <= view._plot_height
+
+
+def test_a_locked_sliders_colours_are_pale() -> None:
+    """FR-GRAPH-005 (emulator run 14, R14-BN5)."""
+    view = GraphsView(DARK, lambda action, arg: None, lambda: 1.0)
+    graphs = Graphs(Session())
+    graph_sliders.add(graphs, Slider("a", place=(0.5, 0.25)))
+    view.refresh(graphs, 600, 400)
+    usual = view._sliders["a"].label.color
+    graphs.sliders[0].locked = True
+    view.refresh(graphs, 600, 400)
+    assert view._sliders["a"].label.color != usual
+
+
+def test_a_minimized_vertical_slider_has_its_arrows_one_above_the_other() -> None:
+    """FR-GRAPH-005 (emulator run 14, R14-CB3): up over down; a horizontal one's side by side."""
+    done: list[tuple[str, str]] = []
+    view = GraphsView(DARK, lambda action, arg: done.append((action, arg)), lambda: 1.0)
+    graphs = Graphs(Session())
+    slider = Slider("a", place=(0.5, 0.25), minimized=True, vertical=True)
+    graph_sliders.add(graphs, slider)
+    view.refresh(graphs, 600, 400)
+    head = view._slider_head(slider, ft.Container(), 1.0)
+    assert isinstance(head, ft.Row)
+    arrows = head.controls[0]
+    assert isinstance(arrows, ft.Column)
+    for turned in arrows.controls:
+        assert isinstance(turned, ft.RotatedBox)
+        assert turned.quarter_turns == 3
+        button = cast("ft.GestureDetector", turned.content)
+        cast("Any", button.on_tap)(None)
+    assert done == [("graphs", "slider_step:a:1"), ("graphs", "slider_step:a:-1")]
+    slider.vertical = False
+    head = view._slider_head(slider, ft.Container(), 1.0)
+    assert isinstance(head, ft.Row)
+    assert len(head.controls) == 3
 
 
 def _with_slider() -> tuple[AppState, Graphs, Slider]:

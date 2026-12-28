@@ -614,7 +614,9 @@ def calc_fields(editor: StatEditor, command: str) -> tuple[Field, ...]:
     if command in REGRESSIONS:
         lines = tuple((f"y{n}", f"y{n}") for n in range(1, 21))
         found.append(Field("copy", "Copy Formula", "Off", choices=(("Off", "Off"), *lines)))
-        kept = tuple((name, name) for name in LISTS[2:])  # On, then list3 on (check 6 AW6)
+        # On, then the lists; one that is in use is refused on OK. The device leaves those out,
+        # and changes the choices as XList changes (check 7, BA3)
+        kept = tuple((name, name) for name in LISTS)
         choices = (("Off", "Off"), ("On", "On"), *kept)
         found.append(Field("residual", "Copy Residual", "Off", choices=choices))
     return tuple(found)

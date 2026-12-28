@@ -1,6 +1,6 @@
 # SDD-19: programs in the CAS apps (Noether, Cauchy and Pascal)
 
-Agreed by Simon, 2026-12-26. Steps 1 and 2, the trace and its tutorials, are built (SDD-09 section 7); the rest is not. Related requirements: FR-PROG-001, FR-PROG-002, FR-PROG-003, FR-PY-001, FR-RUN-010, FR-RUN-011, NFR-SEC-002, NFR-SEC-004.
+Agreed by Simon, 2026-12-26. Steps 1 to 3 are built (SDD-09 sections 3a and 7), and so is step 4 in the shared code, with no screen of its own yet; the rest is not. Related requirements: FR-PROG-001, FR-PROG-002, FR-PROG-003, FR-PY-001, FR-RUN-010, FR-RUN-011, NFR-SEC-002, NFR-SEC-004.
 
 ## What we want
 
@@ -46,6 +46,17 @@ def turning(f, x):
 - **Problem variables:** a function reads them, a program can change them, as in TI-Basic.
 - **Tests on symbols:** `if x > 0` with an unknown `x` is an error in all three languages. A graph works out each branch, as it does now for TI-Basic.
 - **`√2`** stays exact on a Noether page. In the Code view it is a decimal, as now.
+
+**As built (2026-12-28).** `runtime/pseudocode/algebra.py` has the interface, `Algebra`, and the value, `Expression`; `device/code_algebra.py` is the CAS side, over a Problem's session, in whichever dialect it has. Nothing in the app uses it until step 5.
+
+- A result that is a plain number, text, list or truth value comes back as the interpreter's own, so loops and tests on it need no CAS. The rest stays an `Expression`.
+- `sqrt`, `sin` and the like are the calculator's unless given a decimal. The language's own names for them (`log10`, `asin`, `ceil`, `re`) still work.
+- A comparison that cannot be settled is the equation or inequality itself, so `solve(x**2 == 4, x)` works, and so does `nDerivative(f, x == 1)`. As the test of an `if` it is an error.
+- A list stays a list, so `+` joins two; a list of rows of one length is a matrix to the calculator's commands.
+- A function is passed as `f(x)`. A bare `f` is an error that says so, since as a letter its derivative would be 0.
+- A plain `i` is a letter, as on the calculator; `ⅈ` is the imaginary unit. `e` is Euler's number unless that setting is off.
+- `RunResult.symbols` lists the names used with no value, for the trace to show.
+- `cas("…")` takes an expression, with the program's variables in it. It cannot store: changing the Problem's variables comes with step 5.
 
 ## Part 2. Live runs, for `getKey`
 
@@ -125,16 +136,14 @@ Each app gets its own calculator's language first, then the same extras. From th
 |---|---|---|
 | 1 | Trace for TI-Basic (built) | Nothing |
 | 2 | TI-Basic tutorials, using the trace (built: three) | 1 |
-| 3 | Live runs and `getKey` in TI-Basic | Nothing |
-| 4 | Algebraic values in pseudocode and Python | Nothing |
+| 3 | Live runs and `getKey` in TI-Basic (built 2026-12-27: SDD-09 section 3a) | Nothing |
+| 4 | Algebraic values in pseudocode and Python (built 2026-12-28, in the shared code) | Nothing |
 | 5 | Pseudocode and Python programs in a Noether document, called from the CAS | 4 |
 | 6 | `getKey` in pseudocode and Python programs in Noether | 3, 5 |
 | 7 | ClassPad Basic in Cauchy: programs, trace, `GetKey`, then pseudocode and Python | 1, 3, 5 |
 | 8 | HP PPL in Pascal, the same way | Pascal having its CAS and Home screens |
 
 Steps 1, 3 and 4 are built in the shared code from the start, so that Cauchy and Pascal need only their own language on top.
-
-Until step 3, `getKey()` gives the error "Not implemented yet".
 
 ## Decided (Simon, 2026-12-26)
 

@@ -1,9 +1,10 @@
 """The eActivity application's screen (UG ch. 10): a page of text rows, calculation rows and
 strips, for a worksheet that works.
 
-EXE in a calculation row works it out and every one below it again; in a text row it goes to
-the next line. A strip's button opens its application in the page's place, with the strip's own
-work in it, until ✕ or Esc: this application then passes it the keys, the menus and the toolbar.
+EXE in a calculation row works it out again with those below it, down to the next text row; in
+a text row it makes another. A strip's button opens its application in the page's place, with the
+strip's own work in it, until ✕ or Esc: this application then passes it the keys, the menus and
+the toolbar.
 The page is `cassim.devices.classpad.eactivity`.
 """
 
@@ -14,8 +15,11 @@ from typing import TYPE_CHECKING, Any
 
 import flet as ft
 
+from cassim.devices.classpad import document, gsolve
 from cassim.devices.classpad import eactivity as model
 from cassim.devices.classpad import keyboards as kb
+from cassim.devices.classpad.graph_table import SHADE, GraphFunction
+from cassim.devices.classpad.main import Calculator
 from cassim.devices.classpad.menus import Choice, MenuBar
 from cassim.devices.classpad.ui.box_view import BoxView
 from cassim.devices.classpad.ui.conics_view import ConicsView
@@ -26,6 +30,7 @@ from cassim.devices.classpad.ui.numsolve_view import NumSolveView
 from cassim.devices.classpad.ui.sequence_view import SequenceView
 from cassim.devices.classpad.ui.spreadsheet_view import SpreadsheetView
 from cassim.devices.classpad.ui.verify_view import VerifyView
+from cassim.doc.serialize import DocumentFileError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -51,11 +56,14 @@ def menu_bar() -> MenuBar:
         (
             "Edit",
             (
-                Choice("Cut", "cut"),
+                Choice("Undo/Redo"),
+                Choice("Cut", "cut", rule=True),
                 Choice("Copy", "copy"),
                 Choice("Paste", "paste"),
-                Choice("Delete", "delete"),
-                Choice("Clear All Variables", rule=True),
+                Choice("Select All", "select_all"),
+                Choice("Delete Line", "delete"),
+                Choice("Clear All Variables", "clear_variables", rule=True),
+                Choice("Clear All", "new"),
             ),
         ),
         (
@@ -177,6 +185,7 @@ class EActivityView(BoxView):
 
     def __init__(self, host: ClassPadApp) -> None:
         super().__init__(host, menu_bar())
+        self.calculator = Calculator(host.main_calculator.engine, beside=host.main_calculator)
         self.own_menus = self.menus
         self.page = model.Page()
         self.focus = "0"
@@ -232,7 +241,7 @@ class EActivityView(BoxView):
 
     def _typed(self, name: str, text: str | None) -> None:
         row = self.page.rows[int(name)]
-        row.text = text or ""
+        row.text, row.failed = text or "", False
         if row.result is not None:  # not this entry's any more
             row.result = None
             self.host.refresh()
@@ -330,6 +339,7 @@ class EActivityView(BoxView):
             await self.host.graph_strip.open(row)
             return
         view = VIEWS[row.app](self.host)  # a new one: nothing of the last strip's shows in it
+        view.calculator = self.calculator
         await view.load(row.data)
         self.focus = str(at)
         self.strip, self.strip_row = view, row
@@ -360,7 +370,7 @@ class EActivityView(BoxView):
                 return True
             return False
         if key.action == kb.BACKSPACE and not self.row.text and len(self.page.rows) > 1:
-            if self.row.kind != model.STRIP:  # an empty row goes; a strip only by Edit ▸ Delete
+            if self.row.kind != model.STRIP:  # an empty row goes; a strip by Delete Line
                 self._go(self.page.delete(self.at))
             return True
         return super().press(key)
@@ -385,39 +395,83 @@ class EActivityView(BoxView):
         return True
 
     def exe(self) -> None:
-        """EXE: a calculation worked out, and those below it again; then the next row, a new one
-        of the same kind after the last."""
-        if self.host.calculator.busy or self.working:
+        """EXE: a calculation worked out, and those below it down to the next text row; the
+        cursor goes to the row after them. In a text row, a new one below it (check 7, BI3)."""
+        if self.calculator.busy or self.working:
             return
         at, row = self.at, self.row
-        if row.kind == model.CALC and row.text.strip():
-            self.host.page.run_task(self.work_out, at)
-        if at == len(self.page.rows) - 1 and (row.text or row.kind == model.STRIP):
-            kind = model.TEXT if row.kind == model.TEXT else model.CALC
-            self.page.insert(at, model.Row(kind))
-        self._go(min(at + 1, len(self.page.rows) - 1))
+        if row.kind == model.TEXT:
+            self._go(self.page.below(at, model.Row(model.TEXT)))
+        elif row.kind == model.CALC and row.text.strip():
+            self.host.page.run_task(self._work_out_boxed, at, self.page.block_end(at))
+            self._go(self.page.after_block(at))
+        else:
+            if row.kind == model.STRIP and at == len(self.page.rows) - 1:
+                self.page.below(at, model.Row())
+            self._go(min(at + 1, len(self.page.rows) - 1))
 
     # ---- working out ----------------------------------------------------------------------------
 
-    async def work_out(self, first: int = 0) -> None:
-        """The calculations from row `first` down. Main's `ans` is its own again after."""
+    async def work_out(
+        self, first: int = 0, end: int | None = None, *, boxed: bool = False
+    ) -> None:
+        """The calculations from row `first` down to `end`. `boxed`, the first error opens a
+        box and has the cursor (check 7, BI3); a page being opened leaves its row without a
+        result."""
         if self.working:
             return
         host, self.working = self.host, True
+        failure = None
         try:
-            await self.page.work_out(first, host.calculator, host.refresh)
+            failure = await self.page.work_out(first, self.calculator, host.refresh, end)
         except asyncio.CancelledError:
             pass  # the rows not reached have no result
         finally:
             self.working = False
-            await host.calculator.set_ans(host.last_answer())
             host.refresh()
-        await host.stat.reload()  # a row may have stored a list
+        if failure is None or not boxed:
+            return
+        row, error = failure
+        host.shell.notice(gsolve.ERROR_TITLE, error)
+        at = next((n for n, each in enumerate(self.page.rows) if each is row), None)
+        if at is not None and self.strip is None:
+            self._go(at)
+
+    async def _work_out_boxed(self, first: int = 0, end: int | None = None) -> None:
+        await self.work_out(first, end, boxed=True)
 
     async def reload(self) -> None:
-        """On the way in: a document's calculations are worked out once."""
-        if self.page.unworked() and not self.host.calculator.busy:
+        """On the way in: a document's calculations are worked out once, with what its strips
+        stored and the lines of the Graph strip it had open last."""
+        if self.calculator.busy:
+            return
+        if not self.page.defined:
+            self.page.defined = True
+            await self._define_kept(self.page)
+        if self.page.unworked():
             await self.work_out()
+
+    async def _define_kept(self, page: model.Page) -> None:
+        for name, text in page.stored.items():
+            await self.calculator.evaluate(f"{text}⇒{name}", keep_ans=True)
+        if page.graph is None:
+            return
+        try:
+            kept = document.saved_graphs(page.graph.data, self.calculator.settings)
+        except DocumentFileError:  # a strip that cannot be read
+            return
+        if kept.sliders:  # Dynamic Graph's letters
+            self.calculator.session.store_numbers(dict(kept.sliders))
+        for line in kept.graphs:
+            if line.kind == SHADE:  # it defines nothing
+                continue
+            function = GraphFunction(line.name, kind=line.kind)
+            for label, text in (
+                (function.label, line.expression),
+                (function.label2, line.expression2),
+            ):
+                if text:
+                    await self.calculator.define_graph(label, text, function.variable)
 
     # ---- the menus ------------------------------------------------------------------------------
 
@@ -438,8 +492,14 @@ class EActivityView(BoxView):
                 "New eActivity", "Clear every row of this page?", "Clear", self._new
             )
         elif action == "reload":
-            if not self.host.calculator.busy:
-                self.host.page.run_task(self.work_out)
+            if not self.calculator.busy:
+                self.host.page.run_task(self._work_out_boxed)
+        elif action == "clear_variables":
+            self.host.edit_action(action)
+        elif action == "select_all":
+            box = self.boxes[self.focus]
+            box.selection = ft.TextSelection(base_offset=0, extent_offset=len(box.value or ""))
+            self._focus()
         elif action == "delete":
             self._go(self.page.delete(self.at))
         else:
@@ -447,7 +507,8 @@ class EActivityView(BoxView):
             self.host.refresh()
 
     async def _new(self) -> None:
-        self.page = model.Page()
+        # the page's variables stay, as they do in the calculator
+        self.page = model.Page(stored=self.page.stored, defined=True)
         self._go(0)
 
     def convert(self) -> None:

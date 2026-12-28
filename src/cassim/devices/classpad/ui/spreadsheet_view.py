@@ -178,6 +178,7 @@ class SpreadsheetView:
 
     def __init__(self, host: ClassPadApp) -> None:
         self.host = host
+        self.calculator = host.calculator  # Main's, or in a strip the page's
         self.sheet = model.Spreadsheet()
         self.cursor = model.SheetCursor()
         self.clipboard: tuple[model.Key, dict[model.Key, model.Cell]] | None = None
@@ -402,7 +403,7 @@ class SpreadsheetView:
     def exe(self) -> None:
         """EXE or ✓: the box into the selected cell, the sheet worked out, the cursor down
         (Options' Cursor Movement, Down: ClassPad check 5 AL6)."""
-        if self.host.calculator.busy:
+        if self.calculator.busy:
             return
         key = self.cursor.key
         self.host.page.run_task(self.store, key, model.closed((self.line.value or "").strip()))
@@ -411,7 +412,7 @@ class SpreadsheetView:
         """`entry` into the cell at `key`, unless it has a syntax error: then an Invalid Syntax
         dialog, and the box keeps it (ClassPad check 5 AL7)."""
         if entry.startswith("=") or (entry and self.sheet.cell(key).calc):
-            probe = await self.host.calculator.evaluate(model.syntax_probe(entry), keep_ans=True)
+            probe = await self.calculator.evaluate(model.syntax_probe(entry), keep_ans=True)
             if probe.error == SYNTAX:
                 self.host.shell.notice(gsolve.ERROR_TITLE, probe.error)
                 return
@@ -599,7 +600,7 @@ class SpreadsheetView:
     # ---- working the sheet out -----------------------------------------------------------------
 
     def recalculate(self) -> None:
-        if not self.host.calculator.busy:
+        if not self.calculator.busy:
             self.host.page.run_task(self.recalculate_now)
 
     async def reload(self) -> None:
@@ -618,7 +619,7 @@ class SpreadsheetView:
             if text is None or not text.strip():
                 cell.give(failed if text is None else "", None)
                 continue
-            result = await self.host.calculator.evaluate(text, keep_ans=True)
+            result = await self.calculator.evaluate(text, keep_ans=True)
             if result.error:
                 cell.give(model.ERROR, None)
             elif len(result.text) > 1 and result.text[0] == result.text[-1] == '"':
@@ -796,17 +797,20 @@ class SpreadsheetView:
 
     def open_output(self) -> object:
         """The results' Output >>: the labels down one column and the values down another, each
-        if ticked (check 6 AX6)."""
+        if ticked (check 6 AX6): at first the two first empty columns after the data (check 7,
+        BB11)."""
         report = self.report
         if report is None:
             return None
         start, end = self.cursor.selection()
-        beside = min(end[0] + 1, model.COLUMNS - 2)
+        used = {column for column, _ in self.sheet.cells}
+        free = [n for n in range(end[0] + 1, model.COLUMNS) if n not in used]
+        first, second = (*free, model.COLUMNS - 2, model.COLUMNS - 1)[:2]
         fields = (
             Field("labels", "Labels", "1", toggle=True),
-            Field("labels_at", "Labels from", model.cell_name((beside, start[1]))),
+            Field("labels_at", "Labels from", model.cell_name((first, start[1]))),
             Field("results", "Results", "1", toggle=True),
-            Field("results_at", "Results from", model.cell_name((beside + 1, start[1]))),
+            Field("results_at", "Results from", model.cell_name((second, start[1]))),
         )
 
         def check(values: dict[str, str]) -> str | Callable[[], object]:
@@ -1099,9 +1103,9 @@ class SpreadsheetView:
         return self._dialog("Import", fields, check, self.open_import)
 
     async def _import(self, name: str, start: model.Key) -> None:
-        result = await self.host.calculator.evaluate(name, keep_ans=True)
+        result = await self.calculator.evaluate(name, keep_ans=True)
         rows = None if result.error else sheet_edit.imported(result.full or result.text)
-        missing = name.isidentifier() and not self.host.calculator.session.is_defined(name)
+        missing = name.isidentifier() and not self.calculator.session.is_defined(name)
         if rows is None or missing:
             self.host.shell.notice(gsolve.ERROR_TITLE, result.error or "Undefined Variable")
             return
@@ -1156,7 +1160,9 @@ class SpreadsheetView:
                 text = sheet_edit.exported(self.sheet, *found, values["type"])
             except ValueError as error:
                 return str(error)
-            return lambda: self.host.page.run_task(self.host.store_variable, name, text)
+            return lambda: self.host.page.run_task(
+                self.host.store_variable, name, text, self.calculator
+            )
 
         return self._dialog("Export", fields, check, self.open_export)
 
@@ -1224,7 +1230,7 @@ class SpreadsheetView:
         return self._dialog(FILL_SEQUENCE, fields, check, self.open_fill_sequence)
 
     async def _fill_sequence(self, line: str, start: model.Key) -> None:
-        result = await self.host.calculator.evaluate(line, keep_ans=True)
+        result = await self.calculator.evaluate(line, keep_ans=True)
         items = _items(result.full or result.text) if not result.error else None
         if items is None:
             self.host.shell.notice(gsolve.ERROR_TITLE, result.error or "Invalid data")

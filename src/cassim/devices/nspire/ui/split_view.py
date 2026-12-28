@@ -79,7 +79,7 @@ class SplitView:
         pane in use for its application to take; None when it did something here instead."""
         view, layout = self.view, self.view.state.layout
         place = self._at(x, y)
-        if layout.mode is not None:
+        if layout.mode is not None and layout.mode.kind != page_layout.SELECT:
             if layout.mode.kind == page_layout.SWAP and place is not None:
                 view.on_action(page_layout.ACTION, f"swap_with:{place}")
             else:
@@ -151,13 +151,14 @@ class SplitView:
 
     def _border(self, box: layouts.Box) -> ft.Control:
         left, top, width, height = box
-        view = self.view
+        view, mode = self.view, self.view.state.layout.mode
+        thick = mode is not None and mode.kind == page_layout.SELECT
         return ft.Container(
             left=left,
             top=top,
             width=width,
             height=height,
-            border=ft.Border.all(view.state.px(1.5), view.theme.screen_accent),
+            border=ft.Border.all(view.state.px(4 if thick else 1.5), view.theme.screen_accent),
             ignore_interactions=True,
         )
 
@@ -186,6 +187,8 @@ class SplitView:
         )
         if mode.kind == page_layout.SPLIT:
             return [self._grip(width, height), hint]
+        if mode.kind == page_layout.SELECT:
+            return [hint]
         left, top, pane_width, pane_height = self.boxes[mode.target]
         size = px(28)
         mark = ft.Container(

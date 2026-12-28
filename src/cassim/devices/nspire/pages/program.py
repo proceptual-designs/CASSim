@@ -1,9 +1,9 @@
 """The Program Editor page: a function or program written over several lines, then checked and
 stored in the Problem (FR-PROG-002, SDD-09 section 6).
 
-It is a Notes page with one block of text and no Math Boxes, so it has the same text box, keys
-and cursor (`pages/notes`). **Check syntax & store** (ctrl+B) reads the text here, which puts the
-cursor where a mistake is, and then sends it to the engine as a Calculator entry would be.
+It is a page of plain text (`pages/written`), typed in a text box. **Check syntax & store**
+(ctrl+B) reads the text here, which puts the cursor where a mistake is, and then sends it to the
+engine as a Calculator entry would be.
 """
 
 from __future__ import annotations
@@ -16,13 +16,14 @@ from cassim.core import ast
 from cassim.core.builtin_names import is_function_name
 from cassim.core.dialect import default_dialect
 from cassim.core.errors import TISyntaxError
+from cassim.core.scope import Function, definition
 from cassim.core.settings import variable_key
 from cassim.device.editor import MARK
 from cassim.device.engine import RemoteSession, graph_calc_op
 from cassim.device.keys import Binding
 from cassim.device.wizard import Field, Wizard
 from cassim.devices.nspire.menus import MENU, MenuItem, sub, todo
-from cassim.devices.nspire.pages.notes import MAX_LENGTH, Block, Notes
+from cassim.devices.nspire.pages.written import MAX_LENGTH, TextPage
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterable, Sequence
@@ -35,7 +36,7 @@ _NAME = re.compile(r"[^\W\d_]\w{0,15}")
 
 
 @dataclass
-class ProgramPage(Notes):
+class ProgramPage(TextPage):
     name: str = ""
     message: str = ""  # what the last check said, shown above the text
     stored: str = ""  # the text as it was last stored
@@ -45,18 +46,13 @@ class ProgramPage(Notes):
     keeps: bool = False  # opened from a file, where its definition was the one in use
 
     @property
-    def text(self) -> str:
-        return self.blocks[0].text
-
-    @property
     def title(self) -> str:
         """The name, with a `*` while there is something that has not been stored."""
         star = "*" if self.text != self.stored else ""
         return f"{star}{self.name}" if self.name else "Program Editor"
 
     def show(self, text: str, cursor: int | None = None) -> None:
-        self.blocks[0].text = text[:MAX_LENGTH]
-        self.current = 0
+        self.text = text[:MAX_LENGTH]
         self.start = self.end = len(text) if cursor is None else cursor
         self.pushed = True
 
@@ -95,11 +91,11 @@ class ProgramPage(Notes):
         if store:
             self.message = "Storing…"
             self._sent = self.text
-            self._work_out(self.blocks[0])
+            self._work_out(self.id, self.text)
 
     _sent = ""
 
-    def _placed(self, block: Block, result: str) -> None:
+    def _placed(self, key: int, result: str, *, failed: bool) -> None:
         """The engine's answer to a store: `Done`, or why not."""
         if result == "Done":
             self.stored, result = self._sent, f"Stored {self.name}"
@@ -127,7 +123,7 @@ class ProgramPage(Notes):
         body = statement.body if isinstance(statement, ast.Define) else statement.value
         name = variable_key(session.settings, target.func)
         given = [variable_key(session.settings, a.text) for a in target.args if _is_name(a)]
-        return name, f"{name}({','.join(given)}):={body}"
+        return name, definition(name, Function(tuple(given), body))
 
     @property
     def is_current(self) -> bool:
@@ -171,21 +167,15 @@ class ProgramPage(Notes):
         line = self.text.count("\n", 0, self.start) + 1
         self.message, self.pushed = f"Line {line}", True
 
-    def insert_math_box(self) -> None:
-        """There are none here."""
-
-    def evaluate(self, *, approximate: bool = False, replace: bool = False) -> bool:
-        return False  # Enter is a new line
-
-    def typed(self, argument: str) -> None:
-        super().typed(argument)
+    def typed(self, text: str) -> None:
+        super().typed(text)
         self.message = ""
 
     def perform(self, binding: Binding) -> bool:
         if binding.action == "insert_linear":
             text = binding.arg
             before, _, after = text.partition(MARK)
-            self._replace(before + after)
+            self.replace(before + after)
             self.start = self.end = self.start - len(after)
             return True
         return super().perform(binding)
@@ -208,12 +198,21 @@ def _defined(statements: Sequence[ast.Stmt]) -> str | None:
 # ---- a stored function as text -------------------------------------------------------------------
 
 
+def as_define(source: str) -> str:
+    """The definition as Recall Definition pastes it: `Define f(x)=…`."""
+    return source if source.startswith("Define ") else "Define " + source.replace(":=", "=", 1)
+
+
 def listing(source: str) -> str:
-    """A variable's `f(x):=Func:…:EndFunc` as the editor shows it. One that was typed over
+    """A variable's `Define f(x)=Func:…:EndFunc` as the editor shows it. One that was typed over
     several lines keeps them; one typed on one line is set out, a statement to a line."""
-    head, _, body = source.partition(":=")
     (statement,) = default_dialect().parse(source).statements
-    program = statement.value if isinstance(statement, ast.Assign) else None
+    if isinstance(statement, ast.Define):
+        head, _, body = source.removeprefix("Define ").partition("=")
+        program = statement.body
+    else:
+        head, _, body = source.partition(":=")
+        program = statement.value if isinstance(statement, ast.Assign) else None
     if not isinstance(program, ast.Program):
         return f"Define {head}={body}"
     if "\n" in body:
@@ -410,7 +409,7 @@ def load_program(
     yield from ()
     text = data.get("text")
     text = text[:MAX_LENGTH] if isinstance(text, str) else ""
-    page = ProgramPage(problem.session, [Block(text)], name=str(data.get("name", "")))
+    page = ProgramPage(problem.session, text=text, name=str(data.get("name", "")))
     stored = data.get("stored")
     if isinstance(stored, str):
         page.stored = stored[:MAX_LENGTH]

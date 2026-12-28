@@ -19,9 +19,11 @@ Type an entry and press **EXE** (or Enter). Each entry and its result stay in th
 - **0.5⇄½.** The toolbar's first button shows the selected result as a fraction or as a decimal (select it with ▲ or a tap). It does not change Standard or Decimal; with nothing selected it does nothing.
 - **Sequences.** The Advance keyboard's `aₙ`, `₊₁` and the Catalog's `a₁` type a sequence's terms with subscripts: `rSolve(aₙ₊₁=2aₙ,a₁=1)` gives `{aₙ=2ⁿ⁻¹}`.
 - **`ans`** is the last result. An entry that starts with an operator, such as `*2`, works on it: the calculator writes `ans` in front, as the device does; on the keypad +, −, ×, ÷ and ^ write it at once on an empty line. An empty bracket, as in `sin()`, also means `ans`. An entry with an error shows a message and stays in the entry line to be put right.
-- **The keyboards.** Math1, Math2, Math3, Trig, Var, abc, Advance and Number type at the caret, as on the device. **Catalog** lists the commands by name: a letter button jumps along the list, Form chooses functions or commands (All, as on the device, leaves out the names that start with a symbol, such as `√(` and `π`: Func and Cmd list them), and INPUT (or a second tap) types the selected name. On a computer you can type the same entries: `^` and `/` type themselves, `sqrt(`, `pi` for π and `@e` for e.
+- **The keyboards.** Math1, Math2, Math3, Trig, Var, abc, Advance and Number type at the caret, as on the device. **Catalog** lists the commands by name: a letter button jumps along the list, Form chooses functions or commands (All, as on the device, leaves out the names that start with a symbol, such as `√(` and `π`: Func and Cmd list them), and INPUT (or a second tap) types the selected name. A letter from the Var keyboard is a variable, so `a(b+c)` typed there is `a·(b+c)`; from abc or a computer's keyboard it is a function called a. `x(x+1)`, and y and z, multiply however you type them, unless you have defined a function of that name. (On a ClassPad an x typed on a computer or the abc keyboard is a function's name.) On a computer you can type the same entries: `^` and `/` type themselves, `sqrt(`, `pi` for π and `@e` for e.
 - **Action and Interactive.** Action puts a command at the caret. Interactive works on the selected part of the entry (or at the caret), asks for anything else the command needs, and calculates.
 - **Basic Format.** The status bar shows the settings, for example `Alg Standard Real Rad`. Tap a word to change it, or use **⚙ ▸ Basic Format**. Standard gives exact answers (a typed decimal is read as a fraction) and Decimal gives decimals; Real or Complex chooses the number system; Rad, Deg or Gra is the angle unit.
+- **Assist.** Tap **Alg** in the status bar for the Assistant mode, which shows algebra a step at a time. An entry stays as you typed it: `2x+3=7`, then `ans-3`, gives `2·x+3-3=7-3`, and `simplify(ans)` gives `2·x=4`. A command such as `diff`, `factor` or `solve` is still worked out. **Action ▸ Assistant** has `arrange`, which puts terms in order without collecting them, and `replace`, which puts stored values in place of their letters. Tap **Assist** to go back.
+- **Arithmetic on an equation** is done to both sides: `(2x+3=7)-3` gives `2·x=4`. An inequality multiplied or divided by a negative number is turned round.
 
 Some commands are spelt as the ClassPad spells them, not as the TI-Nspire does: `diff(` for a derivative, `∫(` for an integral, `approx(` for a decimal, and in the distributions the standard deviation comes before the mean (`normCDf(-1,1,1,0)`).
 
@@ -34,7 +36,7 @@ Choose Graph & Table from the icon panel's **Menu**.
 - **Graph Memory.** File ▸ Save Graph Memory keeps all the Graph Editor's lines, on every sheet, under a name in your document; Open Graph Memory puts them back in place of the lines there now (it asks first if any would be lost). Tap the draw button to draw them.
 - **Line types.** The ▼ beside the toolbar's `y=` button opens the device's palette of the 13 line types. Choose one for the selected line: `r=` (polar, in θ), `xt=` (parametric, in t: after EXE a `yt` row appears below for y), `x=` (x in terms of y) and the inequalities `y>`, `y<`, `y≥`, `y≤`, `x>`, `x<`, `x≥` and `x≤` (the region is shaded; a strict one has a dotted edge). The line's name changes (`r6`, `xt7`, `x8`) and the next empty line takes the same type. `y◆` shades between two functions: type `{x^2-4,x}|-1<x<2`, the lower function, the upper, then the x values. ◆ ▸ Draw Shade asks for the four parts and writes the line for you.
 - **Sliders.** Put letters in a graph, such as `a·x^2+b`, then choose ◆ ▸ Dynamic Graph. Each letter gets a bar from -10 to 10, starting at 1. Drag the knob, tap the track or press ◀ and ▶, and the graph follows. ✕ takes the bars away; the letters keep their values.
-- **Modify** (Analysis ▸ Modify) changes one number of a `y=` graph's formula. The formula shows under the graph with the last number marked: press ◀ or ▶ to change it by 1 and watch the graph. Tap another number to change that one, or press EXE to go to the one before; ▲ and ▼ change graph. The graph as it was stays beside the new one. Modify does not change the Graph Editor: press Copy to keep the new formula, and Esc to stop.
+- **Modify** (Analysis ▸ Modify) moves a `y=` graph, or changes one number of its formula. The formula shows under the graph: press ◀ or ▶ to take 1 from the whole of it or add 1, and watch the graph. Tap a number to change that one instead, or press EXE to go to the last number and then the one before; tap it again for the whole formula; ▲ and ▼ change graph. The graph as it was stays beside the new one. Modify does not change the Graph Editor: press Copy to keep the new formula, and Esc to stop.
 - **Following each type of line.** Trace follows a polar graph by θ, a parametric one by t and an `x=` graph by y, and the table gives each its own column (`θ`, `t` or `y`). In G-Solve, y-Cal takes a θ or a t, and x-Cal an r on a polar graph; the other G-Solve items, and Sketch, work on `y=` lines. Graphs are in the status bar's angle unit (Rad, Deg or Gra), and are drawn again when it changes.
 - **Graph Format** (⚙) sets Axes (On, Off, or Number: the value of each scale mark), Grid (On for dots, Off, or Line) and Labels (the axes' names). The graph starts as the device's does, with numbers, cyan grid lines and labels; as on the device, −1 has no number and the origin is marked with a bold O.
 - **The window.** View Window sets the axes; the Zoom menu has Box (drag a rectangle), Factor, Zoom In and Out, Auto, Original (the window last set in View Window), Square, Round, Integer, Previous, Initialize and the Quick windows. Drag, pinch or use the mouse wheel to move and zoom.
@@ -43,7 +45,7 @@ Choose Graph & Table from the icon panel's **Menu**.
 - **Sketch** draws points, lines, text, circles, tangents and normals (with their equations), vertical and horizontal lines and the inverse of a graph.
 - **The table** shows x and each drawn graph's values; Table Input sets the start, end and step, and the Table button shows the table. The first x is selected; ▼ walks down the x column and ▶ goes to the graphs' values. Type a number on an x cell to change that row's x. **T-Fact** deletes the selected row, or puts a copy of it above (Insert) or below (Add) for you to type over. **Graph ▸ G-Plot** draws the table's rows as points; draw the graphs again to get the curves back. ◆ ▸ ReTable makes the table from Table Input again.
 - **The Summary Table** (the toolbar's Summary table button) shows how a `y=` graph behaves across the View Window: a column for each end, turning point and point of inflection, with x, f'(x), f''(x) and f(x), and between them the signs of f' and f'' and an arrow for the way f goes. Move around it with the cursor keys; the line at the foot gives the value in full, or says it in words, such as *f is increasing, concave down*. Past the top or bottom row is the next ticked graph. A place where the function or its derivative does not exist shows `Undefined`. After changing the View Window choose ◆ ▸ ReTable.
-- **Link** (◆, in either table) puts the graph above the table, with a pointer at the selected x. Move the cursor and the pointer follows. Choose Link again to end it.
+- **Link** (◆, in either table) puts the graph above the table, with a pointer at the selected x (on a sign of the Summary Table, half way between the columns beside it). Move the cursor and the pointer follows. Choose Link again to end it.
 - **Built-In** (the Graph Editor's ◆) types a general formula such as `a·x^2+b·x+c` for you, ready for Dynamic Graph.
 - **Dialogs.** View Window, Table Input, Factor, Enter Value, Style Settings, Graph Format and the Interactive menu's dialogs open on the calculator's screen in the Handheld and Tablet views, above the soft keyboard, as on the ClassPad. Type into them with the calculator's keys or your keyboard; a phone or tablet does not bring up its own keyboard. Tap a box to move to it; **EXE** goes on to the next box, **Esc** is Cancel, and on a computer **Tab** moves on and **Enter** is OK. On a touch screen the small keyboard button in the dialog lets you type with the system keyboard instead. In the Computer view the dialogs open in the middle of the window. Basic Format still opens in the middle of the window in every view.
 
@@ -76,7 +78,7 @@ Open it from **Menu ▸ Sequence**. The **Sequence Editor** has two tabs.
 - **Edit ▸ Clear All** empties both tabs; **◆ ▸ Clear Sheet** empties the tab shown. The lines are kept in the document.
 - The Sequence RUN window is Main: `rSolve(aₙ₊₁=aₙ+2,a₁=1)` and `Σ(n^2+2n-1,n,2,10)` work there.
 
-- **The cobweb diagram.** The staircase button draws the first ticked line as y = f(x) with the line y = x, and a pointer on the x-axis at the first term. Each **EXE** (or the toolbar's **Step**) draws the next stroke, to the curve and then across to y = x; the pointer's coordinates are at the foot. It needs an `aₙ₊₁` formula in `aₙ` alone, such as `0.5aₙ+2`. **Zoom Auto** fits the window to the steps.
+- **The cobweb diagram.** The staircase button draws each ticked line as y = f(x) with the line y = x, and a pointer on the x-axis at the first line's first term; ▼ and ▲ (or the toolbar's **Next sequence**) move the pointer to another line. Each **EXE** (or the toolbar's **Step**) draws the next stroke, to the curve and then across to y = x; the pointer's coordinates are at the foot. It needs an `aₙ₊₁` formula in `aₙ` alone, such as `0.5aₙ+2`. **Zoom Auto** fits the window to the steps.
 - **◆ ▸ Table to List** stores the table column the cursor is in as a list, under a name you give, for Main or Statistics.
 
 Not built yet: Set Sequence and Link Trace.
@@ -95,7 +97,7 @@ Open it from **Menu ▸ Spreadsheet**. The sheet has columns A to BL and rows 1 
 - **Edit ▸ Insert** and **Delete ▸ Rows** and **Columns** put in or take out as many as you have selected, and formulas follow the cells they use; one that used a deleted cell has `??` there and shows `#REF`. **Sort/Search ▸ Sort** puts a range's rows in order of its **Key Column**: each row moves whole, and blanks go last. **Search** finds text in the cells, and **Search Again** goes to the next one.
 - **Calc ▸ Test**, **Interval**, **Distribution** and **Inv. Distribution** are Statistics' own, and their lists are the columns you have selected (`A`, `B` and so on), or every column in use if only one cell is selected. χ² Test starts with the selected range as its matrix. **Output >>** on any results writes their labels and values into the sheet, and **DispStat** shows the last results again.
 - **File ▸ Import CSV…** puts a CSV file's cells in from the selected cell, and **File ▸ Export CSV…** saves the whole sheet's values, for Excel or another spreadsheet.
-- **File ▸ Import** puts a variable from Main in the sheet: a list goes down from the cell, and a matrix fills a block. **Export** stores a range as a list (read column by column), a matrix, or an expression (its first cell).
+- **File ▸ Import** puts a variable from Main in the sheet: a list goes down from the cell, and a matrix fills a block. **Export** stores a range as a list (read column by column), a matrix, or an expression (its first cell). An empty cell becomes `Undefined`, so the values after it keep their places; a matrix cannot hold text.
 - **File ▸ Recalculate** works the sheet out again, as opening the app does. The cells are kept in the document.
 - **Graph** draws the selected cells in a graph window under the sheet: Line, Scatter, Column, Bar, Pie, Histogram and Box Whisker. Line, Column and Bar can be **Clustered** (side by side), **Stacked** or **100% Stacked** (each place's total is 100). Each column is a series (Column Series), or each row (Row Series). Scatter takes the first series as x and plots each other one against it; Pie and Histogram use the first series; Box Whisker draws a box for each. On a computer, **Close graph** closes it.
 - **Calc ▸ One-Variable, Two-Variable and Regression** work on the selected columns, as Statistics' do: one column (and a second for frequencies) for One-Variable, two (and a third for frequencies) for the others. Only the results are shown, with no graph; a range with text gives **Incorrect Argument**.
@@ -122,14 +124,14 @@ Not built yet: the odd period's effect when N is worked out.
 Open it from **Menu ▸ NumSolve** (the Numeric Solver). It works out any letter of an equation from the others, without rearranging it.
 
 1. Type the equation, such as `h=v·t-1/2·g·t^2`, and press **EXE**. Its letters are listed, each with a box. An expression with no `=` is taken as equal to 0.
-2. Type the values you know. A letter that has a value in Main starts with it.
+2. Type the values you know. A letter that has a value in Main starts with it; the other boxes start empty.
 3. Tap the button beside the letter you want (**●** marks it), then **Solve** (or **Solve ▸ Execute**).
 
 **Result** shows the answer and `Left-Right`, how far the equation is from true: the closer to 0 the better. The answer goes into its box with 15 figures.
 
 - It finds **one** solution, near the value already in the letter's box. For another, type a value near it, or change **Lower** and **Upper**: for `y=x^2-2` with y = 0, Upper 0 gives −√2.
 - **◆ ▸ Initialize Bound** puts Lower and Upper back, and **◆ ▸ Convergence** sets how close the steps must come (1ᴇ-10 to start with).
-- The values stay in NumSolve and in the document; they do not change Main's variables. Trigonometry uses the angle unit in the status bar.
+- The letters are Main's variables, as on the calculator: solving stores them in Main, and **Now in Main** under the answer names the ones that changed. If `x` then has a value where you want a letter, clear it in Main with `DelVar x`. Trigonometry uses the angle unit in the status bar.
 
 Not built yet: Clear a-z.
 
@@ -141,9 +143,11 @@ Open it from **Menu ▸ DiffEq-Graph** (Differential Equation Graph). It draws s
 2. On the **IC** tab, type a start point (xi, yi). **Add condition** gives another, and a tick chooses which curves are drawn.
 3. Tap **Draw**.
 
-- **Type** chooses the kind of equation: **1st** has a slope field; **2nd** takes x' and y' and has a phase plane; **Nth** takes y1', y2' and so on, and draws curves only. A second-order equation goes in as a system: for y'' = -y, type y1' = `y2` and y2' = `-y1`.
+- **Type** chooses the kind of equation: **1st** has a slope field; **2nd** takes x' and y' and has a phase plane; **Nth** takes y1', y2' and so on, and draws curves only; each line you fill brings another, up to ten. A second-order equation goes in as a system: for y'' = -y, type y1' = `y2` and y2' = `-y1`.
 - **Graphs** draws functions over the field, such as your own solution, to compare with the curve.
 - On the graph, drag to move the window. **Analysis ▸ Modify**, then a tap, adds a start point; **Select** drags one, and its curve follows; **Trace** reads points with the arrow keys.
+- **Zoom** has Box (drag a rectangle), Zoom In and Out, Original (the window you last set in View Window), Square, Previous and Quick Initialize (the first window).
+- On a phase plane an arrow is longer where the point moves faster. **Edit ▸ Unit Vectors** makes them all one length, and **Edit ▸ Arrows** changes between arrows and plain lines.
 - **View Window** sets the window, the field (arrows, lines or none), how many arrows there are, and which way the curves run.
 - A curve stops where the solution does, such as at an asymptote. The curves are worked out numerically, so a traced value is approximate.
 
@@ -156,9 +160,9 @@ Open it from **Menu ▸ Conics**. It draws parabolas, circles, ellipses and hype
 3. Choose what to find from **Analysis ▸ G-Solve**. What this curve does not have is greyed. If there is more than one answer, **◀** and **▶** go through them.
 
 - **G-Solve** has Focus, Vertex, Directrix, Symmetry (a parabola's axis), Latus Rectum Length, Center, Radius, Asymptotes, Eccentricity and the intercepts. **x-Cal/y-Cal** finds x for a given y, or y for a given x. They work for a tilted curve such as `x*y=1` too.
-- **Fit** writes the equation in the form you choose, if it can be: `x^2+y^2+4x-6y+9=0` in the circle's first form is `(x+2)^2+(y-3)^2=2^2`.
+- **Fit** writes the equation in the form you choose, if it can be: `x^2+y^2+4x-6y+9=0` in the circle's first form is `(x+2)^2+(y-3)^2=4`. A circle does not fit the ellipse's form.
 - Drag the graph to move it. **Zoom ▸ Original** goes back to the first window, and **Square** makes the scales equal.
-- Answers are decimals.
+- Answers are decimals. **Asymptotes** draws both lines at once and writes them exactly where it can, such as `y=-3·(x-1)/2+2,y=3·(x-1)/2+2`.
 
 Not built yet: Sketch, and the other Zoom items.
 
@@ -172,8 +176,8 @@ Open it from the **Verify** button on Main's toolbar. It checks algebra or arith
 - **✓** means the line equals the one above, and a new line opens. **✗** means it does not, and a line under it gives values where the two differ: for `(x-1)^2`, at x=2 it is 1 and the line above is 3. **?** means CASSim cannot tell, and says why.
 - **Complex**, **Real** and **Positive** say what numbers the letters stand for. √(x^2) is x for Positive but not for Real. A letter's value in Main is not used.
 - **✓ All** checks from the first line and stops at the first one that is not right.
-- Lines are expressions, not equations. A rounded answer is not equal: 1/3 is not 0.333333. Type × between a letter and a bracket, `x×(x+1)`: `x(x+1)` is read as a function called x.
-- A line that has no value for some numbers can still be right: from `ln(x^2)` to `2ln(x)` is marked ✓ with a note. A single missing point, as when (x^2-1)/(x-1) is cancelled to x+1, is not noticed.
+- Lines are expressions, not equations. A rounded answer is not equal: 1/3 is not 0.333333. Type × between a letter and a bracket, `a×(b+c)`: `a(b+c)` is read as a function called a. `x(x+1)` is a product, as in Main.
+- A line that has no value for a whole stretch of numbers is not equal: from `ln(x^2)` to `2ln(x)` is ✗ for Real, since the second has no value when x is negative, and ✓ for Positive. A single missing point, as when (x^2-1)/(x-1) is cancelled to x+1, is not noticed.
 
 Not built yet: the File menu's Open and Save (the lines are kept in the document).
 
@@ -181,13 +185,13 @@ Not built yet: the File menu's Open and Save (the lines are kept in the document
 
 Open it from **Menu ▸ eActivity**. It is a page that mixes text, calculations and other applications: a worksheet that works.
 
-- **A calculation row** is worked out by **EXE**, and so is every calculation below it. `ans` is the result of the calculation above, so changing one line carries down the page.
+- **A calculation row** is worked out by **EXE**, and so are the calculations below it, down to the next text row. `ans` is the result of the calculation above, so changing one line carries down. A mistake opens a box that says what it is, and the row has no answer.
 - **A text row** is for words. **B** makes it bold. The first toolbar button (**1+2** or **Abc**) changes the row the cursor is in from one kind to the other.
 - **Insert** adds a row, or a strip from **Strip(1)** or **Strip(2)**: Graph, Graph Editor, Spreadsheet or Notes, and Conics Editor, DiffEqGraph Editor, Financial, NumSolve, Sequence Editor or Verify. Type a title in its box, and tap its button to open it. **✕** or **Esc** goes back to the page.
 - Each strip keeps its own work, and does not change the application itself.
 - **A Graph or Graph Editor strip** opens Graph & Table with the strip's own graphs, window and table. Your own come back when you close it with **✕** (at the end of the menu bar; in Computer view, the last toolbar button) or go to another application. The two differ only in where they open: on the graph, or on the lines.
-- **↻** (**File ▸ Reload**) works out every row again. **Edit ▸ Delete** takes away the row the cursor is in, and **File ▸ New** clears the page after asking.
-- The page is part of the document: **Doc ▸ Save** keeps it, and **Doc ▸ Export** makes a file to give to a class. Variables are shared with Main.
+- **↻** (**File ▸ Reload**) works out every row again. **Edit ▸ Delete Line** takes away the row or strip the cursor is in, at once, and **File ▸ New** clears the page after asking.
+- The page is part of the document: **Doc ▸ Save** keeps it, and **Doc ▸ Export** makes a file to give to a class. The page has its own variables, as on the ClassPad: what you store in it is not in Main, and Main's are not in it. Its strips share the page's, and `y1` in a row is the line of the Graph strip you opened last. **Edit ▸ Clear All Variables** clears the page's.
 
 Not built yet: the other strips (Stat Graph, Stat Editor, Main, Conics Graph, DiffEqGraph and Probability among them), Geometry Link, strip help, and the File menu's Open and Save.
 
@@ -196,7 +200,7 @@ Not built yet: the other strips (Stat Graph, Stat Editor, Main, Conics Graph, Di
 **CASSim ▸ Tutorials** puts a lesson beside the calculator, which goes to Handheld view while it is on. On a phone or in a narrow window the calculator keeps its full size and the lesson slides in over its screen from the right, down to the soft keyboard: tap **❯** to slide it away and the tab at the right edge to bring it back. During a lesson it slides away by itself as soon as you press a key or choose from a menu or toolbar (but not **Shift**, **CAPS**, the **Keyboard** key or the soft keyboard's tabs), so you can see what happened, and it stays away until you tap the tab. The tab says when a step is done (**Step 2 done · tap for step 3**) or the whole lesson is (**Lesson done · tap to see**), and after a key the step does not want it names the key to try for a moment. **Show me** slides it away as it starts pressing keys. There are 66 lessons, by topic. Each lesson is listed with its topic, such as **Algebra: Solve an equation**, and your own lessons with theirs under My tutorials. The topic choice above the list (it starts at **All topics**) lists one topic's lessons only, and is remembered for next time.
 
 - **Getting started:** setting up for your course from the status bar, a first calculation, the last answer, fixing a mistake, storing a value, finding solve in the Action menu, and a worksheet that works itself out in eActivity.
-- **Algebra:** solving an equation, defining a function, expanding and factorising, simultaneous equations, exponential and logarithm equations, solving numerically with NumSolve, and checking your algebra line by line with Verify.
+- **Algebra:** an equation a step at a time in Assist, solving an equation, defining a function, expanding and factorising, simultaneous equations, exponential and logarithm equations, solving numerically with NumSolve, and checking your algebra line by line with Verify.
 - **Functions and graphs:** graphing a function and setting the window, a turning point and the intercepts with G-Solve, where two graphs meet, a table of values, where a graph rises and bends with the Summary Table, a graph inside an eActivity worksheet, exploring a graph with sliders, changing a number in a rule with Modify; in Conics, a circle from its equation, and a hyperbola and its asymptotes.
 - **Trigonometry:** trigonometric equations on an interval, right-angled triangles.
 - **Calculus:** differentiating and finding a gradient, stationary points, tangents and normals, an antiderivative, a definite integral, the area between two curves (in Main, and on the graph), a volume of revolution, a differential equation, and a slope field with a solution curve in DiffEq-Graph.
@@ -226,7 +230,7 @@ How they work:
 ## Not built yet
 
 - The other applications (Geometry, 3D Graph, Probability, Picture Plot and Program).
-- The Catalog's Program commands (greyed there), the Action menu's DispStat and Clear_a_z, and the Assistant mode (Alg is always on).
+- The Catalog's Program commands (greyed there), and the Action menu's DispStat and Clear_a_z.
 - Trace moving along a linked table.
 
 Greyed menu items are on the device but not in CASSim yet. The [[Roadmap]] says what is coming.

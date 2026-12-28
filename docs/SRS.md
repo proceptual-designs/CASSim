@@ -194,7 +194,7 @@ This cross-cuts every functional area.
 ### 4.7a Notes — M4
 | ID | Requirement | Pri | Ver |
 |---|---|---|---|
-| FR-NOTE-001 | A Notes page holding plain text, saved with the document. Maths boxes are a later Could. | S | T |
+| FR-NOTE-001 | A Notes page holding text and Math Boxes, saved with the document. A Math Box sits in its line of text, is drawn in 2D with its answer after it, and uses the Problem's variables. | S | T |
 
 ### 4.8 Programming and extensions — M6
 | ID | Requirement | Pri | Ver |
@@ -202,6 +202,7 @@ This cross-cuts every functional area.
 | FR-PROG-001 | TI-Basic interpreter: `Prgm`/`Func`, control flow, `Disp`/`Request`/`Text`, `Try`, `Local`. | C | T |
 | FR-PROG-002 | Program Editor page; `Define LibPub` libraries and `lib\fn` namespace. | C | T |
 | FR-PROG-003 | Trace a TI-Basic function or program: step forwards and backwards through each statement, with the variables it changed, tests, output and calls (a CASSim extra). | C | T |
+| FR-PROG-004 | A program on a Calculator page runs live: its lines show as they are made, `Wait` waits, `getKey` reads the keypad and the keyboard, `Request` carries on from where it asked, and Stop or Ctrl+C ends it with what it has done kept. | C | T |
 | FR-PY-001 | A `py("script","fn",args)` call from the CAS and a small `cassim` API (read/write Problem variables, evaluate TI expressions). **Changed 2026-11-02:** the Python page itself is FR-RUN-010 (M5); this bridge is a later extra, not part of M5, and not something the handheld does (see FR-RUN-011). | C (later, after M5) | T |
 | FR-PY-002 | If Python pages are built (FR-RUN-010): scripts run sandboxed in the browser, with no permission prompt (decision 0040); scripts in loaded documents or shared links never auto-run. | M (conditional) | T/E |
 | FR-LIB-001 | Native Python ports of `mm_`, `sm_`, `gm_` UDFs registered as `lib\fn`, each checked against the simulator with the library installed. LazyMath is also Unlicense, so redistribution is permitted. | C | T |
@@ -618,7 +619,7 @@ Seven of the sixteen are written (2026-11-26). Until the others are, their mater
 | `SDD-16-classpad.md` | ClassPad device: the dialect split of `core/`, the ClassPad dialect, Main and Graph & Table, the General apps, corpus provenance, milestone slices and the emulator check | Written as a plan (2026-11-30) |
 | `SDD-17-cas-tutorials.md` | Tutorials for the Nspire and the ClassPad: the lesson layout in Tablet view, lessons as typed steps, the gate, the student's document (requirements: section 4.13) | Draft for review (2026-12-03) |
 | `SDD-18-prime.md` | HP Prime device: what differs from the other two, layouts, scope, the decisions to make before a go | Draft, not agreed (2026-12-25) |
-| `SDD-19-programs-in-the-cas-apps.md` | Programs: a trace for TI-Basic, live runs and `getKey`, algebra in pseudocode and Python, then ClassPad Basic and HP PPL | Agreed (2026-12-26), not built |
+| `SDD-19-programs-in-the-cas-apps.md` | Programs: a trace for TI-Basic, live runs and `getKey`, algebra in pseudocode and Python, then ClassPad Basic and HP PPL | Agreed (2026-12-26); the trace and live runs are built |
 
 ---
 

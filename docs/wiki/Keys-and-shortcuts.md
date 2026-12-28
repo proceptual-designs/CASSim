@@ -38,7 +38,7 @@ This page lists Noether's keys: the computer keyboard first, then the on-screen 
 | Shift+Home, Shift+End | Select to the start, end of the entry |
 | Ctrl+Space | Insert an underscore |
 | Ctrl+= | Insert ≠ |
-| Caps Lock | Capital letters |
+| Caps Lock | Capital letters, also when it was on before CASSim opened |
 
 CASSim takes its own shortcuts before the browser can use them, for example Ctrl+O, Ctrl+S,
 Ctrl+L, Ctrl+G, Ctrl+R, Alt+Left, Alt+Right, F1 and Shift+F10. The Mac Command key is treated as
@@ -55,7 +55,7 @@ Ctrl+Alt+I may conflict with typing.
 
 | Key | What it does |
 |---|---|
-| Ctrl+K | Go to the next application on the page (on the keypad: ctrl then **tab**) |
+| Ctrl+K | Mark the application in use on a split page: Backspace then deletes it, and Ctrl+K again goes to the next (on the keypad, ctrl then **tab** goes straight to the next) |
 | Ctrl+4 | Group: put the next page beside this one, on one page |
 | Ctrl+6 | Ungroup: give each application a page of its own |
 
@@ -106,11 +106,11 @@ While a trace is shown, Right and Down step forwards, Left and Up step back, Hom
 | Key | What it does |
 |---|---|
 | Ctrl+M | Insert a Math Box |
-| Enter | In a Math Box, show its answer and open a new Math Box |
+| Enter | In a Math Box, show its answer, then go to the text after it or open a new Math Box |
 | Ctrl+Enter | In a Math Box, show its answer as a decimal |
 | Esc | In an empty Math Box, remove it |
 
-While you type text on a Notes page, the usual text-editing keys work on the text. More in [[Noether]].
+The usual text-editing keys work on a Notes page: Ctrl with an arrow goes by a word, Home and End to the ends of the line, and Shift with either selects. More in [[Noether]].
 
 ## On the on-screen keypad
 

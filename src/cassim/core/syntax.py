@@ -73,6 +73,9 @@ class Syntax:
     # The evaluator applies it, since only it knows what is stored.
     single_letter_names: bool = False
     whole_names: frozenset[str] = frozenset()
+    # Letters whose brackets multiply unless a function of the name is stored: `x(x+1)` is
+    # `x·(x+1)` (the ClassPad's x key; Simon, 2026-12-27). Any other letter is a function's.
+    product_letters: frozenset[str] = frozenset()
     # The dialect's own spellings of the shared constants, read exactly as written: the
     # ClassPad writes undef as `Undefined` and must read it back (name, constant)
     constant_names: tuple[tuple[str, str], ...] = ()

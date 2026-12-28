@@ -57,6 +57,7 @@ class VerifyView:
 
     def __init__(self, host: ClassPadApp) -> None:
         self.host = host
+        self.calculator = host.calculator  # Main's, or in a strip the page's
         self.sheet = model.Sheet()
         self.verdicts: dict[int, model.Verdict] = {}
         self.focus = 0  # the line the cursor is in
@@ -260,11 +261,11 @@ class VerifyView:
 
     def exe(self) -> None:
         """EXE: this line against the one above."""
-        if not self.host.calculator.busy:
+        if not self.calculator.busy:
             self.host.page.run_task(self.check, self.focus)
 
     def check_all(self) -> None:
-        if not self.host.calculator.busy:
+        if not self.calculator.busy:
             self.host.page.run_task(self.check_lines)
 
     async def check_lines(self) -> bool:
@@ -337,20 +338,20 @@ class VerifyView:
     def _refuse_products(self, text: str) -> None:
         """`x(x+1)` is a function of x+1, not a product: said, unless Main has that function."""
         for name in called_letters(text):
-            if not self.host.calculator.session.is_defined(name):
+            if not self.calculator.session.is_defined(name):
                 raise ValueError(model.PRODUCT.format(name=name))
 
     async def _proved(self, left: str, right: str, names: list[str]) -> bool:
         """Whether the engine simplifies the difference to 0. A letter that has a value in Main
         would stand for that value alone, so nothing is proved then."""
-        if any(self.host.calculator.session.is_defined(name) for name in names):
+        if any(self.calculator.session.is_defined(name) for name in names):
             return False
         result = await self._worked_out(f"simplify(({left})-({right}))")
         return result.error is None and result.text == "0"
 
     async def _worked_out(self, text: str) -> Result:
         """`text` worked out over the numbers chosen here, whatever the status bar says."""
-        calculator = self.host.calculator
+        calculator = self.calculator
         kept = calculator.settings
         domain = Domain.RECTANGULAR if self.sheet.domain == model.COMPLEX else Domain.REAL
         calculator.settings = dataclasses.replace(kept, domain=domain)
@@ -366,7 +367,7 @@ class VerifyView:
             order.append("y" if "y" not in names else "z")
         if len(order) > len(ARGUMENTS):
             return None
-        source, _ = await self.host.calculator.define_graph(_NAME, text, "x", ",".join(order[1:]))
+        source, _ = await self.calculator.define_graph(_NAME, text, "x", ",".join(order[1:]))
         if source is None:
             return None
         compiled = compile_many_source(source, len(order))
