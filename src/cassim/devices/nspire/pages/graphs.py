@@ -16,7 +16,6 @@ from cassim.core.compat.math_source import (
     compile_relation_source,
 )
 from cassim.core.settings import Angle, variable_key
-from cassim.core.values import Expr
 from cassim.device.clipboard import Clipboard
 from cassim.device.editor import EMPTY_SLOT, Row, row_latex
 from cassim.device.editor_ast import row_from_text
@@ -27,8 +26,9 @@ from cassim.device.engine import (
     compile_graph,
     graph_calc_op,
     graph_compile_op,
+    graph_points,
+    graph_points_op,
     has_code,
-    in_radians,
 )
 from cassim.device.entry_session import EntryRules, EntrySession
 from cassim.device.keys import Binding
@@ -48,6 +48,7 @@ from cassim.devices.nspire.pages.graph_curves import CUSTOM, DIFFEQ, SEQUENCE
 from cassim.devices.nspire.pages.written import REPLY_BASE
 from cassim.doc.document import PageType
 from cassim.graph import conics, diffeq, implicit
+from cassim.graph.sampled import Sampled, tidy
 from cassim.graph.sampling import (
     FINE,
     ROUGH,
@@ -65,7 +66,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Mapping
 
     from cassim.core.session import Session
-    from cassim.device.engine import GraphCalcReply
+    from cassim.device.engine import GraphCalcReply, GraphCompileReply, GraphPointsReply
     from cassim.doc.document import Page, Problem
     from cassim.graph.scene import Shape
 
@@ -279,6 +280,8 @@ class FunctionEntry:
     visible: bool = True
     source: str | None = field(default=None, repr=False)
     compiled: CompiledFunction | None = field(default=None, repr=False)
+    # a function with a loop, say: it has no formula, and `compiled` reads these values
+    sampled: Sampled | None = field(default=None, repr=False)
     error: str = ""
     kind: str = FUNCTION
     part: int = 0  # the line being typed in
@@ -398,6 +401,7 @@ class Graphs:
     ) -> None:
         self.session = session
         self._angle = session.settings.angle  # the unit its graphs were compiled in
+        self._samples = 0  # functions drawn from their values so far (`Sampled.number`)
         self._code_ran = code_runs(session)  # and whether functions in code could run then
         self.number = next(_NUMBERS)  # in the names its replies come back by (`_reply_name`)
         self.loaded_with: dict[str, str] | None = None  # variables when a file's page was loaded
@@ -693,7 +697,7 @@ class Graphs:
             entry.expression = expression
             entry.latex = label_latex(editor.root, self.session.is_defined)
             entry.error = ""
-            entry.compiled = None
+            entry.compiled = entry.sampled = None
             entry.source = None
             self.slider_offer = (index, tuple(offered))
             self._add_next_function()  # the line stays taken whatever the answer (D16)
@@ -701,7 +705,7 @@ class Graphs:
         entry.expression = expression
         entry.latex = label_latex(editor.root, self.session.is_defined)
         entry.error = ""
-        entry.compiled = None
+        entry.compiled = entry.sampled = None
         entry.source = None
         if isinstance(self.session, RemoteSession):
             self.session.outbox.append(graph_compile_op(entry.name, graph_definition(expression)))
@@ -921,43 +925,89 @@ class Graphs:
         if entry.error == PLOTTING and entry.drawn:
             entry.error = ""
 
-    def _compile_local(self, session: Session, entry: FunctionEntry) -> None:
-        from cassim.core.compat.sympy_adapter import (  # noqa: PLC0415 (lazy SymPy import)
-            GraphNameError,
-            compile_math,
-        )
+    def _start_points(self, entry: FunctionEntry) -> None:
+        """A function with no formula (one with a loop) is drawn from its values."""
+        self._samples += 1
+        entry.sampled = Sampled(self._samples)
+        entry.source = None
+        entry.error = PLOTTING
+        self._follow_points(entry)
 
-        definition = session.eval(f"{entry.name}(x):={graph_definition(entry.expression)}")
-        if definition.error is not None:
-            entry.error = definition.error
+    def _follow_points(self, entry: FunctionEntry) -> None:
+        """Ask for the values over the window on show, once at a time as it moves."""
+        points = entry.sampled
+        if points is None or points.asked is not None or points.window == self.window:
             return
-        parameter = "cassim_graph_parameter"
-        while session.is_defined(parameter):
-            parameter += "_"
-        expanded = session.each_way(f"{entry.name}({parameter})")
-        variable = session.preview(parameter)
-        if expanded.error is not None or not isinstance(expanded.value, Expr):
-            entry.error = expanded.error or "Graph function must be real-valued."
+        points.asked = self.window
+        self._ask_points(entry, points, window=self.window)
+
+    def _ask_points(
+        self,
+        entry: FunctionEntry,
+        points: Sampled,
+        *,
+        window: Window | None = None,
+        at: tuple[float, ...] = (),
+    ) -> None:
+        op = graph_points_op(entry.name, points.number, window=window, at=at)
+        if isinstance(self.session, RemoteSession):
+            self.session.outbox.append(op)
+        else:
+            self._take_points(entry, graph_points(self.session, op))
+
+    def _take_points(self, entry: FunctionEntry, reply: GraphPointsReply) -> None:
+        points = entry.sampled
+        if points is None or points.number != reply["number"]:
+            return  # of the function that had this name before
+        values = {x: y for x, y in reply["values"]}
+        points.wanted.difference_update(values)
+        if reply["window"] is None:
+            points.exact.update(values)
             return
-        if variable.error is not None or not isinstance(variable.value, Expr):
-            entry.error = "Could not create graph parameter."
+        points.cover(Window(*reply["window"]), values)
+        entry.error = reply["error"] or ""
+        # a new one each time, so that what was worked out from the last is worked out again
+        source = f"values {points.number} {points.window}"
+        entry.compiled = None if entry.error else CompiledFunction(source, points)
+
+    def exact(self, entry: FunctionEntry, x: float) -> float:
+        """A function's value at x, for a person to read. One drawn from its values may not have
+        this one yet: the engine is asked, and until it answers there is none (ValueError)."""
+        assert entry.compiled is not None
+        points, x_there = entry.sampled, tidy(x)
+        if points is not None and x_there not in points.exact:
+            if x_there not in points.wanted:
+                points.wanted.add(x_there)
+                self._ask_points(entry, points, at=(x_there,))
+            if x_there not in points.exact:
+                msg = "not worked out yet"
+                raise ValueError(msg)
+        return entry.compiled(x)
+
+    def _compile_local(self, session: Session, entry: FunctionEntry) -> None:
+        entry.sampled = None
+        reply = compile_graph(session, entry.name, graph_definition(entry.expression))
+        self._take_compiled(entry, reply)
+
+    def _take_compiled(self, entry: FunctionEntry, reply: GraphCompileReply) -> None:
+        if reply.get("points"):
+            self._start_points(entry)
             return
-        try:
-            raw = in_radians(session, expanded.value.raw)
-            source, _ = compile_math(raw, variable.value.raw)
-            entry.source = source
-            entry.compiled = CompiledFunction(source, compile_math_source(source))
-        except GraphNameError:
-            entry.error = ""  # a name with no value: not drawn, and no error (run 12 AE3)
-            entry.source = entry.compiled = None
-        except ValueError as error:
-            entry.error = str(error)
+        entry.sampled = None
+        entry.source, error = reply["source"], reply["error"]
+        entry.error = "" if error in (None, UNDEFINED_NAME) else error  # run 12 AE3
+        entry.compiled = (
+            None
+            if entry.source is None
+            else CompiledFunction(entry.source, compile_math_source(entry.source))
+        )
 
     def update(self) -> None:
         self.follow_angle()
         graph_curves.say_missing(self)  # a page with a sequence used here may have gone
         graph_sliders.follow(self)
         if not isinstance(self.session, RemoteSession):
+            self.take_functions()
             return
         # a Notes page's Math Box answers are left for it (`REPLY_BASE`), and a text
         # object's for the Graphs page that asked, as two can be on a split page
@@ -984,23 +1034,15 @@ class Graphs:
         """The engine's compiled functions, alone: a sheet's function table shows those of
         Graphs pages that are not on the screen."""
         self.follow_angle()
-        if not isinstance(self.session, RemoteSession):
-            return
         for entry in self.functions:
             if entry.kind != FUNCTION:
                 continue
-            replies = self.session.graph_inbox.pop(entry.name, [])
-            if not replies:
-                continue
-            reply = replies[-1]
-            entry.source = reply["source"]
-            error = reply["error"]
-            entry.error = "" if error in (None, UNDEFINED_NAME) else error  # run 12 AE3
-            entry.compiled = (
-                None
-                if entry.source is None
-                else CompiledFunction(entry.source, compile_math_source(entry.source))
-            )
+            if isinstance(self.session, RemoteSession):
+                if replies := self.session.graph_inbox.pop(entry.name, []):
+                    self._take_compiled(entry, replies[-1])
+                for points in self.session.points_inbox.pop(entry.name, []):
+                    self._take_points(entry, points)
+            self._follow_points(entry)
 
     def set_window(self, window: Window) -> None:
         self.window = window

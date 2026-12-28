@@ -198,7 +198,7 @@ def value(graphs: Graphs, name: str, x: float) -> float | None:
     if rule is None:
         return None
     try:
-        result = float(rule(x))
+        result = graphs.exact(entry, x) if entry.sampled is not None else float(rule(x))
     except ArithmeticError, TypeError, ValueError:
         return None
     return result if math.isfinite(result) else None

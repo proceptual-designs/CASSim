@@ -507,9 +507,10 @@ LIVE_LINES = 60  # of a running program: more would make each redraw slow
 STATUS_FIELDS = ("angle", "calc", "domain")  # the order of the words in the status line
 
 
-STUB_NOTICE = "This page type is not built yet. CASSim has the Calculator page so far."
+STUB_NOTICE = "CASSim has no page of this type. Python is written on a Program Editor page."
 STUB_HELP = (
-    "Doc ▸ Insert adds a Calculator page; Doc ▸ Page layout ▸ Delete page removes this one; "
+    "Doc ▸ Insert ▸ Program Editor adds one, with Pseudocode and Python on in Document "
+    "settings…; Doc ▸ Page layout ▸ Delete page removes this one; "
     "undo takes it away again."
 )
 

@@ -20,8 +20,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import math
 import re
+import time
 from dataclasses import asdict, fields
+from decimal import Decimal
 from typing import TYPE_CHECKING, Literal, NotRequired, Protocol, TypedDict, cast
 
 from cassim.core.builtin_names import is_builtin
@@ -33,6 +36,7 @@ from cassim.core.settings import CodeCalls, Settings, updated, variable_key
 from cassim.core.tracing import Trace, TraceStep
 from cassim.core.values import Expr
 from cassim.device.live import LiveRun, News, Said
+from cassim.graph.sampling import Window
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Sequence
@@ -96,6 +100,17 @@ class GraphCompileOp(TypedDict):
     second: NotRequired[str]
 
 
+class GraphPointsOp(TypedDict):
+    """Values of the graph function `name`, which has no formula: across `window` (x from, x to,
+    y from, y to), or at each of `at`. The reply has the same `number`."""
+
+    op: Literal["graph_points"]
+    name: str
+    number: int
+    window: NotRequired[list[float]]
+    at: NotRequired[list[float]]
+
+
 class GraphCalcOp(TypedDict):
     """Graphs ▸ Actions ▸ Calculate on text object `index`: `line` worked out in the Problem."""
 
@@ -139,7 +154,15 @@ class SheetOp(TypedDict):
 
 
 type Op = (
-    NewProblemOp | SettingsOp | StoreOp | AnsOp | EvalOp | GraphCompileOp | GraphCalcOp | SheetOp
+    NewProblemOp
+    | SettingsOp
+    | StoreOp
+    | AnsOp
+    | EvalOp
+    | GraphCompileOp
+    | GraphPointsOp
+    | GraphCalcOp
+    | SheetOp
 )
 
 # What each sheet action takes. "span" is [left, top, right, bottom] (columns from 0, rows from
@@ -331,6 +354,15 @@ class GraphCompileReply(TypedDict):
     name: str
     source: str | None
     error: str | None
+    points: NotRequired[bool]  # no formula, but it may have values (`GraphPointsOp`)
+
+
+class GraphPointsReply(TypedDict):
+    name: str
+    number: int
+    window: list[float] | None
+    values: list[tuple[float, float | None]]
+    error: str | None  # why there is no value anywhere
 
 
 class GraphCalcReply(TypedDict):
@@ -348,6 +380,7 @@ class Reply(TypedDict):
     sheets: NotRequired[list[SheetReply]]  # the sheets that changed or were asked about
     graph_compiles: NotRequired[list[GraphCompileReply]]
     graph_calcs: NotRequired[list[GraphCalcReply]]
+    graph_points: NotRequired[list[GraphPointsReply]]
 
 
 class EngineError(RuntimeError):
@@ -473,6 +506,7 @@ def check_op(raw: object) -> Op:
     checks = {
         "graph_compile": _check_graph_compile_op,
         "graph_calc": _check_graph_calc_op,
+        "graph_points": _check_graph_points_op,
         "sheet": _check_sheet_op,
     }
     if name in checks:
@@ -510,6 +544,31 @@ def _check_graph_calc_op(raw: dict[str, object]) -> GraphCalcOp:
         op["settings"] = _check_settings_op(raw["settings"])["values"]
     if raw.get("wakes") is True:
         op["wakes"] = True
+    return op
+
+
+def _numbers(value: object, what: str) -> list[float]:
+    if not isinstance(value, list) or not all(
+        isinstance(v, int | float) and not isinstance(v, bool) and math.isfinite(v) for v in value
+    ):
+        msg = f"{what} must be numbers"
+        raise EngineError(msg)
+    return [float(v) for v in value]
+
+
+def _check_graph_points_op(raw: dict[str, object]) -> GraphPointsOp:
+    name, number = _text(raw.get("name"), "the graph function name"), raw.get("number")
+    if not re.fullmatch(r"[fy][1-9]\d?", name) or not isinstance(number, int):
+        msg = f"invalid graph points {name!r} {number!r}"
+        raise EngineError(msg)
+    op: GraphPointsOp = {"op": "graph_points", "name": name, "number": number}
+    if "window" in raw:
+        op["window"] = _numbers(raw["window"], "a graph window")
+        if len(op["window"]) != 4:  # noqa: PLR2004 (its four sides)
+            msg = "a graph window has four sides"
+            raise EngineError(msg)
+    if "at" in raw:
+        op["at"] = _numbers(raw["at"], "a graph's x values")
     return op
 
 
@@ -604,7 +663,7 @@ def check_reply(raw: object) -> Reply:
         graph_compiles = raw["graph_compiles"]
         if not isinstance(graph_compiles, list) or not all(
             isinstance(item, dict)
-            and set(item) == {"name", "source", "error"}
+            and set(item) - {"points"} == {"name", "source", "error"}
             and isinstance(item["name"], str)
             and (item["source"] is None or isinstance(item["source"], str))
             and (item["error"] is None or isinstance(item["error"], str))
@@ -613,6 +672,17 @@ def check_reply(raw: object) -> Reply:
             msg = f"not graph compile replies: {str(graph_compiles)[:80]}"
             raise EngineError(msg)
         checked["graph_compiles"] = graph_compiles
+    if "graph_points" in raw:
+        points = raw["graph_points"]
+        if not isinstance(points, list) or not all(
+            isinstance(item, dict)
+            and set(item) == set(GraphPointsReply.__annotations__)
+            and isinstance(item["values"], list)
+            for item in points
+        ):
+            msg = f"not graph points replies: {str(points)[:80]}"
+            raise EngineError(msg)
+        checked["graph_points"] = points
     if "graph_calcs" in raw:
         graph_calcs = raw["graph_calcs"]
         if not isinstance(graph_calcs, list) or not all(
@@ -682,6 +752,58 @@ def graph_compile_op(
     if second:
         op["second"] = second
     return op
+
+
+def graph_points_op(
+    name: str, number: int, *, window: Window | None = None, at: Sequence[float] = ()
+) -> GraphPointsOp:
+    op: GraphPointsOp = {"op": "graph_points", "name": name, "number": number}
+    if window is not None:
+        op["window"] = [window.x_min, window.x_max, window.y_min, window.y_max]
+    if at:
+        op["at"] = list(at)
+    return op
+
+
+SAMPLING_SECONDS = 2.0  # for a window: a slow function is then drawn from the values it has
+
+
+def graph_points(session: Session, op: GraphPointsOp) -> GraphPointsReply:
+    """The values asked for, each worked out as an entry would be, in decimals."""
+    from cassim.core.compat.sympy_adapter import real_float  # noqa: PLC0415 (lazy SymPy import)
+    from cassim.graph.sampled import sample  # noqa: PLC0415
+
+    name, window = op["name"], op.get("window")
+    first_error: list[str] = []
+
+    def value(x: float) -> float | None:
+        # written out in full, as each calculator has its own sign for a power of ten
+        done = session.preview(f"{name}({Decimal(repr(x)):f})", approximate=True)
+        if done.error is not None and not first_error:
+            first_error.append(done.error)
+        return real_float(done.value.raw) if isinstance(done.value, Expr) else None
+
+    found = {x: value(x) for x in op.get("at", [])}
+    if window is not None:
+        end = time.monotonic() + SAMPLING_SECONDS
+        found |= sample(value, Window(*window), lambda: time.monotonic() > end)
+    none = all(y is None for y in found.values())
+    return {
+        "name": name,
+        "number": op["number"],
+        "window": window,
+        "values": sorted(found.items()),
+        "error": first_error[0] if none and first_error else None,
+    }
+
+
+def _has_programs(session: Session) -> bool:
+    """Whether the Problem has a function of statements that can run, which may have a loop."""
+    code = code_runs(session)
+    return any(
+        row.is_function and (code if is_code(row.source) else "func" in row.source.casefold())
+        for row in session.variables()
+    )
 
 
 def graph_calc_op(  # noqa: PLR0913 (each is a field of the op)
@@ -798,11 +920,14 @@ def compile_graph(
     expanded = session.each_way(f"{name}({parameter})")
     variable = session.preview(parameter)
     if expanded.error is not None or not isinstance(expanded.value, Expr):
-        return {
+        failed: GraphCompileReply = {
             "name": name,
             "source": None,
             "error": expanded.error or "graph expression is not real-valued",
         }
+        if expanded.error is not None and of == "x" and _has_programs(session):
+            failed["points"] = True  # no formula, but there may be a value at each x
+        return failed
     if variable.error is not None or not isinstance(variable.value, Expr):
         return {"name": name, "source": None, "error": "could not create graph parameter"}
 
@@ -869,6 +994,7 @@ def _add_replies(
     sheets: dict[int, SheetReply],
     graph_compiles: list[GraphCompileReply],
     graph_calcs: list[GraphCalcReply],
+    points: list[GraphPointsReply],
 ) -> None:
     """Put the pages' own replies in `reply`, those there are."""
     if sheets:
@@ -877,6 +1003,8 @@ def _add_replies(
         reply["graph_compiles"] = graph_compiles
     if graph_calcs:
         reply["graph_calcs"] = graph_calcs
+    if points:
+        reply["graph_points"] = points
 
 
 def _evaluated(session: Session, op: EvalOp) -> Result:
@@ -977,6 +1105,7 @@ class EngineCore:
         result: ResultPayload | None = None
         sheet_replies: dict[int, SheetReply] = {}
         graph_compiles: list[GraphCompileReply] = []
+        points: list[GraphPointsReply] = []
         graph_calcs: list[GraphCalcReply] = []
         for op in checked:
             settings = session.settings
@@ -1012,6 +1141,8 @@ class EngineCore:
                             op.get("second", ""),
                         )
                     )
+                case "graph_points":
+                    points.append(graph_points(session, op))
                 case "graph_calc":
                     if op.get("wakes"):
                         wake_code(session)
@@ -1056,7 +1187,7 @@ class EngineCore:
             ],
             "deleted": [] if full else sorted(names - present),
         }
-        _add_replies(reply, sheet_replies, graph_compiles, graph_calcs)
+        _add_replies(reply, sheet_replies, graph_compiles, graph_calcs, points)
         return reply
 
     def _sheets_of(self, problem: int, session: Session) -> ProblemSheets:
@@ -1219,6 +1350,7 @@ class RemoteSession:
         # Sheet replies by page id, until the page takes them (`cassim.device.sheet_link`)
         self.sheet_inbox: dict[int, list[SheetReply]] = {}
         self.graph_inbox: dict[str, list[GraphCompileReply]] = {}
+        self.points_inbox: dict[str, list[GraphPointsReply]] = {}
         self.graph_calc_inbox: list[GraphCalcReply] = []  # until the Graphs page takes them
         # The lists the Problem's scatter plots worked out from expressions: for each, what it
         # was asked for and its numbers (`pages.graphs`)
@@ -1328,6 +1460,8 @@ class RemoteSession:
         for graph in reply.get("graph_compiles", []):
             self.graph_inbox.setdefault(graph["name"], []).append(graph)
         self.graph_calc_inbox.extend(reply.get("graph_calcs", []))
+        for points in reply.get("graph_points", []):
+            self.points_inbox.setdefault(points["name"], []).append(points)
 
     def compact(self, page: int, restore: SheetOp) -> None:
         """Keep one op for a sheet in the journal: `restore` with its contents now, where its
@@ -1365,7 +1499,7 @@ def _kept_ops(sent: list[Op], reply: Reply) -> Iterator[Op]:
             answered = next(replies, None)
             if answered is not None and answered.get("stored"):
                 yield op
-        elif not (op["op"] == "sheet" and op["action"] == "view"):
+        elif op["op"] != "graph_points" and not (op["op"] == "sheet" and op["action"] == "view"):
             yield op
 
 

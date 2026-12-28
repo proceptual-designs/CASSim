@@ -178,7 +178,7 @@ EndPrgm
 
 `getKey` also works on a Calculator line and in a function you call there, but not in a Math Box, a graph or a cell. In the desktop version `getKey(1)` cannot wait yet, and a program shows its lines when it ends.
 
-A function without `Return` gives the last value it worked out. It can use the Problem's variables but not change them, so make its own with `Local`; a program can change them. A condition must be true or false: `tax(a)` is an error if `a` has no value. A function written with `If` can be graphed (`f1(x)=tax(x)`), unless it has a loop whose number of passes depends on `x`. To differentiate or integrate it, use the piecewise template instead. Esc stops a program that runs on, and one that takes more than 100,000 steps is stopped.
+A function without `Return` gives the last value it worked out. It can use the Problem's variables but not change them, so make its own with `Local`; a program can change them. A condition must be true or false: `tax(a)` is an error if `a` has no value. A function written with `If` can be graphed (`f1(x)=tax(x)`). One with a loop whose number of passes depends on `x` is drawn from its values, so Trace and the table work but **Analyze graph** needs a formula. To differentiate or integrate it, use the piecewise template instead. Esc stops a program that runs on, and one that takes more than 100,000 steps is stopped.
 
 #### The Program Editor
 
@@ -197,7 +197,7 @@ A TI-Basic page holds one function or program.
 
 **New…** has a **Language** box: TI-Basic, Pseudocode or Python. A page of code can hold several functions, and each can be called from a Calculator page, a graph or a cell. This is an extra in CASSim: the handheld's own Python can't be called from its Calculator.
 
-1. Choose **Doc ▸ Insert ▸ Program Editor ▸ New…**, name it `turning`, choose Function and Python, and press OK.
+1. Choose **Doc ▸ Insert ▸ Program Editor ▸ New…**, name it `turning`, choose Function and Python, and press OK. (**Add Python** in the list of pages, Ctrl+I, does the same with Python already chosen.)
 2. Type the function:
 
 ```

@@ -77,7 +77,7 @@ cassim/
                             references in formulas), sheet.py (cells, named columns = lists, formula columns, deps graph)
     stats/                  Backend-neutral Data & Statistics value parsing and plot scenes (slice 3d);
                             regression fitting is shared with core/compat/statistics.py (pure Python, no SciPy)
-    graph/                  scene.py: the backend-neutral scene (FR-GRAPH-006, slice 3.0); sampling.py: checked math-source compilation,
+    graph/                  scene.py: the backend-neutral scene (FR-GRAPH-006, slice 3.0); sampled.py: a function with no formula, drawn from its values; sampling.py: checked math-source compilation,
                             windows, ticks and adaptive function sampling; analysis.py: headless Trace and Analyze Graph numerics;
                             zoom.py: the Window / Zoom windows and window values; implicit.py: relations in x and y by marching
                             squares and inequality regions filled column by column; diffeq.py (Euler and Runge-Kutta

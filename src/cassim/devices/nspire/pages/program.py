@@ -376,8 +376,9 @@ def _name_problems(values: dict[str, str]) -> list[str]:
     return []
 
 
-def new_wizard(*, code: bool = True) -> Wizard:
-    """`code`: the Document settings let the CAS run pseudocode and Python."""
+def new_wizard(language: str = "", *, code: bool = True) -> Wizard:
+    """`language` is the one chosen to begin with. `code`: the Document settings let
+    the CAS run pseudocode and Python."""
     return Wizard(
         "New program",
         (
@@ -386,7 +387,7 @@ def new_wizard(*, code: bool = True) -> Wizard:
             Field(
                 "language",
                 "Language",
-                "",
+                language,
                 choices=(("", "TI-Basic"), *LANGUAGES.items()),
                 greyed=() if code else tuple(LANGUAGES),
             ),

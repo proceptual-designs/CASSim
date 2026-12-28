@@ -1,0 +1,196 @@
+# Requirements traced here: FR-PROG-002, FR-GRF-001, FR-RUN-011
+"""Graphs of functions with a loop, which have no formula in x (Simon, 2026-12-29: an iterative
+factorial would not graph)."""
+
+import math
+
+import pytest
+from tests.devices.nspire.test_code_pages_review import answered, stored
+
+from cassim.device import engine as engine_module
+from cassim.device.engine import EngineCore, RemoteSession, check_op, eval_op, graph_points_op
+from cassim.devices.nspire.pages import graph_analyze, graph_table, graph_tools
+from cassim.devices.nspire.pages.graphs import Graphs, graphs_of
+from cassim.devices.nspire.ui.state import AppState
+from cassim.graph.sampled import Sampled, sample
+from cassim.graph.sampling import Window
+
+BASIC = "Define fac(n)=Func:Local i,p:p:=1:For i,1,n:p:=p*i:EndFor:Return p:EndFunc"
+FOR = "def fac(n):\n    p = 1\n    for i in range(1, n + 1):\n        p = p * i\n    return p\n"
+GUARD = FOR.replace("    p = 1\n", "    if n <= 0:\n        return 1\n    p = 1\n", 1)
+WHILE = (
+    "def fac(n):\n    p = 1\n    k = 1\n    while k < n:\n        k = k + 1\n"
+    "        p = p * k\n    return p\n"
+)
+WINDOW = Window()
+
+
+def drawn(source: str, line: str = "fac(x)") -> Graphs:
+    state = stored(source, "p") if source.startswith("def") else AppState()
+    if not source.startswith("def"):
+        state.run_action("insert_linear", source)
+        state.run_action("enter")
+    state.run_action("add_page", "graphs")
+    graphs = graphs_of(state.document.current)
+    assert graphs is not None
+    graphs.submit(0, line)
+    graphs.update()
+    return graphs
+
+
+@pytest.mark.parametrize("source", [BASIC, FOR, GUARD, WHILE])
+def test_an_iterative_factorial_is_graphed(source: str) -> None:
+    entry = drawn(source).functions[0]
+    assert entry.error == ""
+    assert entry.compiled is not None
+    xs = (-3.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0)
+    assert [entry.compiled(x) for x in xs] == [1, 1, 1, 2, 6, 24, 120]
+
+
+def test_its_steps_are_not_joined() -> None:
+    graphs = drawn(FOR)
+    compiled = graphs.functions[0].compiled
+    assert compiled is not None
+    assert compiled(2.999) == 2
+    assert compiled(3.001) == 6
+    assert len(graphs.scene(318, 212).layers) > 0
+
+
+def test_a_function_with_a_formula_keeps_it() -> None:
+    graphs = drawn(FOR, "x^2")
+    entry = graphs.functions[0]
+    assert entry.sampled is None
+    assert entry.source is not None
+
+
+def test_a_branch_with_no_return_is_still_a_formula() -> None:
+    graphs = drawn("Define half(x)=Func:If x<0:Return x:EndFunc", "half(x)")
+    entry = graphs.functions[0]
+    assert entry.sampled is None
+    assert entry.compiled is not None
+    assert entry.compiled(-2) == -2
+
+
+def test_one_with_no_value_anywhere_says_why() -> None:
+    entry = drawn(FOR, "fac(x+zz)").functions[0]
+    assert entry.compiled is None
+    assert "needs a real number" in entry.error
+
+
+def test_moving_the_window_works_out_the_rest() -> None:
+    graphs = drawn(FOR)
+    graphs.set_window(Window(4, 6, 0, 200))
+    graphs.update()
+    points = graphs.functions[0].sampled
+    assert points is not None
+    assert points.window == graphs.window
+    assert points.xs[0] <= 4
+    assert points.xs[-1] >= 6
+    assert points(5.5) == 120
+
+
+def test_the_table_and_the_trace_are_exact_off_the_window() -> None:
+    graphs = drawn(FOR)
+    assert graph_table.value(graphs, "f1", 15.0) == math.factorial(15)
+    assert graph_tools._value(graphs, graphs.functions[0], 12.3) == math.factorial(12)
+
+
+def test_analyze_graph_says_that_it_needs_a_formula() -> None:
+    graphs = drawn(FOR)
+    graph_analyze.start(graphs, "zero")
+    assert graphs.tools.picked == ["f1"]
+    graph_analyze._set_bound(graphs, 0.0)
+    assert graphs.tools.message == graph_analyze.NEEDS_FORMULA
+    assert graphs.objects == []
+    at = graph_analyze.AnalysisObject("point", ("f1",), (4.0,))
+    assert graph_analyze.result(graphs, at) == graph_analyze.Result((4.0, 24.0))
+
+
+def test_in_the_browser_the_engine_is_asked_once_for_a_window() -> None:
+    session, engine = RemoteSession(0), EngineCore()
+    answered(session, engine, eval_op(BASIC, approximate=False))
+    graphs = Graphs(session)
+    graphs.submit(0, "fac(x)")
+    answered(session, engine)
+    graphs.update()
+    assert [op["op"] for op in session.outbox] == ["graph_points"]
+    graphs.update()
+    assert len(session.outbox) == 1
+    assert graphs.functions[0].error  # Plotting…
+    answered(session, engine)
+    graphs.update()
+    compiled = graphs.functions[0].compiled
+    assert compiled is not None
+    assert compiled(5) == 120
+    assert not session.outbox
+    assert not any(op["op"] == "graph_points" for op in session.journal)
+    # a value that is not there yet: asked for once, and there after the reply
+    assert graph_table.value(graphs, "f1", 15.0) is None
+    assert graph_table.value(graphs, "f1", 15.0) is None
+    assert len(session.outbox) == 1
+    answered(session, engine)
+    graphs.update()
+    assert graph_table.value(graphs, "f1", 15.0) == math.factorial(15)
+
+
+def test_values_of_the_function_before_are_dropped() -> None:
+    session, engine = RemoteSession(0), EngineCore()
+    answered(session, engine, eval_op(BASIC, approximate=False))
+    graphs = Graphs(session)
+    graphs.submit(0, "fac(x)")
+    answered(session, engine)
+    graphs.update()
+    sent = session.take()
+    graphs.submit(0, "x+1")
+    session.accept(sent, engine.apply(0, sent))
+    graphs.update()
+    assert graphs.functions[0].compiled is None
+    answered(session, engine)
+    graphs.update()
+    compiled = graphs.functions[0].compiled
+    assert compiled is not None
+    assert compiled(5) == 6
+
+
+def test_the_op_is_checked_where_it_enters_the_engine() -> None:
+    op = graph_points_op("f1", 3, window=WINDOW, at=(2.0,))
+    assert check_op(dict(op)) == op
+    for wrong in ({"name": "f1(1)"}, {"window": [1, 2]}, {"at": ["1"]}, {"number": "3"}):
+        with pytest.raises(engine_module.EngineError):
+            check_op({**op, **wrong})
+
+
+# ---- the values ----------------------------------------------------------------------------------
+
+
+def test_a_slow_function_is_drawn_from_what_there_was_time_for() -> None:
+    asked: list[float] = []
+
+    def slow(x: float) -> float:
+        asked.append(x)
+        return x
+
+    found = sample(slow, WINDOW, lambda: len(asked) >= 30)
+    assert len(found) == 30
+    assert max(found) == pytest.approx(10, abs=1)  # across the window, not its left end
+    assert min(found) == -10
+
+
+def test_a_curve_is_close_to_its_values() -> None:
+    points = Sampled(1)
+    points.cover(WINDOW, sample(math.sin, WINDOW, lambda: False))
+    for n in range(-95, 96):
+        assert points(n / 9.7) == pytest.approx(math.sin(n / 9.7), abs=0.02)
+
+
+def test_there_is_nothing_where_the_function_has_no_value() -> None:
+    def root(x: float) -> float | None:
+        return math.sqrt(x) if x >= 0 else None
+
+    points = Sampled(1)
+    points.cover(WINDOW, sample(root, WINDOW, lambda: False))
+    for x in (-1.0, -0.01, 11.0):
+        with pytest.raises(ValueError, match="no value"):
+            points(x)
+    assert points(0.0) == 0
+    assert points(0.05) == pytest.approx(0.2236, abs=0.02)
