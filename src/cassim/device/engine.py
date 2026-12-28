@@ -274,6 +274,7 @@ class TracePayload(TypedDict):
 
     steps: list[list[object]]
     cut: bool
+    unknown: list[str]
 
 
 class QuestionPayload(TypedDict):
@@ -877,7 +878,7 @@ def _evaluated(session: Session, op: EvalOp) -> Result:
 
 def trace_payload(trace: Trace) -> TracePayload:
     steps = [[getattr(step, each.name) for each in fields(TraceStep)] for step in trace.steps]
-    return {"steps": steps, "cut": trace.cut}
+    return {"steps": steps, "cut": trace.cut, "unknown": list(trace.unknown)}
 
 
 def _is_trace(raw: object) -> bool:
@@ -900,7 +901,7 @@ def trace_from(raw: TracePayload | None) -> Trace | None:
         numbers = cast("int", call), cast("int", at)
         words = str(kind), str(function), pairs, str(test), bool(holds), str(note), str(returned)
         found.append(TraceStep(*numbers, *words))
-    return Trace(tuple(found), raw["cut"])
+    return Trace(tuple(found), raw["cut"], tuple(map(str, raw.get("unknown", ()))))
 
 
 def question_payload(asks: Question) -> QuestionPayload:

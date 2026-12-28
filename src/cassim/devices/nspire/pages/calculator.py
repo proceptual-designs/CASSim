@@ -32,9 +32,9 @@ from cassim.device.editor import Row as EditorRow
 from cassim.device.editor_ast import result_row, row_from_text
 from cassim.device.engine import RemoteSession, local_session, question_from, wake_code
 from cassim.device.entry_session import EntryRules, EntrySession
-from cassim.device.program_trace import ProgramTrace
+from cassim.device.program_trace import Listing, ProgramTrace
 from cassim.device.recall import full_selection
-from cassim.devices.nspire.pages.program import listing
+from cassim.devices.nspire.pages.program import code_in, listing
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -561,13 +561,19 @@ class Calculator:
         if result.trace is not None and result.trace.steps:
             self.trace = ProgramTrace(result.trace, entry, self._listing_of)
         elif self.error is None:
-            self.error = "This entry runs no function or program written with Func or Prgm"
+            self.error = "This entry runs nothing written with Func or Prgm, or in code"
             self.error_title = "Trace"
 
-    def _listing_of(self, name: str) -> str:
+    def _listing_of(self, name: str) -> Listing:
         key = variable_key(self.session.settings, name)
         rows = self.session.variables()
-        return next((listing(row.source) for row in rows if row.name == key and row.source), "")
+        source = next((row.source for row in rows if row.name == key), "")
+        if not source:
+            return Listing()
+        code = code_in(source)
+        if code is not None:
+            return Listing.of_code(code.source, code.language)
+        return Listing.of(listing(source))
 
     def hear(self, news: News, tell: Callable[[Said], None]) -> None:
         """What the running program has shown or asks; `tell` is how it is answered."""

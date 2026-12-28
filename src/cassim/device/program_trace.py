@@ -26,6 +26,7 @@ class Listing:
 
     lines: tuple[str, ...] = ()
     places: tuple[int, ...] = ()
+    language: str = ""  # "python" or "pseudocode"; empty for the calculator's own
 
     @staticmethod
     def of(text: str) -> Listing:
@@ -44,6 +45,12 @@ class Listing:
         places = tuple(text.count("\n", 0, at) + 1 for at in body.places)
         return Listing(tuple(text.split("\n")), places)
 
+    @staticmethod
+    def of_code(text: str, language: str) -> Listing:
+        """Pseudocode or Python, where a line is a statement (`device/code_trace.py`)."""
+        lines = tuple(text.rstrip("\n").split("\n"))
+        return Listing(lines, tuple(range(1, len(lines) + 1)), language)
+
     def line(self, at: int) -> int:
         """The line of statement `at`, from 1; 0 when it has none."""
         return self.places[at] if 0 <= at < len(self.places) else 0
@@ -60,11 +67,11 @@ class TraceRow:
 
 @dataclass
 class ProgramTrace:
-    """`text_of` gives a function's or program's text, set out in lines ("" if unknown)."""
+    """`listing_of` gives a function's or program's listing (an empty one if unknown)."""
 
     trace: Trace
     entry: str
-    text_of: Callable[[str], str]
+    listing_of: Callable[[str], Listing]
     cursor: int = 0  # how many rows of the call on show have been run
     call: int = ENTRY
     _outer: list[tuple[int, int]] = field(default_factory=list)  # the calls round it, and where
@@ -95,7 +102,7 @@ class ProgramTrace:
     def listing(self) -> Listing:
         name = "" if self.call == ENTRY else self.trace.steps[self.call].function
         if name not in self._listings:
-            self._listings[name] = Listing.of(self.text_of(name)) if name else Listing()
+            self._listings[name] = self.listing_of(name) if name else Listing()
         return self._listings[name]
 
     @property

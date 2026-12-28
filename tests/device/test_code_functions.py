@@ -1,4 +1,4 @@
-# Requirements traced here: FR-RUN-011, FR-PY-001, NFR-SEC-002, NFR-SEC-004
+# Requirements traced here: FR-RUN-011, FR-PY-001, FR-PROG-003, NFR-SEC-002, NFR-SEC-004
 """Pseudocode and Python functions stored in a Problem and called from the CAS (SDD-19 part 4)."""
 
 from __future__ import annotations
@@ -10,8 +10,16 @@ from typing import Any
 import pytest
 
 from cassim.core.code import quoted, unquoted
+from cassim.core.tracing import Trace
 from cassim.device.code_text import CodeMistake, definitions
-from cassim.device.engine import EngineCore, Reply, eval_op, graph_calc_op, graph_compile_op
+from cassim.device.engine import (
+    EngineCore,
+    Reply,
+    eval_op,
+    graph_calc_op,
+    graph_compile_op,
+    trace_from,
+)
 
 TANGENT = """
 def tangent(f, x, a):
@@ -272,3 +280,65 @@ def _python(script: str) -> str:
     )
     assert not done.returncode, done.stderr
     return done.stdout.strip()
+
+
+def _traced(problem: Problem, line: str) -> Trace:
+    trace = trace_from(problem.result(line, traced=True)["trace"])
+    assert trace is not None
+    return trace
+
+
+def test_a_trace_has_a_step_for_each_line_run() -> None:
+    problem = Problem()
+    problem.store(FACTORIAL)
+    trace = _traced(problem, "fact(2)")
+    said = [(s.call, s.at + 1, s.kind, s.test or s.note, s.returned) for s in trace.steps]
+    assert said == [
+        (-1, 0, "call", "fact(2)", "2"),
+        (0, 2, "test", "2 ≤ 1", ""),
+        (0, 4, "call", "fact(1)", "1"),
+        (2, 2, "test", "1 ≤ 1", ""),
+        (2, 3, "return", "", "1"),
+        (0, 4, "return", "", trace.steps[-1].returned),
+    ]
+
+
+def test_a_return_shows_how_it_was_worked_out() -> None:
+    problem = Problem()
+    problem.store(FACTORIAL)
+    assert _traced(problem, "fact(2)").steps[-1].returned.endswith("1 = 2")
+
+
+def test_a_program_and_the_calculators_function_it_calls_are_in_one_trace() -> None:
+    problem = Problem()
+    problem.answer("Define half(n)=Func:Local h:h:=n/2:Return h:EndFunc")
+    problem.store(
+        "total = 0\nfor k in range(2):\n    total = total + half(k)\nprint(total)\n", "go"
+    )
+    trace = _traced(problem, "go()")
+    halves = [n for n, s in enumerate(trace.steps) if s.function == "half" and s.kind == "call"]
+    assert len(halves) == 2
+    assert {trace.steps[n].call for n in halves} == {0}
+    assert trace.steps[halves[0]].at + 1 == 3
+    assert (trace.steps[-1].kind, trace.steps[-1].note) == ("show", "1/2")
+    kept = [s.changes for s in trace.steps if s.call == 0 and s.kind == "set"]
+    assert kept == [(("total", "0"),), (("total", "0"),), (("total", "1/2"),)]
+
+
+def test_a_trace_ends_at_the_mistake_and_names_what_had_no_value() -> None:
+    problem = Problem()
+    problem.store("def f(x):\n    y = x + zz\n    return [1][y]\n")
+    trace = _traced(problem, "f(1)")
+    assert [s.kind for s in trace.steps] == ["call", "set", "error"]
+    assert trace.steps[-1].at + 1 == 3
+    assert trace.unknown == ("zz",)
+
+
+def test_a_long_run_is_traced_as_far_as_is_kept() -> None:
+    problem = Problem()
+    problem.store("def many(n):\n    for k in range(n):\n        s = k\n    return s\n")
+    result = problem.result("many(4000)", traced=True)
+    assert result["text"] == "3999"
+    trace = trace_from(result["trace"])
+    assert trace is not None
+    assert trace.cut

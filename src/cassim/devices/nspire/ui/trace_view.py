@@ -19,7 +19,9 @@ from cassim.app.trace_view import Drawn, TraceView, control_style
 from cassim.device.keys import Action
 from cassim.device.program_text import coloured
 from cassim.device.program_trace import ProgramTrace
+from cassim.runtime.pseudocode.colouring import colour
 
+NO_VALUE = "The code used these names, which had no value, so they stayed as letters"
 SIDE_BY_SIDE = 520.0  # a page narrower than this shows the line reached, not the listing
 SHORT = 330.0  # a page lower than this (a phone's) leaves the slider out, for more rows
 TEXT = 12.0
@@ -146,6 +148,9 @@ class ProgramTraceView:
         heading: list[ft.Control] = [self.title]
         if trace.trace.cut:
             heading.append(ft.Text("Only the first 5,000 steps are kept", size=11 * scale))
+        if trace.trace.unknown:
+            names = ", ".join(trace.trace.unknown)
+            heading.append(ft.Text(f"No value: {names}", size=11 * scale, tooltip=NO_VALUE))
         if trace.can_go_out:
             out = ft.Button("Out", on_click=lambda _: self.on_action("trace", "out"), style=style)
             out.tooltip = "Back to the call that made this one (Esc)"
@@ -154,7 +159,8 @@ class ProgramTraceView:
         heading.append(close)
         size, room = TEXT * scale, 2.2 * TEXT * scale  # for the line numbers
         drawn = ProgramLines()
-        drawn.draw("\n".join(trace.listing.lines), theme, size, before=room)
+        listing = trace.listing
+        drawn.draw("\n".join(listing.lines), theme, size, before=room, language=listing.language)
         shown = drawn.controls if trace.listing.lines else []
         self.lines = [self._line(n, line, size) for n, line in enumerate(shown, 1)]
         self.listing.controls = list(self.lines)
@@ -184,5 +190,9 @@ class ProgramTraceView:
 
     def _show_line(self, trace: ProgramTrace) -> None:
         lines, at = trace.listing.lines, trace.line
-        runs = [(f"{at}  ", "plain"), *coloured(lines[at - 1].strip())] if lines and at else []
+        runs: list[tuple[str, str]] = []
+        if lines and at:
+            line, language = lines[at - 1].strip(), trace.listing.language
+            words = colour(line, language)[0] if language else coloured(line)
+            runs = [(f"{at}  ", "plain"), *words]
         self.reached.spans = screen_spans(runs or [(" ", "plain")], self.theme)

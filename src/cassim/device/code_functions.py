@@ -11,9 +11,9 @@ from typing import TYPE_CHECKING
 
 from cassim.core import ast, errors
 from cassim.core.errors import TIError
-from cassim.core.settings import variable_key
 from cassim.device.code_algebra import SessionAlgebra, code_settings
-from cassim.device.code_text import CodeMistake, functions_in, read_code
+from cassim.device.code_text import CodeMistake, read_code
+from cassim.device.code_trace import TracedCode
 from cassim.runtime.pseudocode.errors import PseudocodeError, RunLimitError
 from cassim.runtime.pseudocode.interp import WAITING_FOR_INPUT, Interpreter
 from cassim.runtime.pseudocode.settings import Settings
@@ -38,11 +38,7 @@ class CodeFunctions:
     def call(self, evaluator: Evaluator, code: ast.Code, name: str, args: list[Value]) -> Value:
         interpreter, algebra = self._ready(evaluator, code, name)
         try:
-            settings = self._session.settings
-            key = variable_key(settings, name)  # `Area(2)` calls area, as the calculator does
-            written = (each for each in functions_in(read_code(code.language, code.source)))
-            own = next((each for each in written if variable_key(settings, each) == key), name)
-            found = interpreter.call_named(own, [algebra.given(arg) for arg in args])
+            found = interpreter.call_named(name, [algebra.given(arg) for arg in args])
             if found is None:
                 raise TIError(errors.NO_VALUE_RETURNED)
             return algebra.taken(found)
@@ -54,7 +50,10 @@ class CodeFunctions:
     def run(self, evaluator: Evaluator, code: ast.Code, name: str) -> None:
         interpreter, algebra = self._ready(evaluator, code, name)
         try:
-            result = interpreter.run()
+            if isinstance(interpreter, TracedCode):
+                result = interpreter.run_program(name)
+            else:
+                result = interpreter.run()
         finally:
             self._done(evaluator, interpreter, algebra)
         # what it had done before an error stays done, as in TI-Basic
@@ -83,12 +82,17 @@ class CodeFunctions:
         algebra = SessionAlgebra(self._session, evaluator.dialogue)
         settings = code_settings(self._session, _BASE)
         self._nested += 1
+        recorder = evaluator.dialogue.recorder
+        if recorder is not None:
+            return TracedCode(program, settings, algebra, recorder), algebra
         return Interpreter(program, settings, trace=False, algebra=algebra), algebra
 
     def _done(
         self, evaluator: Evaluator, interpreter: Interpreter, algebra: SessionAlgebra
     ) -> None:
         self._nested -= 1
+        if evaluator.dialogue.recorder is not None:
+            evaluator.dialogue.recorder.unknown(interpreter.symbols)
         if evaluator.dialogue.runs:
             for line in interpreter.output:
                 evaluator.dialogue.show(line)

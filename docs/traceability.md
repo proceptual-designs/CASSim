@@ -147,7 +147,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-NOTE-001 | Should | `tests/devices/nspire/test_notes_page.py`, `tests/e2e/test_notes_browser.py`, `tests/unit/test_text_flow.py` and 1 more |
 | FR-PROG-001 | Could | `tests/devices/nspire/test_multiline_entry.py`, `tests/devices/nspire/test_opening_programs.py`, `tests/devices/nspire/test_programs_page.py` and 3 more |
 | FR-PROG-002 | Could | `tests/device/test_program_text.py`, `tests/devices/nspire/test_code_pages.py`, `tests/devices/nspire/test_opening_programs.py` and 2 more |
-| FR-PROG-003 | Could | `tests/app/test_back.py`, `tests/devices/nspire/test_program_trace.py`, `tests/unit/test_tracing.py` |
+| FR-PROG-003 | Could | `tests/app/test_back.py`, `tests/device/test_code_functions.py`, `tests/devices/nspire/test_program_trace.py` and 1 more |
 | FR-PROG-004 | Could | `tests/device/test_live_programs.py`, `tests/devices/nspire/test_live_program_keys.py`, `tests/devices/nspire/test_programs_page.py` and 1 more |
 | FR-PY-001 | Could | `tests/device/test_code_functions.py`, `tests/devices/nspire/test_code_pages.py` |
 | FR-DEV-001 | Must | `tests/app/test_keyboard.py`, `tests/device/test_calculator.py`, `tests/device/test_editor.py` and 8 more |

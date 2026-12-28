@@ -166,7 +166,7 @@ def test_a_traced_entry_comes_back_from_the_worker() -> None:
     plain = core.apply(0, [eval_op("fac(2)", approximate=False)])["result"]
     assert plain is not None
     assert "trace" not in plain
-    result["trace"] = {"steps": [[1, 2]], "cut": False}
+    result["trace"] = {"steps": [[1, 2]], "cut": False, "unknown": []}
     with pytest.raises(EngineError):
         check_reply({**reply, "result": result})
 
@@ -176,7 +176,7 @@ def test_a_traced_entry_comes_back_from_the_worker() -> None:
 
 def _program_trace(session: Session, line: str) -> ProgramTrace:
     texts = {"b": SAVINGS.replace(":L", "\nL").replace(":F", "\nF").replace(":R", "\nR")}
-    return ProgramTrace(_trace(session, line), line, lambda name: texts.get(name, ""))
+    return ProgramTrace(_trace(session, line), line, lambda name: Listing.of(texts.get(name, "")))
 
 
 def test_stepping_forwards_and_back_shows_the_values_reached() -> None:
