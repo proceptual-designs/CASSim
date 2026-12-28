@@ -25,10 +25,11 @@ from dataclasses import asdict, fields
 from typing import TYPE_CHECKING, Literal, NotRequired, Protocol, TypedDict, cast
 
 from cassim.core.builtin_names import is_builtin
+from cassim.core.code import is_code
 from cassim.core.dialect import Dialect, default_dialect
 from cassim.core.live import Live, Steps, finished
 from cassim.core.results import Kept, Question, Result, VariableInfo
-from cassim.core.settings import Settings, updated, variable_key
+from cassim.core.settings import CodeCalls, Settings, updated, variable_key
 from cassim.core.tracing import Trace, TraceStep
 from cassim.core.values import Expr
 from cassim.device.live import LiveRun, News, Said
@@ -746,6 +747,21 @@ def local_session(settings: Settings | None = None, dialect: Dialect | None = No
     return session
 
 
+def code_runs(session: Session | RemoteSession) -> bool:
+    """Whether the Problem's functions in pseudocode and Python can run now."""
+    if session.settings.code is CodeCalls.OFF:
+        return False
+    if isinstance(session, RemoteSession):
+        return session.awake
+    from cassim.device.code_runner import LazyCode  # noqa: PLC0415
+
+    return isinstance(session.scope.code, LazyCode) and session.scope.code.awake
+
+
+def has_code(session: Session | RemoteSession) -> bool:
+    return any(is_code(row.source) for row in session.variables())
+
+
 def wake_code(session: Session) -> None:
     """The person has run something: functions in pseudocode and Python may run from now on."""
     from cassim.device.code_runner import LazyCode  # noqa: PLC0415
@@ -1197,6 +1213,8 @@ class RemoteSession:
         self._settings = settings if settings is not None else Settings()
         self.journal: list[Op] = []  # ops the engine has accepted: the state, as a replay
         self.outbox: list[Op] = []  # ops it has not seen yet
+        self.awake = False  # the engine may run the Problem's pseudocode and Python
+        self._replay_wakes = False  # and will after a replay of the journal
         self.store = VariableStore()
         # Sheet replies by page id, until the page takes them (`cassim.device.sheet_link`)
         self.sheet_inbox: dict[int, list[SheetReply]] = {}
@@ -1298,8 +1316,13 @@ class RemoteSession:
         while taken < min(len(sent), len(self.outbox)) and sent[taken] is self.outbox[taken]:
             taken += 1
         del self.outbox[:taken]
-        self.journal.extend(_kept_ops(sent, reply))
         self.store.apply(reply)
+        self.awake = self.awake or any(_wakes(op) for op in sent)
+        if self.awake and not self._replay_wakes and has_code(self):
+            # what woke it may not be kept, or be kept as an entry that runs nothing
+            self.journal.append(graph_calc_op(-1, "0", wakes=True))
+            self._replay_wakes = True
+        self.journal.extend(_kept_ops(sent, reply))
         for sheet in reply.get("sheets", []):
             self.sheet_inbox.setdefault(sheet["page"], []).append(sheet)
         for graph in reply.get("graph_compiles", []):
@@ -1320,6 +1343,13 @@ class RemoteSession:
         self.journal[:last] = [
             op for op in self.journal[:last] if not (op["op"] == "sheet" and op["page"] == page)
         ]
+
+
+def _wakes(op: Op) -> bool:
+    """Whether the engine lets the Problem's code run from this op on."""
+    if op["op"] == "eval":
+        return not op.get("opening") and not op.get("keep_ans")
+    return op["op"] == "graph_calc" and op.get("wakes", False)
 
 
 def _kept_ops(sent: list[Op], reply: Reply) -> Iterator[Op]:

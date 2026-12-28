@@ -673,7 +673,9 @@ class Evaluator:
         else:
             raise TIError(errors.SYNTAX)
         folded = text.casefold()
-        function = self._catalog.is_builtin(folded) or builtin_names.is_function_name(folded)
+        function = self._catalog.is_builtin(folded) or (
+            builtin_names.canonical(folded) in self._syntax.unbuilt_names
+        )
         if function and isinstance(node, ast.Name):
             # The handheld reads a function's name as the start of a call: `count:={5,3,1,1}`
             # gives "Missing (" (emulator check 6), for functions CASSim has not built too.

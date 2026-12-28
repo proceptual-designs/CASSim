@@ -3,6 +3,7 @@
 import pytest
 from tests.devices.nspire.test_program_page import new
 
+from cassim.app.program_trace_view import ProgramTraceView
 from cassim.app.theme import THEMES
 from cassim.app.trace_view import TraceView
 from cassim.core.tracing import Trace
@@ -12,7 +13,6 @@ from cassim.devices.nspire import menus
 from cassim.devices.nspire.pages.calculator import Calculator, calculator_on
 from cassim.devices.nspire.pages.program import program_menu, program_of
 from cassim.devices.nspire.ui.state import AppState, Mode
-from cassim.devices.nspire.ui.trace_view import ProgramTraceView
 
 SAVINGS = "Define b(n)=Func\nLocal i,v\nv:=100\nFor i,1,n\nv:=1.02v+50\nEndFor\nReturn v\nEndFunc"
 

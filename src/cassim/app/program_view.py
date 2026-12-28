@@ -1,6 +1,7 @@
-"""The Program Editor page drawn: a text box, the same lines in colour over it, and brackets beside
-the blocks (`pages/program`, SDD-09 section 8). In Handheld and Tablet view on a touch screen the
-box is read-only, so the device's keys type and the phone's keyboard stays down."""
+"""A page of a program drawn: a text box, the same lines in colour over it, and brackets beside
+the blocks (SDD-09 section 8; Noether's Program Editor). In
+Handheld and Tablet view on a touch screen the box is read-only, so the device's keys type and the
+phone's keyboard stays down."""
 
 from __future__ import annotations
 
@@ -8,21 +9,32 @@ import asyncio
 import contextlib
 from collections.abc import Callable
 from dataclasses import replace
+from typing import Protocol
 
 import flet as ft
 
 from cassim.app.code_text import ProgramLines, caret_over, code_style
 from cassim.app.theme import Theme
+from cassim.device.code_typing import indented, new_line
 from cassim.device.keys import Action
-from cassim.devices.nspire.pages.program import ProgramPage, indented, new_line
 
 PAUSE = 0.25  # seconds without a letter: typing has stopped
 
-HINTS = {
-    "": "Define name()=",
-    "python": "print(1 + 1)",
-    "pseudocode": "print 1 + 1",
-}  # an empty page's
+HINTS = {"python": "print(1 + 1)", "pseudocode": "print 1 + 1"}  # an empty page's
+
+
+class ProgramText(Protocol):
+    """The page a `ProgramView` draws."""
+
+    text: str
+    start: int  # the cursor, or a selection from `start` to `end`
+    end: int
+    pushed: bool  # the page changed its text itself, so the box is to have it
+    language: str  # "python" or "pseudocode"; empty for the calculator's own
+    message: str
+
+    @property
+    def title(self) -> str: ...
 
 
 def _without_spaces(text: str, numbers: set[int]) -> set[int]:
@@ -39,11 +51,14 @@ class ProgramView:
         on_action: Callable[[Action, str], None],
         scale: Callable[[], float],
         device_keys: Callable[[], bool] = lambda: False,
+        *,
+        hint: str = "",
     ) -> None:
         self.theme = theme
         self.on_action = on_action
         self.scale = scale
         self.device_keys = device_keys
+        self.hint = hint  # an empty page's, in the calculator's own language
         self.column = ft.Column(spacing=0, scroll=ft.ScrollMode.AUTO, expand=True)
         # The program's name, and what its last check said
         self.heading = ft.Text(weight=ft.FontWeight.W_500, color=theme.screen_text, no_wrap=True)
@@ -67,7 +82,7 @@ class ProgramView:
             multiline=True,
             min_lines=1,
             border=ft.NoInputBorder(),
-            hint_text=HINTS[self._language],
+            hint_text=HINTS.get(self._language, self.hint),
             autocorrect=False,
             keyboard_type=ft.KeyboardType.MULTILINE,
             # Flet ignores `keyboard_type` on a multiline box, so with the device's keys the box
@@ -182,13 +197,13 @@ class ProgramView:
                 with contextlib.suppress(RuntimeError):  # not on a page
                     self.over.update()
 
-    def refresh(self, page: ProgramPage, *, covered: bool = False) -> None:
+    def refresh(self, page: ProgramText, *, covered: bool = False) -> None:
         """Show the page. While a dialog or a menu is over it (`covered`) its box is read-only:
         it keeps the keyboard, but what is typed is not for it."""
         self._draw(page)
         self.box.read_only = covered or self.device_keys()
 
-    def _draw(self, page: ProgramPage) -> None:
+    def _draw(self, page: ProgramText) -> None:
         scale = self.scale()
         self.control.padding = ft.Padding.symmetric(horizontal=8 * scale, vertical=4 * scale)
         self.heading.value, self.message.value = page.title, page.message

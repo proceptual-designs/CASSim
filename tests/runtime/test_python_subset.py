@@ -44,6 +44,8 @@ SAME_AS_PYTHON = {
     "add to an item": "L = [1, 2, 3]\nfor i in range(3):\n    L[i] += i\nprint(L[0], L[1], L[2])",
     "add to a total in a loop": "s = 0\nfor k in range(5):\n    s += k\nprint(s)",
     "add items to a list": "L = [1]\nM = L\nL += [2, 3]\nprint(len(M), M[2])",
+    "add an item that uses the list": "L = [1]\nL += [len(L)]\nprint(L)",
+    "add items worked out": "def f(x):\n    return 2 * x\nL = [1]\nL += [f(1), f(2)]\nprint(L)",
     "add text": 's = "a"\ns += "b"\nprint(s)',
     "pass in an if": "x = 1\nif x > 0:\n    pass\nelse:\n    print(9)\nprint(x)",
     "pass in a loop": "for k in range(3):\n    pass\nprint(k)",
@@ -276,3 +278,17 @@ def test_what_the_wiki_says_works_does(text: str) -> None:
 def test_what_the_wiki_says_is_left_out_is_refused(text: str) -> None:
     """FR-XLT-003: never a wrong answer in place of an error."""
     assert _outcome("else after" if text == "else" else text) != ""
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "L = [1]\nL += [len(L), len(L)]",
+        "M = [[], []]\nM[randint(0, 1)] += [1, 2]",
+        "L = [1]\ndef n():\n    return len(L)\nL += [n(), n()]",
+    ],
+)
+def test_items_that_depend_on_the_list_they_go_in_are_refused(source: str) -> None:
+    """Python works all of them out first; one at a time gives another answer (FR-XLT-004)."""
+    with pytest.raises(TranslationError, match="depend on the list"):
+        python_to_program(source)

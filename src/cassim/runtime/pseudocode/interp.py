@@ -12,7 +12,7 @@ import re
 import sys
 from collections.abc import Callable, Iterable
 from copy import deepcopy
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, is_dataclass, replace
 from difflib import get_close_matches
 from fractions import Fraction
 from typing import TypeGuard
@@ -303,8 +303,12 @@ class Interpreter:
             for stmt in body:
                 if isinstance(stmt, FuncAssign) or (plain and isinstance(stmt, Assign)):
                     self.exec(stmt)
-            wanted = name.casefold()
-            found = next((v for n, v in self.globals.vars.items() if n.casefold() == wanted), None)
+            held = self.globals.vars
+            functions = {n: v for n, v in held.items() if isinstance(v, UserFunc | ExprFunc)}
+            wanted = name.casefold()  # a constant `G` may be beside a function `g`
+            found = functions.get(name) or next(
+                (v for n, v in functions.items() if n.casefold() == wanted), None
+            )
             if isinstance(found, UserFunc):
                 shown = ", ".join(self.tfmt(arg) for arg in args)
                 return self.run_function(found, self.bound(found, args), shown, 0)
@@ -1429,7 +1433,21 @@ _LISTS_ONLY = frozenset({"len", "rand", "randint", "randominteger", "seed"})
 
 
 def is_library(program: Program) -> bool:
-    """Whether a program only defines functions, and constants for them: there is nothing to run."""
+    """Whether a program only defines functions, and constants for them: there is nothing to run.
+    `y = f(0)` is work, not a constant, where `f` is one of its functions."""
     body = program.body
-    plain = all(isinstance(stmt, Define | FuncAssign | Assign) for stmt in body)
-    return plain and any(isinstance(stmt, Define | FuncAssign) for stmt in body)
+    named = {stmt.name for stmt in body if isinstance(stmt, Define | FuncAssign)}
+    return bool(named) and all(
+        isinstance(stmt, Define | FuncAssign)
+        or (isinstance(stmt, Assign) and not _calls(stmt.value, named))
+        for stmt in body
+    )
+
+
+def _calls(part: object, named: set[str]) -> bool:
+    """Whether an expression calls any of the functions `named`."""
+    if isinstance(part, Call) and part.name in named:
+        return True
+    if isinstance(part, tuple | list):
+        return any(_calls(each, named) for each in part)
+    return is_dataclass(part) and any(_calls(getattr(part, f.name), named) for f in fields(part))

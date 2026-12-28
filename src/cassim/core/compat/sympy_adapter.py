@@ -612,6 +612,10 @@ def undef() -> Raw:
     return sp.nan
 
 
+def infinity(*, negative: bool = False) -> Raw:
+    return -sp.oo if negative else sp.oo
+
+
 def is_undefined(raw: Raw) -> bool:
     """Whether `raw` is `undef`, as from 1/0 (a spreadsheet cell shows #UNDEF)."""
     return raw is sp.nan

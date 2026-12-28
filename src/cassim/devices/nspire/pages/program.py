@@ -20,6 +20,7 @@ from cassim.core.dialect import default_dialect
 from cassim.core.errors import TISyntaxError
 from cassim.core.scope import Function, definition
 from cassim.core.settings import variable_key
+from cassim.device.code_typing import BLOCKS, key_text, new_function, next_indent, set_in
 from cassim.device.editor import MARK
 from cassim.device.engine import RemoteSession, graph_calc_op
 from cassim.device.keys import Binding
@@ -34,35 +35,6 @@ if TYPE_CHECKING:
     from cassim.doc.document import Page, PageType, Problem
 
 ACTION = "program"  # the key action's name: `new:<Func or Prgm>:<name>`, `open:<name>`, ...
-INDENT = " " * 4
-_AT_ONCE = 4  # letters typed quickly that a text box may report together
-_DEFINE = {"python": ("def", ":"), "pseudocode": ("define", "")}  # before a name, and after it
-_PSEUDOCODE_OPENS = frozenset({"define", "if", "else", "elseif", "for", "while", "repeat"})
-# What the calculator's keys put in, as Python has it
-PYTHON_KEYS = {"^": "**", "√(": "sqrt(", "≤": "<=", "≥": ">=", "≠": "!=", "→": " = ", ":=": " = ",
-               "=": " = ", "π": "pi", "ᴇ": "e", "·": "*"}  # fmt: skip
-# A sign that = after it makes one sign with: `==`, `<=`, `+=`
-_WITH_EQUALS = re.compile(r"(?<![=<>!]) *(//|\*\*|[=<>!+\-*/%]) *$")
-_BLOCKS = {
-    "python": (
-        ("Function", f"def {MARK}():\n    return "),
-        ("If", f"if {MARK}:\n    "),
-        ("If and else", f"if {MARK}:\n    \nelse:\n    "),
-        ("For each number", f"for k in range({MARK}):\n    "),
-        ("While", f"while {MARK}:\n    "),
-        ("Print", f"print({MARK})"),
-        ("Return", f"return {MARK}"),
-    ),
-    "pseudocode": (
-        ("Function", f"define {MARK}()\n    return "),
-        ("If", f"if {MARK} then\n    \nend if"),
-        ("If and else", f"if {MARK} then\n    \nelse\n    \nend if"),
-        ("For each number", f"for k from 1 to {MARK}\n    \nend for"),
-        ("While", f"while {MARK} do\n    \nend while"),
-        ("Print", f"print {MARK}"),
-        ("Return", f"return {MARK}"),
-    ),
-}
 _NAME = re.compile(r"[^\W\d_]\w{0,15}")
 
 
@@ -72,6 +44,7 @@ class ProgramPage(TextPage):
     language: str = ""  # "python" or "pseudocode"; empty for the calculator's own
     message: str = ""  # what the last check said, shown above the text
     stored: str = ""  # the text as it was last stored
+    stored_as: str = ""  # and the page's name then, which a program without a name is stored by
     mistaken: bool = False  # the last check found a mistake
     sought: str = ""  # what Find looked for last
     asks_name: bool = False  # a new page: its New dialog is still to be opened
@@ -99,9 +72,7 @@ class ProgramPage(TextPage):
         self.name, self.asks_name, self.message = name, False, ""
         self.language = language if language in LANGUAGES else ""
         if self.language:
-            head = f"{_DEFINE[self.language][0]} {name}("
-            text = f"{head}){_DEFINE[self.language][1]}\n{INDENT}return " if kind == "Func" else ""
-            self.show(text, len(head) if text else 0)
+            self.show(*(new_function(self.language, name) if kind == "Func" else ("", 0)))
             return
         head = f"Define {name}("
         text = f"{head})=\n{kind}\n\nEnd{kind}"
@@ -117,7 +88,7 @@ class ProgramPage(TextPage):
             rows = self.session.variables()
             self.name = next((r.name for r in rows if r.source.endswith(whole)), self.name)
         self.show(listing(variable.source), 0)
-        self.stored = self.text
+        self.stored, self.stored_as = self.text, self.name
 
     def check(self, *, store: bool) -> None:
         """Read the text; a mistake is said and has the cursor. Then store it."""
@@ -143,7 +114,7 @@ class ProgramPage(TextPage):
         self.message = "No mistakes found"
         if store:
             self.message = "Storing…"
-            self._sent = self.text
+            self._sent, self._sent_as = self.text, self.name
             self._work_out(self.id, self.text, wakes=True)
 
     def _check_code(self, *, store: bool) -> None:
@@ -151,7 +122,7 @@ class ProgramPage(TextPage):
 
         self.mistaken = True
         try:
-            found = definitions(self.language, self.text, self.name)
+            found = definitions(self.language, self.text, self.name, is_function_name)
         except CodeMistake as mistake:
             self.message = mistake.said[:1].upper() + mistake.said[1:]
             if mistake.line:
@@ -159,38 +130,42 @@ class ProgramPage(TextPage):
                 self.message = f"Line {mistake.line}: {mistake.said}"
             return
         self.mistaken, self.message = False, "No mistakes found"
-        if self.name not in found:  # functions only: the page goes by the first one's name
-            self.name = next(iter(found))
         if store:
-            self.message, self._sent = "Storing…", self.text
+            if self.name not in found:  # functions only: the page goes by the first one's name
+                self.name = next(iter(found))
+            self.message = "Storing…"
+            self._sent, self._sent_as = self.text, self.name
             self._work_out(self.id, ":".join(found.values()), wakes=True)
 
     @property
     def runs(self) -> str:
-        """What Run types on a Calculator page: the program, or else the page's function."""
+        """What Run types on a Calculator page: the program, or else the page's function. It goes
+        by what is written: in the browser the engine has yet to say that it is stored."""
         if not self.language:
             return self.name
-        found = self._lines_of(self.stored)
+        found = self._lines_of(self.text, self.name)
         programs = (n for n, line in found.items() if not _code_of(line).is_function)
         return next(programs, next(iter(found), self.name))
 
-    def _lines_of(self, text: str) -> dict[str, str]:
+    def _lines_of(self, text: str, name: str) -> dict[str, str]:
         # here and not above: the engine's worker loads this module, and most documents have no code
         from cassim.device.code_text import CodeMistake, definitions  # noqa: PLC0415
 
         try:
-            return definitions(self.language, text, self.name)
+            return definitions(self.language, text, name, is_function_name)
         except CodeMistake:
             return {}
 
-    _sent = ""
+    _sent = _sent_as = ""
 
     def _placed(self, key: int, result: str, *, failed: bool) -> None:
         """The engine's answer to a store: `Done`, or why not."""
         if result == "Done":
-            self.stored = self._sent
-            names = list(self._lines_of(self.stored)) if self.language else [self.name]
-            result = f"Stored {', '.join(names)}"
+            self.stored, self.stored_as = self._sent, self._sent_as
+            named = (
+                list(self._lines_of(self.stored, self.stored_as)) if self.language else [self.name]
+            )
+            result = f"Stored {', '.join(named)}"
         else:
             self.mistaken = True
         self.message = result
@@ -203,7 +178,9 @@ class ProgramPage(TextPage):
             return {}
         settings = self.session.settings
         found: dict[str, str] = {}
-        lines = self._lines_of(self.stored).values() if self.language else (self.stored,)
+        lines: Iterable[str] = (self.stored,)
+        if self.language:
+            lines = self._lines_of(self.stored, self.stored_as).values()
         for line in lines:
             try:
                 statements = default_dialect().parse(line).statements
@@ -234,7 +211,9 @@ class ProgramPage(TextPage):
         """Store again what was stored, when the document is opened. That runs none of it."""
         if self.session is None or not self.definitions:
             return
-        line = ":".join(self._lines_of(self.stored).values()) if self.language else self.stored
+        line = self.stored
+        if self.language:
+            line = ":".join(self._lines_of(self.stored, self.stored_as).values())
         if isinstance(self.session, RemoteSession):
             self.session.outbox.append(graph_calc_op(-1, line))  # no answer wanted
         else:
@@ -279,64 +258,22 @@ class ProgramPage(TextPage):
                 before = self.text[: self.start]
                 self.replace("\n" + next_indent(before.rpartition("\n")[2], self.language))
             return True
-        if self.language == "python" and binding.action in ("insert", "insert_linear"):
-            joined = _WITH_EQUALS.search(self.text[: self.start]) if binding.arg == "=" else None
-            if joined is not None and self.start == self.end:
-                self.start = joined.start()
-                binding = replace(binding, arg=f" {joined[1]}= ")
-            else:
-                binding = replace(binding, arg=PYTHON_KEYS.get(binding.arg, binding.arg))
+        if self.language and binding.action == "power":  # x²: a template on other pages
+            binding = Binding("insert", f"^{binding.arg}")
+        if self.language and binding.action in ("insert", "insert_linear"):
+            before = self.text[: self.start] if self.start == self.end else ""
+            taken, text = key_text(self.language, binding.arg, before)
+            self.start -= taken
+            binding = replace(binding, arg=text)
         if binding.action == "insert_linear":
             text = binding.arg
             if self.language:  # a block's lines go as far in as the line it is put on
-                line = self.text[: self.start].rpartition("\n")[2]
-                text = text.replace("\n", "\n" + line[: len(line) - len(line.lstrip(" "))])
+                text = set_in(text, self.text[: self.start])
             before, _, after = text.partition(MARK)
             self.replace(before + after)
             self.start = self.end = self.start - len(after)
             return True
         return super().perform(binding)
-
-
-def next_indent(line: str, language: str) -> str:
-    """The spaces a new line after `line` starts with: further in after one that opens a block."""
-    here = line[: len(line) - len(line.lstrip(" "))]
-    code = line.strip()
-    if language == "python":
-        opens = code.endswith(":")
-    else:
-        opens = code.split(" ")[0].casefold() in _PSEUDOCODE_OPENS and "return" not in code
-    return here + INDENT if opens else here
-
-
-def new_line(before: str, now: str) -> int | None:
-    """The line (from 0) that Enter has just started, when that is what was typed: with a letter
-    or two after it, if they came as fast. None for anything else, such as text pasted in."""
-    more = len(now) - len(before)
-    if not 0 < more <= _AT_ONCE:
-        return None
-    pairs = zip(before, now, strict=False)
-    at = next((n for n, (old, new) in enumerate(pairs) if old != new), len(before))
-    typed = now[at : at + more]
-    if now[at + more :] != before[at:] or typed.count("\n") != 1:
-        return None
-    at += typed.index("\n")
-    while at and now[at - 1] == "\n":  # among new lines, any of them could be the one
-        at -= 1
-    return now.count("\n", 0, at) + 1
-
-
-def indented(text: str, lines: Iterable[int], cursor: int, language: str) -> tuple[str, int]:
-    """`text` with the spaces that the new `lines` (from 0) still lack, and the cursor with them."""
-    found = text.split("\n")
-    for number in sorted(lines):
-        if not 0 < number < len(found) or found[number].startswith(" "):
-            continue
-        spaces = next_indent(found[number - 1], language)
-        if cursor >= sum(len(line) + 1 for line in found[:number]):
-            cursor += len(spaces)
-        found[number] = spaces + found[number]
-    return "\n".join(found), cursor
 
 
 def _is_name(node: ast.Expr) -> TypeGuard[ast.Name]:
@@ -532,7 +469,7 @@ def program_menu(language: str = "") -> MenuItem:
     """The page's Menu, in the device's order (to be checked on the emulator, BU). A page of code,
     which the device does not have, has its own blocks in place of TI-Basic's statements."""
     if language:
-        blocks = (MenuItem(label, "insert_linear", text) for label, text in _BLOCKS[language])
+        blocks = (MenuItem(label, "insert_linear", text) for label, text in BLOCKS[language])
         menu = program_menu()
         return MenuItem("Menu", items=(*menu.items[:2], sub("Insert", "3", *blocks)))
     (local,) = (item for item in _device_menu_items() if item.label == "Local")
@@ -588,6 +525,7 @@ def dump_program(page: ProgramPage) -> dict[str, Any]:
         "stored": page.stored,
         "current": page.is_current,
         **({"language": page.language} if page.language else {}),
+        **({"stored_as": page.stored_as} if page.stored_as not in ("", page.name) else {}),
     }
 
 
@@ -605,6 +543,7 @@ def load_program(
     stored = data.get("stored")
     if isinstance(stored, str):
         page.stored = stored[:MAX_LENGTH]
+        page.stored_as = str(data.get("stored_as", page.name))
         page.put_back()
         page.keeps = data.get("current") is not False
     return page

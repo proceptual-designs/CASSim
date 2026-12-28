@@ -88,6 +88,10 @@ class Syntax:
     constants_restart: bool = False
     # `Func…EndFunc` and `Prgm…EndPrgm` blocks and the statements in them (the Nspire)
     programs: bool = False
+    # A definition may hold pseudocode or Python, `Define f(x)=Python "…"` (`core/code.py`)
+    code: bool = False
+    # Functions of the device's that CASSim has not built (casefolded): no name to store to either
+    unbuilt_names: frozenset[str] = frozenset()
     # An empty or unclosed argument is `ans`: `sin()` and `sin(` are sin(ans) (the ClassPad)
     empty_argument_is_ans: bool = False
     # Define refuses a function that calls itself, even through another (the ClassPad)

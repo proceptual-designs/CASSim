@@ -119,7 +119,7 @@ Built 2026-12-26; how is in SDD-09 section 7.
 
 **As built (2026-12-28, the pages).**
 
-- *The Program Editor* has a Language in New…, colours the code, and types a language's own blocks and symbols (`devices/nspire/pages/program.py`). Python's indents are part of the text, so a new line gets its spaces, written when typing pauses: writing at once lost letters typed fast.
+- *The Program Editor* has a Language in New…, colours the code, and types a language's own blocks and symbols (`device/code_typing.py`). Python's indents are part of the text, so a new line gets its spaces, written when typing pauses: writing at once lost letters typed fast.
 - *The trace* is the one TI-Basic has (`device/code_trace.py` fills the same `Recorder`), so one table follows a call from either language into the other. Names that never had a value are listed above it, since a slip in spelling is a letter here and not an error.
 - *The setting* is `code` in Document settings, so it is saved with the document. Off, a call of code is an error that says why, and New… greys the two languages. What is stored stays stored.
 - *The Python* is the Code view's (`from_python.py`), listed in the wiki's Pseudocode page; `tests/runtime/test_python_subset.py` runs every item of that list. The common functions need no import (Simon, 2026-12-28), so that Python stays as close to pseudocode as it can.
@@ -143,6 +143,7 @@ Each app gets its own calculator's language first, then the same extras. From th
 
 - **ClassPad Basic is a good fit.** Its loops and tests map onto the statements TI-Basic has. New ones: `Switch`, `Do … LpWhile`, `Skip`, folders. Only `⇒` stores in a program. A user function is a single expression.
 - **HP PPL is further away.** It keeps the CAS apart from Home: capital-letter variables hold numbers, and algebra goes through the CAS. Its debugger means Pascal's trace follows the device and is not an extra.
+- **Ready to use for both** (2026-12-28; `tests/device/test_code_other_calculators.py` runs it with the ClassPad's CAS): `Syntax.code` lets a dialect store pseudocode and Python without TI-Basic (`Syntax.programs`); `code_text.definitions` is told which names are the calculator's; `device/code_typing.py` has the blocks, keys and indents; `device/code_lesson.py` the next key in a lesson; `app/program_view.py` and `app/program_trace_view.py` draw the page and the trace. A device adds its page, menu, wording and its own language. `device/program_text.py` (the colours and brackets) still knows only TI-Basic's words: PLAN.md section 12, A26.
 - **Extending slightly** means the same in each: the trace, pseudocode and Python functions called from the CAS, both marked as CASSim extras.
 - **Drawing commands** (`DrawGraph`, `PIXON`) come after text output, if wanted.
 - **Not checked:** all of this is from the guides. Each language needs emulator rows before it is built.

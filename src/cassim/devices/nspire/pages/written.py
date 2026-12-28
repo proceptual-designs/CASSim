@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from itertools import count
 from typing import TYPE_CHECKING
 
+from cassim.device.code_typing import line_away
 from cassim.device.engine import RemoteSession, graph_calc_op, wake_code
 
 if TYPE_CHECKING:
@@ -200,19 +201,6 @@ class TextPage(WrittenPage):
         else:
             return False
         return True
-
-
-def line_away(text: str, at: int, step: int) -> int:
-    """The place in the line `step` below that of `at`, as far along it; where there is no such
-    line, the start or the end of the text."""
-    lines = text.split("\n")
-    before = text[:at].split("\n")
-    number = len(before) - 1 + step
-    if number < 0:
-        return 0
-    if number >= len(lines):
-        return len(text)
-    return sum(len(line) + 1 for line in lines[:number]) + min(len(before[-1]), len(lines[number]))
 
 
 def written_of(page: Page | None) -> WrittenPage | None:

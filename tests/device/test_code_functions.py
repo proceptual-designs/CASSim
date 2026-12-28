@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from cassim.core.builtin_names import is_function_name
 from cassim.core.code import quoted, unquoted
 from cassim.core.tracing import Trace
 from cassim.device.code_text import CodeMistake, definitions
@@ -37,7 +38,7 @@ class Problem:
         self.core = EngineCore()
 
     def store(self, source: str, name: str = "page", language: str = "python") -> list[str]:
-        lines = definitions(language, source, name)
+        lines = definitions(language, source, name, is_function_name)
         for line in lines.values():
             reply = self.core.apply(0, [graph_calc_op(3, line, wakes=True)])
             assert reply["graph_calcs"][0]["text"] == "Done", reply["graph_calcs"]
@@ -183,7 +184,7 @@ def test_a_default_may_be_left_out() -> None:
 def test_a_file_that_is_opened_runs_no_code() -> None:
     """A graph, an entry and a definition: nothing runs until the person runs something."""
     core = EngineCore()
-    (line,) = definitions("python", "def f(x):\n    return x + 1\n", "p").values()
+    (line,) = definitions("python", "def f(x):\n    return x + 1\n", "p", is_function_name).values()
     compiled = core.apply(0, [graph_calc_op(-1, line), graph_compile_op("f1", "f(x)")])
     assert "has not run" in (compiled["graph_compiles"][0]["error"] or "")
     opened = core.apply(0, [{**eval_op("f(2)", approximate=False), "opening": True}])
@@ -204,7 +205,7 @@ def test_an_answer_made_by_code_is_kept_with_its_entry() -> None:
 def test_a_definition_is_one_line_that_reads_back() -> None:
     source = 'def f(x):\n    # 50% "quoted" © @\n    return x\n'
     assert unquoted(quoted(source)) == source
-    (line,) = definitions("python", source, "p").values()
+    (line,) = definitions("python", source, "p", is_function_name).values()
     assert "\n" not in line
     core = EngineCore()
     reply = core.apply(0, [graph_calc_op(1, line)])
@@ -226,7 +227,7 @@ def test_a_definition_is_one_line_that_reads_back() -> None:
 )
 def test_a_mistake_in_the_text_has_its_line(source: str, line: int, said: str) -> None:
     with pytest.raises(CodeMistake) as found:
-        definitions("python", source, "p")
+        definitions("python", source, "p", is_function_name)
     assert found.value.line == line
     assert said in found.value.said
 
@@ -268,7 +269,7 @@ def test_reading_a_page_of_code_does_not_load_the_cas() -> None:
     """The interface reads it, where SymPy is never loaded (decision 0027)."""
     script = (
         "import sys; from cassim.device.code_text import definitions;"
-        "definitions('python', 'def f(x): return x', 'p');"
+        "definitions('python', 'def f(x): return x', 'p', lambda name: False);"
         "print('sympy' in sys.modules)"
     )
     assert _python(script) == "False"
@@ -395,3 +396,36 @@ def test_the_wikis_example_and_what_it_says_about_noether() -> None:
     assert problem.answer("g(x)") == problem.answer("f(x)") == "x=-2 or x=2"
     assert [problem.answer(f"{name}(x)") for name in "hkm"] == ["w+1", "1/2", "2*√(2)"]
     assert "give the value as an argument" in problem.answer("n(1)")
+
+
+def test_code_follows_the_mode_of_the_function_that_calls_it() -> None:
+    problem = Problem()
+    problem.store("def s(x):\n    return sin(x)\n")
+    problem.result("Define d(x)=Func:setMode(2,2):Return s(x):EndFunc")
+    problem.result("Define e(x)=Func:setMode(2,2):Return sin(x):EndFunc")
+    assert problem.answer("d(30)") == problem.answer("e(30)") == "1/2"
+    assert problem.answer("s(30)") == "sin(30)"  # and only there
+
+
+def test_a_program_ends_well_with_a_number_too_big_for_a_decimal() -> None:
+    problem = Problem()
+    problem.store("x = 1e200 * 1e200\ny = 2\n", "big")
+    assert "rror" not in problem.answer("big()")
+    assert problem.answer("y") == "2"
+    assert problem.answer("x") in ("∞", "1.ᴇ400")
+
+
+def test_a_line_that_calls_a_function_makes_the_page_a_program() -> None:
+    """`y = f(0)` is not a constant: it is run by the program, and not at each call of `f`."""
+    problem = Problem()
+    assert problem.store("def f(x):\n    return 1/x\n\ny = f(0)\n", "work") == ["f", "work"]
+    assert problem.answer("f(2)") == "1/2"
+    assert "work" in problem.answer("work()")
+    assert problem.store("g = 10\ndef w(m):\n    return m * g\n", "none") == ["w"]
+    assert problem.answer("w(2)") == "20"
+
+
+def test_a_constant_may_have_a_functions_letter_in_the_other_case() -> None:
+    problem = Problem()
+    problem.store("G ← 10\ng(x) ← G * x\n", language="pseudocode")
+    assert problem.answer("g(2)") == "20"

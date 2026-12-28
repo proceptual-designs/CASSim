@@ -10,6 +10,7 @@ has its own quotes and lines written as `%22` and `%0A`.
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Protocol
 from urllib.parse import quote, unquote
 
@@ -20,6 +21,14 @@ if TYPE_CHECKING:
 
 LANGUAGES = {"python": "Python", "pseudocode": "Pseudocode"}
 _QUOTED = frozenset('%"\r\n\t©@')  # what the calculator's own reader would take for something else
+
+
+_HOLDS_CODE = re.compile(r'= ?(?:Python|Pseudocode) (?:Prgm )?"')
+
+
+def is_code(source: str) -> bool:
+    """Whether a variable's definition holds pseudocode or Python, without reading it whole."""
+    return source.startswith("Define ") and _HOLDS_CODE.search(source) is not None
 
 
 def quoted(source: str) -> str:

@@ -1,4 +1,4 @@
-"""A program's trace on a Calculator page (FR-PROG-003): the listing with the line reached lit,
+"""A program's trace over a calculator's page (FR-PROG-003): the listing with the line reached lit,
 beside the Code view's trace controls and table. It covers the page and not the window, so a
 lesson's panel stays in reach. What it shows is `device.program_trace`; its buttons are actions
 (`trace`), as keys are."""

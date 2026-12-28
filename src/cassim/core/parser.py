@@ -125,7 +125,7 @@ class _Parser:
         self._display = display
         # True directly inside [ ] of a displayed result, where a space separates elements.
         self._in_row = False
-        self._programs = syntax.programs
+        self._programs, self._code_read = syntax.programs, syntax.code
         # The letters whose brackets multiply here. A displayed result says what it means.
         self._products = frozenset() if display else syntax.product_letters - set(functions)
         self._calling = ""  # the function whose arguments are being read
@@ -267,12 +267,13 @@ class _Parser:
     def _body(self) -> Expr | Program | Code:
         """What a definition defines: an expression, or `Func…EndFunc` or `Prgm…EndPrgm`,
         which may start on the next line, as the Program Editor sets it out."""
-        while self._programs and self._at(":") and self._text[self._tok.pos] == "\n":
+        reads_blocks = self._programs or self._code_read
+        while reads_blocks and self._at(":") and self._text[self._tok.pos] == "\n":
             self._advance()
-        word = self._word() if self._programs else ""
-        if word in LANGUAGES and (code := self._code(word)) is not None:
+        word = self._word()
+        if self._code_read and word in LANGUAGES and (code := self._code(word)) is not None:
             return code
-        if word not in ("func", "prgm"):
+        if not self._programs or word not in ("func", "prgm"):
             return self._expr(0)
         start = self._advance().pos
         outer, self._places = self._places, []

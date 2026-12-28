@@ -21,6 +21,7 @@ from cassim.core.programs import Dialogue, decided
 from cassim.core.scope import Function
 from cassim.core.session import Session
 from cassim.core.settings import Angle, Calc, Domain, variable_key
+from cassim.core.settings import Settings as CasSettings
 from cassim.core.valueops import cell_of
 from cassim.core.values import (
     Bool,
@@ -48,9 +49,12 @@ _NUMBER: dict[Calc, NumberMode] = {
 }  # fmt: skip
 
 
-def code_settings(session: Session, base: Settings | None = None) -> Settings:
-    """The run settings that match the Problem's own: its number mode, angle and Real or Complex."""
-    ours = session.settings
+def code_settings(
+    session: Session, base: Settings | None = None, ours: CasSettings | None = None
+) -> Settings:
+    """The run settings that match the Problem's own: its number mode, angle and Real or Complex.
+    `ours` is given where a TI-Basic function that calls the code has changed them (`setMode`)."""
+    ours = ours if ours is not None else session.settings
     number = _NUMBER[Calc(ours.calc)]
     if number == "auto" and session.dialect.syntax.decimal_fractions:
         number = "exact"  # the ClassPad's Standard mode reads 0.5 as 1/2
@@ -66,9 +70,16 @@ def code_settings(session: Session, base: Settings | None = None) -> Settings:
 
 
 class SessionAlgebra:
-    def __init__(self, session: Session, dialogue: Dialogue | None = None) -> None:
-        """`dialogue` is that of the entry whose work this is part of."""
+    def __init__(
+        self,
+        session: Session,
+        dialogue: Dialogue | None = None,
+        settings: CasSettings | None = None,
+    ) -> None:
+        """`dialogue` is that of the entry whose work this is part of, and `settings` are those of
+        the function that called the code."""
         self._session = session
+        self._settings = settings if settings is not None else session.settings
         self._dialogue = dialogue
         self._dialect = session.dialect
         self._arbitrary = cas.ArbitraryConstants()  # `c1`, `n1`: counted through the whole run
@@ -77,7 +88,7 @@ class SessionAlgebra:
     # ---- names ------------------------------------------------------------------------------
 
     def _key(self, name: str) -> str:
-        return variable_key(self._session.settings, name)
+        return variable_key(self._settings, name)
 
     def value_of(self, name: str) -> object | None:
         held = self._session.scope.get(self._key(name))
@@ -142,7 +153,7 @@ class SessionAlgebra:
         letter, new = cas.symbol(self._key(name)), self.taken(given)
         if not isinstance(new, Expr):
             raise PseudocodeRuntimeError(f"{name} is to be a number or an expression")
-        raw = cas.finish(cas.substitute(value.raw, letter, new.raw), self._session.settings)
+        raw = cas.finish(cas.substitute(value.raw, letter, new.raw), self._settings)
         return self.given(Expr(raw))
 
     def number(self, value: object) -> float | None:
@@ -160,7 +171,7 @@ class SessionAlgebra:
     def _worked(self, node: ast.Expr, values: dict[str, Value] | None = None) -> object:
         session = self._session
         evaluator = Evaluator(
-            session.settings, None, session.scope, dialect=self._dialect, dialogue=self._dialogue
+            self._settings, None, session.scope, dialect=self._dialect, dialogue=self._dialogue
         )
         try:
             with cas.arbitrary_constants(self._arbitrary), evaluator.bound(values or {}):
@@ -177,7 +188,7 @@ class SessionAlgebra:
         return parse_expression(self._text(value), self._dialect.syntax)
 
     def _text(self, value: Value, *, whole: bool = True) -> str:
-        settings = self._session.settings
+        settings = self._settings
         return self._dialect.text(value, replace(settings, digits="float14") if whole else settings)
 
     # ---- the interpreter's values and the calculator's --------------------------------------
@@ -224,6 +235,8 @@ class SessionAlgebra:
                 return self.taken(self.combine("+", value.re, imaginary))
             case list():
                 return self._listed(value)
+        if isinstance(value, float):
+            return Expr(cas.undef() if math.isnan(value) else cas.infinity(negative=value < 0))
         name = str(getattr(value, "name", "a function"))
         raise PseudocodeRuntimeError(f"{name} is a function: write {name}(x), with its variable")
 

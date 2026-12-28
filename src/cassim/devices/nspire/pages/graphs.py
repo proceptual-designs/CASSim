@@ -23,9 +23,11 @@ from cassim.device.editor_ast import row_from_text
 from cassim.device.engine import (
     UNDEFINED_NAME,
     RemoteSession,
+    code_runs,
     compile_graph,
     graph_calc_op,
     graph_compile_op,
+    has_code,
     in_radians,
 )
 from cassim.device.entry_session import EntryRules, EntrySession
@@ -396,6 +398,7 @@ class Graphs:
     ) -> None:
         self.session = session
         self._angle = session.settings.angle  # the unit its graphs were compiled in
+        self._code_ran = code_runs(session)  # and whether functions in code could run then
         self.number = next(_NUMBERS)  # in the names its replies come back by (`_reply_name`)
         self.loaded_with: dict[str, str] | None = None  # variables when a file's page was loaded
         self.calculating: set[int] = set()  # text objects whose answers the engine is to send
@@ -739,6 +742,7 @@ class Graphs:
     def follow_angle(self) -> None:
         """The document's angle unit has changed: every graph is compiled again in it, as
         `sin(x)` is another curve, and a default range of t or θ is still one turn."""
+        self._follow_code()
         angle = self.session.settings.angle
         if angle is self._angle:
             return
@@ -747,6 +751,20 @@ class Graphs:
             if entry.kind in (PARAMETRIC, POLAR):
                 entry.span = _span_in(entry.span, angle)
             if entry.kind != SCATTER and entry.expression:
+                self._recompile(entry)
+
+    def _follow_code(self) -> None:
+        """Functions in pseudocode and Python have started to run, or stopped: the graphs that
+        may use them are compiled again (NFR-SEC-002: none runs as a document is opened)."""
+        runs = code_runs(self.session)
+        if runs is self._code_ran:
+            return
+        self._code_ran = runs
+        if not has_code(self.session):
+            return
+        for entry in self.functions:
+            texts = [text for text in (entry.expression, *entry.texts) if text]
+            if entry.kind != SCATTER and any(_calls_function(text) for text in texts):
                 self._recompile(entry)
 
     def _recompile(self, entry: FunctionEntry) -> None:

@@ -10,8 +10,11 @@ from typing import Any
 import flet as ft
 import pytest
 
+from cassim.app.program_view import ProgramView
 from cassim.app.theme import THEMES
+from cassim.core.builtin_names import is_function_name
 from cassim.device.code_text import definitions
+from cassim.device.code_typing import BLOCKS, PYTHON_KEYS, indented, new_line, next_indent
 from cassim.device.editor import MARK
 from cassim.device.engine import EngineCore, RemoteSession
 from cassim.device.keys import Binding
@@ -19,16 +22,10 @@ from cassim.devices.nspire.document import PageKind, loads
 from cassim.devices.nspire.menus import RECALL_DEFINITION, MenuItem
 from cassim.devices.nspire.pages.calculator import calculator_on
 from cassim.devices.nspire.pages.program import (
-    _BLOCKS,
-    PYTHON_KEYS,
     ProgramPage,
-    indented,
-    new_line,
-    next_indent,
     program_menu,
     program_of,
 )
-from cassim.devices.nspire.ui.program_view import ProgramView
 from cassim.devices.nspire.ui.state import AppState
 from cassim.doc.serialize import dumps
 
@@ -195,7 +192,7 @@ def test_enter_goes_as_far_in_as_the_block_needs() -> None:
 def test_a_block_goes_in_as_far_as_its_line() -> None:
     state = new("p", "Prgm")
     editor(state).replace("def f(x):\n    ")
-    state.run_action("insert_linear", dict(_BLOCKS["python"])["If and else"])
+    state.run_action("insert_linear", dict(BLOCKS["python"])["If and else"])
     page = editor(state)
     assert page.text == "def f(x):\n    if :\n        \n    else:\n        "
     assert page.text[: page.start].endswith("if ")
@@ -205,7 +202,7 @@ def test_a_block_goes_in_as_far_as_its_line() -> None:
 def test_every_block_in_the_menu_reads(language: str) -> None:
     fill = {"Function": "f", "Print": "x", "Return": "x"}
     inside = "        x = 1" if language == "python" else "        x ← 1"
-    for label, text in _BLOCKS[language]:
+    for label, text in BLOCKS[language]:
         block = text.replace(MARK, fill.get(label, "3" if label == "For each number" else "x > 1"))
         lines = [line if line.strip() else inside for line in block.split("\n")]
         if label == "Function":
@@ -213,7 +210,7 @@ def test_every_block_in_the_menu_reads(language: str) -> None:
         else:
             body = "\n".join("    " + line if line != inside else line for line in lines)
             source = f"{'def g(x):' if language == 'python' else 'define g(x)'}\n{body}\n"
-        assert definitions(language, source, "p"), label
+        assert definitions(language, source, "p", is_function_name), label
     assert [item.label for item in program_menu(language).items][-1] == "Insert"
 
 
