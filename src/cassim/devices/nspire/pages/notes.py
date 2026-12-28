@@ -544,14 +544,15 @@ class Notes(WrittenPage):
             return True  # nothing to replace
         if not replace:
             self._go_on()
-        self._answer(box, approximate=approximate)
+        self._answer(box, approximate=approximate, wakes=True)
         return True
 
-    def _answer(self, box: MathBox, *, approximate: bool = False) -> None:
-        """Have a box worked out, if Enter has been pressed in it and it is to be."""
+    def _answer(self, box: MathBox, *, approximate: bool = False, wakes: bool = False) -> None:
+        """Have a box worked out, if Enter has been pressed in it and it is to be. `wakes`: it has
+        been pressed now, so functions in pseudocode and Python may run."""
         if box.settled and box.entered and box.attributes.show != "none":
             own = box.attributes.settings
-            self._work_out(box.id, box.typed, approximate=approximate, settings=own)
+            self._work_out(box.id, box.typed, approximate=approximate, settings=own, wakes=wakes)
 
     def set_attributes(self, values: object) -> None:
         """Math box attributes' OK, for the box with the cursor."""

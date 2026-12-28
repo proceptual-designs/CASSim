@@ -58,7 +58,10 @@ class CodeFunctions:
             self._done(evaluator, interpreter, algebra)
         # what it had done before an error stays done, as in TI-Basic
         for variable, value in result.variables.items():
-            self._store(evaluator, variable, algebra.taken(value))
+            try:
+                self._store(evaluator, variable, algebra.taken(value))
+            except PseudocodeError as error:
+                evaluator.warn(f"{variable} was not stored: {error.message}")
         if result.error is not None:
             raise _said(name, PseudocodeError(result.error, result.error_line))
 
@@ -79,8 +82,8 @@ class CodeFunctions:
             program = read_code(code.language, code.source)
         except CodeMistake as mistake:
             raise _said(name, PseudocodeError(mistake.said, mistake.line)) from None
-        algebra = SessionAlgebra(self._session, evaluator.dialogue)
-        settings = code_settings(self._session, _BASE)
+        algebra = SessionAlgebra(self._session, evaluator.dialogue, evaluator.settings)
+        settings = code_settings(self._session, _BASE, evaluator.settings)
         self._nested += 1
         recorder = evaluator.dialogue.recorder
         if recorder is not None:

@@ -396,3 +396,36 @@ def test_the_wikis_example_and_what_it_says_about_noether() -> None:
     assert problem.answer("g(x)") == problem.answer("f(x)") == "x=-2 or x=2"
     assert [problem.answer(f"{name}(x)") for name in "hkm"] == ["w+1", "1/2", "2*√(2)"]
     assert "give the value as an argument" in problem.answer("n(1)")
+
+
+def test_code_follows_the_mode_of_the_function_that_calls_it() -> None:
+    problem = Problem()
+    problem.store("def s(x):\n    return sin(x)\n")
+    problem.result("Define d(x)=Func:setMode(2,2):Return s(x):EndFunc")
+    problem.result("Define e(x)=Func:setMode(2,2):Return sin(x):EndFunc")
+    assert problem.answer("d(30)") == problem.answer("e(30)") == "1/2"
+    assert problem.answer("s(30)") == "sin(30)"  # and only there
+
+
+def test_a_program_ends_well_with_a_number_too_big_for_a_decimal() -> None:
+    problem = Problem()
+    problem.store("x = 1e200 * 1e200\ny = 2\n", "big")
+    assert "rror" not in problem.answer("big()")
+    assert problem.answer("y") == "2"
+    assert problem.answer("x") in ("∞", "1.ᴇ400")
+
+
+def test_a_line_that_calls_a_function_makes_the_page_a_program() -> None:
+    """`y = f(0)` is not a constant: it is run by the program, and not at each call of `f`."""
+    problem = Problem()
+    assert problem.store("def f(x):\n    return 1/x\n\ny = f(0)\n", "work") == ["f", "work"]
+    assert problem.answer("f(2)") == "1/2"
+    assert "work" in problem.answer("work()")
+    assert problem.store("g = 10\ndef w(m):\n    return m * g\n", "none") == ["w"]
+    assert problem.answer("w(2)") == "20"
+
+
+def test_a_constant_may_have_a_functions_letter_in_the_other_case() -> None:
+    problem = Problem()
+    problem.store("G ← 10\ng(x) ← G * x\n", language="pseudocode")
+    assert problem.answer("g(2)") == "20"

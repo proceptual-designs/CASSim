@@ -18,8 +18,11 @@ _AT_ONCE = 4  # letters typed quickly that a text box may report together
 _DEFINE = {"python": ("def", ":"), "pseudocode": ("define", "")}  # before a name, and after it
 _PSEUDOCODE_OPENS = frozenset({"define", "if", "else", "elseif", "for", "while", "repeat"})
 # What the calculator's keys put in, as Python has it
-PYTHON_KEYS = {"^": "**", "√(": "sqrt(", "≤": "<=", "≥": ">=", "≠": "!=", "→": " = ", ":=": " = ",
-               "=": " = ", "π": "pi", "ᴇ": "e", "·": "*"}  # fmt: skip
+PYTHON_KEYS = {"√(": "sqrt(", "→": " = ", ":=": " = ", "=": " = ", "ⅈ": "1j"}
+# and in place of these signs in what any key puts in: `10^`, `ⅇ^`
+_PYTHON_SIGNS = str.maketrans(
+    {"^": "**", "≤": "<=", "≥": ">=", "≠": "!=", "π": "pi", "ⅇ": "e", "ᴇ": "e", "·": "*"}
+)
 # A sign that = after it makes one sign with: `==`, `<=`, `+=`
 _WITH_EQUALS = re.compile(r"(?<![=<>!]) *(//|\*\*|[=<>!+\-*/%]) *$")
 # A menu's blocks: a label, and the text with `MARK` where the cursor goes
@@ -60,7 +63,9 @@ def key_text(language: str, key: str, before: str) -> tuple[int, str]:
     joined = _WITH_EQUALS.search(before) if key == "=" else None
     if joined is not None:
         return len(before) - joined.start(), f" {joined[1]}= "
-    return 0, PYTHON_KEYS.get(key, key)
+    if key.startswith("ln("):  # Python's log is the calculator's ln
+        key = key.replace("ln(", "log(", 1)
+    return 0, PYTHON_KEYS.get(key, key.translate(_PYTHON_SIGNS))
 
 
 def set_in(block: str, before: str) -> str:

@@ -143,6 +143,7 @@ class _Translator:
         self.degree = degree  # angles are in degrees: `radians` and `degrees` change nothing
         self.modules: dict[str, str] = {}  # what the program calls math, cmath and random
         self.defined: set[str] = set()  # the program's own functions, by their Python names
+        self.inside: set[str] = set()  # every name used in the program's functions
         # Comments to write before a statement: its line -> placeholder numbers.
         self.comments_before: dict[int, list[int]] = {}
         # Every comment's text by placeholder number, when comments are kept: a function's
@@ -326,6 +327,7 @@ class _Translator:
     def changed_in_place(self, node: ast.AugAssign) -> list[Stmt]:
         """`x += 1`, as x ← x + 1. Items added to a list go into that list, as in Python."""
         if isinstance(node.op, ast.Add) and isinstance(node.value, ast.List):
+            self._check_items(node, node.value.elts)
             into = self.expression(node.target)
             return [Append(self.expression(item), into, node.lineno) for item in node.value.elts]
         if any(isinstance(part, ast.Call) for part in ast.walk(node.target)):
@@ -335,6 +337,23 @@ class _Translator:
             )
         worked = ast.copy_location(ast.BinOp(node.target, node.op, node.value), node)
         return [Assign(self.assignment_target(node.target), self.expression(worked), node.lineno)]
+
+    def _check_items(self, node: ast.AugAssign, items: list[ast.expr]) -> None:
+        """Python works all the items out before it adds any; here they go in one by one. That is
+        the same unless a later one depends on the list, or the list is found by a call."""
+        if len(items) < 2:  # noqa: PLR2004
+            return
+        target = list(ast.walk(node.target))
+        lists = {part.id for part in target if isinstance(part, ast.Name)}
+        later = [part for item in items[1:] for part in ast.walk(item)]
+        named = {part.id for part in later if isinstance(part, ast.Name)}
+        through_a_function = named & self.defined and lists & self.inside
+        if named & lists or through_a_function or any(isinstance(p, ast.Call) for p in target):
+            raise self.fail(
+                node,
+                "adding several items that depend on the list",
+                "work each one out first, in a variable of its own",
+            )
 
     def assignment_target(self, node: ast.expr) -> Name | Index:
         if isinstance(node, ast.Name):
@@ -892,6 +911,13 @@ def _python_program(
     translator = _Translator(renames, degree=degree)
     translator.constants = _imported_constants(header)
     translator.defined = {n.name for n in ast.walk(module) if isinstance(n, ast.FunctionDef)}
+    translator.inside = {
+        part.id
+        for function in ast.walk(module)
+        if isinstance(function, ast.FunctionDef)
+        for part in ast.walk(function)
+        if isinstance(part, ast.Name)
+    }
     translator.bound = _bound_names(module)
     translator.modules = _named_modules(module, translator.bound)
     renames.update(_shadowing_renames(module, translator.bound, renames, translator.modules))
