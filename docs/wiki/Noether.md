@@ -221,13 +221,13 @@ It is the Python listed in [[Pseudocode & Python|Pseudocode]], "Which Python it 
 
 #### Follow a program line by line
 
-A trace shows what a function or program did, one line at a time. It is an extra in CASSim: the calculator has no such command. On a Calculator page choose **Menu ▸ Functions & programs ▸ Trace…** (Ctrl+T), and put in a call such as `tax(30000)`. The box starts with what is on the entry line, or your last entry. The call runs as an ordinary entry, and its trace covers the page.
+A trace shows what a function or program did, one line at a time. It is an extra in CASSim: the calculator has no such command. On a Calculator page choose **Menu ▸ Functions & programs ▸ Trace…** (Ctrl+T), and put in a call such as `tax(30000)`. The box starts with what is on the entry line, or your last entry. The call runs as an ordinary entry, and its trace takes the place of the screen and the keypad until you close it.
 
-- The function is on the left, with the line just run lit up. On a phone only that line is shown, and the slider is left out.
+- The whole function is shown, with the line just run lit up. The table is beside it, or under it on a phone held upright or in a narrow window. Each scrolls by itself, and you can drag the line between them when they are side by side.
 - The table has a column for each variable, filled in where it changes, and a **Result** column for tests, what is shown, and the value returned. Values are as the calculator writes them, so `√(2)` and `t^2+1` can be followed too.
 - **Step** and **Back** (▶ and ◀) move a line at a time, **First** and **Last** go to the ends, and the slider goes anywhere.
 - A call to another function, or to itself, is one row. Press the row, or Enter, to see that call's own trace, and **Out** (Esc) to come back.
-- **Close** (Esc) goes back to the page. So does typing.
+- **Close** (Esc, or Back on a phone) goes back to the calculator. So does typing on a keyboard.
 
 If the run stops with an error, the last row is the line that caused it. Only functions and programs written with `Func` or `Prgm`, or in Python or pseudocode, can be traced, and only the first 5,000 steps are kept.
 

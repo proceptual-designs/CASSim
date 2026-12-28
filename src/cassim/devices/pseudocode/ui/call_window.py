@@ -11,13 +11,12 @@ from typing import TYPE_CHECKING
 import flet as ft
 
 from cassim.app.sizes import POINTER_TARGET, page_is_phone
+from cassim.app.two_parts import TwoParts
 
 if TYPE_CHECKING:
     from flet import Page
 
-STACK_WIDTH = 640  # a window narrower than this stacks its two parts in one column
 MIN_WIDTH, MIN_HEIGHT = 320, 240
-DIVIDER_WIDTH = POINTER_TARGET  # a hit area a finger can use (SDD-15 section 8.3)
 BODY_PADDING = 16  # the body's padding, left and right
 TITLE_HEIGHT = 40
 
@@ -43,14 +42,12 @@ class CallWindow:
         page: Page,
         title: str,
         first: ft.Container,
-        second: ft.Control,
+        second: ft.Container,
         *,
         offset: int = 0,
         on_close: Callable[[CallWindow], None] | None = None,
     ) -> None:
         self.page = page
-        self.first, self.second = first, second
-        self.split = 0.42  # the first part's share of the width, side by side
         self.on_close = on_close
         self.refresh: Callable[[], None] = lambda: None  # redraw with new headings
         # Pointer x, y and window left, top, width, height when a move or resize began.
@@ -103,12 +100,9 @@ class CallWindow:
             right=0,
             bottom=0,
         )
-        self.stacked = self.width < STACK_WIDTH
-        self.body = ft.Container(
-            self._arrange(),
-            expand=True,
-            padding=ft.Padding.only(left=8, right=8, bottom=12),
-        )
+        self.parts = TwoParts(first, second, self.width - BODY_PADDING)
+        self.body = self.parts.control
+        self.body.padding = ft.Padding.only(left=8, right=8, bottom=12)
         self.frame = ft.Container(
             ft.Stack(
                 [
@@ -141,46 +135,6 @@ class CallWindow:
             bottom=0,
         )
         self.host = ft.Stack([barrier, self.frame], expand=True)
-
-    def _content_width(self) -> float:
-        return max(1.0, self.width - BODY_PADDING - DIVIDER_WIDTH)
-
-    def _arrange(self) -> ft.Control:
-        """The two parts side by side, with a divider that resizes them, or stacked when the
-        window is narrow."""
-        if self.stacked:
-            self.first.width, self.first.expand = None, 2
-            return ft.Column(
-                [self.first, ft.Divider(height=8), self.second], spacing=0, expand=True
-            )
-        self.first.width, self.first.expand = self.split * self._content_width(), None
-        divider = ft.GestureDetector(
-            ft.Container(
-                ft.Icon(ft.Icons.DRAG_INDICATOR, size=14),
-                width=DIVIDER_WIDTH,
-                expand=True,
-                alignment=ft.Alignment.CENTER,
-                tooltip="Resize columns",
-            ),
-            mouse_cursor=ft.MouseCursor.RESIZE_LEFT_RIGHT,
-            on_horizontal_drag_update=self.resize_columns,
-            drag_interval=25,
-        )
-        return ft.Row(
-            [self.first, divider, self.second],
-            spacing=0,
-            expand=True,
-            vertical_alignment=ft.CrossAxisAlignment.START,
-        )
-
-    def resize_columns(self, event: ft.DragUpdateEvent) -> None:
-        """Drag the divider: the first part's share of the width, kept between 20% and 80%."""
-        if event.global_delta is None or self.stacked:
-            return
-        width = self._content_width()
-        self.split = min(0.8, max(0.2, self.split + event.global_delta.x / width))
-        self.first.width = self.split * width
-        _safe_update(self.first)
 
     def open(self) -> CallWindow:
         self.page.overlay.append(self.host)
@@ -233,10 +187,5 @@ class CallWindow:
         self.width = min(max(MIN_WIDTH, width + dx), page_width - self.left)
         self.height = min(max(MIN_HEIGHT, height + dy), page_height - self.top)
         self.frame.width, self.frame.height = self.width, self.height
-        stacked = self.width < STACK_WIDTH
-        if stacked != self.stacked:  # crossed the line: rearrange the two parts
-            self.stacked = stacked
-            self.body.content = self._arrange()
-        elif not stacked:  # the columns keep their shares of the new width
-            self.first.width = self.split * self._content_width()
+        self.parts.fit(self.width - BODY_PADDING)
         _safe_update(self.frame)

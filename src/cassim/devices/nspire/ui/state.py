@@ -2322,6 +2322,13 @@ class AppState:
         """Whether a dialog or a menu is over the page, and has the keys."""
         return self.screen_form is not None or self.menu is not None
 
+    @property
+    def tracing(self) -> bool:
+        """Whether a program's trace is on show, in place of the screen and the keys. A menu or
+        a dialog opened from the keyboard meanwhile needs the screen, so it has it back."""
+        calculator = calculator_of(self.document.current)
+        return calculator is not None and calculator.trace is not None and not self.covered
+
     def can_present(self) -> bool:
         """Whether a dialog can be shown: on the screen (Handheld, Tablet), or by the GUI."""
         return self.mode.device or self.show_wizard is not None
