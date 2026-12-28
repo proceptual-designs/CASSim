@@ -193,7 +193,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-PSE-008 | Could | `corpus/pseudocode/batch3.yaml`, `tests/runtime/pseudo_cases.py`, `tests/runtime/test_pseudocode_printer.py` |
 | FR-PSE-011 | Should | `tests/runtime/test_pseudocode_complex.py` |
 | FR-XLT-001 | Should | `tests/runtime/test_pseudocode_translation.py`, `tests/runtime/test_python_subset.py` |
-| FR-XLT-002 | Should | `tests/runtime/test_python_subset.py` |
+| FR-XLT-002 | Should | `tests/devices/nspire/test_code_pages.py`, `tests/runtime/test_python_subset.py` |
 | FR-XLT-003 | Should | `tests/runtime/test_pseudocode_translation.py`, `tests/runtime/test_python_subset.py` |
 | FR-XLT-004 | Should | `tests/runtime/test_pseudocode_translation.py`, `tests/runtime/test_python_subset.py` |
 | FR-XLT-005 | Should | `tests/runtime/test_pseudocode_translation.py` |
