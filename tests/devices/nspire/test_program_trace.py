@@ -132,8 +132,8 @@ def test_the_program_editor_stores_the_text_and_asks_for_the_values() -> None:
     assert state.finish_form({"entry": "steps(3)"}) == []
     trace = _trace(state)
     trace.move("last")
-    assert trace.rows[-1].note == "9"
-    assert trace.line == 3
+    assert trace.rows[-2].note == "9"
+    assert trace.line == 4  # EndPrgm
 
 
 # ---- the view -----------------------------------------------------------------------------------
@@ -321,7 +321,7 @@ def test_a_program_that_asks_is_traced_once_it_is_answered() -> None:
     state.screen_form.press("OK")
     trace = _trace(state)
     trace.move("last")
-    assert [row.note for row in trace.rows] == ["Radius 3", "9*π"]
+    assert [row.note for row in trace.rows] == ["Radius 3", "9*π", "the program ends"]
     assert trace.value("r") == "3"
 
 

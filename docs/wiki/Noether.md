@@ -241,6 +241,7 @@ A trace shows what a function or program did, one line at a time. It is an extra
 
 - The whole function is shown, with the line just run lit up. The table is beside it, or under it on a phone held upright or in a narrow window. Each scrolls by itself, and you can drag the line between them when they are side by side.
 - The table has a column for each variable, filled in where it changes, and a **Result** column for tests, what is shown, and the value returned. Values are as the calculator writes them, so `√(2)` and `t^2+1` can be followed too.
+- A run with no `Return` or `Stop` ends on the last line, `EndPrgm` or `EndFunc`.
 - **Step** and **Back** (▶ and ◀) move a line at a time, **First** and **Last** go to the ends, and the slider goes anywhere.
 - A call to another function, or to itself, is one row. Press the row, or Enter, to see that call's own trace, and **Out** (Esc) to come back.
 - **Close** (Esc, or Back on a phone) goes back to the calculator. So does typing on a keyboard.

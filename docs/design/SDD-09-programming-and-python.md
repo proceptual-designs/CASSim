@@ -84,6 +84,7 @@ A CASSim extra (FR-PROG-003; SDD-19 part 3 has the reasons). An entry is traced 
 
 - **Ways in:** Trace… (ctrl+T) in the Calculator's Functions & programs menu and in the Program Editor's Check syntax & store menu. Both ask for the entry, and run it with the action `trace` and `run:<entry>`.
 - **An error** is one row, at the statement that made it, in the innermost call.
+- **The end:** a TI-Basic run that leaves by no `Return` or `Stop` has a last row on its `EndPrgm` or `EndFunc` (Simon, 2026-12-29). Pseudocode and Python have none.
 - **Not built:** the Code view's horizontal table (a row to a loop's pass) for TI-Basic; a trace kept with a saved document.
 
 ## 8. Brackets and colour

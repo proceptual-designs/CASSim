@@ -21,9 +21,14 @@ if TYPE_CHECKING:
     from cassim.core.dialect import Dialect
 
 
+def _last_line(text: str) -> int:
+    return text.rstrip().count("\n") + 1
+
+
 @dataclass(frozen=True)
 class Listing:
-    """A function or program as lines, and the line each of its statements starts on."""
+    """A function or program as lines, and the line each of its statements starts on, with that
+    of its `EndPrgm` or `EndFunc` after them."""
 
     lines: tuple[str, ...] = ()
     places: tuple[int, ...] = ()
@@ -44,7 +49,7 @@ class Listing:
                 body = statement.value
         if not isinstance(body, ast.Program):
             return Listing()
-        places = tuple(text.count("\n", 0, at) + 1 for at in body.places)
+        places = (*(text.count("\n", 0, at) + 1 for at in body.places), _last_line(text))
         return Listing(tuple(text.split("\n")), places)
 
     @staticmethod
