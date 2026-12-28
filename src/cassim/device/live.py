@@ -16,7 +16,8 @@ if TYPE_CHECKING:
     from cassim.device.engine import EngineCore, QuestionPayload, Reply
 
 NEWS_EVERY = 0.1  # seconds between the lines sent while a program runs on: each is a redraw
-_LONGEST = 1_000  # characters of a key's name or an answer
+_LONGEST_KEY = 1_000  # characters of a key's name
+_LONGEST_ANSWER = 100_000  # and of an answer: what is past that is cut off
 
 
 class Said(TypedDict):
@@ -87,14 +88,15 @@ class LiveRun:
         if not isinstance(raw, dict):
             return
         kind, text = raw.get("kind"), raw.get("text")
-        if text is not None and not (isinstance(text, str) and len(text) <= _LONGEST):
+        if text is not None and not isinstance(text, str):
             return
         if kind == "stop":
             self._stopping = True
-        elif kind == "key" and text:
+        elif kind == "key" and text and len(text) <= _LONGEST_KEY:
             self._live.press(text)
         elif kind == "answer" and self._pause.question is not None:
-            self._live.answers.append(text)
+            # its dialog has closed, so it is never left unheard: the program would wait for ever
+            self._live.answers.append(None if text is None else text[:_LONGEST_ANSWER])
             self._pause = Pause()  # one answer to a question
 
     def _news(self) -> News | None:

@@ -168,3 +168,33 @@ def test_a_classpad_command_is_drawn_upright(name: str) -> None:
 
 def test_a_classpad_command_is_a_plain_name_elsewhere() -> None:
     assert not editor.name_styles(list("simplify(x)"), lambda _: False)
+
+
+def test_a_command_uses_a_stored_list_or_matrix() -> None:
+    """Review of the 2026-12-28 batch: `mean(list1)` was `Wrong Argument Type`."""
+    kept = ("{1,2,3}⇒list1", "[[1,2][3,4]]⇒A", "5⇒n")
+    assert worked(*kept, "mean(list1)", "sum(list1)", "det(A)")[3:] == ["2", "6", "-2"]
+    in_alg = worked(*kept, "identity(n)", assist=False)[-1]
+    assert worked(*kept, "identity(n)")[-1] == in_alg
+
+
+@pytest.mark.parametrize(
+    ("before", "typed", "answer"),
+    [
+        ("1", "(x<2)*(1-3)", "x*(1-3)>2*(1-3)"),
+        ("-2⇒a", "(x<2)*a", "x*a>2*a"),
+        ("2⇒a", "(x<2)*a", "x*a<2*a"),
+        ("1", "2*(-3)*(x<2)", "2*(-3)*x>2*(-3)*2"),
+        ("1", "(x<2)/(-3)", "x/(-3)>2/(-3)"),
+    ],
+)
+def test_an_inequality_turns_by_its_factors_value(before: str, typed: str, answer: str) -> None:
+    shown = worked(before, typed)[-1]
+    assert shown.replace("(", "").replace(")", "") == answer.replace("(", "").replace(")", "")
+
+
+def test_a_product_of_matrices_keeps_its_order() -> None:
+    kept = ("[[1,2][3,4]]⇒A", "[[0,1][1,0]]⇒B")
+    assert worked(*kept, "arrange(B*A)")[-1] == "B*A"
+    assert worked(*kept, "arrange(B*x*3*A)")[-1] == "3*x*B*A"
+    assert "2*A*B" not in worked(*kept, "expand((A+B)^2)")[-1]

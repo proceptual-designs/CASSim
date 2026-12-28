@@ -284,3 +284,20 @@ def test_requests_box_starts_with_the_present_value() -> None:
     assert held == ["", "", "3", "Kim"]
     watched.start("ask()")
     assert ended(watched.say(("answer", "")))["error"]
+
+
+def test_request_shows_the_value_in_full_so_ok_changes_nothing() -> None:
+    watched = Watched("a:=1.23456789", 'Define ask()=Prgm:Request "a",a:EndPrgm')
+    watched.start("ask()")
+    assert watched.news is not None
+    held = (watched.news["asks"] or {})["value"]
+    assert held == "1.23456789"
+    ended(watched.say(("answer", held)))
+    assert watched.value("a-1.23456789=0") == "true"
+
+
+def test_a_long_answer_is_heard() -> None:
+    watched = Watched('Define ask()=Prgm:RequestStr "text",s:EndPrgm')
+    watched.start("ask()")
+    assert ended(watched.say(("answer", "x" * 1_200)))["error"] is None
+    assert watched.value("dim(s)") == "1200"

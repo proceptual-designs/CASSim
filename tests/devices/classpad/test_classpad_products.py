@@ -8,7 +8,7 @@ from tests.devices.classpad.test_classpad_main import press, started
 
 from cassim.core.session import Session
 from cassim.devices.classpad.dialect import CLASSPAD
-from cassim.devices.classpad.ui.app import ClassPadApp
+from cassim.devices.classpad.ui.app import EACT_APP, ClassPadApp
 
 
 def last(*lines: str) -> str:
@@ -82,3 +82,36 @@ def test_a_defined_function_and_a_define_are_left_alone() -> None:
     app.line2d.load("Define ")
     press(app, "g", "( )", "x")
     assert app.line2d.text() == "Define g(x)"
+
+
+def test_the_box_with_the_cursor_says_whether_it_is_a_define() -> None:
+    """Review of the 2026-12-28 batch: Main's entry line was read whichever box had the keys."""
+    app = typing_2d()
+    app.line2d.load("Define f")
+    app.show_app(EACT_APP)
+    press(app, "a", "( )")
+    assert app.eact.row.text.startswith("a*(")
+    app.eact.lesson_type("Define ")
+    press(app, "f", "( )")
+    assert app.eact.row.text.startswith("Define f(")
+
+
+def test_a_moved_cursor_or_a_computers_key_forgets_the_letter() -> None:
+    app = typing_2d()
+    press(app, "a")
+    app.line2d.session.move("left")
+    press(app, "( )")
+    assert "*" not in app.line2d.text()
+    app = typing_2d()
+    press(app, "a")
+    app.line2d.type_text("+")
+    press(app, "( )")
+    assert app.line2d.text() == "a+()"
+    app = started()
+    if app.two_d:
+        app.toggle_line_input()
+    app.show_keyboard("Var")
+    press(app, "a")
+    app.selection = (0, 0)
+    press(app, "( )")
+    assert "*" not in (app.field.value or "")

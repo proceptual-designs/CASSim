@@ -135,3 +135,14 @@ def test_typing_over_a_selection_leaves_the_taking_to_the_page() -> None:
     assert _said(box.changed("x")) == "x"
     assert _said(box.changed("xy")) == "y"
     assert _said(box.changed(box.value + "z")) == "z"
+
+
+def test_an_edit_before_the_end_types_the_end_again() -> None:
+    """A phone's or an iPad's keyboard: two spaces are a full stop and a space."""
+    box = TypingBox()
+    start = box.value
+    box.changed(start + "word ")
+    assert _said(box.changed(start + "word. ")) == "<. "
+    assert _said(box.changed(start + "Word. ")) == "<<<<<<Word. "
+    box = TypingBox()  # the filling is never taken for the end of a word
+    assert _said(box.changed(box.value[:12] + "a" + box.value[12:])) == "a"

@@ -616,8 +616,8 @@ class Evaluator:
     def note_non_real(self) -> None:
         self._non_real = True
 
-    def text(self, value: Value) -> str:
-        return self._writer(value, self._settings)
+    def text(self, value: Value, settings: Settings | None = None) -> str:
+        return self._writer(value, settings or self._settings)
 
     def message(self, error: TIError) -> str:
         """An error in this dialect's words, with its hint."""
@@ -1422,7 +1422,7 @@ class Evaluator:
         if not isinstance(target, ast.Name | ast.Call) or (
             self._syntax.units and str(target).startswith("_")
         ):
-            return self._in_units(self.expr(node.value), target)
+            return self._in_units(node.value, target)
         name = target.text if isinstance(target, ast.Name) else target.func
         run = self._catalog.lookup_conversion(name)
         if run is None:
@@ -1431,10 +1431,11 @@ class Evaluator:
         self._converted = True  # `cos(x)^2▶sin` is `1-sin(x)^2`, and stays so
         return run(self, self.expr(node.value), args)
 
-    def _in_units(self, value: Value, target: ast.Expr) -> Value:
+    def _in_units(self, typed: ast.Expr, target: ast.Expr) -> Value:
         """`2_km▶_mi`: only the display changes; what is kept is in base units."""
+        value = self.expr(typed)
         if isinstance(target, ast.Name) and target.text in units.TEMPERATURES:
-            temperature = temperature_shown(self, value, target.text)
+            temperature = temperature_shown(self, typed, value, target.text)
             if temperature is not None:
                 return temperature
         unit = raw_of(self.expr(target))

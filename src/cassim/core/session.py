@@ -10,7 +10,7 @@ from cassim.core.catalog.random_numbers import random_state, restore_random
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.compat.sympy_adapter import Raw
 from cassim.core.dialect import Dialect, default_dialect
-from cassim.core.errors import TIError, TISyntaxError
+from cassim.core.errors import TIError
 from cassim.core.evaluator import Evaluator
 from cassim.core.live import Live, Signal, Steps, finished
 from cassim.core.parser import parse_expression
@@ -331,10 +331,12 @@ class Session:
             last = last.value
         if isinstance(value, Void) or isinstance(last, _NOT_SHOWN):
             return None
-        functions = Scope()  # a stored value goes in only with `replace` (check 7, BK5)
+        # A stored value goes in only with `replace` (check 7, BK5), but a command needs a list or
+        # a matrix itself: `mean(list1)`
+        functions = Scope()
         for name in self.scope.names():
             item = self.scope.get(name)
-            if isinstance(item, Function):
+            if isinstance(item, Function | ListValue | MatrixValue | Str):
                 functions.define(name, item)
 
         def worked(node: ast.Expr) -> ast.Expr:
@@ -348,6 +350,14 @@ class Session:
             item = self.scope.get(variable_key(self.settings, name))
             return None if item is None or isinstance(item, Function) else self._tree(item)
 
+        def negative(node: ast.Expr) -> bool:
+            evaluator = Evaluator(
+                self.settings, self._ans, self.scope, dialect=self.dialect, dialogue=Dialogue()
+            )
+            found = evaluator.evaluated(node)
+            size = cas.real_float(found.raw) if isinstance(found, Expr) else None
+            return size is not None and size < 0
+
         def name_of(name: str) -> str:
             entry = self.dialect.catalog.lookup(name)
             return "" if entry is None else entry.name
@@ -356,8 +366,8 @@ class Session:
             ans = self._ans_shown
             if ans is None and self._ans is not None:
                 ans = self._tree(self._ans)
-            return StepAtATime(name_of, worked, stored, ans).shown(last)
-        except TISyntaxError:
+            return StepAtATime(name_of, worked, stored, negative, ans).shown(last)
+        except TIError:  # the entry has its answer, so that is what is shown: `identity(n)`
             return None
 
     def _tree(self, value: Value) -> ast.Expr:

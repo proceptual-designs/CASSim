@@ -13,7 +13,7 @@ from cassim.core.settings import Angle
 from cassim.devices.classpad import document
 from cassim.devices.classpad import eactivity as model
 from cassim.devices.classpad import keyboards as kb
-from cassim.devices.classpad.graph_table import DEFAULT_WINDOW
+from cassim.devices.classpad.graph_table import DEFAULT_WINDOW, PARAMETRIC, POLAR
 from cassim.devices.classpad.ui.app import APP_LABELS, EACT_APP, GRAPH_APP, ClassPadApp
 from cassim.devices.classpad.ui.financial_view import FinancialView
 from cassim.devices.classpad.ui.spreadsheet_view import SpreadsheetView
@@ -493,3 +493,46 @@ def test_financial_format_is_the_strips_while_one_is_open(monkeypatch: pytest.Mo
     app.show_app("main")
     app.settings_action("financial_format")
     assert asked == [app.eact.strip, app.fin]
+
+
+def test_what_a_strip_stored_is_kept_with_the_page() -> None:
+    """Review of the 2026-12-28 batch: `list1` had no value in a document opened again."""
+    app = opened(calc("mean(list1)"), {"kind": "strip", "app": "spreadsheet"})
+    asyncio.run(app.eact.open_strip(1))
+    assert app.eact.strip is not None
+    asyncio.run(app.store_variable("list1", "{1,2,6}", app.eact.strip.calculator))
+    app.eact.close_strip()
+    kept = document.loads(app.dump_document())
+    asyncio.run(app._open(kept))
+    assert results(app) == ["3"]
+    asyncio.run(app._clear_variables())
+    assert app.eact.page.stored == {}
+    assert model.Page.from_dict({"stored": {"a b": "1", "c": 2, "d": "3"}}).stored == {"d": "3"}
+
+
+def test_a_graph_strips_polar_and_parametric_lines_are_defined_again() -> None:
+    app = opened(
+        calc("r1(3)"), calc("xt2(3)+yt2(1)"), calc("y1(3)"), {"kind": "strip", "app": "graph"}
+    )
+    asyncio.run(app.eact.open_strip(3))
+    first, second = app.graph.functions[:2]
+    first.kind, first.expression = POLAR, "2θ"
+    second.kind, second.expression, second.expression2 = PARAMETRIC, "t^2", "t+1"
+    asyncio.run(app._define_graphs())
+    app.tap_tool("Close the strip")
+    tasks(app)
+    asyncio.run(app.eact.work_out(0))
+    before = results(app)
+    assert before == ["6", "11", "y1(3)"]
+    kept = document.loads(app.dump_document())
+    asyncio.run(app._open(kept))
+    assert results(app) == before
+
+
+def test_a_graph_strips_letters_have_their_values_again() -> None:
+    data = {"functions": [], "sliders": [["k", 3]]}
+    app = opened(calc("k+1"))
+    page = {"rows": [calc("k+1"), {"kind": "strip", "app": "graph", "data": data}], "graph": 1}
+    asyncio.run(app.eact.load(page))
+    asyncio.run(app.eact.reload())
+    assert results(app) == ["4"]

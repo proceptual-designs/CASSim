@@ -181,7 +181,9 @@ class NotesView:
         kept: dict[object, cv.Canvas] = {}
         drawn: list[ft.Control] = []
         for line in flow.lines:
-            key: object = (size, wide, line.bottom - line.top, *(_seen(run) for run in line.runs))
+            tall_line = line.bottom - line.top
+            seen = (_seen(run) for run in line.runs)
+            key: object = (size, wide, tall_line, self._hinted(line), *seen)
             while key in kept:  # two lines alike: a control is on the page once
                 key = (key, "again")
             canvas = self._kept.get(key) or _Line(
@@ -220,14 +222,15 @@ class NotesView:
                 style = ft.TextStyle(size=size, color=ink.screen_text, letter_spacing=0)
                 top = (baseline - tf.ascent()) * size
                 shapes.append(cv.Text(left, top, run.text, style))
-        if not line.runs[0].text and len(line.runs) == 1 and not line.top and self._empty:
+        if self._hinted(line):
             style = ft.TextStyle(size=size, color=self.theme.menu_disabled)
             shapes.append(cv.Text(0, (baseline - tf.ascent()) * size, "Type a note", style))
         return shapes
 
-    @property
-    def _empty(self) -> bool:
-        return len(self.flow.runs) == 1 and not self.flow.runs[0].text
+    def _hinted(self, line: tf.LineBox) -> bool:
+        """Whether `line` says what the page is for: the first, while nothing is on the page."""
+        empty = len(self.flow.runs) == 1 and not self.flow.runs[0].text
+        return empty and not line.top
 
     def _arrow(self, x: float, baseline: float, colour: str) -> cv.Shape:
         size = self.size

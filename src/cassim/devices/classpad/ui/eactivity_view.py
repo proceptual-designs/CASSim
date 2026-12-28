@@ -11,7 +11,6 @@ The page is `cassim.devices.classpad.eactivity`.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 from typing import TYPE_CHECKING, Any
 
 import flet as ft
@@ -19,6 +18,7 @@ import flet as ft
 from cassim.devices.classpad import document, gsolve
 from cassim.devices.classpad import eactivity as model
 from cassim.devices.classpad import keyboards as kb
+from cassim.devices.classpad.graph_table import SHADE, GraphFunction
 from cassim.devices.classpad.main import Calculator
 from cassim.devices.classpad.menus import Choice, MenuBar
 from cassim.devices.classpad.ui.box_view import BoxView
@@ -441,18 +441,37 @@ class EActivityView(BoxView):
         await self.work_out(first, end, boxed=True)
 
     async def reload(self) -> None:
-        """On the way in: a document's calculations are worked out once, with the lines of the
-        Graph strip it had open last."""
-        if self.calculator.busy or not self.page.unworked():
+        """On the way in: a document's calculations are worked out once, with what its strips
+        stored and the lines of the Graph strip it had open last."""
+        if self.calculator.busy:
             return
-        if self.page.graph is not None and not self.page.graph_defined:
-            self.page.graph_defined = True
-            with contextlib.suppress(DocumentFileError):  # a strip that cannot be read
-                kept = document.saved_graphs(self.page.graph.data, self.calculator.settings)
-                for line in kept.graphs:
-                    if line.name.startswith("y") and line.expression and not line.expression2:
-                        await self.calculator.define_graph(line.name, line.expression)
-        await self.work_out()
+        if not self.page.defined:
+            self.page.defined = True
+            await self._define_kept(self.page)
+        if self.page.unworked():
+            await self.work_out()
+
+    async def _define_kept(self, page: model.Page) -> None:
+        for name, text in page.stored.items():
+            await self.calculator.evaluate(f"{text}⇒{name}", keep_ans=True)
+        if page.graph is None:
+            return
+        try:
+            kept = document.saved_graphs(page.graph.data, self.calculator.settings)
+        except DocumentFileError:  # a strip that cannot be read
+            return
+        if kept.sliders:  # Dynamic Graph's letters
+            self.calculator.session.store_numbers(dict(kept.sliders))
+        for line in kept.graphs:
+            if line.kind == SHADE:  # it defines nothing
+                continue
+            function = GraphFunction(line.name, kind=line.kind)
+            for label, text in (
+                (function.label, line.expression),
+                (function.label2, line.expression2),
+            ):
+                if text:
+                    await self.calculator.define_graph(label, text, function.variable)
 
     # ---- the menus ------------------------------------------------------------------------------
 
@@ -488,7 +507,8 @@ class EActivityView(BoxView):
             self.host.refresh()
 
     async def _new(self) -> None:
-        self.page = model.Page()
+        # the page's variables stay, as they do in the calculator
+        self.page = model.Page(stored=self.page.stored, defined=True)
         self._go(0)
 
     def convert(self) -> None:

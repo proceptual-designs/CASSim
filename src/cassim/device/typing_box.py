@@ -95,8 +95,11 @@ class TypingBox:
             if mark == held.mark:
                 break
             del self._old[mark]
-        taken, typed = _difference(before.body, held.body)
-        ahead, front = _difference(before.front, held.front)
+        # An edit before the end (a phone's keyboard: `word ` to `word. `) types the end again,
+        # as the page's cursor is after it; not where the box's own cursor had moved
+        again = why != "moved"
+        taken, typed = _difference(before.body, held.body, again=again)
+        ahead, front = _difference(before.front, held.front, again=again)
         if why == "done":
             return []
         if why == "moved":
@@ -107,8 +110,9 @@ class TypingBox:
         return [*_keys(taken, typed), *_keys(ahead, front)]
 
 
-def _difference(before: str, after: str) -> tuple[int, str]:
-    """How many characters went, and what came in their place."""
+def _difference(before: str, after: str, *, again: bool) -> tuple[int, str]:
+    """How many characters went, and what came in their place; with `again`, the end they have
+    alike goes and comes too, unless it is of the filling."""
     most = min(len(before), len(after))
     start = 0
     while start < most and before[start] == after[start]:
@@ -116,6 +120,8 @@ def _difference(before: str, after: str) -> tuple[int, str]:
     end = 0
     while end < most - start and before[-1 - end] == after[-1 - end]:
         end += 1
+    if again and GAP not in before[len(before) - end :]:
+        end = 0
     return len(before) - start - end, after[start : len(after) - end]
 
 
