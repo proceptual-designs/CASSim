@@ -74,6 +74,8 @@ class Keypad:
         self.glow = ""
         self.control = ft.Column(spacing=KEY_GAP, tight=True)
         self._look: tuple[object, ...] | None = None
+        self._ringed = ""  # the glow as drawn
+        self._boxes: list[tuple[Key, ft.Container]] = []  # the keys as drawn
         self.refresh()
 
     def refresh(self) -> None:
@@ -91,17 +93,23 @@ class Keypad:
             self.installable,
             self.needs_attention,
             self.theme,
-            self.glow,
         )
-        if look == self._look:
+        if look == self._look and self.glow == self._ringed:
             return
-        self._look = look
+        only_glow, self._look, self._ringed = look == self._look, look, self.glow
         if self.held and self.on_arrow_hold is not None:
             # The held arrow's key is about to be replaced, so its finger's lift would reach a
             # control that is gone and the arrow would repeat for ever: a lesson's glow moved on
             # at the second ▶ and the sheet's cursor ran to column Z (Simon, 2026-12-16)
             self.on_arrow_hold(self.held, False)
             self.held = ""
+        if only_glow:
+            # The keys stay: a finger already down on one would lift from a control that is gone,
+            # and quick typing in a lesson lost letters (`sove` for `solve`: Pixel 6)
+            for key, box in self._boxes:
+                box.border = self._border(key)
+            return
+        self._boxes = []
         gap = self.state.kpx(KEY_GAP)
         self.control.spacing = gap
         keypad = self.state.keypad
@@ -223,9 +231,6 @@ class Keypad:
         body: list[ft.Control] = [labels, main] if key.ctrl or key.shift else [main]
         stick = key.name == STICK_KEY and self.on_stick is not None
         held_arrow = key.name in {"left", "right", "up", "down"} and bool(self.on_arrow_hold)
-        outline = theme.shift_outline if key.name == "shift" else theme.key_outline
-        modifier, _, plain = self.glow.rpartition("+")
-        glowing = key.name == (modifier if modifier and state.pending != modifier else plain)
         box = ft.Container(
             ft.Column(
                 body,
@@ -238,13 +243,7 @@ class Keypad:
             height=height,
             alignment=ft.Alignment.CENTER,
             bgcolor=fill,
-            border=ft.Border.all(state.kpx(2.5), theme.panel_accent)
-            if glowing and self.glow
-            else ft.Border.all(state.kpx(2), outline)
-            if key.outline or key.name == "shift"
-            else ft.Border.all(state.kpx(1), theme.key_edge)
-            if theme.key_edge != theme.background
-            else None,
+            border=self._border(key),
             border_radius=key_corners(key, height / 2 if key.style == "pad" else state.kpx(7)),
             # Not ink: an ink key is focusable, so Tab from a hardware keyboard landed on the
             # keypad and Enter then pressed that key too (pixel-6-results P2). A press dims the
@@ -255,11 +254,26 @@ class Keypad:
             # (Simon, 2026-11-30).
             tooltip=None if held_arrow else key_tip(key),
         )
+        self._boxes.append((key, box))
         if held_arrow:
             return self._arrow_key(box, key.name)
         if stick:
             return self._stick(box, width)
         return self._pressable_key(key, box, fill, row_height)
+
+    def _border(self, key: Key) -> ft.Border | None:
+        """A key's edge: the ring of a lesson's next key, or its own outline."""
+        kpx, theme = self.state.kpx, self.theme
+        modifier, _, plain = self.glow.rpartition("+")
+        next_key = modifier if modifier and self.state.pending != modifier else plain
+        if self.glow and key.name == next_key:
+            return ft.Border.all(kpx(2.5), theme.panel_accent)
+        if key.outline or key.name == "shift":
+            shift = key.name == "shift"
+            return ft.Border.all(kpx(2), theme.shift_outline if shift else theme.key_outline)
+        if theme.key_edge != theme.background:
+            return ft.Border.all(kpx(1), theme.key_edge)
+        return None
 
     def _pressable_key(
         self, key: Key, box: ft.Container, fill: str, row_height: float

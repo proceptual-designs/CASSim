@@ -831,6 +831,24 @@ def test_the_pi_key_opens_its_list_in_a_typing_step_and_the_panel_names_i() -> N
     assert run.session.done_acts == 1
 
 
+def test_the_glow_moves_without_drawing_the_keys_again() -> None:
+    """FR-TUT-003: a finger down on a key as the glow moved lifted from a control that was gone,
+    so quick typing in a lesson lost letters (Pixel 6)."""
+    app, _ = handheld_app(1200, 800)
+    keypad = app.keypad
+    keypad.glow = "s"
+    keypad.refresh()
+    rows = list(keypad.control.controls)
+    edges = {key.name: box.border for key, box in keypad._boxes}
+    keypad.glow = "o"
+    keypad.refresh()
+    assert all(now is then for now, then in zip(keypad.control.controls, rows, strict=True))
+    now = {key.name: box.border for key, box in keypad._boxes}
+    assert now["o"] == edges["s"] != edges["o"]
+    assert now["s"] == edges["o"]
+    assert {name for name in now if now[name] != edges[name]} == {"s", "o"}
+
+
 def _tap_down_arrow(app: object, name: str) -> None:
     """A finger down on a keypad arrow (its lift may never come: see below)."""
     key = next(k for row in app.state.keypad for k in row if k.name == name)  # ty: ignore[missing-attribute]
