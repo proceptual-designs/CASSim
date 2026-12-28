@@ -11,7 +11,7 @@ CASSim is still being built. This page says what you can use now, what is not bu
 - A new Noether document opens on the list of applications, as the handheld does
 - Document settings, Problems and Pages, undo and redo, and up to four applications on one page (see [[Documents and sharing]])
 - Computer, Tablet and Handheld views, with touch, mouse and keyboard
-- Tutorials beside the calculator: 51 lessons in Noether and 66 in Cauchy, and your own lessons from a file (see [[Writing tutorials]])
+- Tutorials beside the calculator: 59 lessons in Noether and 69 in Cauchy, and your own lessons from a file (see [[Writing tutorials]])
 - Save and open files, share links, autosave, install and offline use
 - Back on a phone closes what is open, then goes Home (see [[Getting started]])
 - The **Pseudocode & Python** app: run pseudocode, step through a trace table (including inside function calls, with a slider for long runs), insert symbols from the √π palette, and translate between pseudocode and Python (see [[Pseudocode]])
@@ -25,7 +25,6 @@ Greyed menu items are on the handheld but not in CASSim yet. The main gaps:
 - **Graphs:** a template's letters as boxes to fill in (they are typed over for now), and inflection, integral and area on anything but a function
 - **Notes:** templates, formatting, Chem boxes, shapes, comments, sliders and Calculations
 - Program libraries, and the library functions (`mm_`, `sm_`, `gm_`)
-- Python and pseudocode pages inside a Noether document (the separate Pseudocode & Python app works now)
 - Geometry pages (not planned)
 - Importing and exporting `.tns` files (not planned for now)
 

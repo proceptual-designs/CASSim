@@ -170,3 +170,26 @@ def test_modify_needs_a_y_equals_graph() -> None:
     assert app.analysis is None
     shell: Any = app.shell
     assert shell.notices[-1][0] == "Modify"
+
+
+def test_back_ends_a_graph_tool_before_it_leaves() -> None:
+    """SDD-15 section 8.5: Back during Modify or Trace went Home (Pixel 6); it ends the tool as
+    Esc does, and only then goes on."""
+    app = started_on("x^2-4", "a*x")
+    if app.keyboard_panel.visible:
+        app.close_keyboard()
+    assert app.close_topmost()
+    assert app.analysis is None
+    assert not app.close_topmost()
+    app.start_sketch("plot")
+    assert app.sketch_tool == "plot"
+    assert app.close_topmost()
+    assert app.sketch_tool is None
+    app.start_box_zoom()
+    assert app.close_topmost()
+    assert not app.box_zoom
+    app.open_dynamic()
+    assert app.sliders
+    assert app.close_topmost()
+    assert not app.sliders
+    assert not app.close_topmost()

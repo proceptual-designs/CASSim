@@ -21,7 +21,7 @@ from cassim.devices.nspire.pages import (
     graph_tools,
 )
 from cassim.devices.nspire.pages.graph_analyze import AnalysisObject
-from cassim.devices.nspire.pages.graphs import FUNCTION_COLOURS, Graphs
+from cassim.devices.nspire.pages.graphs import FUNCTION_COLOURS, RELATION_HELP, Graphs
 from cassim.devices.nspire.ui.graphs_view import (
     FINGER,
     LIVE_FRICTION,
@@ -1247,3 +1247,22 @@ def test_a_scatter_entry_shows_x_and_y_boxes_and_no_range() -> None:
         prompts.append(line.controls[0].value)
     assert prompts == ["s1  x←", "y←"]
     assert column.controls[2].visible is False
+
+
+def test_a_long_error_has_the_lines_it_needs() -> None:
+    """NFR-USE-001: on a phone the relation's message stopped before its example (Pixel 6)."""
+    view = GraphsView(DARK, lambda _action, _argument: None, lambda: 1.0)
+    graphs = Graphs(Session())
+    graphs.entry_shown = True
+
+    def error_height(width: float, message: str) -> float:
+        graphs.functions[graphs.active_index].error = message
+        view.refresh(graphs, width, 400)
+        shown = [c for c in view.functions.controls if isinstance(c, ft.Text)]
+        assert [text.value for text in shown] == [message]
+        return float(cast("float", shown[0].height))
+
+    short = error_height(900, "Syntax error")
+    assert error_height(320, "Syntax error") == short
+    assert error_height(320, RELATION_HELP) >= 2 * short
+    assert error_height(320, RELATION_HELP * 9) == 4 * short  # the graph keeps its room

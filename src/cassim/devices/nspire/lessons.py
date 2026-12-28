@@ -39,6 +39,7 @@ from cassim.device.lessons import (
     Tap,
     Type,
     Verdict,
+    in_order,
     key_parts,
     literal,
     plain,
@@ -61,7 +62,9 @@ from cassim.devices.nspire.pages import (
 )
 from cassim.devices.nspire.pages.calculator import calculator_of
 from cassim.devices.nspire.pages.graphs import Graphs, graphs_of
+from cassim.devices.nspire.pages.program import program_of
 from cassim.devices.nspire.pages.spreadsheet import NAME_ROW, letter, load, spreadsheet_of
+from cassim.devices.nspire.pages.written import line_away
 from cassim.graph.sampling import Window
 from cassim.graph.zoom import parse_window_value
 from cassim.sheet import refs
@@ -74,6 +77,7 @@ if TYPE_CHECKING:
     from cassim.device.menu import MenuItem
     from cassim.device.wizard import Field
     from cassim.devices.nspire.pages.calculator import Calculator
+    from cassim.devices.nspire.pages.program import ProgramPage
     from cassim.devices.nspire.ui.state import AppState, Form
 
 # Bindings that type into or edit the entry line: a typing step lets them all through
@@ -86,6 +90,8 @@ _HARMLESS = frozenset(
     {"left", "right", "up", "down", "home", "end", "caps", "copy", "select_all", "select_left"}
     | {"select_right", "select_to_end", "select_to_start", "select_word_left", "select_word_right"}
 )
+# What a Program Editor page's text box reports, and the keypad's Enter, a new line there
+_BOX = frozenset({"box_text", "box_caret", "box_focus", "enter"})
 _CASSIM_MENU = Binding("open_menu", "cassim")  # the CASSim key
 _MENUS = ("menu", "doc")  # the menus a `Menu` act's labels are looked up in, in this order
 # Templates whose boxes a lesson fills one at a time (Tab between them): a `Type` act builds the
@@ -393,6 +399,52 @@ def start_document(state: AppState, start: Start) -> Document:
     return document
 
 
+def _code_lines(text: str) -> list[tuple[int, str]]:
+    """Each line that is not blank: how far in it is, and its text, whose spaces do not count."""
+    lines = [line for line in text.splitlines() if line.strip()]
+    return [(len(line) - len(line.lstrip()), "".join(line.split())) for line in lines]
+
+
+def _starts_line(code: str) -> bool:
+    return not code.rpartition("\n")[2].strip(" ")
+
+
+def _past_space(code: str, at: int) -> int:
+    """`at`, or past a space there that `code` can do without (`f, x`; not `return x`)."""
+    before, after = code[at - 1 : at], code[at + 1 : at + 2]
+    needed = _starts_line(code[:at]) or (before.isalnum() and after.isalnum())
+    return at + 1 if code[at : at + 1] == " " and not needed else at
+
+
+def _along_code(code: str, wanted: str) -> int | None:
+    """How far along `wanted` the lines of `code` are, or None when they are not its start."""
+    at = 0
+    for index, char in enumerate(code):
+        if char == wanted[at : at + 1]:
+            at += 1
+        elif char == wanted[(on := _past_space(wanted, at)) : on + 1]:
+            at = on + 1
+        elif char != " " or _starts_line(code[:index]):
+            return None
+    return at
+
+
+def code_step(code: str, cursor: int, wanted: str) -> int | str:
+    """What brings a page of `code` nearer to `wanted`, from where its cursor is: the place in
+    `wanted` of the character to type, or the key to press (an arrow, or backspace)."""
+    before, after = code[:cursor], code[cursor:]
+    at = _along_code(before, wanted)
+    if at is None:  # go back to where something is missing, or take out what is wrong
+        missing = in_order("".join(code.split()), "".join(wanted.split()))
+        return "left" if missing else "del"
+    spaced = _past_space(wanted, at)
+    if not after or (after[:1] not in (wanted[at : at + 1], wanted[spaced : spaced + 1])):
+        return "right" if after and at == len(wanted) else spaced
+    below = line_away(code, cursor, 1)
+    skips = below < len(code) or "\n" in after
+    return "down" if skips and _along_code(code[:below], wanted) is not None else "right"
+
+
 def _numbers(text: str) -> list[float]:
     """The numbers in a check's value: `-2,6` or `(2,-9)`."""
     return [parse_window_value(part) for part in text.strip("()").split(",") if part.strip()]
@@ -645,6 +697,8 @@ class LessonRun:
         if not isinstance(act, Type):
             return None
         after = self.after_cursor()
+        if (program := self._program()) is not None:
+            return self._code_press(program, act.text)
         have = self.typed_so_far(self.entry(), act.text, after)
         if have is None:
             return None
@@ -657,6 +711,16 @@ class LessonRun:
         if on_lines(want)[have : have + 1] == NEW_LINE and self.state.can_add_row():
             return Press("return")
         return typing_press(self.state, want[have:], want[:have], after)
+
+    def _code_press(self, program: ProgramPage, wanted: str) -> Press | None:
+        """The key that brings the page of code nearer to the lesson's."""
+        at = code_step(program.text, program.start, wanted)
+        if isinstance(at, str):
+            return Press(at)
+        if at >= len(wanted):
+            return None
+        special = {"\n": "enter", " ": "space"}.get(wanted[at])
+        return Press(special) if special else typing_press(self.state, wanted[at:], wanted[:at])
 
     def choice(self, binding: Binding) -> bool:
         """An item chosen from the open menu. The step's own item runs; in a typing step any
@@ -786,6 +850,11 @@ class LessonRun:
     def _calculator(self) -> Calculator | None:
         return calculator_of(self.state.document.current)
 
+    def _program(self) -> ProgramPage | None:
+        """The Program Editor page on show. Its text box is free: a page of code is written in any
+        order, so it is judged whole."""
+        return program_of(self.state.document.current)
+
     def _editor(self) -> Editor | None:
         """The entry line on show: the Calculator's, or the Graphs page's function entry."""
         calculator = self._calculator()
@@ -857,11 +926,16 @@ class LessonRun:
     def entry(self) -> str:
         """The field's text, with `:` for a new line: the two are the same to the engine, and a
         lesson takes either."""
+        program = self._program()
+        if program is not None:
+            return program.text
         field = self._field()
         return linear_text(field[0]).replace(NEW_LINE, ":") if field is not None else ""
 
     def same_entry(self, got: str, wanted: str) -> bool:
         """The same text, or the same expression once both are read (`2x` and `2*x`)."""
+        if "\n" in wanted:  # a Program Editor page, where how far in a line is counts
+            return _code_lines(got) == _code_lines(wanted)
         if same_entry(got, wanted) or without_implied(got) == without_implied(wanted):
             return True
         if same_entry(got, as_typed(wanted)):  # a program with a power: it is no expression
@@ -874,11 +948,14 @@ class LessonRun:
             return False
 
     def after_cursor(self) -> str:
-        return self._split()[1]
+        program = self._program()
+        return self._split()[1] if program is None else program.text[program.start :]
 
     def typed_so_far(self, got: str, wanted: str, after: str) -> int | None:
         """How far along `wanted` the field is, reading past a template's own brackets; None
         when it has left the route or what is after the cursor is not the route's end."""
+        if self._program() is not None:
+            return len(plain(wanted))  # judged whole; `press` says which key is next
         if got != self.entry():
             return typed_so_far(got, wanted, after)
         before, tail = self._split()
@@ -913,10 +990,15 @@ class LessonRun:
                 state.run(binding)
         finally:
             self._showing = None
+        program = self._program()
+        if isinstance(act, Type) and program is not None:
+            program.pushed = True  # the box did not type this, so it has to be shown it
 
     def _typing(self, text: str) -> list[Binding]:
         """The keys that bring the field to `text`: out of an exponent first, then what is
         still missing; from scratch if the field has left the route."""
+        if self._program() is not None:
+            return [Binding("box_text", text)]
         moves = 0
         while self.nested() and moves < len(text) + 8:  # bounded: each ▶ leaves one level
             self.state.run(Binding("right"))
@@ -986,6 +1068,7 @@ class LessonRun:
         function table shows), `slider:v=value` (the Graphs page's slider for v), `page=kind`
         (the page on show: `spreadsheet`, `statistics`, ...), `cell:D3=text` (a Lists &
         Spreadsheet cell shows this text) and, on a Data & Statistics page, `plot:x=list`,
+        `program=name` (the Program Editor page on show is stored, as name),
         `plot:y=list`, `plot:type=Box Plot` and `plot:regression=LinRegMx`. A variable's
         value is not asked for: in the browser the engine answers later, in another worker."""
         return all(self._holds(part.strip()) for part in check.split(" & "))
@@ -1039,12 +1122,15 @@ class LessonRun:
             return self.same_value(trace.value(variable), value)
         return trace.cursor == int(value)
 
-    def _holds_on_page(self, name: str, value: str) -> bool:
+    def _holds_on_page(self, name: str, value: str) -> bool:  # noqa: PLR0911 (as above)
         """The checks on sliders, the page on show, a sheet's cells and a statistics plot."""
         graphs, kind, _, detail = self.state.graphs, *name.partition(":")
         if kind == "slider":
             slider = graph_sliders.find(graphs, detail) if graphs is not None else None
             return slider is not None and _close(slider.value, parse_window_value(value))
+        if kind == "program":
+            program = self._program()
+            return program is not None and program.is_stored and program.name == value
         if kind == "page":
             return str(self.state.document.current.kind) == value
         if kind == "cell":
@@ -1076,6 +1162,7 @@ class LessonRun:
             or self._slider_move()
             or self._trace_move()
             or self._over_closer()
+            or (self._program() is not None and self._binding.action in _TYPING | _BOX)
         )
 
     def _over_closer(self) -> bool:
@@ -1164,7 +1251,7 @@ COMPLEX_SOLUTIONS = _BY_ID["complex-solutions"]
 
 # The named checks `LessonRun.holds` answers: `name=value`, or `setting:field=value` and
 # `graph:f1` with the name after the colon
-CHECKS = ("ans", "history", "form", "window", "point", "table", "page", "trace")
+CHECKS = ("ans", "history", "form", "window", "point", "table", "page", "trace", "program")
 CHECKS_WITH_NAME = ("setting", "graph", "slider", "cell", "plot", "trace")
 CHECK_JOIN = " & "
 

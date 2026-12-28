@@ -107,10 +107,9 @@ while True:
 @pytest.mark.parametrize(
     ("source", "line", "construct"),
     [
-        ("x = 1\nclass Thing:\n    pass\n", 2, "class definition"),
-        ("value = (x for x in [1, 2])\n", 1, "GeneratorExp"),
-        ("x = {'a': 1}\n", 1, "dict"),
-        ("while True:\n    x = 1\n    break\n", 3, "while True"),
+        ("x = 1\nclass Thing:\n    pass\n", 2, "a class definition"),
+        ("value = (x for x in [1, 2])\n", 1, "a list made in one line"),
+        ("x = {'a': 1}\n", 1, "a dictionary"),
     ],
 )
 def test_unsupported_python_is_named_with_its_line(source: str, line: int, construct: str) -> None:
@@ -228,7 +227,6 @@ end while
     [
         "x = y = 1",
         "x: int = 1",
-        "x += 1",
         "x.a = 1",
         "x[1:2] = 3",
         "1 + 2",
@@ -238,9 +236,7 @@ end while
         "x = (1, 2)",
         "x = {1, 2}",
         "x = ~1",
-        "while True:\n    print(1)\n",
         "while True:\n    print(1)\nelse:\n    pass",
-        "for x in [1, 2]:\n    pass",
         "for x, y in range(2):\n    pass",
         "for x in range():\n    pass",
         "for x in range(4, 1, 0):\n    pass",

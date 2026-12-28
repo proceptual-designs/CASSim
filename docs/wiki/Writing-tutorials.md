@@ -180,6 +180,7 @@ A check is a name, `=` and a value. Several can be joined: with ` & ` on Noether
 | `slider:a=2` | the Graphs page's slider for a is at 2 |
 | `trace=4` | a program's trace shows four rows of the call on show (`trace` alone: any trace; `trace=closed`: none) |
 | `trace:v=152.` | the variable v is 152. at that row of the trace |
+| `program=area` | the Program Editor page showing has been stored, as `area` |
 | `page=statistics` | this kind of page is showing (`calculator`, `graphs`, `spreadsheet`, `statistics`) |
 | `cell:E3=4.84` | this Lists & Spreadsheet cell shows this |
 | `plot:x=hours` | the Data & Statistics plot has this list on its x-axis (`plot:y` for the y-axis) |

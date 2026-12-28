@@ -11,10 +11,25 @@ from dataclasses import replace
 
 import flet as ft
 
-from cassim.app.code_text import ProgramLines, code_style
+from cassim.app.code_text import ProgramLines, caret_over, code_style
 from cassim.app.theme import Theme
 from cassim.device.keys import Action
-from cassim.devices.nspire.pages.program import ProgramPage
+from cassim.devices.nspire.pages.program import ProgramPage, indented, new_line
+
+PAUSE = 0.25  # seconds without a letter: typing has stopped
+
+HINTS = {
+    "": "Define name()=",
+    "python": "print(1 + 1)",
+    "pseudocode": "print 1 + 1",
+}  # an empty page's
+
+
+def _without_spaces(text: str, numbers: set[int]) -> set[int]:
+    if not numbers:
+        return numbers
+    lines = text.split("\n")
+    return {n for n in numbers if n < len(lines) and not lines[n].startswith(" ")}
 
 
 class ProgramView:
@@ -37,7 +52,11 @@ class ProgramView:
         self.box = ft.TextField()
         self.lines = ProgramLines()  # the program's text in colour, over its box
         self.over = ft.Column([], spacing=0)
-        self._shown: tuple[int, float, bool] | None = None  # the page, scale and keys drawn
+        self._shown: tuple[int, float, bool, str] | None = None  # the page and how it was drawn
+        self._language = self._text = ""  # the page's
+        self._at = 0  # the cursor, as the box last said
+        self._new_lines: set[int] = set()  # started by Enter, to be given their spaces
+        self._given: set[int] = set()  # given them, and the box has not said so yet
         # The cursor a box drawn again is to have. A new box puts it at the end of its text and
         # reports that, which is not the user's doing: it is put back.
         self._cursor: tuple[int, int] | None = None
@@ -48,13 +67,13 @@ class ProgramView:
             multiline=True,
             min_lines=1,
             border=ft.NoInputBorder(),
-            hint_text="Define name()=",
+            hint_text=HINTS[self._language],
             autocorrect=False,
             keyboard_type=ft.KeyboardType.MULTILINE,
             # Flet ignores `keyboard_type` on a multiline box, so with the device's keys the box
-            # is read-only: it takes taps and shows the cursor
+            # is read-only: it takes taps
             read_only=self.device_keys(),
-            show_cursor=True,
+            show_cursor=not self.device_keys(),  # none is seen then: `_draw_caret`
             # dim and not clear, so that a letter shows at once however late its colour is
             text_style=replace(style, color=self.theme.menu_disabled),
             hint_style=replace(style, color=self.theme.screen_text),
@@ -85,13 +104,64 @@ class ProgramView:
         return ft.Row([ft.Container(clicks, expand=True)])
 
     def _recolour(self, text: str) -> None:
-        self.lines.draw(text, self.theme, 13 * self.scale())
+        self.lines.draw(text, self.theme, 13 * self.scale(), language=self._language)
         self.over.controls = list(self.lines.controls) if text else []  # empty: the hint
+        self._draw_caret(text)
         self.box.content_padding = ft.Padding.only(left=self.lines.left, right=8, top=6, bottom=8)
 
+    def _draw_caret(self, text: str) -> None:
+        if not self.device_keys():
+            return
+        before = text[: self._at]
+        number, line = before.count("\n"), before.rpartition("\n")[2]
+        whole = text.split("\n")[number]
+        caret = caret_over(whole, len(line), self.theme, 13 * self.scale(), self.lines.left)
+        if self.over.controls:
+            self.over.controls[number] = ft.Stack([self.over.controls[number], caret])
+        else:
+            self.over.controls = [caret]
+
     def _typed(self, text: str) -> None:
+        started = new_line(self._text, text) if self._language else None
+        if started is not None:
+            self._new_lines.add(started)
+        self._new_lines = _without_spaces(text, self._new_lines)
+        self._given = _without_spaces(text, self._given)
+        if self._given:  # typed before the spaces came, which then took its place: both, now
+            text, at = indented(text, self._given, self._at, self._language)
+            self._put(text, at)
+        elif self._new_lines:
+            self._when_typing_stops(text)
+        self._text = text
         self._recolour(text)
         self.on_action("box_text", text)
+
+    def _put(self, text: str, at: int) -> None:
+        self.box.value = text
+        self.box.selection = ft.TextSelection(base_offset=at, extent_offset=at)
+
+    def _when_typing_stops(self, text: str) -> None:
+        """Put in the spaces then: writing to a box that is being typed in could lose a letter."""
+        page = self._page()
+        if page is not None:
+            page.run_task(self._settle, self.box, text)
+
+    async def _settle(self, box: ft.TextField, text: str) -> None:
+        await asyncio.sleep(PAUSE)
+        if box is not self.box or text != self._text or not self._new_lines:
+            return  # typed in since, and so asked for again
+        given = indented(text, self._new_lines, self._at, self._language)
+        self._given, self._new_lines = _without_spaces(text, self._new_lines), set()
+        if given[0] == text:
+            self._given = set()
+            return
+        text = given[0]
+        self._put(*given)
+        self._text = text
+        self._recolour(text)
+        self.on_action("box_text", text)
+        with contextlib.suppress(RuntimeError):  # drawn again meanwhile
+            self.control.update()
 
     def _focused(self) -> None:
         """With the device's keys the box does not type itself, so the page keeps every key
@@ -105,7 +175,12 @@ class ProgramView:
             self.box.selection = ft.TextSelection(base_offset=wanted[0], extent_offset=wanted[1])
             return
         if start is not None and end is not None:
+            moved, self._at = self._at != end, end
             self.on_action("box_caret", f"{start},{end}")
+            if moved and self.device_keys():
+                self._recolour(self._text)
+                with contextlib.suppress(RuntimeError):  # not on a page
+                    self.over.update()
 
     def refresh(self, page: ProgramPage, *, covered: bool = False) -> None:
         """Show the page. While a dialog or a menu is over it (`covered`) its box is read-only:
@@ -120,9 +195,11 @@ class ProgramView:
         self.heading.size = self.message.size = 13 * scale
         # A new page, or text the page changed itself: draw the box again. Its own typing is in it
         # already, and writing it back would move its cursor under the user.
-        shown = (id(page), scale, self.device_keys())
+        shown = (id(page), scale, self.device_keys(), page.language)
         if shown == self._shown and not page.pushed:
             return
+        self._language, self._text, self._at = page.language, page.text, page.end
+        self._new_lines, self._given = set(), set()
         self.box = self._new_box()
         top = ft.Row([self.heading, self.message], spacing=12 * scale)
         self.column.controls = [top, self._layers()]
@@ -139,12 +216,16 @@ class ProgramView:
     def _take_keyboard(self) -> None:
         """Give the box the focus once it is on the page: `autofocus` does nothing while
         something else has it, as the box it replaces may."""
+        page = self._page()
+        if page is not None:
+            page.run_task(self._focus, self.box, self._cursor)
+
+    def _page(self) -> ft.Page | None:
         try:
             page = self.control.page
         except RuntimeError:  # not on a page yet, as in the tests
-            return
-        if isinstance(page, ft.Page):
-            page.run_task(self._focus, self.box, self._cursor)
+            return None
+        return page if isinstance(page, ft.Page) else None
 
     async def _focus(self, box: ft.TextField, cursor: tuple[int, int] | None) -> None:
         """Taking the focus puts the cursor at the end again, and may say so: see `_cursor`."""

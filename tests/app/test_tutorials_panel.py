@@ -687,6 +687,18 @@ def test_a_key_in_a_lesson_tucks_the_box_over_the_device_and_only_the_tab_brings
     assert not frame.revealed
 
 
+def test_a_key_with_no_lesson_open_tucks_the_box_too() -> None:
+    """FR-TUT-001, SDD-17 section 3.3 (Simon, 2026-12-28): the list of lessons hid what was
+    typed. In a lesson the gate decides (`pressed`), so `key` leaves the box alone."""
+    idle, _, _ = over_frame(None)
+    idle.key()
+    assert not idle.revealed
+    assert idle.tab.visible
+    open_lesson, _, _ = over_frame(Session(LESSONS[0], Calc()))
+    open_lesson.key()
+    assert open_lesson.revealed
+
+
 def test_beside_the_device_or_with_no_lesson_a_key_moves_nothing() -> None:
     beside, _, _ = over_frame(Session(LESSONS[0], Calc()), beside=True)
     beside.pressed()
@@ -695,6 +707,8 @@ def test_beside_the_device_or_with_no_lesson_a_key_moves_nothing() -> None:
     idle, _, _ = over_frame(None)  # Tutorials on over the device, no lesson started
     idle.pressed()
     assert idle.revealed
+    beside.key()
+    assert beside.shown
     idle.screen_busy(True)  # with no lesson a menu still sends it aside until it closes
     idle.screen_busy(False)
     assert idle.revealed

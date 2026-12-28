@@ -1737,6 +1737,72 @@
       }
     },
     {
+      "id": "function-in-python",
+      "title": "Write a function in Python",
+      "topic": "Programs",
+      "course": ["methods", "specialist"],
+      "problem": "Find where any curve has a stationary point, with a command of your own written in Python.",
+      "steps": [
+        {
+          "say": "Press [menu], then choose Functions & programs, then Program Editor, then New…",
+          "do": [{"key": "menu"}, {"menu": ["Functions & programs", "Program Editor", "New…"]}],
+          "done": {"holds": "form=New program"},
+          "why": "A Program Editor page is the place for a function of more than a line or two."
+        },
+        {
+          "say": "Name it turning, choose Function and Python, and press OK.",
+          "do": [
+            {"fill": "Name", "text": "turning"},
+            {"fill": "Type", "text": "Function"},
+            {"fill": "Language", "text": "Python"},
+            {"tap": "OK"}
+          ],
+          "why": "This is an extra in CASSim: the handheld's own Python can't be called from its Calculator."
+        },
+        {
+          "say": "Make the page read:\ndef turning(f, x):\n    return solve(derivative(f, x) == 0, x)",
+          "do": [{"type": "def turning(f, x):\n    return solve(derivative(f, x) == 0, x)"}],
+          "why": "solve and derivative are the calculator's own commands. In Python, == asks whether two things are equal."
+        },
+        {
+          "say": "Press [ctrl] [B] to check it and store it.",
+          "do": [{"key": "ctrl+b"}],
+          "done": {"holds": "program=turning"},
+          "why": "It says Stored turning. A mistake would be named there, with its line."
+        },
+        {
+          "say": "Press [ctrl] [left] to go back to the Calculator page.",
+          "do": [{"key": "ctrl+left"}],
+          "done": {"holds": "page=calculator"},
+          "why": "The function belongs to the whole Problem, so every page can use it."
+        },
+        {
+          "say": "Type turning(x^3-3x,x) and press [enter].",
+          "do": [{"type": "turning(x^3-3x,x)"}, {"key": "enter"}],
+          "expect": "x=-1 or x=1",
+          "why": "It works for any rule, in any letter. Trace… would show it a line at a time."
+        }
+      ],
+      "challenge": {
+        "problem": "Write area(f,x,a,b) in Python, to give the integral of f from a to b. Use it to find the area under y = x² from 0 to 3.",
+        "check": "ans=9",
+        "answer": [
+          {"key": "menu"},
+          {"menu": ["Functions & programs", "Program Editor", "New…"]},
+          {"fill": "Name", "text": "area"},
+          {"fill": "Type", "text": "Function"},
+          {"fill": "Language", "text": "Python"},
+          {"tap": "OK"},
+          {"type": "def area(f, x, a, b):\n    return integral(f, x, a, b)"},
+          {"key": "ctrl+b"},
+          {"key": "ctrl+left"},
+          {"type": "area(x^2,x,0,3)"},
+          {"key": "enter"}
+        ],
+        "hint": "The calculator's command is integral(f, x, a, b)."
+      }
+    },
+    {
       "id": "table-of-values",
       "title": "A table of values",
       "topic": "Functions and graphs",

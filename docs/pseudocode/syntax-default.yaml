@@ -98,6 +98,7 @@ constructs:
   default_parameters: ok                   # define newton(f, x0, steps, h=10^-6)
   return: {keywords: {return: ok}}
   break:  {keywords: {break: ok}}
+  continue: {keywords: {continue: ok}}
 
 # Structure: a closer for an outer block (or a dedent) closes still-open inner blocks.
 lists:

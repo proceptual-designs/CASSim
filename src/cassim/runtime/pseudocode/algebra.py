@@ -48,6 +48,14 @@ class Algebra(Protocol):
         """The value of `text` as the calculator reads it, with the program's `names`."""
         ...
 
+    def decide(self, condition: object) -> bool | None:
+        """Which way a test on an expression is to go, or None where nothing says."""
+        ...
+
+    def put(self, value: object, name: str, given: object) -> object:
+        """The expression `value` with `given` in place of its letter `name`."""
+        ...
+
     def number(self, value: object) -> float | None:
         """An expression that is a real number, such as √2, as a decimal."""
         ...

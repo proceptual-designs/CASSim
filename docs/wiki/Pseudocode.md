@@ -26,6 +26,33 @@ Switch the Code pane between **Pseudocode** and **Python** to see the translatio
 
 The code is coloured as CASSim reads it: keywords, functions, numbers, text in quotes, comments and operators each have a colour, and the words the translation pairs up (such as `print`, `input` and `append`) have the same colour in both languages. A word that is not coloured as you expect may not be read the way you meant.
 
+## Which Python it runs
+
+CASSim runs the part of Python that matches VCE pseudocode, with its own interpreter, so a program does the same in both languages. Anything else stops with a message that names the line and, where it can, what to write instead.
+
+| | Works | Not in CASSim |
+|---|---|---|
+| **Variables** | `x = 1`, `L[0] = 5`, `x += 1` (also `-=`, `*=`, `/=`, `//=`, `%=`, `**=`) | `a = b = 1`, `a, b = b, a` |
+| **Selection** | `if`, `elif`, `else`, `pass` | `x = 1 if a > b else 0`, `match` |
+| **Loops** | `for k in range(1, 10, 2)`, `for v in L`, `while`, `while True`, `break`, `continue` | `enumerate(L)`, `else` after a loop |
+| **Functions** | `def f(x, n=2)`, `return`, recursion, a function given to a function | `f(3, n=5)`, `lambda`, `global`, `def f(x: int)`, `return 1, 2` |
+| **Operators** | `+`, `-`, `*`, `/`, `//`, `%`, `**`, `==`, `!=`, `<`, `<=`, `0 < x < 1`, `and`, `or`, `not` | `1 in L`, `x is 1` |
+| **Lists** | `[1, 2]`, `L[0]`, `M[1][0]`, `L.append(5)`, `L + [5]`, `len(L)`, `sum(L)`, `min(L)`, `max(L)` | `L[-1]`, `L[0:2]`, `[k for k in L]`, `[0] * 3`, `sorted(L)`, `L.pop()` |
+| **Text** | `"a" + "b"`, `len("abc")`, `print("x =", x)` | `f"{x}"`, `print(x, end="")`, `str(x)`, `"abc"[0]`, `"abc".upper()` |
+| **Maths** | `abs`, `round`, `sqrt`, `exp`, `log`, `log10`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `radians`, `degrees`, `floor`, `ceil`, `pi`, `e` | `log(8, 2)`, `factorial(5)` |
+| **Random** | `random()`, `randint(1, 6)`, `seed(1)` | `choice(L)` |
+| **Complex** | `3 + 4j`, `z.real`, `z.imag`, `z.conjugate()`, `abs(z)`, `phase(z)` | `complex("3+4j")` |
+| **Input** | `x = input()`, `x = int(input())`, `x = float(input("x = "))` | `x = 2 * float(input())` |
+| **Imports** | `import math`, `from math import sqrt`, `from math import *`, `import random` | `import numpy` |
+| **Other** | comments, docstrings | `(1, 2)`, `{"a": 1}`, `{1, 2}`, `None`, `try`, `class` |
+
+- **You don't need to import anything.** The maths and random functions above work as they are, as in pseudocode, and so do `math.sqrt(2)` and `random.randint(1, 6)`. Python outside CASSim does need the import, so keep it in a program you will run elsewhere. **Translate** writes it for you.
+- **A list is shared, not copied**, as in Python. If a function appends to a list it was given, the caller's list changes too. Pseudocode does the same. The one exception: `L += M`, where `M` is another list, makes a new list.
+- **Angles** follow the program's Angle setting. In Degree, `sin(30)` is 0.5, and `radians` and `degrees` leave an angle as it is, so `sin(radians(30))` is 0.5 in both settings.
+- **Limits:** 1,000 passes of a loop, and functions that call themselves up to 100 deep.
+
+Python in a Noether document has a few differences: see [[Noether]], "Pages in Python or pseudocode".
+
 ## Trace table
 
 The trace table records every change to a variable, in order, as a desk check would.

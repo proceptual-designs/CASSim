@@ -19,6 +19,7 @@ Noether has two sets of settings: Document settings, which are saved with the do
 | Letter case | How letters are typed |
 | Results as keyboard text | Show results with plain keyboard spellings |
 | Join conditions with | Write `and` and `or` as words, or as ∧ and ∨ |
+| Pseudocode and Python | On, or Off to stop functions in these languages running, as the handheld can't run them (see [[Noether]]) |
 
 On the handheld, VCE Methods usually uses Radian, Auto, Real; Specialist uses Radian, Auto, Rectangular; and General Mathematics usually uses Degree, Approximate, Real. Set the document up first, as you would on the handheld, because these settings change how answers look.
 

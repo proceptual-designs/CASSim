@@ -67,6 +67,7 @@ One entry may run 100,000 statements (`MOST_STEPS`), calls included. A live prog
 - The document saves the text, what was last stored from it, and whether that was still the Problem's definition. What was stored is stored again when the file is opened, before the other pages' entries, which may use it, and once more after them if it was the one in use: an older entry may define the same name.
 - **Find…** (ctrl+F) selects the next match after the cursor and goes round to the top; capitals are not told apart. **Go to line…** (ctrl+G) takes a line number, which is how a mistake is named.
 - Greyed: Library access, and Import and View, which read a library.
+- A page can be in pseudocode or Python instead: SDD-19 part 4.
 
 ## 7. The trace
 

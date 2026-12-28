@@ -45,6 +45,7 @@ class TraceStep:
 class Trace:
     steps: tuple[TraceStep, ...]
     cut: bool = False  # the run was longer than what is kept
+    unknown: tuple[str, ...] = ()  # names code used that never had a value, so were symbols
 
 
 def numbered(body: Iterable[ast.Step]) -> Iterator[tuple[int, int]]:
@@ -93,9 +94,13 @@ class Recorder:
         self._cut = False
         self._calls = [_Call(ENTRY, "")]
         self._failed: BaseException | None = None
+        self._unknown: dict[str, None] = {}
 
     def trace(self) -> Trace:
-        return Trace(tuple(self._steps), self._cut)
+        return Trace(tuple(self._steps), self._cut, tuple(self._unknown))
+
+    def unknown(self, names: Iterable[str]) -> None:
+        self._unknown.update(dict.fromkeys(names))
 
     def mark(self) -> int:
         """Where the trace has got to, for `rewind`: a live statement that has to wait is run
@@ -117,12 +122,22 @@ class Recorder:
         self._steps.append(step)
         return len(self._steps) - 1
 
-    def enter(self, function: str, given: Sequence[tuple[str, str]], program: ast.Program) -> None:
+    def enter(
+        self,
+        function: str,
+        given: Sequence[tuple[str, str]],
+        program: ast.Program | None = None,
+        *,
+        made: str = "",
+    ) -> None:
+        """A call begins. Code in another language has no `program`: it gives its lines
+        (`at_line`), and how the call was `made`."""
         now = self._now
-        made = f"{function}({','.join(value for _, value in given)})"
+        made = made or f"{function}({','.join(value for _, value in given)})"
         changes = tuple((name, shortened(value)) for name, value in given)
         call = TraceStep(now.step, now.at, "call", function, changes, note=shortened(made))
-        order = {key: at for at, key in enumerate(numbered(program.body))}
+        body = () if program is None else program.body
+        order = {key: at for at, key in enumerate(numbered(body))}
         self._calls.append(_Call(self._add(call), function, order))
 
     def leave(self, returned: str) -> None:
@@ -135,6 +150,12 @@ class Recorder:
         """The run is at `statement`, or at its `ElseIf` number `branch`."""
         now = self._now
         now.at = now.order.get((id(statement), branch), -1)
+        now.changes, now.said = {}, []
+
+    def at_line(self, line: int) -> None:
+        """The run is at a line of code (from 1), each of which counts as a statement."""
+        now = self._now
+        now.at = line - 1
         now.changes, now.said = {}, []
 
     def changed(self, name: str, value: str) -> None:

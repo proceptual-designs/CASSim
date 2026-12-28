@@ -223,16 +223,10 @@ class Runner:
         return holds
 
     def _holds(self, condition: ast.Expr) -> bool:
-        value = self._evaluator.condition(condition)
-        if isinstance(value, Bool):
-            return value.value
-        choices, raw = self._evaluator.dialogue.choices, raw_of(value)
-        opposite = None if choices is None or cas.is_symbol(raw) else cas.logical_not(raw)
-        if choices is None or opposite is None:
+        holds = decided(self._evaluator.dialogue, self._evaluator.condition(condition))
+        if holds is None:
             raise TIError(errors.UNDECIDED_TEST, hint=str(condition))
-        if raw in choices or opposite in choices:
-            return choices[raw] if raw in choices else not choices[opposite]
-        raise Undecided(raw)
+        return holds
 
     def _if(self, statement: ast.If) -> Steps[Left | None]:
         for branch, (condition, body) in enumerate(statement.branches):
@@ -388,6 +382,13 @@ class Dialogue:
         self._answers = None if answers is None else list(answers)
         self.printed: list[str] = [] if live is None else live.printed
 
+    def call_code(self, name: str) -> None:
+        """A function in another language is about to run. An entry's answer is then kept with it
+        in a file, as a program's is: opening one runs no code (NFR-SEC-002)."""
+        if self._opening:
+            raise Held(name)
+        self.ran = self.ran or self.runs
+
     def run_program(self, name: str, *, reads_keys: bool = False) -> None:
         """A program is about to run: refuse it where it may not."""
         if self._opening:
@@ -461,6 +462,20 @@ class Dialogue:
         if not self._answers:
             raise NeedAnswer(question)
         return self._answers.pop(0)
+
+
+def decided(dialogue: Dialogue, value: Value) -> bool | None:
+    """Which way a test goes; None if nothing says. In an entry worked out each way a test can
+    go, one not met before is `Undecided`."""
+    if isinstance(value, Bool):
+        return value.value
+    choices, raw = dialogue.choices, raw_of(value)
+    opposite = None if choices is None or cas.is_symbol(raw) else cas.logical_not(raw)
+    if choices is None or opposite is None:
+        return None
+    if raw in choices or opposite in choices:
+        return choices[raw] if raw in choices else not choices[opposite]
+    raise Undecided(raw)
 
 
 def _label(body: Sequence[ast.Step], label: str) -> int | None:

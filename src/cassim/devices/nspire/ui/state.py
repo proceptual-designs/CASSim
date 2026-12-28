@@ -18,6 +18,7 @@ from cassim.core.settings import (
     Base,
     Calc,
     Case,
+    CodeCalls,
     Domain,
     Settings,
     VectorFormat,
@@ -70,6 +71,7 @@ from cassim.devices.nspire.pages.notes import Notes
 from cassim.devices.nspire.pages.program import (
     ProgramPage,
     as_define,
+    code_in,
     find_wizard,
     line_wizard,
     new_wizard,
@@ -437,6 +439,7 @@ _SETTINGS = (
     ("case", "Letter case", _choices(Case)),
     ("ascii", "Results as keyboard text", _choices(Ascii)),
     ("logic", "Join conditions with", (("words", "and, or"), ("symbols", "∧, ∨"))),
+    ("code", "Pseudocode and Python", _choices(CodeCalls)),
 )
 # Bindings that go past an on-screen dialog: the CASSim menu's views and dialogs
 _PAST_FORM = frozenset({"dialog"})
@@ -1642,7 +1645,11 @@ class AppState:
         if calculator is None:
             return root
         rows = sorted(
-            (row for row in calculator.session.variables() if row.is_function and row.source),
+            (
+                row
+                for row in calculator.session.variables()
+                if row.is_function and row.source and code_in(row.source) is None  # not one line
+            ),
             key=lambda row: row.name.casefold(),
         )
         recall = MenuItem(
@@ -1699,8 +1706,9 @@ class AppState:
         notes = self.notes
         if notes is None:
             return None
-        if program_of(self.document.current) is not None:
-            return program_menu()
+        program = program_of(self.document.current)
+        if program is not None:
+            return program_menu(program.language)
 
         def grey(label: str, key: str) -> MenuItem:
             return MenuItem(label, key=key, enabled=False)
@@ -2634,9 +2642,9 @@ class AppState:
         action()
         self.retain_sheets()
         page = program_of(document.current)
-        if page is not None and page.asks_name and self.can_present():
+        if page is not None and page.asks_name and (self.can_present() or self.gate is not None):
             page.asks_name = False
-            self._show_wizard(new_wizard())
+            self._show_wizard(new_wizard(code=document.settings.code is CodeCalls.ON))
         return True
 
     def _program_action(self, binding: Binding) -> bool:
@@ -2676,7 +2684,7 @@ class AppState:
             self._show_wizard(find_wizard(page) if verb == "find" else line_wizard(page))
             return
         actions: dict[str, Callable[[], None]] = {
-            "new": lambda: page.new(*rest.split(":", 1)),
+            "new": lambda: page.new(*rest.split(":")),
             "check": lambda: page.check(store=False),
             "store": lambda: page.check(store=True),
             "find": lambda: page.find(rest),
@@ -2690,13 +2698,13 @@ class AppState:
     def _trace_program(self, page: ProgramPage) -> None:
         """As Run does, but its name goes in the Trace dialog, for its values to be put in."""
         if self._to_calculator(page):
-            self._show_wizard(trace_wizard(f"{page.name}()"))
+            self._show_wizard(trace_wizard(f"{page.runs}()"))
 
     def _run_program(self, page: ProgramPage) -> None:
         """Store what is written, then type its name on a Calculator page, for its values to be
         put in."""
         if self._to_calculator(page):
-            self.run(Binding("insert_linear", f"{page.name}({MARK})"))
+            self.run(Binding("insert_linear", f"{page.runs}({MARK})"))
 
     def _to_calculator(self, page: ProgramPage) -> bool:
         """Store what is written, and go to the Problem's first Calculator page or a new one.

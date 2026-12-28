@@ -870,6 +870,13 @@ class Frame:
             self._hint = ("", "")
         self._draw_tab()
 
+    def key(self, *, quiet: bool = False) -> None:
+        """A calculator key with no lesson open: a box over the device tucks itself away as it
+        does in a lesson, so that what is typed can be seen (Simon, 2026-12-28). Not at a
+        `quiet` key, which changes nothing on the screen: shift, ctrl or CAPS alone."""
+        if self.session is None and not quiet:
+            self.tuck()
+
     async def _hint_over(self, which: int) -> None:
         await asyncio.sleep(HINT_SECONDS)
         if which == self._hints:

@@ -17,6 +17,7 @@ from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
 from cassim.core.evaluator import Evaluator
 from cassim.core.parser import parse_expression
+from cassim.core.programs import Dialogue, decided
 from cassim.core.scope import Function
 from cassim.core.session import Session
 from cassim.core.settings import Angle, Calc, Domain, variable_key
@@ -65,8 +66,10 @@ def code_settings(session: Session, base: Settings | None = None) -> Settings:
 
 
 class SessionAlgebra:
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: Session, dialogue: Dialogue | None = None) -> None:
+        """`dialogue` is that of the entry whose work this is part of."""
         self._session = session
+        self._dialogue = dialogue
         self._dialect = session.dialect
         self._arbitrary = cas.ArbitraryConstants()  # `c1`, `n1`: counted through the whole run
         self.warnings: list[str] = []
@@ -78,7 +81,7 @@ class SessionAlgebra:
 
     def value_of(self, name: str) -> object | None:
         held = self._session.scope.get(self._key(name))
-        return None if held is None or isinstance(held, Function) else self._given(held)
+        return None if held is None or isinstance(held, Function) else self.given(held)
 
     def kind(self, name: str) -> CallKind:
         if isinstance(self._session.scope.get(self._key(name)), Function):
@@ -95,7 +98,7 @@ class SessionAlgebra:
     # ---- working out ------------------------------------------------------------------------
 
     def combine(self, op: str, left: object, right: object) -> object:
-        values = {"arg 1": self._taken(left), "arg 2": self._taken(right)}
+        values = {"arg 1": self.taken(left), "arg 2": self.taken(right)}
         first, second = ast.Name("arg 1"), ast.Name("arg 2")
         if op == "div":  # the whole number below the quotient, as `//` is
             return self._worked(ast.Call("floor", (ast.Binary("/", first, second),)), values)
@@ -104,7 +107,7 @@ class SessionAlgebra:
         return self._worked(ast.Binary("/" if op == "÷" else op, first, second), values)
 
     def compare(self, op: str, left: object, right: object) -> bool | Expression:
-        values = {"arg 1": self._taken(left), "arg 2": self._taken(right)}
+        values = {"arg 1": self.taken(left), "arg 2": self.taken(right)}
         rest = ((_COMPARED[op], ast.Name("arg 2")),)
         found = self._worked(ast.Compare(ast.Name("arg 1"), rest), values)
         if isinstance(found, bool | Expression):
@@ -113,7 +116,7 @@ class SessionAlgebra:
 
     def call(self, name: str, args: list[object]) -> object:
         name = _SPELLED.get(name, name)
-        given = [self._taken(arg) for arg in args]
+        given = [self.taken(arg) for arg in args]
         if isinstance(self._dialect.catalog.lookup(name), LazyEntry):
             # solve( and its like read what they are given, so they get it as it would be typed
             return self._worked(ast.Call(name, tuple(self._typed(value) for value in given)))
@@ -125,7 +128,22 @@ class SessionAlgebra:
             node = parse_expression(text, self._dialect.syntax)
         except TIError as error:
             raise PseudocodeRuntimeError(f"cas: {error.message_in(self._dialect)}") from None
-        return self._worked(node, {self._key(n): self._taken(v) for n, v in names.items()})
+        return self._worked(node, {self._key(n): self.taken(v) for n, v in names.items()})
+
+    def decide(self, condition: object) -> bool | None:
+        """In a graph, a test on its variable is worked out each way (`Session.each_way`)."""
+        if self._dialogue is None or not isinstance(condition, Expr | Bool):
+            return None
+        return decided(self._dialogue, condition)
+
+    def put(self, value: object, name: str, given: object) -> object:
+        if not isinstance(value, Expr):
+            raise PseudocodeRuntimeError("only an expression can be used as a function")
+        letter, new = cas.symbol(self._key(name)), self.taken(given)
+        if not isinstance(new, Expr):
+            raise PseudocodeRuntimeError(f"{name} is to be a number or an expression")
+        raw = cas.finish(cas.substitute(value.raw, letter, new.raw), self._session.settings)
+        return self.given(Expr(raw))
 
     def number(self, value: object) -> float | None:
         return cas.real_float(value.raw) if isinstance(value, Expr) else None
@@ -137,11 +155,13 @@ class SessionAlgebra:
             raise PseudocodeRuntimeError(
                 f"row {index} is outside the matrix (it has {len(value.rows)} rows)"
             )
-        return [self._given(cell) for cell in value.rows[index - 1]]
+        return [self.given(cell) for cell in value.rows[index - 1]]
 
     def _worked(self, node: ast.Expr, values: dict[str, Value] | None = None) -> object:
         session = self._session
-        evaluator = Evaluator(session.settings, None, session.scope, dialect=self._dialect)
+        evaluator = Evaluator(
+            session.settings, None, session.scope, dialect=self._dialect, dialogue=self._dialogue
+        )
         try:
             with cas.arbitrary_constants(self._arbitrary), evaluator.bound(values or {}):
                 found = evaluator.evaluated(node)
@@ -150,7 +170,7 @@ class SessionAlgebra:
         except RecursionError:
             raise PseudocodeRuntimeError("that is nested too deeply") from None
         self.warnings += [w for w in evaluator.warnings if w not in self.warnings]
-        return self._given(found)
+        return self.given(found)
 
     def _typed(self, value: Value) -> ast.Expr:
         """A value as a syntax tree: its text in full, read again."""
@@ -165,7 +185,7 @@ class SessionAlgebra:
     def _expression(self, value: Value) -> Expression:
         return Expression(value, self._text(value, whole=False), self)
 
-    def _given(self, value: Value) -> object:
+    def given(self, value: Value) -> object:
         """A value of the calculator's for the program: a plain number, text, a list or a truth
         value as the interpreter's own, so that loops and tests are as fast as ever."""
         match value:
@@ -174,7 +194,7 @@ class SessionAlgebra:
             case Str():
                 return value.value
             case ListValue():
-                return [self._given(item) for item in value.items]
+                return [self.given(item) for item in value.items]
             case Void():
                 return None
             case Expr():
@@ -182,7 +202,7 @@ class SessionAlgebra:
                 return self._expression(value) if plain is None else arith.norm(plain)
         return self._expression(value)
 
-    def _taken(self, value: object) -> Value:  # noqa: PLR0911 (one answer a kind of value)
+    def taken(self, value: object) -> Value:  # noqa: PLR0911 (one answer a kind of value)
         """A value of the program's for the calculator."""
         match value:
             case Expression():
@@ -201,7 +221,7 @@ class SessionAlgebra:
                 return Expr(cas.from_complex(value))
             case Gaussian():
                 imaginary = self.combine("*", value.im, self.constant("ⅈ"))
-                return self._taken(self.combine("+", value.re, imaginary))
+                return self.taken(self.combine("+", value.re, imaginary))
             case list():
                 return self._listed(value)
         name = str(getattr(value, "name", "a function"))
@@ -211,5 +231,5 @@ class SessionAlgebra:
         """A list, or a matrix where it is a list of rows of one length."""
         rows = [row for row in items if isinstance(row, list)]
         if rows and len(rows) == len(items) and len({len(row) for row in rows}) == 1 and rows[0]:
-            return MatrixValue(tuple(tuple(cell_of(self._taken(c)) for c in row) for row in rows))
-        return ListValue(tuple(self._taken(item) for item in items))
+            return MatrixValue(tuple(tuple(cell_of(self.taken(c)) for c in row) for row in rows))
+        return ListValue(tuple(self.taken(item) for item in items))

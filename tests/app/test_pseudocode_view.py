@@ -2532,6 +2532,8 @@ def test_a_vertical_trace_column_can_be_renamed_and_moved() -> None:
     app.rename("variable:b", "b")
     field = shell.dialogs[-1].content
     assert field.value == "b"
+    assert (field.selection.start, field.selection.end) == (0, 1)  # typing replaces it
+    assert field.helper_max_lines > 1  # all of it, on a phone (Pixel 6)
     field.value = "F_n"
     field.on_submit(None)
     assert headings(app) == ["i", "a", "c", "Fₙ"]

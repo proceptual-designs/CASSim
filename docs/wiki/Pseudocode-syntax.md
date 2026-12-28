@@ -1,5 +1,7 @@
 # Pseudocode syntax
 
+For the Python that CASSim runs, see [[Pseudocode & Python|Pseudocode]], "Which Python it runs".
+
 This page lists what the Pseudocode & Python app accepts with its default settings. The style follows the VCAA Mathematics pseudocode and the conventions taught in VCE Maths classes, but the app is deliberately tolerant: most constructs can be written several ways, so code copied from an exam paper, a textbook or a classmate usually runs as it is.
 
 - **ok** means accepted silently.
@@ -21,6 +23,7 @@ This page lists what the Pseudocode & Python app accepts with its default settin
 | Return | `return x*x` | | `return x*x` |
 | Call a function | `y ← f(5)` | `f(5)` on its own line (the result is thrown away) | `y = f(5)` |
 | Break out of a loop | `break` | | `break` |
+| Go on to the next pass of a loop | `continue` | | `continue` |
 
 ## Selection
 
@@ -90,7 +93,7 @@ Superscripts: a run of superscript digits is a power (`x²`, `10⁻⁶`). A run 
 | Euler's number | `ⅇ`, `@e`, and a plain `e` unless your program gives `e` its own value (Settings can turn this off) |
 | Imaginary unit | `ⅈ`, `@i`, and a plain `i` unless your program gives `i` its own value |
 | Infinity | `∞`, `inf` |
-| Functions | `sqrt`, `√`, `abs`, `exp`, `ln` or `loge`, `log10`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `floor`, `ceil`, `round`, `min`, `max`, `sum`, `len`; for complex numbers `re`, `im`, `conj`, `arg` |
+| Functions | `sqrt`, `√`, `abs`, `exp`, `ln` or `loge`, `log10`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `floor`, `ceil`, `round`, `min`, `max`, `sum`, `len`, `radians`, `degrees`; for complex numbers `re`, `im`, `conj`, `arg` |
 | Random numbers | `rand()` (between 0 and 1), `randint(a, b)` or `randominteger(a, b)` (both ends included), `seed(n)` to repeat the same numbers |
 
 Angles are in radians unless the toolbar says Degree.
@@ -119,7 +122,7 @@ A function can be given to another function in two ways:
 - **By name:** define `f` first, then call `bisection(f, 0, 2, 0.001)` with the header `define bisection(f, a, b, tol)`.
 - **As an expression, as on a CAS:** write the header as `define trapezium(f(x), x, a, b, n)` and call `trapezium(4 - (x-1)², x, 0, 3, 6)`. Inside, `f(t)` works out the expression with `x` replaced by `t`.
 
-Variables given a value inside a function belong to that function. A list passed to a function is a copy: to change a list, return the new one and assign it (`a ← sorted_list(a)`).
+Variables given a value inside a function belong to that function. A list is the exception, as in Python: the function works on the same list, not a copy, so appending to it or changing an item changes the caller's list too. `b ← a` gives a list a second name in the same way.
 
 ## Layout
 
@@ -131,6 +134,6 @@ Variables given a value inside a function belong to that function. A list passed
 ## Not supported yet
 
 - Sets, tuples, dictionaries and `case of` statements
-- Joining or slicing text (printing text is fine)
+- Taking part of a piece of text (joining it with `+` is fine)
 - `∑` and derivative notation such as `x'(t)`
 - Several statements on one line

@@ -43,7 +43,7 @@ _OP_CATEGORIES = (
 _BLOCK_TERMINATORS = ("if", "while", "for", "repeat_times", "define")
 _KEYWORD_SETS = (
     ("define", "keywords"), ("print", "keywords"), ("input", "keywords"),
-    ("return", "keywords"), ("break", "keywords"),
+    ("return", "keywords"), ("break", "keywords"), ("continue", "keywords"),
 )  # fmt: skip
 _EMIT_CHOICES = {
     "comment": ("//", "#"),
@@ -156,6 +156,7 @@ DEFAULT_DATA: dict[str, Any] = {
         "default_parameters": "ok",
         "return": {"keywords": {"return": "ok"}},
         "break": {"keywords": {"break": "ok"}},
+        "continue": {"keywords": {"continue": "ok"}},
     },
     "lists": {"index_base": 1},
     "structure": {"missing_inner_end": "warn", "surplus_end": "no"},
@@ -213,7 +214,7 @@ class Syntax:
     word_modes: dict[str, Mode]  # and or not mod div (lower case)
     superscripts: Mode
     quotes: dict[str, Mode]
-    keywords: dict[str, dict[str, Mode]]  # define print input return break: word -> mode
+    keywords: dict[str, dict[str, Mode]]  # define print input return ...: word -> mode
     then: Policy
     else_if: dict[tuple[str, ...], Mode]
     while_do: Policy
@@ -347,7 +348,8 @@ _OPEN_TABLES = {
     f"constructs.{c}.{t}"
     for c, t in (
         ("define", "keywords"), ("print", "keywords"), ("input", "keywords"),
-        ("return", "keywords"), ("break", "keywords"), ("if", "terminators"),
+        ("return", "keywords"), ("break", "keywords"), ("continue", "keywords"),
+        ("if", "terminators"),
         ("while", "terminators"), ("for", "terminators"), ("repeat_times", "terminators"),
         ("define", "terminators"), ("if", "else_if"),
     )
