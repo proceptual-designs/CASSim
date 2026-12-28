@@ -176,6 +176,7 @@ _MOST_WORK = 100_000
 WAITING_FOR_INPUT = "waiting for a value for "
 
 
+_WORD = re.compile(r"[^\W\d]\w*")
 _IMAGINARY_UNIT = exact_complex.Gaussian(0, 1)
 
 
@@ -373,6 +374,8 @@ class Interpreter:
                 line,
                 "iterations",
             )
+        if self.algebra is not None and self.algebra.out_of_time:
+            raise RunLimitError("too slow", line, "time")
 
     def record(  # noqa: PLR0913
         self,
@@ -618,12 +621,18 @@ class Interpreter:
         value = infer_input(text, self.settings)
         if self.algebra is None or not isinstance(value, str) or not text.strip():
             return value
+        if any(self._in_problem(self.algebra, word) for word in _WORD.findall(text)):
+            return value  # the word `a`, not what the Problem has under that name
         try:
             read = self.algebra.read(text, {})
         except PseudocodeError:
             return value
         real = isinstance(read, Expression) and self.algebra.number(read.value) is not None
         return read if real or arith.is_number(read) else value
+
+    @staticmethod
+    def _in_problem(algebra: Algebra, word: str) -> bool:
+        return algebra.value_of(word) is not None or algebra.kind(word) == "function"
 
     def exec_input(self, s: Input) -> None:
         value = self.typed(self.answer(s))

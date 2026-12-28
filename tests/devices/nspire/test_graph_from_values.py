@@ -3,12 +3,23 @@
 factorial would not graph)."""
 
 import math
+from time import perf_counter
 
 import pytest
 from tests.devices.nspire.test_code_pages_review import answered, stored
 
+from cassim.core.builtin_names import is_function_name
 from cassim.device import engine as engine_module
-from cassim.device.engine import EngineCore, RemoteSession, check_op, eval_op, graph_points_op
+from cassim.device.code_text import definitions
+from cassim.device.engine import (
+    EngineCore,
+    RemoteSession,
+    check_op,
+    eval_op,
+    graph_points_op,
+    local_session,
+    wake_code,
+)
 from cassim.devices.nspire.pages import graph_analyze, graph_table, graph_tools
 from cassim.devices.nspire.pages.graphs import Graphs, graphs_of
 from cassim.devices.nspire.ui.state import AppState
@@ -158,6 +169,99 @@ def test_the_op_is_checked_where_it_enters_the_engine() -> None:
     for wrong in ({"name": "f1(1)"}, {"window": [1, 2]}, {"at": ["1"]}, {"number": "3"}):
         with pytest.raises(engine_module.EngineError):
             check_op({**op, **wrong})
+
+
+SUMS = "Define s(n)=Func:Local i,t:If n≤0:Return:t:=0:For i,1,n:t:=t+i:EndFor:Return t:EndFunc"
+ENDLESS = "Define g(x)=Func:While x≠1:x:=x-1:EndWhile:Return x:EndFunc"
+
+
+def remote(source: str, line: str) -> tuple[Graphs, RemoteSession, EngineCore]:
+    session, engine = RemoteSession(0), EngineCore()
+    answered(session, engine, eval_op(source, approximate=False))
+    graphs = Graphs(session)
+    graphs.submit(0, line)
+    answered(session, engine)
+    graphs.update()
+    return graphs, session, engine
+
+
+def test_a_point_is_not_there_until_the_values_are() -> None:
+    """The review of batch 2026-12-29: an AssertionError when such a document was opened."""
+    graphs, session, engine = remote(BASIC, "fac(x)")
+    at = graph_analyze.AnalysisObject("point", ("f1",), (4.0,))
+    assert graphs.functions[0].sampled is not None
+    assert graph_analyze.result(graphs, at) is None
+    answered(session, engine)
+    graphs.update()
+    graph_analyze.result(graphs, at)
+    answered(session, engine)
+    graphs.update()
+    assert graph_analyze.result(graphs, at) == graph_analyze.Result((4.0, 24.0))
+
+
+def test_a_window_with_no_values_leaves_the_function_as_it_is() -> None:
+    graphs = drawn(SUMS, "s(x)")
+    assert graph_table.value(graphs, "f1", 3.0) == 6
+    graphs.set_window(Window(-30, -10, -6, 6))
+    graphs.update()
+    assert graphs.functions[0].error == ""
+    assert graph_table.value(graphs, "f1", 3.0) == 6
+    graphs.set_window(WINDOW)
+    graphs.update()
+    compiled = graphs.functions[0].compiled
+    assert compiled is not None
+    assert compiled(4.0) == 10
+
+
+def test_values_worked_out_before_go_with_the_next_window() -> None:
+    graphs = drawn(SUMS, "s(x)")
+    assert graph_table.value(graphs, "f1", 12.0) == 78
+    assert not isinstance(graphs.session, RemoteSession)
+    done = graphs.session.eval(SUMS.replace("Return t:", "Return 2*t:"))
+    assert done.error is None
+    graphs.set_window(Window(-9, 9, -6, 6))
+    graphs.update()
+    assert graph_table.value(graphs, "f1", 12.0) == 156
+
+
+@pytest.mark.parametrize(
+    "source", [ENDLESS, "def g(x):\n  while x != 1:\n    x = x - 1\n  return x\n"]
+)
+def test_a_loop_that_never_ends_does_not_hold_the_keys(source: str) -> None:
+    session = local_session()
+    wake_code(session)
+    lines = (
+        [source]
+        if source is ENDLESS
+        else definitions("python", source, "g", is_function_name).values()
+    )
+    for line in lines:
+        assert session.eval(line).error is None
+    ops = [graph_points_op("g", n, at=(n + 0.5,)) for n in range(1, 30)]
+    allowed = engine_module.PointsTime()
+    began = perf_counter()
+    replies = [engine_module.graph_points(session, op, allowed) for op in ops]
+    assert perf_counter() - began < 4  # 5 s each, before
+    assert replies[0]["values"] == [(1.5, None)]
+    assert replies[-1]["values"] == []
+    assert replies[-1]["missed"] == [29.5]
+    began = perf_counter()
+    window = engine_module.graph_points(session, graph_points_op("g", 1, window=WINDOW))
+    assert perf_counter() - began < 5
+    assert len(window["values"]) > 10  # not all of the time on the first
+
+
+def test_what_there_was_no_time_for_is_asked_for_again() -> None:
+    graphs = drawn(BASIC)
+    entry = graphs.functions[0]
+    points = entry.sampled
+    assert points is not None
+    points.wanted.add(14.0)
+    reply = engine_module.GraphPointsReply(
+        name="f1", number=points.number, window=None, values=[], error=None, missed=[14.0]
+    )
+    graphs._take_points(entry, reply)
+    assert graph_table.value(graphs, "f1", 14.0) == math.factorial(14)
 
 
 # ---- the values ----------------------------------------------------------------------------------

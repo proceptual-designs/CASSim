@@ -143,6 +143,10 @@ class SessionAlgebra:
             raise PseudocodeRuntimeError(f"cas: {error.message_in(self._dialect)}") from None
         return self._worked(node, {self._key(n): self.taken(v) for n, v in names.items()})
 
+    @property
+    def out_of_time(self) -> bool:
+        return self._dialogue is not None and self._dialogue.out_of_time
+
     def decide(self, condition: object) -> bool | None:
         """In a graph, a test on its variable is worked out each way (`Session.each_way`)."""
         if self._dialogue is None or not isinstance(condition, Expr | Bool):

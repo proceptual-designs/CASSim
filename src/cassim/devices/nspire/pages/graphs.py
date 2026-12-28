@@ -960,12 +960,13 @@ class Graphs:
         if points is None or points.number != reply["number"]:
             return  # of the function that had this name before
         values = {x: y for x, y in reply["values"]}
-        points.wanted.difference_update(values)
+        points.wanted.difference_update(values, reply["missed"])
         if reply["window"] is None:
             points.exact.update(values)
             return
         points.cover(Window(*reply["window"]), values)
-        entry.error = reply["error"] or ""
+        # a window with none is not a function with none: it is still good where it was
+        entry.error = "" if points.drawn else reply["error"] or ""
         # a new one each time, so that what was worked out from the last is worked out again
         source = f"values {points.number} {points.window}"
         entry.compiled = None if entry.error else CompiledFunction(source, points)
@@ -973,7 +974,9 @@ class Graphs:
     def exact(self, entry: FunctionEntry, x: float) -> float:
         """A function's value at x, for a person to read. One drawn from its values may not have
         this one yet: the engine is asked, and until it answers there is none (ValueError)."""
-        assert entry.compiled is not None
+        if entry.compiled is None:  # one drawn from its values, before the first of them
+            msg = "not worked out yet"
+            raise ValueError(msg)
         points, x_there = entry.sampled, tidy(x)
         if points is not None and x_there not in points.exact:
             if x_there not in points.wanted:

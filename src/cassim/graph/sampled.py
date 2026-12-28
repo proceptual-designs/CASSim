@@ -94,10 +94,13 @@ class Sampled:
     ys: list[Value] = field(default_factory=list)
     exact: dict[float, Value] = field(default_factory=dict)
     wanted: set[float] = field(default_factory=set)  # single values asked for
+    drawn: bool = False  # it has had a value in some window
 
     def cover(self, window: Window, values: Mapping[float, Value]) -> None:
+        """A window's values, and no others: what it calls may be another function by now."""
         self.window, self.asked = window, None
-        self.exact.update(values)
+        self.exact = dict(values)
+        self.drawn = self.drawn or any(y is not None for y in values.values())
         self.xs = sorted(values)
         self.ys = [values[x] for x in self.xs]
 
