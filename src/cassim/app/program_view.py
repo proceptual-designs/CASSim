@@ -21,7 +21,7 @@ from cassim.device.keys import Action
 PAUSE = 0.25  # seconds without a letter: typing has stopped
 CARET_SAID = 0.2  # and for a box to say where it put its cursor by itself
 
-HINTS = {"python": "print(1 + 1)", "pseudocode": "print 1 + 1"}  # an empty page's
+HINT = "Type your program here"  # an empty page's: words, as code there looked like a line of it
 
 
 class ProgramText(Protocol):
@@ -85,7 +85,7 @@ class ProgramView:
             multiline=True,
             min_lines=1,
             border=ft.NoInputBorder(),
-            hint_text=HINTS.get(self._language, self.hint),
+            hint_text=HINT if self._language else self.hint,
             autocorrect=False,
             keyboard_type=ft.KeyboardType.MULTILINE,
             # Flet ignores `keyboard_type` on a multiline box, so with the device's keys the box
@@ -94,7 +94,7 @@ class ProgramView:
             show_cursor=not self.device_keys(),  # none is seen then: `_draw_caret`
             # dim and not clear, so that a letter shows at once however late its colour is
             text_style=replace(style, color=self.theme.menu_disabled),
-            hint_style=replace(style, color=self.theme.screen_text),
+            hint_style=replace(style, color=self.theme.screen_text, italic=True),
             cursor_color=self.theme.screen_accent,
             on_change=lambda event: self._typed(event.control.value or ""),
             on_selection_change=self._selected,

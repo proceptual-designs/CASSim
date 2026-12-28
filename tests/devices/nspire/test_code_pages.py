@@ -274,6 +274,16 @@ def test_the_language_menu_marks_the_pages_own_and_greys_code_that_is_off() -> N
     ]
 
 
+def test_an_empty_pages_hint_is_words_and_not_code() -> None:
+    """`print(1 + 1)` there looked like a line that could not be deleted (Simon, 2026-12-29)."""
+    view = ProgramView(THEMES["Dark"], lambda *_: None, lambda: 1.0)
+    view.refresh(editor(new("steps", "Prgm")))
+    assert view.box.value == ""
+    assert view.box.hint_text == "Type your program here"
+    assert view.box.hint_style is not None
+    assert view.box.hint_style.italic
+
+
 def test_a_block_goes_in_as_far_as_its_line() -> None:
     state = new("p", "Prgm")
     editor(state).replace("def f(x):\n  ")
