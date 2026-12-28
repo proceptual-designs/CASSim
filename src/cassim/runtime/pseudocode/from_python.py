@@ -183,12 +183,12 @@ class _Translator:
         if isinstance(value, int):
             return Num(str(value), node.lineno)
         if isinstance(value, float):
-            return Num(repr(value), node.lineno)
+            return Num(_decimal(value), node.lineno)
         if isinstance(value, complex):  # Python writes 2ⅈ as 2j: only the imaginary part
             imaginary = Constant("ⅈ", node.lineno)
             if value.imag == 1:
                 return imaginary
-            size = str(int(value.imag)) if value.imag.is_integer() else repr(value.imag)
+            size = str(int(value.imag)) if value.imag.is_integer() else _decimal(value.imag)
             return Binary("*", Num(size, node.lineno), imaginary, node.lineno, implicit=True)
         if isinstance(value, str):
             return Str(value, node.lineno)
@@ -725,6 +725,12 @@ def _shadowing_renames(
             taken.add(new)
             found[name] = new
     return found
+
+
+def _decimal(value: float) -> str:
+    """1E20 for 1e+20: in pseudocode `e` is Euler's number, so that would be 1·e + 20."""
+    digits, exponent, power = repr(value).partition("e")
+    return f"{digits}E{int(power)}" if exponent else digits
 
 
 def _python_names(body: list[ast.stmt], *, skip: ast.AST) -> set[str]:
