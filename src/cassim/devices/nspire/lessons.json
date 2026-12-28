@@ -1760,8 +1760,8 @@
           "why": "This is an extra in CASSim: the handheld's own Python can't be called from its Calculator."
         },
         {
-          "say": "Make the page read:\ndef turning(f, x):\n    return solve(derivative(f, x) == 0, x)",
-          "do": [{"type": "def turning(f, x):\n    return solve(derivative(f, x) == 0, x)"}],
+          "say": "Make the page read:\ndef turning(f, x):\n  return solve(derivative(f, x) == 0, x)",
+          "do": [{"type": "def turning(f, x):\n  return solve(derivative(f, x) == 0, x)"}],
           "why": "solve and derivative are the calculator's own commands. In Python, == asks whether two things are equal."
         },
         {
@@ -1793,7 +1793,7 @@
           {"fill": "Type", "text": "Function"},
           {"fill": "Language", "text": "Python"},
           {"tap": "OK"},
-          {"type": "def area(f, x, a, b):\n    return integral(f, x, a, b)"},
+          {"type": "def area(f, x, a, b):\n  return integral(f, x, a, b)"},
           {"key": "ctrl+b"},
           {"key": "ctrl+left"},
           {"type": "area(x^2,x,0,3)"},

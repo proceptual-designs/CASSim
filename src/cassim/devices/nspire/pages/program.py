@@ -20,7 +20,15 @@ from cassim.core.dialect import default_dialect
 from cassim.core.errors import TISyntaxError
 from cassim.core.scope import Function, definition
 from cassim.core.settings import variable_key
-from cassim.device.code_typing import BLOCKS, key_text, new_function, next_indent, set_in
+from cassim.device.code_typing import (
+    BLOCKS,
+    INDENT,
+    INDENTS,
+    key_text,
+    new_function,
+    next_indent,
+    set_in,
+)
 from cassim.device.editor import MARK
 from cassim.device.engine import RemoteSession, graph_calc_op
 from cassim.device.keys import Binding
@@ -48,6 +56,7 @@ class ProgramPage(TextPage):
     mistaken: bool = False  # the last check found a mistake
     sought: str = ""  # what Find looked for last
     asks_name: bool = False  # a new page: its New dialog is still to be opened
+    indent: int = INDENT  # the spaces a block of code goes in by, the app's setting
     keeps: bool = False  # opened from a file, where its definition was the one in use
 
     @property
@@ -72,7 +81,9 @@ class ProgramPage(TextPage):
         self.name, self.asks_name, self.message = name, False, ""
         self.language = language if language in LANGUAGES else ""
         if self.language:
-            self.show(*(new_function(self.language, name) if kind == "Func" else ("", 0)))
+            self.show(
+                *(new_function(self.language, name, self.indent) if kind == "Func" else ("", 0))
+            )
             return
         head = f"Define {name}("
         text = f"{head})=\n{kind}\n\nEnd{kind}"
@@ -256,7 +267,8 @@ class ProgramPage(TextPage):
         if self.language and binding.action == "enter":
             if not self.focused:
                 before = self.text[: self.start]
-                self.replace("\n" + next_indent(before.rpartition("\n")[2], self.language))
+                line = before.rpartition("\n")[2]
+                self.replace("\n" + next_indent(line, self.language, self.indent))
             return True
         if self.language and binding.action == "power":  # x²: a template on other pages
             binding = Binding("insert", f"^{binding.arg}")
@@ -268,7 +280,7 @@ class ProgramPage(TextPage):
         if binding.action == "insert_linear":
             text = binding.arg
             if self.language:  # a block's lines go as far in as the line it is put on
-                text = set_in(text, self.text[: self.start])
+                text = set_in(text, self.text[: self.start], self.indent)
             before, _, after = text.partition(MARK)
             self.replace(before + after)
             self.start = self.end = self.start - len(after)
@@ -437,10 +449,12 @@ def find_wizard(page: ProgramPage) -> Wizard:
 
 
 def trace_wizard(entry: str) -> Wizard:
-    """What to trace: a call with its values put in (FR-PROG-003). It is run as an entry is."""
+    """What to trace: a call with its values put in (FR-PROG-003). It is run as an entry is. The
+    cursor starts inside the call's brackets."""
+    inside = len(entry) - 1 if entry.endswith(")") else None
     return Wizard(
         "Trace",
-        (Field("entry", "Entry", entry),),
+        (Field("entry", "Entry", entry, cursor=inside),),
         message="A call to a function or program, such as f(3)",
         steps=lambda values: [Binding("trace", f"run:{values['entry']}")],
         variables=False,
@@ -466,13 +480,18 @@ def _device_menu(label: str, key: str) -> MenuItem:
     return sub(label, key, *chosen.items)
 
 
-def program_menu(language: str = "") -> MenuItem:
+def program_menu(language: str = "", indent: int = INDENT) -> MenuItem:
     """The page's Menu, in the device's order (to be checked on the emulator, BU). A page of code,
     which the device does not have, has its own blocks in place of TI-Basic's statements."""
     if language:
         blocks = (MenuItem(label, "insert_linear", text) for label, text in BLOCKS[language])
         menu = program_menu()
-        return MenuItem("Menu", items=(*menu.items[:2], sub("Insert", "3", *blocks)))
+        widths = (
+            MenuItem(f"{n} spaces", ACTION, f"indent:{n}", mark="●" if n == indent else "")
+            for n in INDENTS
+        )
+        extra = (sub("Insert", "3", *blocks), sub("Indent", "4", *widths))
+        return MenuItem("Menu", items=(*menu.items[:2], *extra))
     (local,) = (item for item in _device_menu_items() if item.label == "Local")
     return MenuItem(
         "Menu",

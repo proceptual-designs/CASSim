@@ -202,8 +202,10 @@ A TI-Basic page holds one function or program.
 
 ```
 def turning(f, x):
-    return solve(derivative(f, x) == 0, x)
+  return solve(derivative(f, x) == 0, x)
 ```
+
+   Enter after a line that opens a block starts the next one two spaces further in, and brackets at the left show which lines belong together. For four spaces, choose **Menu ▸ Indent ▸ 4 spaces**: it is kept for every page of code, and lines already written stay as they are.
 
 3. Press Ctrl+B to store it. On a Calculator page, `turning(x^3-3x,x)` gives `x=-1 or x=1`.
 
@@ -223,12 +225,12 @@ It is the Python listed in [[Pseudocode & Python|Pseudocode]], "Which Python it 
 x = 0
 k = ""
 while k != "esc":
-    k = getKey(1)
-    if k == "right":
-        x = x + 1
-    elif k == "left":
-        x = x - 1
-    print(x)
+  k = getKey(1)
+  if k == "right":
+    x = x + 1
+  elif k == "left":
+    x = x - 1
+  print(x)
 ```
 
 A function of the program can wait too, if its call is a line of its own (`main()`) or all that is stored or returned (`k = ask()`). In the middle of a calculation, as in `2 * ask()`, it can't, and the error says so. Press **Stop**, or Ctrl+C, to end a program that runs on: a program has no limit of passes while you watch it.
@@ -237,7 +239,7 @@ A function of the program can wait too, if its call is a line of its own (`main(
 
 #### Follow a program line by line
 
-A trace shows what a function or program did, one line at a time. It is an extra in CASSim: the calculator has no such command. On a Calculator page choose **Menu ▸ Functions & programs ▸ Trace…** (Ctrl+T), and put in a call such as `tax(30000)`. The box starts with what is on the entry line, or your last entry. The call runs as an ordinary entry, and its trace takes the place of the screen and the keypad until you close it.
+A trace shows what a function or program did, one line at a time. It is an extra in CASSim: the calculator has no such command. On a Calculator page choose **Menu ▸ Functions & programs ▸ Trace…** (Ctrl+T), and put in a call such as `tax(30000)`. The box starts with what is on the entry line, or your last entry, with the cursor inside its brackets. The call runs as an ordinary entry, and its trace takes the place of the screen and the keypad until you close it.
 
 - The whole function is shown, with the line just run lit up. The table is beside it, or under it on a phone held upright or in a narrow window. Each scrolls by itself, and you can drag the line between them when they are side by side.
 - The table has a column for each variable, filled in where it changes, and a **Result** column for tests, what is shown, and the value returned. Values are as the calculator writes them, so `√(2)` and `t^2+1` can be followed too.

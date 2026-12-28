@@ -62,6 +62,7 @@ from cassim.devices.nspire.pages.calculator import (
     calculator_of,
 )
 from cassim.devices.nspire.pages.notes import Notes, Words
+from cassim.devices.nspire.pages.program import ProgramPage
 from cassim.devices.nspire.pages.written import WrittenPage
 from cassim.devices.nspire.program_keys import computer_text, keypad_text, typed_text
 from cassim.devices.nspire.runner import Runner, Status
@@ -364,6 +365,7 @@ class App:
         shell.close_topmost = self.close_topmost  # Back (SDD-15 section 8.5)
         state.show_wizard = self.show_wizard
         state.request_paste = self.request_paste
+        state.save_system = lambda: self.shell.write(SYSTEM_KEY, state.system.dumps())
         self.typing_dialog: ft.AlertDialog | None = None  # its text boxes take the keyboard
         self.appearance_error = ""  # a saved theme that could not be read
         self.saved = ""  # the last text autosaved, so an idle refresh writes nothing
@@ -1287,6 +1289,17 @@ class App:
             self.page.run_task(self.run_statistics_eval, arg)
             return
         self.state.run_action(action, arg)
+        program = self.state.notes
+        if (
+            action in ("box_text", "box_caret")
+            and isinstance(program, ProgramPage)
+            and self.tutorials.run is None
+        ):  # a letter in a program: its page alone, not the keypad, the sidebar and the rest
+            if action == "box_text":
+                self.autosave()
+                self.view.program_view.refresh_typed(program)
+            ft.context.disable_auto_update()
+            return
         if action == "graphs_gesture" and self.state.graphs is not None:
             if not self.view.graphs_view.take_live_done():
                 self.rough_for_now()

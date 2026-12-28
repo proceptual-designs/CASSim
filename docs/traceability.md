@@ -145,7 +145,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-GRAPH-008 | Should | `tests/app/test_flet_events.py`, `tests/devices/classpad/test_classpad_graph_feedback.py`, `tests/devices/nspire/test_graphs_view.py` and 7 more |
 | FR-NOTE-001 | Should | `tests/devices/nspire/test_code_pages_review.py`, `tests/devices/nspire/test_notes_page.py`, `tests/e2e/test_notes_browser.py` and 2 more |
 | FR-PROG-001 | Could | `tests/devices/nspire/test_multiline_entry.py`, `tests/devices/nspire/test_opening_programs.py`, `tests/devices/nspire/test_programs_page.py` and 3 more |
-| FR-PROG-002 | Could | `tests/device/test_program_text.py`, `tests/devices/nspire/test_code_pages.py`, `tests/devices/nspire/test_code_pages_review.py` and 5 more |
+| FR-PROG-002 | Could | `tests/device/test_program_text.py`, `tests/devices/nspire/test_code_pages.py`, `tests/devices/nspire/test_code_pages_review.py` and 6 more |
 | FR-PROG-003 | Could | `tests/app/test_back.py`, `tests/device/test_code_functions.py`, `tests/devices/nspire/test_program_trace.py` and 1 more |
 | FR-PROG-004 | Could | `tests/device/test_live_code.py`, `tests/device/test_live_programs.py`, `tests/devices/nspire/test_live_program_keys.py` and 2 more |
 | FR-PY-001 | Could | `tests/device/test_code_functions.py`, `tests/device/test_code_other_calculators.py`, `tests/devices/nspire/test_code_pages.py` and 1 more |

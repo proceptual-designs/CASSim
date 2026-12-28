@@ -13,7 +13,8 @@ from cassim.device.editor import MARK
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-INDENT = " " * 4
+INDENTS = (2, 4)  # the spaces a block may go in by, the usual one first (as in the Code view)
+INDENT = INDENTS[0]
 _AT_ONCE = 4  # letters typed quickly that a text box may report together
 _DEFINE = {"python": ("def", ":"), "pseudocode": ("define", "")}  # before a name, and after it
 _PSEUDOCODE_OPENS = frozenset({"define", "if", "else", "elseif", "for", "while", "repeat"})
@@ -25,25 +26,26 @@ _PYTHON_SIGNS = str.maketrans(
 )
 # A sign that = after it makes one sign with: `==`, `<=`, `+=`
 _WITH_EQUALS = re.compile(r"(?<![=<>!]) *(//|\*\*|[=<>!+\-*/%]) *$")
-# A menu's blocks: a label, and the text with `MARK` where the cursor goes
+# A menu's blocks: a label, and the text with `MARK` where the cursor goes and a tab for each
+# step in
 BLOCKS = {
     "python": (
-        ("Function", f"def {MARK}():\n    return "),
-        ("If", f"if {MARK}:\n    "),
-        ("If and else", f"if {MARK}:\n    \nelse:\n    "),
-        ("For each number", f"for k in range({MARK}):\n    "),
-        ("While", f"while {MARK}:\n    "),
+        ("Function", f"def {MARK}():\n\treturn "),
+        ("If", f"if {MARK}:\n\t"),
+        ("If and else", f"if {MARK}:\n\t\nelse:\n\t"),
+        ("For each number", f"for k in range({MARK}):\n\t"),
+        ("While", f"while {MARK}:\n\t"),
         ("Print", f"print({MARK})"),
         ("Input", f"{MARK} = float(input())"),
         ("Wait for a key", f"{MARK} = getKey(1)"),
         ("Return", f"return {MARK}"),
     ),
     "pseudocode": (
-        ("Function", f"define {MARK}()\n    return "),
-        ("If", f"if {MARK} then\n    \nend if"),
-        ("If and else", f"if {MARK} then\n    \nelse\n    \nend if"),
-        ("For each number", f"for k from 1 to {MARK}\n    \nend for"),
-        ("While", f"while {MARK} do\n    \nend while"),
+        ("Function", f"define {MARK}()\n\treturn "),
+        ("If", f"if {MARK} then\n\t\nend if"),
+        ("If and else", f"if {MARK} then\n\t\nelse\n\t\nend if"),
+        ("For each number", f"for k from 1 to {MARK}\n\t\nend for"),
+        ("While", f"while {MARK} do\n\t\nend while"),
         ("Print", f"print {MARK}"),
         ("Input", f"input {MARK}"),
         ("Wait for a key", f"{MARK} ← getKey(1)"),
@@ -52,11 +54,11 @@ BLOCKS = {
 }
 
 
-def new_function(language: str, name: str) -> tuple[str, int]:
+def new_function(language: str, name: str, indent: int = INDENT) -> tuple[str, int]:
     """An empty function, and the place between its brackets."""
     word, end = _DEFINE[language]
     head = f"{word} {name}("
-    return f"{head}){end}\n{INDENT}return ", len(head)
+    return f"{head}){end}\n{' ' * indent}return ", len(head)
 
 
 def key_text(language: str, key: str, before: str) -> tuple[int, str]:
@@ -72,13 +74,14 @@ def key_text(language: str, key: str, before: str) -> tuple[int, str]:
     return 0, PYTHON_KEYS.get(key, key.translate(_PYTHON_SIGNS))
 
 
-def set_in(block: str, before: str) -> str:
+def set_in(block: str, before: str, indent: int = INDENT) -> str:
     """`block` with its lines as far in as the line it is put on, which `before` ends with."""
+    block = block.replace("\t", " " * indent)
     line = before.rpartition("\n")[2]
     return block.replace("\n", "\n" + line[: len(line) - len(line.lstrip(" "))])
 
 
-def next_indent(line: str, language: str) -> str:
+def next_indent(line: str, language: str, indent: int = INDENT) -> str:
     """The spaces a new line after `line` starts with: further in after one that opens a block."""
     here = line[: len(line) - len(line.lstrip(" "))]
     code = line.strip()
@@ -86,7 +89,7 @@ def next_indent(line: str, language: str) -> str:
         opens = code.endswith(":")
     else:
         opens = code.split(" ")[0].casefold() in _PSEUDOCODE_OPENS and "return" not in code
-    return here + INDENT if opens else here
+    return here + " " * indent if opens else here
 
 
 def new_line(before: str, now: str) -> int | None:
@@ -106,17 +109,39 @@ def new_line(before: str, now: str) -> int | None:
     return now.count("\n", 0, at) + 1
 
 
-def indented(text: str, lines: Iterable[int], cursor: int, language: str) -> tuple[str, int]:
+def indented(
+    text: str, lines: Iterable[int], cursor: int, language: str, indent: int = INDENT
+) -> tuple[str, int]:
     """`text` with the spaces that the new `lines` (from 0) still lack, and the cursor with them."""
     found = text.split("\n")
     for number in sorted(lines):
         if not 0 < number < len(found) or found[number].startswith(" "):
             continue
-        spaces = next_indent(found[number - 1], language)
+        spaces = next_indent(found[number - 1], language, indent)
         if cursor >= sum(len(line) + 1 for line in found[:number]):
             cursor += len(spaces)
         found[number] = spaces + found[number]
     return "\n".join(found), cursor
+
+
+def depths(lines: Iterable[str]) -> list[int]:
+    """How many blocks in each line is, however many spaces a step is."""
+    steps, found = [0], []
+    for line in lines:
+        here = len(line) - len(line.lstrip(" "))
+        while steps[-1] > here:
+            steps.pop()
+        if here > steps[-1]:
+            steps.append(here)
+        found.append(len(steps) - 1)
+    return found
+
+
+def reindented(text: str, indent: int) -> str:
+    """`text` with `indent` spaces for each block a line is in."""
+    lines = text.split("\n")
+    pairs = zip(lines, depths(lines), strict=True)
+    return "\n".join(" " * (indent * depth) + line.lstrip(" ") for line, depth in pairs)
 
 
 def line_away(text: str, at: int, step: int) -> int:

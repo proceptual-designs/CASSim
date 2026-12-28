@@ -13,12 +13,13 @@ from typing import Protocol
 
 import flet as ft
 
-from cassim.app.code_text import ProgramLines, caret_over, code_style
+from cassim.app.code_text import ProgramLines, caret_after_text, caret_over, code_style
 from cassim.app.theme import Theme
-from cassim.device.code_typing import indented, new_line
+from cassim.device.code_typing import INDENT, indented, new_line
 from cassim.device.keys import Action
 
 PAUSE = 0.25  # seconds without a letter: typing has stopped
+CARET_SAID = 0.2  # and for a box to say where it put its cursor by itself
 
 HINTS = {"python": "print(1 + 1)", "pseudocode": "print 1 + 1"}  # an empty page's
 
@@ -45,7 +46,7 @@ def _without_spaces(text: str, numbers: set[int]) -> set[int]:
 
 
 class ProgramView:
-    def __init__(
+    def __init__(  # noqa: PLR0913 (what the view is given, by keyword past the usual)
         self,
         theme: Theme,
         on_action: Callable[[Action, str], None],
@@ -53,12 +54,14 @@ class ProgramView:
         device_keys: Callable[[], bool] = lambda: False,
         *,
         hint: str = "",
+        indent: Callable[[], int] = lambda: INDENT,
     ) -> None:
         self.theme = theme
         self.on_action = on_action
         self.scale = scale
         self.device_keys = device_keys
         self.hint = hint  # an empty page's, in the calculator's own language
+        self.indent = indent  # the spaces a block of pseudocode or Python goes in by
         self.column = ft.Column(spacing=0, scroll=ft.ScrollMode.AUTO, expand=True)
         # The program's name, and what its last check said
         self.heading = ft.Text(weight=ft.FontWeight.W_500, color=theme.screen_text, no_wrap=True)
@@ -143,17 +146,33 @@ class ProgramView:
         self._new_lines = _without_spaces(text, self._new_lines)
         self._given = _without_spaces(text, self._given)
         if self._given:  # typed before the spaces came, which then took its place: both, now
-            text, at = indented(text, self._given, self._at, self._language)
+            text, at = indented(text, self._given, self._at, self._language, self.indent())
             self._put(text, at)
         elif self._new_lines:
             self._when_typing_stops(text)
         self._text = text
         self._recolour(text)
+        self._tell(text)
+
+    def _tell(self, text: str) -> None:
+        """The page has the text, and the cursor where the box was told to put it."""
         self.on_action("box_text", text)
+        if self._cursor is not None:
+            self.on_action("box_caret", f"{self._cursor[0]},{self._cursor[1]}")
 
     def _put(self, text: str, at: int) -> None:
-        self.box.value = text
-        self.box.selection = ft.TextSelection(base_offset=at, extent_offset=at)
+        """Text for the box to have in place of its own, then its cursor."""
+        self.box.value, self.box.selection = text, None
+        self._at, self._cursor = at, (at, at)
+        page = self._page()
+        if page is not None:
+            page.run_task(self._put_cursor, self.box, text, at)
+
+    async def _put_cursor(self, box: ft.TextField, text: str, at: int) -> None:
+        await caret_after_text(box, at, lambda: box is self.box and self._text == text)
+        await asyncio.sleep(CARET_SAID)
+        if self._cursor == (at, at):  # nothing was said: what comes now is the user's
+            self._cursor = None
 
     def _when_typing_stops(self, text: str) -> None:
         """Put in the spaces then: writing to a box that is being typed in could lose a letter."""
@@ -165,7 +184,7 @@ class ProgramView:
         await asyncio.sleep(PAUSE)
         if box is not self.box or text != self._text or not self._new_lines:
             return  # typed in since, and so asked for again
-        given = indented(text, self._new_lines, self._at, self._language)
+        given = indented(text, self._new_lines, self._at, self._language, self.indent())
         self._given, self._new_lines = _without_spaces(text, self._new_lines), set()
         if given[0] == text:
             self._given = set()
@@ -174,7 +193,7 @@ class ProgramView:
         self._put(*given)
         self._text = text
         self._recolour(text)
-        self.on_action("box_text", text)
+        self._tell(text)
         with contextlib.suppress(RuntimeError):  # drawn again meanwhile
             self.control.update()
 
@@ -202,6 +221,13 @@ class ProgramView:
         it keeps the keyboard, but what is typed is not for it."""
         self._draw(page)
         self.box.read_only = covered or self.device_keys()
+
+    def refresh_typed(self, page: ProgramText) -> None:
+        """Send what a letter typed in the box changed, and no more: the colours and the title.
+        The whole app drawn again for each letter fell behind one's typing (2026-12-29)."""
+        self.heading.value, self.message.value = page.title, page.message
+        with contextlib.suppress(RuntimeError):  # not on a page
+            self.control.update()
 
     def _draw(self, page: ProgramText) -> None:
         scale = self.scale()
@@ -251,6 +277,6 @@ class ProgramView:
             self._cursor = cursor
             box.selection = ft.TextSelection(base_offset=cursor[0], extent_offset=cursor[1])
             box.update()
-            await asyncio.sleep(0.2)
+            await asyncio.sleep(CARET_SAID)
             if self._cursor == cursor:  # nothing was said: what comes now is the user's
                 self._cursor = None
