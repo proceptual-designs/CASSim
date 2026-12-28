@@ -6036,8 +6036,8 @@ class ClassPadApp:
         """Back on a phone (SDD-15 section 8.5), one thing a press: the dialog on the screen
         (as Esc: an open list first, else Cancel), the Graph Editor's palette of line types,
         the Tutorials box over the device (to its tab), a window of Statistics, Spreadsheet
-        or Sequence (results, then a graph: as Esc or its close button), then the soft
-        keyboard. False when none is open."""
+        or Sequence (results, then a graph: as Esc or its close button), a tool on Graph &
+        Table's graph, then the soft keyboard. False when none is open."""
         form = self.screen_form
         if form is not None:
             before = (form.listing, len(form.alert))
@@ -6047,15 +6047,33 @@ class ClassPadApp:
         if self.type_palette_open:
             self.toggle_type_palette()
             return True
-        if self.tutorials.frame.tuck():
-            return True
         view = self._other_view()
-        if (view is not None and view.close_window()) or self.close_graph_strip():
+        if self.tutorials.frame.tuck() or (view is not None and view.close_window()):
+            return True
+        if self.close_graph_tool() or self.close_graph_strip():
             return True
         if self.keyboard_panel.visible and self.app_name != MENU_APP:
             self.close_keyboard()
             return True
         return False
+
+    def close_graph_tool(self) -> bool:
+        """Back on Graph & Table: a Zoom Box, Sketch, Trace, G-Solve or Modify under way ends, as
+        Esc ends it; then the sliders of Dynamic Graph close, as their ✕ does."""
+        if self.app_name != GRAPH_APP:
+            return False
+        if self.box_zoom:
+            self.end_box_zoom()
+        elif self.sketch_tool is not None:
+            self.end_sketch_tool()
+            self._draw_sketch()
+        elif self.analysis is not None and self.analysis.active:
+            self.end_analysis()
+        elif self.sliders:
+            self.close_dynamic()
+        else:
+            return False
+        return True
 
     def keyboard_state(self) -> str:
         """Where the soft keyboard is: "" (closed), `ON_SCREEN`, `ABOVE_KEYS` or `BESIDE_KEYS`."""
