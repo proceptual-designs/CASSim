@@ -19,6 +19,7 @@ from cassim.runtime.pseudocode.tree import (
     Call,
     Compare,
     Constant,
+    Continue,
     Define,
     Diagnostic,
     Expr,
@@ -313,6 +314,7 @@ class Parser:
                 "print": self.parse_print,
                 "input": self.parse_input,
                 "break": self.parse_break,
+                "continue": self.parse_continue,
             }
             for kind, handler in simple.items():
                 if word in self.syn.keywords[kind]:
@@ -393,6 +395,10 @@ class Parser:
     def parse_break(self, line: Line) -> Stmt:
         self.expect_end()
         return Break(line.no)
+
+    def parse_continue(self, line: Line) -> Stmt:
+        self.expect_end()
+        return Continue(line.no)
 
     def parse_input(self, line: Line) -> Stmt:
         target = self._target(self.parse_postfix())

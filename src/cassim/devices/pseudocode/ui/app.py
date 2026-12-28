@@ -1360,7 +1360,9 @@ class CodeApp:
                 pseudocode_to_python(self.source(), self.settings(), indent=self.indent_width)
                 if target == "python"
                 else python_to_pseudocode(
-                    self.python_translation_source(), indent=self.indent_width
+                    self.python_translation_source(),
+                    indent=self.indent_width,
+                    degree=self.settings().angle == "degree",
                 )
             )
         except (PseudocodeError, SyntaxError, TranslationError) as error:

@@ -39,6 +39,7 @@ from cassim.runtime.pseudocode.tree import (
     Call,
     Compare,
     Constant,
+    Continue,
     Define,
     Expr,
     ExprStmt,
@@ -83,6 +84,10 @@ class _Return(Exception):
 
 
 class _Break(Exception):
+    pass
+
+
+class _Continue(Exception):
     pass
 
 
@@ -372,7 +377,10 @@ class Interpreter:
     def run_body(self, body: list[Stmt]) -> None:
         """One pass through a loop body."""
         self.body_runs += 1
-        self.exec_block(body)
+        try:
+            self.exec_block(body)
+        except _Continue:
+            return
 
     def exec_block(self, body: list[Stmt]) -> None:
         for stmt in body:
@@ -433,8 +441,8 @@ class Interpreter:
                 calc = result if shown == result or not shown else f"{shown} = {result}"
                 self.record(s.line, "return", calc=calc)
                 raise _Return(value)
-            case Break():
-                raise _Break
+            case Break() | Continue():
+                self.leave_pass(s)
             case If():
                 self.exec_if(s)
             case While():
@@ -451,6 +459,13 @@ class Interpreter:
                 self.exec_define(s)
 
     # ------------------------------------------------------------------ statements
+
+    def leave_pass(self, s: Break | Continue) -> None:
+        stops = isinstance(s, Break)
+        if not self.loops:
+            word = "break" if stops else "continue"
+            raise PseudocodeRuntimeError(f"{word} is only for inside a loop")
+        raise _Break if stops else _Continue
 
     def exec_define(self, s: Define, *, record: bool = True) -> None:
         """Make the function, and give the `define` line its own trace row (Simon, 2026-11-22)."""
@@ -928,6 +943,8 @@ class Interpreter:
         calculator's, which keeps them exact; a decimal is worked out here, as it always is."""
         if self.algebra is None:
             return f.fn(self, args)
+        if f.name in ("radians", "degrees"):
+            return f.fn(self, args)
         algebraic = any(holds_expression(arg) for arg in args)
         if f.name == "complex" and len(args) == 2:  # noqa: PLR2004
             return arith.add(args[0], arith.mul(args[1], _IMAGINARY_UNIT))
@@ -1246,6 +1263,25 @@ def _inverse_trig(
     return run
 
 
+def _angle(name: str) -> Callable[[Interpreter, list[object]], object]:
+    """Python's `radians` and `degrees`. In Degree the functions of angles take and give degrees
+    already, so there `sin(radians(30))` and `degrees(asin(x))` leave the angle as it is."""
+
+    def run(it: Interpreter, args: list[object]) -> object:
+        _arity(name, args, 1)
+        x = args[0]
+        if not isinstance(x, Expression):
+            _real(name, x)
+        if it.settings.angle == "degree":
+            return x
+        pi = math.pi if it.algebra is None else it.algebra.constant("π")
+        if name == "radians":
+            return arith.div(arith.mul(x, pi), 180, it.settings)
+        return arith.div(arith.mul(x, 180), pi, it.settings)
+
+    return run
+
+
 def _floor_like(
     name: str, fn: Callable[[arith.Real], int]
 ) -> Callable[[Interpreter, list[object]], object]:
@@ -1375,6 +1411,7 @@ def _builtins() -> dict[str, Builtin]:
         "sin": _trig("sin", math.sin), "cos": _trig("cos", math.cos), "tan": _trig("tan", math.tan),
         "asin": _inverse_trig("asin", math.asin), "acos": _inverse_trig("acos", math.acos),
         "atan": _inverse_trig("atan", math.atan),
+        "radians": _angle("radians"), "degrees": _angle("degrees"),
         "floor": _floor_like("floor", math.floor), "ceil": _floor_like("ceil", math.ceil),
         "round": _round, "min": _min, "max": _max, "sum": _sum, "len": _len,
         "rand": _rand, "randint": _randint, "randominteger": _randint, "seed": _seed,

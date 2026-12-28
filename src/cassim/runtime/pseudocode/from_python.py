@@ -16,6 +16,7 @@ from cassim.runtime.pseudocode.tree import (
     Call,
     Compare,
     Constant,
+    Continue,
     Define,
     Expr,
     ExprStmt,
@@ -58,15 +59,71 @@ _FUNCTIONS = {"log": "ln", "phase": "arg"}
 _PARTS = {"real": "re", "imag": "im"}
 _CONSTANTS = {"pi": "π", "e": "ⅇ"}  # math's constants as the pseudocode writes them
 
+# What a student calls each thing that is not in CASSim's Python, and what to write instead: by
+# the names of Python's syntax tree, which mean nothing to them.
+_ON_ITS_OWN = "give each variable its value on a line of its own"
+_COMPREHENSION = ("a list made in one line", "start with an empty list and append in a loop")
+_WORDS: dict[str, tuple[str, str]] = {
+    "JoinedStr": ("an f-string", 'separate what to print with commas: print("x =", x)'),
+    "ListComp": _COMPREHENSION,
+    "GeneratorExp": _COMPREHENSION,
+    "SetComp": _COMPREHENSION,
+    "DictComp": _COMPREHENSION,
+    "Tuple": ("a tuple", "make a list, with [ ]"),
+    "Dict": ("a dictionary", "use lists"),
+    "Set": ("a set", "make a list, with [ ]"),
+    "IfExp": ("if and else inside a line", "use an if block"),
+    "Lambda": ("lambda", "define the function with def"),
+    "NamedExpr": (":=", _ON_ITS_OWN),
+    "Starred": ("* before a name", ""),
+    "Attribute": ("a name after a dot", ""),
+    "NoneType": ("None", ""),
+    "bytes": ("b before text", ""),
+    "ellipsis": ("...", "use pass for a block with nothing in it"),
+    "In": ("in, as a test", "look through the list with a for loop"),
+    "NotIn": ("not in", "look through the list with a for loop"),
+    "Is": ("is", "use =="),
+    "IsNot": ("is not", "use !="),
+    "MatMult": ("@", ""),
+    "BitAnd": ("&", "use and"),
+    "BitOr": ("|", "use or"),
+    "BitXor": ("^", "use ** for a power"),
+    "LShift": ("<<", ""),
+    "RShift": (">>", ""),
+    "Invert": ("~", "use not"),
+    "Global": ("global", "return the new value from the function"),
+    "Nonlocal": ("nonlocal", "return the new value from the function"),
+    "Assert": ("assert", "use an if block"),
+    "Delete": ("del", ""),
+    "With": ("with", ""),
+    "Raise": ("raise", ""),
+    "Match": ("match", "use if, elif and else"),
+    "ClassDef": ("a class definition", ""),
+    "Try": ("try", ""),
+    "TryStar": ("try", ""),
+}
+
+
+def _named_modules(module: ast.Module, bound: set[str]) -> dict[str, str]:
+    """What the program calls `math`, `cmath` and `random`: `import math as m` makes `m` math.
+    They need no import, as `sqrt` needs none, unless the program uses the name itself."""
+    found = {name: name for name in _ALLOWED_IMPORTS}
+    for node in ast.walk(module):
+        if isinstance(node, ast.Import):
+            found |= {a.asname or a.name: a.name for a in node.names if a.name in _ALLOWED_IMPORTS}
+    return {name: each for name, each in found.items() if name not in bound}
+
 
 def _imported_constants(nodes: list[ast.stmt]) -> dict[str, str]:
     """math's `pi` and `e`, where these statements import them: name -> π or ⅇ."""
     return {
-        alias.name: _CONSTANTS[alias.name]
+        name: _CONSTANTS[name]
         for node in nodes
         if isinstance(node, ast.ImportFrom) and node.module in ("math", "cmath")
         for alias in node.names
-        if alias.name in _CONSTANTS and alias.asname is None
+        if alias.asname is None
+        for name in (_CONSTANTS if alias.name == "*" else (alias.name,))
+        if name in _CONSTANTS
     }
 
 
@@ -75,13 +132,16 @@ def _builtin_import(node: ast.ImportFrom) -> bool:
     pseudocode has as built-ins, unaliased: what Translate writes. Anything else is refused."""
     allowed = _ALLOWED_IMPORTS.get(node.module or "")
     return allowed is not None and all(
-        alias.asname is None and alias.name in allowed for alias in node.names
+        alias.asname is None and (alias.name in allowed or alias.name == "*")
+        for alias in node.names
     )
 
 
 class _Translator:
-    def __init__(self, renames: dict[str, str]) -> None:
+    def __init__(self, renames: dict[str, str], *, degree: bool = False) -> None:
         self.renames = renames
+        self.degree = degree  # angles are in degrees: `radians` and `degrees` change nothing
+        self.modules: dict[str, str] = {}  # what the program calls math, cmath and random
         self.defined: set[str] = set()  # the program's own functions, by their Python names
         # Comments to write before a statement: its line -> placeholder numbers.
         self.comments_before: dict[int, list[int]] = {}
@@ -99,7 +159,19 @@ class _Translator:
 
     def fail(self, node: ast.AST | None, construct: str, detail: str = "") -> TranslationError:
         line = getattr(node, "lineno", 0) or 1
-        return TranslationError(line, construct, detail)
+        words, instead = _WORDS.get(construct, (construct, ""))
+        return TranslationError(line, words, detail or instead)
+
+    def of_module(self, node: ast.expr) -> tuple[str, str] | None:
+        """`math.sqrt` as ("math", "sqrt"), or None for anything else."""
+        if not (isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)):
+            return None
+        module = self.modules.get(node.value.id)
+        if module is None:
+            return None
+        if node.attr not in _ALLOWED_IMPORTS[module]:
+            raise self.fail(node, f"{module}.{node.attr}")
+        return module, node.attr
 
     def name(self, value: str) -> str:
         return self.renames.get(value, value)
@@ -119,9 +191,7 @@ class _Translator:
             return Binary("*", Num(size, node.lineno), imaginary, node.lineno, implicit=True)
         if isinstance(value, str):
             return Str(value, node.lineno)
-        raise self.fail(
-            node, type(value).__name__, "only numbers, strings and booleans are supported"
-        )
+        raise self.fail(node, type(value).__name__)
 
     def expression(self, node: ast.expr) -> Expr:  # noqa: PLR0911, PLR0912
         if isinstance(node, ast.Constant):
@@ -168,11 +238,15 @@ class _Translator:
             )
         if isinstance(node, ast.Call):
             return self.call(node)
+        if (member := self.of_module(node)) is not None:
+            if member[1] in _CONSTANTS:
+                return Constant(_CONSTANTS[member[1]], node.lineno)
+            return Name(_FUNCTIONS.get(member[1], member[1]), node.lineno)  # given to a function
         if isinstance(node, ast.Attribute) and node.attr in _PARTS:
             return Call(_PARTS[node.attr], (self.expression(node.value),), node.lineno)
         if isinstance(node, ast.Subscript):
             if isinstance(node.slice, ast.Slice):
-                raise self.fail(node, "slice")
+                raise self.fail(node, "part of a list (a slice)", "use a loop")
             return Index(
                 self.expression(node.value),
                 self.python_index(node.slice),
@@ -180,17 +254,13 @@ class _Translator:
             )
         if isinstance(node, ast.List):
             return ListLit(tuple(self.expression(item) for item in node.elts), node.lineno)
-        if isinstance(node, ast.IfExp):
-            raise self.fail(node, "conditional expression")
-        if isinstance(node, ast.Tuple):
-            raise self.fail(node, "tuple")
-        if isinstance(node, ast.Dict):
-            raise self.fail(node, "dict")
-        if isinstance(node, ast.Set):
-            raise self.fail(node, "set")
         raise self.fail(node, type(node).__name__)
 
     def python_index(self, node: ast.expr) -> Expr:
+        if _constant_sign(node) == -1:
+            raise self.fail(
+                node, "counting back from the end of a list", "the last item is L[len(L) - 1]"
+            )
         if (
             isinstance(node, ast.BinOp)
             and isinstance(node.op, ast.Sub)
@@ -202,33 +272,38 @@ class _Translator:
 
     def call(self, node: ast.Call) -> Expr:  # noqa: PLR0911
         if node.keywords:
-            raise self.fail(node, "call with keyword arguments")
+            if isinstance(node.func, ast.Name) and node.func.id == "print":
+                raise self.fail(node, f"{node.keywords[0].arg or '**'}= in print")
+            raise self.fail(
+                node, "an argument given by name", "give the values in order, without names"
+            )
+        member = self.of_module(node.func)
+        if member is None and isinstance(node.func, ast.Name):
+            name = node.func.id
+            if name in {"radians", "degrees"} and name not in self.defined | self.bound:
+                member = ("math", name)
+        if member is not None:
+            return self.module_call(node, member[1])
+        if (
+            isinstance(node.func, ast.Name)
+            and node.func.id == "input"
+            and node.func.id not in self.defined | self.bound
+        ):
+            raise self.fail(
+                node,
+                "input inside a calculation",
+                "put it on a line of its own: x = float(input())",
+            )
         if isinstance(node.func, ast.Name) and node.func.id == "Fraction" and len(node.args) == 1:
             arg = node.args[0]
             if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
                 return Num(arg.value, node.lineno)
             return self.expression(arg)
-        if (
-            isinstance(node.func, ast.Name)
-            and node.func.id in {"radians", "degrees"}
-            and len(node.args) == 1
-        ):
-            inner = node.args[0]
-            if (
-                node.func.id == "degrees"
-                and isinstance(inner, ast.Call)
-                and isinstance(inner.func, ast.Name)
-                and inner.func.id in {"asin", "acos", "atan", "phase"}
-                and len(inner.args) == 1
-            ):
-                name = _FUNCTIONS.get(inner.func.id, inner.func.id)
-                return Call(name, (self.expression(inner.args[0]),), node.lineno)
-            if node.func.id == "radians":
-                return self.expression(inner)
         if isinstance(node.func, ast.Attribute) and node.func.attr == "conjugate" and not node.args:
             return Call("conj", (self.expression(node.func.value),), node.lineno)
         if not isinstance(node.func, ast.Name):
-            raise self.fail(node, "non-name call")
+            method = node.func.attr if isinstance(node.func, ast.Attribute) else ""
+            raise self.fail(node, f".{method}()" if method else "a call of something with no name")
         # from random import random: unless the program has a `random` of its own
         if node.func.id == "random" and not node.args and "random" not in self.defined:
             return Call("rand", (), node.lineno)
@@ -241,14 +316,36 @@ class _Translator:
             node.lineno,
         )
 
+    def module_call(self, node: ast.Call, name: str) -> Expr:
+        """A call of one of math's, cmath's or random's functions, by its name there."""
+        args = tuple(self.expression(a) for a in node.args)
+        if name in {"radians", "degrees"} and self.degree and len(args) == 1:
+            return args[0]
+        return Call({"random": "rand"}.get(name, _FUNCTIONS.get(name, name)), args, node.lineno)
+
+    def changed_in_place(self, node: ast.AugAssign) -> list[Stmt]:
+        """`x += 1`, as x ← x + 1. Items added to a list go into that list, as in Python."""
+        if isinstance(node.op, ast.Add) and isinstance(node.value, ast.List):
+            into = self.expression(node.target)
+            return [Append(self.expression(item), into, node.lineno) for item in node.value.elts]
+        if any(isinstance(part, ast.Call) for part in ast.walk(node.target)):
+            # it would be called twice, and randint could give two different places
+            raise self.fail(
+                node, "a function call in the brackets of a line such as L[f(x)] += 1", _ON_ITS_OWN
+            )
+        worked = ast.copy_location(ast.BinOp(node.target, node.op, node.value), node)
+        return [Assign(self.assignment_target(node.target), self.expression(worked), node.lineno)]
+
     def assignment_target(self, node: ast.expr) -> Name | Index:
         if isinstance(node, ast.Name):
             return Name(self.name(node.id), node.lineno)
         if isinstance(node, ast.Subscript) and not isinstance(node.slice, ast.Slice):
             return Index(self.expression(node.value), self.python_index(node.slice), node.lineno)
         if isinstance(node, ast.Subscript):
-            raise self.fail(node, "slice assignment")
-        raise self.fail(node, f"assignment to {type(node).__name__}")
+            raise self.fail(node, "part of a list (a slice)", "use a loop")
+        if isinstance(node, ast.Tuple | ast.List):
+            raise self.fail(node, "giving several variables values at once", _ON_ITS_OWN)
+        raise self.fail(node, "giving a value to this")
 
     def statements(self, body: list[ast.stmt]) -> list[Stmt]:
         out: list[Stmt] = []
@@ -265,7 +362,7 @@ class _Translator:
     def statement(self, node: ast.stmt) -> list[Stmt]:  # noqa: PLR0911, PLR0912
         if isinstance(node, ast.Assign):
             if len(node.targets) != 1:
-                raise self.fail(node, "chained assignment")
+                raise self.fail(node, "two = in one line", _ON_ITS_OWN)
             value = node.value
             if _is_input(value):
                 return [Input(self.assignment_target(node.targets[0]), node.lineno)]
@@ -277,9 +374,9 @@ class _Translator:
                 )
             ]
         if isinstance(node, ast.AnnAssign):
-            raise self.fail(node, "annotated assignment")
+            raise self.fail(node, "a type after a colon", "leave the type out")
         if isinstance(node, ast.AugAssign):
-            raise self.fail(node, "augmented assignment")
+            return self.changed_in_place(node)
         if isinstance(node, ast.Expr):
             if (
                 isinstance(node.value, ast.Call)
@@ -297,7 +394,11 @@ class _Translator:
                 ]
             expression = self.expression(node.value)
             if not isinstance(expression, Call):
-                raise self.fail(node.value, "expression statement", "only a call is supported")
+                raise self.fail(
+                    node.value,
+                    "a value on a line of its own",
+                    "print it, or store it in a variable",
+                )
             if expression.name == "print":
                 return self.print_statement(node.value)
             return [ExprStmt(expression, node.lineno)]
@@ -319,24 +420,22 @@ class _Translator:
             return [Return(value, node.lineno)]
         if isinstance(node, ast.Break):
             return [Break(node.lineno)]
+        if isinstance(node, ast.Continue):
+            return [Continue(node.lineno)]
         if isinstance(node, ast.Pass):
-            raise self.fail(node, "pass")
-        if isinstance(node, ast.ClassDef):
-            raise self.fail(node, "class definition")
+            return []  # pseudocode's `end` words let a block be empty
+        if isinstance(node, ast.Import) and all(a.name in _ALLOWED_IMPORTS for a in node.names):
+            return []
         if isinstance(node, ast.ImportFrom) and _builtin_import(node):
             self.constants.update(_imported_constants([node]))
             return []  # the names Translate imports are the pseudocode's own built-ins
         if isinstance(node, ast.Import | ast.ImportFrom):
-            raise self.fail(node, "import")
-        if isinstance(node, ast.Try):
-            raise self.fail(node, "try")
+            raise self.fail(node, _refused_import(node), _IMPORTS_SAID)
         raise self.fail(node, type(node).__name__)
 
     def print_statement(self, node: ast.expr) -> list[Stmt]:
         if not isinstance(node, ast.Call):
-            raise self.fail(node, "print expression")
-        if node.keywords:
-            raise self.fail(node, "print keyword argument")
+            raise self.fail(node, "print here")
         return [Print([self.expression(a) for a in node.args], node.lineno)]
 
     def if_statement(self, node: ast.If) -> If:
@@ -356,18 +455,20 @@ class _Translator:
         return If(branches, orelse, node.lineno)
 
     def repeat_until(self, node: ast.While) -> RepeatUntil | None:
+        """`while True` that ends with `if …: break`; any other stays `while true`."""
+        if node.orelse:
+            raise self.fail(node, "else after a while loop")
         if not (isinstance(node.test, ast.Constant) and node.test.value is True):
             return None
-        if node.orelse:
-            raise self.fail(node, "while/else")
         last = node.body[-1]
         if (
             not isinstance(last, ast.If)
             or last.orelse
             or len(last.body) != 1
             or not isinstance(last.body[0], ast.Break)
+            or _continues(node.body)  # Python's goes to the top, not to the test at the end
         ):
-            raise self.fail(last, "while True", "the final statement must be 'if condition: break'")
+            return None
         return RepeatUntil(
             self.statements(node.body[:-1]),
             self.expression(last.test),
@@ -417,9 +518,9 @@ class _Translator:
 
     def for_statement(self, node: ast.For) -> For | ForEach | RepeatTimes:  # noqa: PLR0912
         if node.orelse:
-            raise self.fail(node, "for/else")
+            raise self.fail(node, "else after a for loop")
         if not isinstance(node.target, ast.Name):
-            raise self.fail(node.target, "for target")
+            raise self.fail(node.target, "two variables in a for loop", "use one, with range")
         if not (
             isinstance(node.iter, ast.Call)
             and isinstance(node.iter.func, ast.Name)
@@ -515,17 +616,17 @@ class _Translator:
 
     def function(self, node: ast.FunctionDef) -> Define:
         if node.decorator_list:
-            raise self.fail(node, "decorated function")
+            raise self.fail(node, "@ above a function")
         if node.returns is not None:
-            raise self.fail(node.returns, "function return annotation")
+            raise self.fail(node.returns, "a type after ->", "leave the type out")
         if node.args.posonlyargs or node.args.kwonlyargs or node.args.vararg or node.args.kwarg:
-            raise self.fail(node, "function signature", "only positional parameters are supported")
+            raise self.fail(node, "* or / among a function's inputs", "name each input")
         args = node.args.args
         default_offset = len(args) - len(node.args.defaults)
         params: list[Param] = []
         for index, arg in enumerate(args):
             if arg.annotation is not None:
-                raise self.fail(arg.annotation, "parameter annotation")
+                raise self.fail(arg.annotation, "a type after a colon", "leave the type out")
             default = (
                 self.expression(node.args.defaults[index - default_offset])
                 if index >= default_offset
@@ -536,6 +637,29 @@ class _Translator:
         if ast.get_docstring(node) is not None:
             body = body[1:]  # a comment above it now
         return Define(self.name(node.name), tuple(params), self.scoped(body), node.lineno)
+
+
+_IMPORTS_SAID = "only math, cmath and random, and what they need has no import at all"
+
+
+def _refused_import(node: ast.Import | ast.ImportFrom) -> str:
+    if isinstance(node, ast.Import):
+        return "import " + next(a.name for a in node.names if a.name not in _ALLOWED_IMPORTS)
+    allowed = _ALLOWED_IMPORTS.get(node.module or "", frozenset())
+    name = next((a.name for a in node.names if a.name not in allowed), node.names[0].name)
+    return f"from {node.module or '.'} import {name}"
+
+
+def _continues(body: list[ast.stmt]) -> bool:
+    """Whether a loop with this inside has a `continue` of its own, not an inner loop's."""
+    stack: list[ast.AST] = list(body)
+    while stack:
+        node = stack.pop()
+        if isinstance(node, ast.Continue):
+            return True
+        if not isinstance(node, ast.For | ast.While | ast.FunctionDef):
+            stack.extend(ast.iter_child_nodes(node))
+    return False
 
 
 def _bound_names(module: ast.Module) -> set[str]:
@@ -552,13 +676,19 @@ def _bound_names(module: ast.Module) -> set[str]:
 
 
 def _shadowing_renames(
-    module: ast.Module, bound: set[str], renames: dict[str, str]
+    module: ast.Module, bound: set[str], renames: dict[str, str], modules: dict[str, str]
 ) -> dict[str, str]:
     """New names for variables that would hide a built-in the translation calls. Python's
     `re = z.real` would become `re ← re(z)`, and every later `re(w)` a product with `re`."""
     called: set[str] = set()
     for node in ast.walk(module):
-        if isinstance(node, ast.Attribute) and node.attr in _PARTS:
+        if (
+            isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Name)
+            and node.value.id in modules
+        ):
+            called.add({"random": "rand"}.get(node.attr, _FUNCTIONS.get(node.attr, node.attr)))
+        elif isinstance(node, ast.Attribute) and node.attr in _PARTS:
             called.add(_PARTS[node.attr])
         elif isinstance(node, ast.Attribute) and node.attr == "conjugate":
             called.add("conj")
@@ -732,7 +862,7 @@ def python_to_program(source: str) -> Program:
 
 
 def _python_program(
-    source: str, *, keep_comments: bool = False
+    source: str, *, keep_comments: bool = False, degree: bool = False
 ) -> tuple[Program, list[str | None], list[int]]:
     """The tree, and with `keep_comments` the comment placeholders written into it (see
     `comments`): never when the tree is run, only when it is printed as text."""
@@ -759,11 +889,12 @@ def _python_program(
     except SyntaxError as error:
         line = error.lineno or 1
         raise TranslationError(line, "syntax", error.msg) from error
-    translator = _Translator(renames)
+    translator = _Translator(renames, degree=degree)
     translator.constants = _imported_constants(header)
     translator.defined = {n.name for n in ast.walk(module) if isinstance(n, ast.FunctionDef)}
     translator.bound = _bound_names(module)
-    renames.update(_shadowing_renames(module, translator.bound, renames))
+    translator.modules = _named_modules(module, translator.bound)
+    renames.update(_shadowing_renames(module, translator.bound, renames, translator.modules))
     texts: list[str | None] = []
     trailing: list[int] = []
     if keep_comments:
@@ -776,10 +907,13 @@ def _python_program(
     return Program(body, source.splitlines()), texts, trailing
 
 
-def python_to_pseudocode(source: str, syntax: Syntax = DEFAULT, indent: int | None = None) -> str:
+def python_to_pseudocode(
+    source: str, syntax: Syntax = DEFAULT, indent: int | None = None, *, degree: bool = False
+) -> str:
     """Translate Python to pseudocode using the selected syntax's emit style; `indent`, the
-    app's Indent setting, as Autoformat's (Simon, 2026-12-21)."""
-    program, texts, trailing = _python_program(source, keep_comments=True)
+    app's Indent setting, as Autoformat's (Simon, 2026-12-21). With `degree`, `sin(radians(x))`
+    is the pseudocode's `sin(x)`."""
+    program, texts, trailing = _python_program(source, keep_comments=True, degree=degree)
     # `//` is the pseudocode's own comment (Simon, 2026-12-20); `#` only where `//` is refused
     marker = "//" if syntax.comments.get("//", "no") != "no" else "#"
     return comments.restore(print_program(program, syntax, indent), texts, trailing, marker)
