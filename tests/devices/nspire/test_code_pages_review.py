@@ -131,7 +131,7 @@ def test_graphs_that_use_code_are_drawn_once_something_is_run(kind: str, lines: 
 
 def test_in_the_browser_a_graph_is_asked_for_again_when_code_wakes() -> None:
     session, engine = RemoteSession(0), EngineCore()
-    page = ProgramPage(session, language="python", name="p", stored=DOUBLE, stored_as="p")
+    page = ProgramPage(session, name="p", stored=DOUBLE, stored_as="p", stored_in="python")
     page.put_back()
     graphs = Graphs(session)
     graphs.submit(0, "twice(x)")
@@ -163,7 +163,7 @@ def test_enter_in_a_math_box_wakes_code() -> None:
 def test_code_stays_awake_when_a_cancel_replays_the_problem() -> None:
     """A live entry that ran code is replayed as its answer, which wakes nothing itself."""
     session, engine = RemoteSession(0), EngineCore()
-    page = ProgramPage(session, language="python", name="p", stored=DOUBLE, stored_as="p")
+    page = ProgramPage(session, name="p", stored=DOUBLE, stored_as="p", stored_in="python")
     page.put_back()
     answered(session, engine)
     answered(session, engine, eval_op("twice(2)", approximate=False, live=True))
