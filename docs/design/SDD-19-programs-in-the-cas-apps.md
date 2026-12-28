@@ -117,6 +117,14 @@ Built 2026-12-26; how is in SDD-09 section 7.
 - *Limits.* 100,000 loop passes and calls in all, and 100 calls deep. `input` is an error for now.
 - *Graphs* work out each way a test on x can go, as for TI-Basic.
 
+**As built (2026-12-28, the pages).**
+
+- *The Program Editor* has a Language in New…, colours the code, and types a language's own blocks and symbols (`devices/nspire/pages/program.py`). Python's indents are part of the text, so a new line gets its spaces, written when typing pauses: writing at once lost letters typed fast.
+- *The trace* is the one TI-Basic has (`device/code_trace.py` fills the same `Recorder`), so one table follows a call from either language into the other. Names that never had a value are listed above it, since a slip in spelling is a letter here and not an error.
+- *The setting* is `code` in Document settings, so it is saved with the document. Off, a call of code is an error that says why, and New… greys the two languages. What is stored stays stored.
+- *The Python* is the Code view's (`from_python.py`), listed in the wiki's Pseudocode page; `tests/runtime/test_python_subset.py` runs every item of that list. The common functions need no import (Simon, 2026-12-28), so that Python stays as close to pseudocode as it can.
+- *Lists* are shared with a function, as in Python, in both languages (Simon, 2026-12-28: to see what users say). The Problem's own lists are not: a function changes nothing there.
+
 ## Part 5. Cauchy and Pascal
 
 Each app gets its own calculator's language first, then the same extras. From the makers' guides:
@@ -147,10 +155,12 @@ Each app gets its own calculator's language first, then the same extras. From th
 | 2 | TI-Basic tutorials, using the trace (built: three) | 1 |
 | 3 | Live runs and `getKey` in TI-Basic (built 2026-12-27: SDD-09 section 3a) | Nothing |
 | 4 | Algebraic values in pseudocode and Python (built 2026-12-28, in the shared code) | Nothing |
-| 5 | Pseudocode and Python programs in a Noether document, called from the CAS | 4 |
+| 5 | Pseudocode and Python programs in a Noether document, called from the CAS (built 2026-12-28) | 4 |
 | 6 | `getKey` in pseudocode and Python programs in Noether | 3, 5 |
 | 7 | ClassPad Basic in Cauchy: programs, trace, `GetKey`, then pseudocode and Python | 1, 3, 5 |
 | 8 | HP PPL in Pascal, the same way | Pascal having its CAS and Home screens |
+
+Cauchy and Pascal are to reach what Noether has here: their own language, the trace, code pages and the setting (Simon, 2026-12-28).
 
 Steps 1, 3 and 4 are built in the shared code from the start, so that Cauchy and Pascal need only their own language on top.
 

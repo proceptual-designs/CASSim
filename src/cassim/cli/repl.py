@@ -40,6 +40,7 @@ SETTING_KEYS = (
     "vector",
     "base",
     "unit_system",
+    "code",
 )
 _CONSTANTS = ("ans", "false", "infinity", "pi", "true", "undef")
 _COMMENT = "//"

@@ -191,7 +191,33 @@ For anything longer than a line or two, use a Program Editor page: **Doc ▸ Ins
 
 - **Trace…** (Ctrl+T) stores it and asks for the call to follow, such as `tax(30000)` (below).
 
-A page holds one function or program.
+A TI-Basic page holds one function or program.
+
+#### Pages in Python or pseudocode
+
+**New…** has a **Language** box: TI-Basic, Pseudocode or Python. A page of code can hold several functions, and each can be called from a Calculator page, a graph or a cell. This is an extra in CASSim: the handheld's own Python can't be called from its Calculator.
+
+1. Choose **Doc ▸ Insert ▸ Program Editor ▸ New…**, name it `turning`, choose Function and Python, and press OK.
+2. Type the function:
+
+```
+def turning(f, x):
+    return solve(derivative(f, x) == 0, x)
+```
+
+3. Press Ctrl+B to store it. On a Calculator page, `turning(x^3-3x,x)` gives `x=-1 or x=1`.
+
+It is the Python listed in [[Pseudocode & Python|Pseudocode]], "Which Python it runs", or the pseudocode in [[Pseudocode syntax]], with these differences:
+
+- **Algebra works.** The calculator's commands can be used by name: `solve(x**2 - 4 == 0, x)`, `derivative(f, x)`, `integral(f, x, 0, 1)`, `factor`, `expand`, `tangentLine`. `cas("…")` reads a line of maths as the calculator would, as in `cas("solve(x^2=4,x)")`.
+- **A name with no value is a letter**, as on the calculator, so `w + 1` is `w+1`. In the Pseudocode & Python app it is an error, so check your spelling.
+- **Answers follow Document settings.** In Auto, `1/3` stays `1/3` and `sqrt(8)` is `2*√(2)`.
+- **A function** can read the Problem's variables but not change them, even a list it is given. **A program** (a page with lines outside its functions) also stores its variables in the Problem.
+- **`input` doesn't work here:** give the value as an argument, as in `area(3)`.
+- **A function can't have a calculator command's name**, such as `count` or `shift`.
+- **Limits:** 100,000 loop passes and calls in all, and 100 calls deep.
+
+**Trace…** follows code line by line, as below. Opening a document doesn't run its code: a graph that uses it is drawn once you press Enter on an entry. To practise with only what the handheld has, set **Pseudocode and Python** to Off in **Document settings…**.
 
 #### Follow a program line by line
 
@@ -203,7 +229,7 @@ A trace shows what a function or program did, one line at a time. It is an extra
 - A call to another function, or to itself, is one row. Press the row, or Enter, to see that call's own trace, and **Out** (Esc) to come back.
 - **Close** (Esc) goes back to the page. So does typing.
 
-If the run stops with an error, the last row is the line that caused it. Only functions and programs written with `Func` or `Prgm` can be traced, and only the first 5,000 steps are kept.
+If the run stops with an error, the last row is the line that caused it. Only functions and programs written with `Func` or `Prgm`, or in Python or pseudocode, can be traced, and only the first 5,000 steps are kept.
 
 Programs run only from a Calculator page: a graph, a spreadsheet cell or a Math Box can use a function, but not run a program. Opening a document does not run its programs either. You see what they showed last time, with the variables as they left them; press Enter on the entry again to run it. An entry that says `Not run` came from a file with nothing saved for it.
 

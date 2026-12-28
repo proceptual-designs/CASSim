@@ -295,3 +295,17 @@ def test_spaces_go_in_only_where_they_are_missing() -> None:
         text[:-5] + "    w = 2",
         len(text) + 4,
     )
+
+
+def test_the_languages_are_greyed_when_document_settings_turn_code_off() -> None:
+    """SDD-19 part 4, SDD-15: greyed, not hidden; and the choice is kept in the file."""
+    state = AppState()
+    state.show_wizard = lambda _: None
+    form = state.settings_form()
+    assert form.defaults()["code"] == "on"
+    assert form.finish({**form.defaults(), "code": "off"}) == []
+    assert loads(dumps(state.document)).settings.code == "off"
+    state.run_action("add_page", "program")
+    values = {"name": "area", "kind": "Func", "language": "python", "library": "none"}
+    assert state.finish_form(values) != []
+    assert state.finish_form({**values, "language": ""}) == []

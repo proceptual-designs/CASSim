@@ -91,7 +91,7 @@ cassim/
                             keys), the maths layout every maths line is painted from (math_layout.py and the fonts' numbers
                             in math_metrics.json, decision 0038), words and maths laid out in one flow, and its words' widths (text_flow.py, text_metrics.json from tools/text_metrics.py), typing told from a hidden text box's reports (typing_box.py), the tutorial lesson model and session (lessons.py, SDD-17), tutorial files and their checker (lesson_file.py, tutorial_check.py, decision 0050), the dialog drawn on
                             a device's screen (screen_form.py, decision 0047), stepping through a program's
-                            trace (program_trace.py, SDD-09 section 7) and a program's words by kind and its blocks (program_text.py, section 8), the CAS as code sees it (code_algebra.py, SDD-19) and functions in pseudocode and Python stored in a Problem (code_text.py reads a page, code_runner.py and code_functions.py run it),
+                            trace (program_trace.py, SDD-09 section 7) and a program's words by kind and its blocks (program_text.py, section 8), the CAS as code sees it (code_algebra.py, SDD-19) and functions in pseudocode and Python stored in a Problem (code_text.py reads a page, code_runner.py and code_functions.py run it, code_trace.py traces it),
                             wizard, clipboard, the Profile type; and, until slice 3.0,
                             the engine protocol (engine.py) and a live run's slices (live.py, SDD-09 section 3a)
     cli/                    `cassim` REPL (prompt_toolkit) + `cassim run file.tib`

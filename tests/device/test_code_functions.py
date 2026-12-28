@@ -342,3 +342,56 @@ def test_a_long_run_is_traced_as_far_as_is_kept() -> None:
     trace = trace_from(result["trace"])
     assert trace is not None
     assert trace.cut
+
+
+def test_a_setting_turns_code_off_and_on() -> None:
+    """SDD-19 part 4: for practice under exam conditions. The functions stay stored."""
+    problem = Problem()
+    problem.store(FACTORIAL)
+    problem.core.apply(0, [{"op": "settings", "values": {"code": "off"}}])
+    assert "fact is code, and Pseudocode and Python is off" in problem.answer("fact(5)")
+    problem.core.apply(0, [{"op": "settings", "values": {"code": "on"}}])
+    assert problem.answer("fact(5)") == "120"
+
+
+def test_code_that_calls_code_stops_at_the_setting_too() -> None:
+    problem = Problem()
+    problem.store(FACTORIAL)
+    problem.answer("Define g(n)=Func:Return fact(n)+1:EndFunc")
+    assert problem.answer("g(3)") == "7"
+    problem.core.apply(0, [{"op": "settings", "values": {"code": "off"}}])
+    assert "off in Document settings" in problem.answer("g(3)")
+
+
+def test_a_function_shares_a_list_only_within_the_code() -> None:
+    """As Python does; the Problem's own variables a function never changes."""
+    problem = Problem()
+    problem.store("def grow(L):\n    L += [9]\n\ndef f(L):\n    grow(L)\n    return len(L)\n")
+    problem.answer("m:={1,2}")
+    assert problem.answer("f(m)") == "3"
+    assert problem.answer("m") == "{1,2}"
+
+
+def test_math_by_name_is_exact_as_the_calculator_is() -> None:
+    problem = Problem()
+    problem.store("import math\ndef f(x):\n    return math.sin(math.radians(x)) + math.sqrt(8)\n")
+    assert problem.answer("f(30)") in ("2*√(2)+1/2", "1/2+2*√(2)")
+
+
+def test_the_wikis_example_and_what_it_says_about_noether() -> None:
+    """docs/wiki/Noether.md, "Pages in Python or pseudocode"."""
+    problem = Problem()
+    problem.store("def turning(f, x):\n    return solve(derivative(f, x) == 0, x)\n")
+    assert problem.answer("turning(x^3-3x,x)") == "x=-1 or x=1"
+    page = (
+        "def f(x):\n    return cas('solve(x^2=4,x)')\n\n"
+        "def g(x):\n    return solve(x**2 - 4 == 0, x)\n\n"
+        "def h(x):\n    return w + 1\n\n"
+        "def k(x):\n    return integral(x, x, 0, 1)\n\n"
+        "def m(x):\n    return sqrt(8)\n\n"
+        "def n(x):\n    y = float(input())\n    return y\n"
+    )
+    problem.store(page)
+    assert problem.answer("g(x)") == problem.answer("f(x)") == "x=-2 or x=2"
+    assert [problem.answer(f"{name}(x)") for name in "hkm"] == ["w+1", "1/2", "2*√(2)"]
+    assert "give the value as an argument" in problem.answer("n(1)")

@@ -25,7 +25,6 @@ Greyed menu items are on the handheld but not in CASSim yet. The main gaps:
 - **Graphs:** a template's letters as boxes to fill in (they are typed over for now), and inflection, integral and area on anything but a function
 - **Notes:** templates, formatting, Chem boxes, shapes, comments, sliders and Calculations
 - Program libraries, and the library functions (`mm_`, `sm_`, `gm_`)
-- Python and pseudocode pages inside a Noether document (the separate Pseudocode & Python app works now)
 - Geometry pages (not planned)
 - Importing and exporting `.tns` files (not planned for now)
 

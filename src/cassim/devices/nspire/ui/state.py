@@ -18,6 +18,7 @@ from cassim.core.settings import (
     Base,
     Calc,
     Case,
+    CodeCalls,
     Domain,
     Settings,
     VectorFormat,
@@ -438,6 +439,7 @@ _SETTINGS = (
     ("case", "Letter case", _choices(Case)),
     ("ascii", "Results as keyboard text", _choices(Ascii)),
     ("logic", "Join conditions with", (("words", "and, or"), ("symbols", "∧, ∨"))),
+    ("code", "Pseudocode and Python", _choices(CodeCalls)),
 )
 # Bindings that go past an on-screen dialog: the CASSim menu's views and dialogs
 _PAST_FORM = frozenset({"dialog"})
@@ -2642,7 +2644,7 @@ class AppState:
         page = program_of(document.current)
         if page is not None and page.asks_name and self.can_present():
             page.asks_name = False
-            self._show_wizard(new_wizard())
+            self._show_wizard(new_wizard(code=document.settings.code is CodeCalls.ON))
         return True
 
     def _program_action(self, binding: Binding) -> bool:

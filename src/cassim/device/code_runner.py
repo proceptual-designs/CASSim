@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 from cassim.core import ast, errors
 from cassim.core.errors import TIError
 from cassim.core.scope import Function
+from cassim.core.settings import CodeCalls
 
 if TYPE_CHECKING:
     from cassim.core.evaluator import Evaluator
@@ -52,6 +53,11 @@ class LazyCode:
         self._ready(name).run(evaluator, code, name)
 
     def _ready(self, name: str) -> CodeFunctions:
+        if self._session.settings.code is CodeCalls.OFF:
+            raise TIError(
+                errors.IN_CODE,
+                f"{name} is code, and Pseudocode and Python is off in Document settings",
+            )
         if not self.awake:
             raise TIError(
                 errors.IN_CODE,

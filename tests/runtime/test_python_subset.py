@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import contextlib
 import io
+import re
+from pathlib import Path
 
 import pytest
 
@@ -196,3 +198,81 @@ def test_continue_in_repeat_until_goes_to_the_test() -> None:
     )
     assert run(source).output == ["1", "2"]
     assert _python(pseudocode_to_python(source)) == ["1", "2"]
+
+
+# ---- the wiki's list ----------------------------------------------------------------------------
+
+WIKI = Path(__file__).parents[2] / "docs" / "wiki" / "Pseudocode.md"
+GIVEN = 'a = 1\nb = 2\nx = 3\ny = 0.5\nL = [1, 2, 3]\nM = [[1, 2], [3, 4]]\nz = 3 + 4j\ns = "ab"\n'
+# How each item of the list that is not a whole line by itself is tried
+IN_FULL = {
+    "if": "if x > 1:\n    y = 1", "elif": "if x > 5:\n    y = 1\nelif x > 1:\n    y = 2",
+    "else": "if x > 5:\n    y = 1\nelse:\n    y = 2", "pass": "if x > 1:\n    pass",
+    "for k in range(1, 10, 2)": "for k in range(1, 10, 2):\n    y = k",
+    "for v in L": "for v in L:\n    y = v", "while": "while x < 9:\n    x += 1",
+    "while True": "while True:\n    x += 1\n    if x > 9:\n        break\n    y = x",
+    "break": "for v in L:\n    break", "continue": "for v in L:\n    continue",
+    "else after": "for v in L:\n    y = v\nelse:\n    y = 0",
+    "def f(x, n=2)": "def f(x, n=2):\n    return x**n\nprint(f(3), f(3, 3))",
+    "return": "def f(x):\n    return x\nprint(f(3))",
+    "f(3, n=5)": "def f(x, n=2):\n    return x**n\nprint(f(3, n=5))",
+    "lambda": "f = lambda t: t", "global": "def f(t):\n    global x\n    x = t\nf(1)",
+    "def f(x: int)": "def f(x: int):\n    return x",
+    "return 1, 2": "def f(x):\n    return 1, 2\nf(1)",
+    "match": "match x:\n    case 1:\n        y = 1", "try": "try:\n    x = 1\nexcept:\n    x = 2",
+    "class": "class A:\n    pass", "and": "print(x > 1 and x < 5)", "or": "print(x > 1 or x < 5)",
+    "not": "print(not x > 1)", "import random": "import random\nprint(random.randint(1, 1))",
+    "import math": "import math\nprint(math.pi)", "None": "x = None",
+}  # fmt: skip
+OPERATORS = {"+", "-", "*", "/", "//", "%", "**", "==", "!=", "<", "<="}
+FUNCTIONS = {
+    "abs", "round", "sqrt", "exp", "log", "log10", "sin", "cos", "tan", "asin", "acos", "atan",
+    "radians", "degrees", "floor", "ceil",
+}  # fmt: skip
+
+
+def _listed() -> tuple[list[str], list[str]]:
+    """What the wiki says works, and what it says does not."""
+    section = WIKI.read_text(encoding="utf-8").split("## Which Python it runs")[1].split("\n## ")[0]
+    rows = [line.split(" | ") for line in section.splitlines() if line.startswith("| **")]
+    assert len(rows) > 10
+
+    def column(number: int) -> list[str]:
+        return [text for row in rows for text in re.findall(r"`([^`]+)`", row[number])]
+
+    return column(1), column(2)
+
+
+def _tried(text: str) -> str:
+    if text in OPERATORS:
+        return f"print(x {text} 2)"
+    if re.fullmatch(r"(//|\*\*|[-+*/%])=", text):
+        return f"x {text} 2"
+    if text in FUNCTIONS:
+        return f"print({text}(1))"
+    if text in IN_FULL:
+        return IN_FULL[text]
+    statement = "=" in re.sub(r"[(\[].*[)\]]|==", "", text) or text.startswith(("import", "from"))
+    statement = statement or text in ("L.append(5)", "seed(1)")
+    return text if statement or text.startswith("print") else f"print({text})"
+
+
+def _outcome(text: str) -> str:
+    """An error, or nothing if it ran."""
+    try:
+        program = python_to_program(GIVEN + _tried(text))
+    except TranslationError as error:
+        return str(error)
+    return Interpreter(program, Settings(), inputs=["4"], trace=False).run().error or ""
+
+
+@pytest.mark.parametrize("text", _listed()[0])
+def test_what_the_wiki_says_works_does(text: str) -> None:
+    """FR-XLT-002: the wiki's list is the one place that says which Python runs."""
+    assert _outcome(text) == ""
+
+
+@pytest.mark.parametrize("text", _listed()[1])
+def test_what_the_wiki_says_is_left_out_is_refused(text: str) -> None:
+    """FR-XLT-003: never a wrong answer in place of an error."""
+    assert _outcome("else after" if text == "else" else text) != ""

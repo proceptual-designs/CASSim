@@ -86,6 +86,14 @@ class Assistant(StrEnum):
     ON = "on"
 
 
+class CodeCalls(StrEnum):
+    """Whether the CAS runs functions and programs in pseudocode and Python: a CASSim extra, to
+    turn off when practising for an exam."""
+
+    ON = "on"
+    OFF = "off"
+
+
 class Logic(StrEnum):
     """How a result joins conditions: the words `and`, `or` (as the handheld) or `∧`, `∨`."""
 
@@ -111,6 +119,7 @@ class Settings:
     base: Base = Base.DECIMAL
     unit_system: UnitSystem = UnitSystem.SI
     assistant: Assistant = Assistant.OFF
+    code: CodeCalls = CodeCalls.ON
 
 
 PRESETS = {
@@ -153,6 +162,7 @@ def updated(settings: Settings, changes: dict[str, str]) -> Settings:
         base=Base(changes.get("base", settings.base)),
         unit_system=UnitSystem(changes.get("unit_system", settings.unit_system)),
         assistant=Assistant(changes.get("assistant", settings.assistant)),
+        code=CodeCalls(changes.get("code", settings.code)),
     )
 
 
