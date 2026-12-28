@@ -3,7 +3,9 @@ Noether's programs share them."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+import asyncio
+import contextlib
+from collections.abc import Callable, Iterable
 
 import flet as ft
 
@@ -23,7 +25,19 @@ BRACKET_ROOM = 0.6  # of the text's size, for each bracket beside a program's bl
 CHARACTER = 0.6  # of the text's size: how wide each is in the code's font
 CARET = "|"  # drawn in the middle of a character's width
 FEWEST_BRACKETS = 3  # there is always room for these, so the text seldom moves across
+CARET_DELAY = 0.05  # s: the cursor after new text for a box, once the text has arrived
 READABLE = 4.5  # the least contrast of small text with what is behind it
+
+
+async def caret_after_text(box: ft.TextField, at: int, still: Callable[[], bool]) -> None:
+    """Put a text box's cursor at `at` once the new text it was given has arrived, if that is
+    `still` its text. The browser puts the cursor at the end when the text comes, after any cursor
+    sent with it, so the text goes first, with no cursor (Simon, 2026-12-20 and 2026-12-29)."""
+    await asyncio.sleep(CARET_DELAY)
+    if still():
+        box.selection = ft.TextSelection(base_offset=at, extent_offset=at)
+        with contextlib.suppress(RuntimeError):  # not on the page any more
+            box.update()
 
 
 def caret_over(line: str, at: int, theme: Theme, size: float, left: float) -> ft.Control:
@@ -91,9 +105,9 @@ def code_style(size: float) -> ft.TextStyle:
 
 
 class ProgramLines:
-    """A program in colour, a control for each line. One in TI-Basic has brackets to the left of
-    its blocks; pseudocode and Python show theirs by how far in a line is. A line that has not
-    changed keeps its control, so little is sent as one types."""
+    """A program in colour, a control for each line, with brackets to the left of its blocks in
+    every language (Simon, 2026-12-29). A line that has not changed keeps its control, so little
+    is sent as one types."""
 
     def __init__(self) -> None:
         self.controls: list[ft.Control] = []
@@ -107,14 +121,13 @@ class ProgramLines:
         "pseudocode", or empty for TI-Basic."""
         lines = text.split("\n")
         words: list[tuple[tuple[str, str], ...]]
+        found = brackets(text, language)
         if language:
-            found: list[list[tuple[int, Part]]] = [[] for _ in lines]
             words = [tuple(line) for line in code_colours(text, language)]
-            self.left = before + size * BRACKET_ROOM
         else:
-            found, words = brackets(text), [coloured(line) for line in lines]
-            most = max((level + 1 for line in found for level, _ in line), default=0)
-            self.left = before + size * BRACKET_ROOM * max(most, FEWEST_BRACKETS)
+            words = [coloured(line) for line in lines]
+        most = max((level + 1 for line in found for level, _ in line), default=0)
+        self.left = before + size * BRACKET_ROOM * max(most, FEWEST_BRACKETS)
         old = dict(enumerate(zip(self._keys, self.controls, strict=True)))
         self._keys, self.controls = [], []
         for number, (line, parts) in enumerate(zip(words, found, strict=True)):

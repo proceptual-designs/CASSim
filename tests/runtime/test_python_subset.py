@@ -292,3 +292,12 @@ def test_items_that_depend_on_the_list_they_go_in_are_refused(source: str) -> No
     """Python works all of them out first; one at a time gives another answer (FR-XLT-004)."""
     with pytest.raises(TranslationError, match="depend on the list"):
         python_to_program(source)
+
+
+def test_a_number_with_a_power_of_ten_is_not_eulers_number() -> None:
+    """`1e+20` in pseudocode is 1·e + 20, which printed 22.7183 (found 2026-12-29)."""
+    for source, wanted in (("1e20", "1E20"), ("2.5e-9", "2.5E-9"), ("300000.0", "300000.0")):
+        text = python_to_pseudocode(f"print({source})")
+        assert text.strip() == f"print {wanted}"
+        assert float(run(text).output[0].replace("ᴇ", "e")) == float(source)
+        assert float(source) == float(re.findall(r"print\((.*)\)", pseudocode_to_python(text))[0])

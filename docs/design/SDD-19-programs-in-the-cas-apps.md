@@ -148,6 +148,18 @@ Each app gets its own calculator's language first, then the same extras. From th
 - **Drawing commands** (`DrawGraph`, `PIXON`) come after text output, if wanted.
 - **Not checked:** all of this is from the guides. Each language needs emulator rows before it is built.
 
+## Part 6. From one language to another
+
+Asked for by Simon, 2026-12-29, as the Pseudocode & Python app has. The Program Editor's **Menu ▸ Language** puts the page in TI-Basic, pseudocode or Python (`device/code_translate.py`).
+
+- **Everything goes through pseudocode.** Python and pseudocode have had each other's translators since M5; `code_from_basic.py` reads a TI-Basic definition into the same program tree, and `code_to_basic.py` writes one from it.
+- **What pseudocode has no words for** (`n!`, `∑(…)`, `x^2|x=3`) is given to the calculator as text, `cas("n!")`, and comes back as itself.
+- **What is not the same is not left the same:** `log(x)` is `log10(x)`, `round(x)` is to 12 places, `l+{3}` and `L + [3]` are different sums, and TI-Basic takes `P` and `p` for one name. `tests/device/test_code_translate.py` runs each translation beside the program it is from.
+- **Refused, with the line:** `Goto`, `Try` and commands such as `DelVar`; and to TI-Basic, a page of more than one function, a function given to a function, or a function that also prints.
+- **What the page stored stays stored,** in the language it was in (`ProgramPage.stored_in`), until it is stored again.
+- Remarks and comments are kept. A remark after a statement goes on the line above it. A comment after a statement in Python or pseudocode is lost, as in the Pseudocode & Python app.
+- The files know nothing of the Nspire but TI-Basic's own words, so ClassPad Basic and HP PPL need a reader and a writer each (part 5).
+
 ## Order
 
 | Step | What | Depends on |

@@ -1,4 +1,4 @@
-# Requirements traced here: FR-PROG-004, FR-RUN-011
+# Requirements traced here: FR-PROG-002, FR-PROG-004, FR-RUN-011
 """A program that reads keys, in the built site: they reach the engine's worker while it runs."""
 
 import time
@@ -98,4 +98,45 @@ def test_a_program_in_python_asks_and_then_reads_a_key(
     enter("t")
     app.wait(lambda: len(app.results) == 3, "t")
     assert app.results[-1].rstrip(".") == "4"
+    app.page.close()
+
+
+# The text box's own text and cursor, wherever Flutter has put it
+_BOX = """() => { const find = root => { for (const e of root.querySelectorAll('*')) {
+  if (e.tagName === 'TEXTAREA') return [e.value, e.selectionStart];
+  const inner = e.shadowRoot && find(e.shadowRoot); if (inner) return inner; } return null; };
+  return find(document); }"""
+
+
+def test_enter_in_the_middle_of_a_program_keeps_the_cursor_there(
+    browser: Browser, site: tuple[Path, str]
+) -> None:
+    """It went to the end of the program, and the next letters with it (Simon, 2026-12-29)."""
+    app = AppPage(browser.new_page(viewport={"width": 1366, "height": 768}), site[1])
+    app.wait(lambda: "CASSIM: ENGINE READY" in app.logs, "ENGINE READY")
+    keyboard = app.page.keyboard
+
+    def holds(text: str) -> None:
+        wanted = [text.replace("|", ""), text.index("|")]
+        app.wait(lambda: app.page.evaluate(_BOX) == wanted, repr(text))
+
+    keyboard.press("Control+i")
+    app.page.wait_for_timeout(800)
+    keyboard.press("a")  # Add Python
+    app.page.wait_for_timeout(1000)
+    keyboard.type("aa")
+    keyboard.press("Enter")
+    app.wait(lambda: app.page.evaluate(_BOX) == ["", 0], "the empty page")
+    keyboard.type("for k in range(3):", delay=40)
+    keyboard.press("Enter")
+    holds("for k in range(3):\n  |")
+    keyboard.type("print(k)", delay=40)
+    holds("for k in range(3):\n  print(k)|")
+    keyboard.press("Home")
+    keyboard.press("ArrowLeft")
+    holds("for k in range(3):|\n  print(k)")
+    keyboard.press("Enter")
+    holds("for k in range(3):\n  |\n  print(k)")
+    keyboard.type("n = k", delay=40)
+    holds("for k in range(3):\n  n = k|\n  print(k)")
     app.page.close()

@@ -176,6 +176,21 @@ def test_a_slow_function_is_drawn_from_what_there_was_time_for() -> None:
     assert min(found) == -10
 
 
+def test_a_curve_is_smooth_with_the_values_a_browser_has_time_for() -> None:
+    """About 200 in the time there is: bends come before the last of the even steps."""
+    asked: list[float] = []
+
+    def wave(x: float) -> float:
+        asked.append(x)
+        return math.sin(3 * x)
+
+    points = Sampled(1)
+    points.cover(WINDOW, sample(wave, WINDOW, lambda: len(asked) >= 200))
+    off = max(abs(points(n / 97) - math.sin(3 * n / 97)) for n in range(-960, 961))
+    height = WINDOW.y_max - WINDOW.y_min
+    assert off < height / 400
+
+
 def test_a_curve_is_close_to_its_values() -> None:
     points = Sampled(1)
     points.cover(WINDOW, sample(math.sin, WINDOW, lambda: False))

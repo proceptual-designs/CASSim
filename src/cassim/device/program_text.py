@@ -16,6 +16,8 @@ from cassim.core.syntax import PROGRAM_WORDS
 
 _OPENS = frozenset({"for", "while", "loop", "try"})  # and an `If` that has a `Then`
 _CLOSES = frozenset({"endif", "endfor", "endwhile", "endloop", "endtry"})
+# At the depth of the line that opened a block, one of these goes on with it
+_GOES_ON = frozenset({"else", "elseif", "elif", "except", "finally"})
 _WORD = re.compile(r"[^\W\d]\w*")
 _TOKEN = re.compile(
     r"""(?P<comment>©.*)
@@ -62,11 +64,48 @@ def blocks(text: str) -> list[tuple[int, int, int]]:
     return sorted(found)
 
 
-def brackets(text: str) -> list[list[tuple[int, Part]]]:
+def indented_blocks(text: str) -> list[tuple[int, int, int]]:
+    """The same for Python and pseudocode, by how far in the lines are: a line and those further
+    in after it, with an `else` and an `end if` at its own depth."""
+    lines = text.split("\n")
+    depth = [len(line) - len(line.lstrip(" ")) for line in lines]
+    found: list[tuple[int, int, int]] = []
+    open_: list[tuple[int, int, int]] = []  # its first line, its last so far, how far in it is
+
+    def close(at: int) -> None:
+        first, last, _ = open_.pop()
+        last = max(last, at)
+        if last > first:
+            found.append((first, last, len(open_)))
+
+    for number, line in enumerate(lines):
+        if not line:
+            continue
+        here, first_word = depth[number], _WORD.match(line.strip())
+        word = first_word[0].casefold() if first_word else ""
+        while open_ and open_[-1][2] > here:
+            close(0)
+        if open_ and open_[-1][2] == here:
+            first, last, _ = open_[-1]
+            if last > first and word in _GOES_ON:
+                open_[-1] = (first, number, here)
+                continue
+            ends = last > first and (word.startswith("end") or word == "until")
+            close(number if ends else 0)
+            if ends:
+                continue
+        open_ = [(first, number, far) for first, _, far in open_]
+        open_.append((number, number, here))
+    while open_:
+        close(0)
+    return sorted(found)
+
+
+def brackets(text: str, language: str = "") -> list[list[tuple[int, Part]]]:
     """For each line, the brackets beside it: how many blocks each is in, and whether the line
     is its first, its last or one between."""
     found: list[list[tuple[int, Part]]] = [[] for _ in range(text.count("\n") + 1)]
-    for first, last, level in blocks(text):
+    for first, last, level in indented_blocks(text) if language else blocks(text):
         found[first].append((level, "first"))
         found[last].append((level, "last"))
         for line in range(first + 1, last):

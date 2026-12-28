@@ -1,0 +1,150 @@
+# Requirements traced here: FR-RUN-011, FR-XLT-002, FR-XLT-003, FR-PROG-002
+"""A program from one of the Program Editor's three languages to another (SDD-19 part 6): each
+translation is run beside the program it is from, and they are to give the same."""
+
+from __future__ import annotations
+
+import pytest
+
+import cassim.devices.nspire.document  # noqa: F401 (its dialect is the one read here)
+from cassim.core.builtin_names import is_function_name
+from cassim.core.dialect import default_dialect
+from cassim.core.settings import Settings
+from cassim.device.code_text import CodeMistake, definitions
+from cassim.device.code_translate import translated
+from cassim.device.engine import local_session, wake_code
+
+CODE = ("pseudocode", "python")
+
+# A TI-Basic function's body, its arguments and calls to try
+FUNCTIONS = {
+    "factorial": ("n", "Local p,i\np:=1\nFor i,1,n\nP:=p*i\nEndFor\nReturn p", ("1", "6")),
+    "last value": ("x", "If x>0 Then\nx^2\nElseIf x=0 Then\n7\nElse\n-x\nEndIf", ("3", "0", "-4")),
+    "assigned last": ("x", "Local a\na:=x+1", ("3", "t")),
+    "loops": (
+        "n",
+        "Local k,s\nk:=0\ns:=0\nLoop\nk:=k+1\nIf mod(k,2)=0\nCycle\nIf k>n\nExit\ns:=s+k\n"
+        "EndLoop\nReturn s",
+        ("1", "9"),
+    ),
+    "a while": (
+        "a,b",
+        "Local r\nWhile b≠0\nr:=mod(a,b)\na:=b\nb:=r\nEndWhile\nReturn a",
+        ("84,36",),
+    ),
+    "a list": (
+        "n",
+        "Local l,i\nl:={}\nFor i,n,1,-1\nl:=augment(l,{i^2})\nEndFor\nl[1]:=0\n"
+        "Return sum(l)+dim(l)",
+        ("4",),
+    ),
+    "a matrix": ("x", "Local m\nm:=[1,x;3,4]\nm[1,1]:=x\nReturn m[1,2]*m[2,1]+m[1,1]", ("5", "t")),
+    "logs": ("x", "Return ln(x)+log(x)+log(x,2)+√(x)+ⅇ^(x)", ("8", "t")),
+    "angles": ("x", "Return sin⁻¹(x)+cos(x)+abs(x)+ceiling(x)", ("1/2",)),
+    "algebra": ("a,b", "Return solve(a*x^2=b,x)", ("2,8",)),
+    "a sum": ("n", "Return ∑(k^2,k,1,n)+n!", ("5",)),
+    "with": ("a", "Return x^2+1|x=a", ("3", "t")),
+    "text": ("s", 'Return s&"!"', ('"hi"',)),
+    "logic": ("x", "Return when(x>1 and not x=3,x,-1)", ("2", "3")),
+    "a power of ten": ("x", "Return x*1ᴇ20+2.5ᴇ⁻3".replace("⁻", "-"), ("2",)),
+    "not a letter": ("e", "Return e+1", ("4",)),
+    "a chain": ("x", "If 0<x≤2 Then\nReturn x\nEndIf\nReturn 0", ("2", "3")),
+    "one line": ("x", "", ("3", "t")),
+}
+
+
+def to(text: str, start: str, target: str, name: str = "f") -> str:
+    return translated(
+        text, start, target, name=name, dialect=default_dialect(), is_command=is_function_name
+    )
+
+
+def answers(text: str, language: str, calls: tuple[str, ...]) -> list[str]:
+    session = local_session(Settings())
+    wake_code(session)
+    lines = [text] if not language else definitions(language, text, "f", is_function_name).values()
+    for line in lines:
+        done = session.eval(line)
+        assert done.error is None, (text, done.error)
+    found = []
+    for call in calls:
+        done = session.eval(f"f({call})")
+        assert done.error is None, (text, call, done.error)
+        found.append(done.text)
+    return found
+
+
+@pytest.mark.parametrize("language", CODE)
+@pytest.mark.parametrize("label", FUNCTIONS)
+def test_a_function_gives_the_same_in_each_language(label: str, language: str) -> None:
+    args, body, calls = FUNCTIONS[label]
+    basic = f"Define f({args})=" + (f"\nFunc\n{body}\nEndFunc" if body else "x^2+2*x")
+    wanted = answers(basic, "", calls)
+    code = to(basic, "", language)
+    assert answers(code, language, calls) == wanted, code
+    back = to(code, language, "")
+    assert answers(back, "", calls) == wanted, back
+
+
+@pytest.mark.parametrize(
+    ("python", "calls"),
+    [
+        ("def f(L):\n  t = 0\n  for v in L:\n    t += v\n  return t / len(L)", ("{1,2,6}",)),
+        ("def f(n):\n  if n < 2:\n    return n\n  return f(n - 1) + f(n - 2)", ("9",)),
+        ("def f(n):\n  L = [1] + [n]\n  L.append(3)\n  return L", ("5",)),
+        ("def f(a, b):\n  return a // b + a % b + round(a / b)", ("17,5",)),
+        ("def f(x):\n  return min(x, 2, 5) + max(1, x)", ("4",)),
+    ],
+)
+def test_python_gives_the_same_in_ti_basic(python: str, calls: tuple[str, ...]) -> None:
+    basic = to(python, "python", "")
+    given = [each.rstrip(".") for each in answers(basic, "", calls)]  # round(x,0) is `8.`
+    assert given == answers(python, "python", calls), basic
+
+
+def test_a_repeat_and_a_counted_loop_are_written_with_what_there_is() -> None:
+    code = "define f(n)\n  repeat 3 times\n    n ← 2n\n  end repeat\n  repeat\n    n ← n - 1\n"
+    code += "  until n mod 5 = 0\n  return n\nend"
+    assert answers(to(code, "pseudocode", ""), "", ("4",)) == answers(code, "pseudocode", ("4",))
+
+
+def test_a_program_keeps_its_questions_and_its_remarks() -> None:
+    basic = (
+        'Define f()=\nPrgm\n© Area of a circle\nRequest "Radius",r\na:=π*r^2 © in square units\n'
+        'Disp "Area",a\nEndPrgm'
+    )
+    pseudocode = to(basic, "", "pseudocode")
+    assert pseudocode == (
+        '// Area of a circle\nprint "Radius"\ninput r\n// in square units\na ← π × r²\n'
+        'print "Area", a\n'
+    )
+    assert to(pseudocode, "pseudocode", "") == (
+        'Define f()=\nPrgm\n© Area of a circle\nRequest "Radius",r\n© in square units\na:=π*r^2\n'
+        'Disp "Area",a\nEndPrgm'
+    )
+    assert "# in square units\n" in to(basic, "", "python")
+
+
+@pytest.mark.parametrize(
+    ("text", "start", "target", "line", "said"),
+    [
+        ("Define f()=\nPrgm\na:=1\nGoto b\nLbl b\nEndPrgm", "", "python", 4, "Goto b has no"),
+        ("Define f()=\nPrgm\nTry\na:=1\nElse\nEndTry\nEndPrgm", "", "pseudocode", 3, "Try has no"),
+        ("Define f()=\nPrgm\nDelVar a\nEndPrgm", "", "python", 3, "DelVar has no"),
+        ("Define f(x)=\nFunc\nx+\nEndFunc", "", "python", 3, "Syntax"),
+        ("def a(x):\n  return x\ndef b(x):\n  return x", "python", "", 0, "a, b"),
+        ("def f(x):\n  X = 1\n  return x", "python", "", 2, "one name in TI-Basic"),
+        ("def f(sum):\n  return 1", "python", "", 0, "a command of the calculator's"),
+        ("def f(g, x):\n  return g(x, 1)", "python", "", 2, "given to this function"),
+        ("def f(x):\n  print(x)\n  return x", "python", "", 0, "only a program can"),
+        ("L = [[1], [2, 3]]", "python", "", 1, "not a matrix"),
+        ("x = [k for k in L]", "python", "", 1, "a list made in one line"),
+    ],
+)
+def test_what_cannot_be_said_is_refused_with_its_line(
+    text: str, start: str, target: str, line: int, said: str
+) -> None:
+    with pytest.raises(CodeMistake) as mistake:
+        to(text, start, target)
+    assert said in mistake.value.said
+    assert line in (0, mistake.value.line)

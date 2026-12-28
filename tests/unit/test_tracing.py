@@ -61,12 +61,30 @@ def test_each_statement_of_a_loop_is_a_step_with_what_it_changed() -> None:
     assert [step.note for step in trace.steps if step.kind == "loop"] == ["", "", "the loop ends"]
 
 
+def test_a_run_that_reaches_the_last_line_ends_there() -> None:
+    """Simon, 2026-12-29: it ended on the loop. One that leaves by Return or Stop ends on that."""
+    program = "Define p(n)=\nPrgm\nFor i,1,n\n  Disp i\nEndFor\nEndPrgm\n"
+    traced = ProgramTrace(
+        _trace(_session(program), "p(2)"), "p(2)", lambda _: Listing.of(program, default_dialect())
+    )
+    assert [(row.line, row.note) for row in traced.rows[-2:]] == [
+        (3, "the loop ends"),
+        (6, "the program ends"),
+    ]
+    traced.move("last")
+    assert traced.line == 6
+    function = _trace(_session("Define h(n)=Func:n+1:EndFunc"), "h(2)")
+    assert (function.steps[-1].kind, function.steps[-1].note) == ("end", "the function gives 3")
+    stopped = _trace(_session("Define q()=Prgm:Disp 1:Stop:EndPrgm"), "q()")
+    assert "end" not in [step.kind for step in stopped.steps]
+
+
 def test_tests_are_steps_and_an_else_if_has_a_place_of_its_own() -> None:
     text = "Define g(x)=Func:If x<0 Then:0:ElseIf x<2 Then:x^2:Else:√(x):EndIf:EndFunc"
     session = _session(text)
     found = [(s.at, s.test, s.holds) for s in _trace(session, "g(5)").steps if s.kind == "test"]
     assert found == [(0, "x<0", False), (2, "x<2", False)]
-    last = _trace(session, "g(5)").steps[-1]
+    last = _trace(session, "g(5)").steps[-2]  # before EndFunc
     assert (last.at, last.kind, last.note) == (4, "show", "√(5)")  # exact, as the CAS writes it
 
 
@@ -122,7 +140,7 @@ def test_every_statement_has_a_place_in_the_listing() -> None:
         "EndPrgm"
     )
     places = Listing.of(text, default_dialect()).places
-    assert places == (3, 4, 5, 6, 7, 8, 10, 13, 14, 16)
+    assert places == (3, 4, 5, 6, 7, 8, 10, 13, 14, 16, 18)  # with EndPrgm after them
     assert Listing.of("not a program", default_dialect()) == Listing()
     assert Listing.of("f(x):=(((", default_dialect()) == Listing()
 

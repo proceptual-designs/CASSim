@@ -84,6 +84,7 @@ A CASSim extra (FR-PROG-003; SDD-19 part 3 has the reasons). An entry is traced 
 
 - **Ways in:** Trace… (ctrl+T) in the Calculator's Functions & programs menu and in the Program Editor's Check syntax & store menu. Both ask for the entry, and run it with the action `trace` and `run:<entry>`.
 - **An error** is one row, at the statement that made it, in the innermost call.
+- **The end:** a TI-Basic run that leaves by no `Return` or `Stop` has a last row on its `EndPrgm` or `EndFunc` (Simon, 2026-12-29). Pseudocode and Python have none.
 - **Not built:** the Code view's horizontal table (a row to a loop's pass) for TI-Basic; a trace kept with a saved document.
 
 ## 8. Brackets and colour
@@ -95,6 +96,8 @@ CASSim extras (Simon, 2026-12-26): coloured words, and brackets to the left of e
 - **Calculator entries,** being typed and in the history: `math_layout` draws the brackets as tall as the lines are, fractions and all. The words are in colour, those inside a template too; numbers and signs are left as maths.
 - **Program Editor and the trace's listing:** `ProgramLines` (`app/code_text.py`), a control for each line, so that brackets go on past a line that wraps, and a line that has not changed is not sent again.
 - **The editor's box** is under those lines, in the same font, padding and width. Its own text is dim and not clear, so that a letter shows at once and its colour a moment later on a slow computer. The box has the standard visual density: a computer's browser would otherwise draw it 4 px higher than a phone's.
+- **Python and pseudocode** have the same brackets (Simon, 2026-12-29), found by how far in the lines are (`indented_blocks`); an `else` and an `end if` at the depth of the first line belong to its block.
+- **Typing in the browser's box** (2026-12-29). A letter draws the Program Editor's page alone (`ProgramView.refresh_typed`), not the whole app. The spaces for a new line of code go in when typing pauses, and the cursor is sent `CARET_DELAY` after the text, as in the Code view (`caret_after_text`, shared by both). The step is 2 spaces, or 4 (Menu ▸ Indent, kept with the app's settings).
 - **Tried and taken out:** indenting while a keyboard types in the box. Given new text, a browser puts the cursor at its end until told otherwise, and letters typed in that moment landed after `EndPrgm`.
 - **Kinds:** what steers a program (`If`, `For`, `Return`) is a keyword; what makes one (`Define`, `Func`, `Local`) a definition; the calculator's own commands and functions (`Disp`, `solve(`) are functions; `and`, `or` and `not` are operators. One's own functions are plain, so a misspelt built-in name shows.
 - The colours are the theme's `code_*`, or the other theme's where the calculator's screen would make one hard to read.

@@ -24,6 +24,7 @@ from cassim.core.settings import (
     VectorFormat,
     updated,
 )
+from cassim.device.code_typing import INDENT, INDENTS
 from cassim.device.editor import MARK
 from cassim.device.engine import RemoteSession, local_session
 from cassim.device.keys import Action, Binding, Keyboard, Keypad
@@ -186,6 +187,7 @@ class System:
     math_size: int = 20  # LaTeX size in the entry and history
     computer_keypad: bool = False  # Computer mode shows the keypad beside the screen
     touchpad_pointer: bool = False  # the centre key steers as a touchpad, not a joystick
+    code_indent: int = INDENT  # the spaces a block goes in by on a page of code
     drag_graphs: bool = True  # a drag on a Graphs page's curve rewrites its function
     computer_column_order: list[str] = field(default_factory=lambda: list(COMPUTER_COLUMNS))
     computer_sidebar_width: float = COMPUTER_MIN_SIDEBAR
@@ -218,6 +220,8 @@ class System:
             system.computer_keypad = data.get("computer_keypad") is True
             system.touchpad_pointer = data.get("touchpad_pointer") is True
             system.drag_graphs = data.get("drag_graphs") is not False
+            indent = data.get("code_indent")
+            system.code_indent = indent if indent in INDENTS else INDENT
             # either of the two settings this one replaced turns it on
             system.computer_column_headers = any(
                 data.get(name) is True
@@ -516,6 +520,7 @@ class AppState:
         self.computer_keys = Keyboard(profile.computer)
         # set by the GUI: reads the system clipboard and pastes it (keypad paste, which has no text)
         self.request_paste: Callable[[], None] | None = None
+        self.save_system: Callable[[], None] | None = None
         self.clipboard_out: Callable[[str], None] | None = None  # set by the GUI: system clipboard
         self.held = 0.0  # seconds the arrow being run has been held down (the GUI's repeats)
         self.show_dialog: Callable[[str], None] | None = None  # set by the GUI: named dialogs
@@ -615,6 +620,7 @@ class AppState:
     def prepare(self) -> None:
         """Before drawing: the current sheet takes the engine's replies and asks for the cells
         it shows; a dialog it wants opened is opened."""
+        self._follow_indent()
         for page in self.document.problems[self.document.problem].apps:
             if (graphs_page := graphs_of(page)) is not None:
                 graphs_page.follow_angle()
@@ -1708,7 +1714,8 @@ class AppState:
             return None
         program = program_of(self.document.current)
         if program is not None:
-            return program_menu(program.language)
+            code = self.document.settings.code is not CodeCalls.OFF
+            return program_menu(program.language, self.system.code_indent, code=code)
 
         def grey(label: str, key: str) -> MenuItem:
             return MenuItem(label, key=key, enabled=False)
@@ -2697,6 +2704,8 @@ class AppState:
             return
         actions: dict[str, Callable[[], None]] = {
             "new": lambda: page.new(*rest.split(":")),
+            "language": lambda: page.translate(rest),
+            "indent": lambda: self._set_indent(int(rest)),
             "check": lambda: page.check(store=False),
             "store": lambda: page.check(store=True),
             "find": lambda: page.find(rest),
@@ -2706,6 +2715,18 @@ class AppState:
         }
         if verb in actions:
             actions[verb]()
+
+    def _follow_indent(self) -> None:
+        program = program_of(self.document.current)
+        if program is not None:
+            program.indent = self.system.code_indent
+
+    def _set_indent(self, spaces: int) -> None:
+        """The Program Editor's Indent: for every page of code from now on, kept as a setting."""
+        self.system.code_indent = spaces
+        self._follow_indent()
+        if self.save_system is not None:
+            self.save_system()
 
     def _trace_program(self, page: ProgramPage) -> None:
         """As Run does, but its name goes in the Trace dialog, for its values to be put in."""

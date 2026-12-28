@@ -126,11 +126,16 @@ class Runner:
         left = yield from self._block(program.body)
         if left is not None and left.word == "Goto":
             raise TIError(errors.LABEL_NOT_FOUND, hint=f"Lbl {left.label}")
+        recorder = self._recorder if left is None else None  # it ran on to its last line
         if not self._activation.is_function:
+            if recorder is not None:
+                recorder.ended("the program ends")
             return Void()
         value = left.value if left is not None else self._last
         if value is None or isinstance(value, Void):
             raise TIError(errors.NO_VALUE_RETURNED)
+        if recorder is not None:
+            recorder.ended(f"the function gives {self._evaluator.text(value)}")
         return value
 
     def _worked[T](self, work: Callable[[], T]) -> Steps[T]:

@@ -27,8 +27,8 @@ class TraceStep:
     """One statement run, one test made, or one call begun.
 
     `call` is the step of the call it belongs to. `kind` is call, set, test, loop (a For's
-    variable moved on), show, return, error, or other. `at` is which of the program's
-    statements it is, or -1 for what an entry calls."""
+    variable moved on), show, return, error, end (the last line of a body with no Return), or
+    other. `at` is which of the program's statements it is, or -1 for what an entry calls."""
 
     call: int
     at: int
@@ -151,6 +151,14 @@ class Recorder:
         now = self._now
         now.at = now.order.get((id(statement), branch), -1)
         now.changes, now.said = {}, []
+
+    def ended(self, note: str) -> None:
+        """The run came to the end of the body, so the trace ends at its `EndPrgm` or `EndFunc`,
+        which counts as the statement after the last."""
+        now = self._now
+        now.at = len(now.order)
+        now.changes, now.said = {}, []
+        self.done("end", note=note)
 
     def at_line(self, line: int) -> None:
         """The run is at a line of code (from 1), each of which counts as a statement."""

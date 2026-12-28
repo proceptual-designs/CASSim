@@ -17,7 +17,7 @@ import flet.canvas as cv
 
 from cassim.app import scene_canvas, screen_form
 from cassim.app.cassim_menu import GLYPH_MARKS, LOCK_MARK, mark_control
-from cassim.app.code_text import CODE_FONT, CODE_FONT_FILE, CODE_FONT_SOURCE
+from cassim.app.code_text import CODE_FONT, CODE_FONT_FILE, CODE_FONT_SOURCE, caret_after_text
 from cassim.app.math_canvas import PAD, MathLine, draw
 from cassim.app.orientation import SettingField
 from cassim.app.press import pressable
@@ -642,7 +642,12 @@ class CalculatorView:
             StatisticsView(theme, on_action, lambda: state.scale, self.plot_text_scale),
             NotesView(theme, on_action, lambda: state.scale, self._device_keys, shift),
             ProgramView(
-                theme, on_action, lambda: state.scale, self._device_keys, hint="Define name()="
+                theme,
+                on_action,
+                lambda: state.scale,
+                self._device_keys,
+                hint="Define name()=",
+                indent=lambda: state.system.code_indent,
             ),
         )
         # A sheet page's panes (decision 0034 item 2): the sheet and up to three more, placed by
@@ -2305,6 +2310,9 @@ def wizard_dialog(
     first = next((box for box in boxes.values() if isinstance(box, ft.TextField)), None)
     if first is not None:
         first.autofocus = True
+        cursor = next((f.cursor for f in wizard.fields if boxes[f.name] is first), None)
+        if cursor is not None:
+            page.run_task(caret_after_text, first, cursor, lambda: True)
     actions = _wizard_actions(wizard, ok, closing.cancel, lambda: calculate(focused[0]))
     dialog = ft.AlertDialog(
         title=ft.Text(wizard.title),

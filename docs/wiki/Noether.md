@@ -202,8 +202,10 @@ A TI-Basic page holds one function or program.
 
 ```
 def turning(f, x):
-    return solve(derivative(f, x) == 0, x)
+  return solve(derivative(f, x) == 0, x)
 ```
+
+   Enter after a line that opens a block starts the next one two spaces further in, and brackets at the left show which lines belong together. For four spaces, choose **Menu ▸ Indent ▸ 4 spaces**: it is kept for every page of code, and lines already written stay as they are.
 
 3. Press Ctrl+B to store it. On a Calculator page, `turning(x^3-3x,x)` gives `x=-1 or x=1`.
 
@@ -217,18 +219,20 @@ It is the Python listed in [[Pseudocode & Python|Pseudocode]], "Which Python it 
 - **A function can't have a calculator command's name**, such as `count` or `shift`.
 - **Limits:** a function has 100,000 loop passes and calls in all; calls go 100 deep.
 
+**Change the language.** **Menu ▸ Language** on a Program Editor page rewrites it in TI-Basic, pseudocode or Python, so you can compare the same program in each. ● marks the one it is in. Press Ctrl+B to store the new version; until then the old one is still what runs. If something has no equal, such as `Goto` or `Try`, nothing changes and a message names the line. A TI-Basic page holds one function or program, so a page of code with several functions can't become TI-Basic. Some calculator notation is written as text for the calculator to read: `n!` becomes `cas("n!")`.
+
 **Programs that ask, and read keys.** `r = float(input("Radius? "))`, or `input r` in pseudocode, opens a box for the value. A number can be typed as on the calculator, such as `√(2)`; anything else is kept as text. Cancel ends the program. `getKey()` and `getKey(1)` are as in TI-Basic, with the same names for the keys, and printed lines appear as they are made. Here is the program that moves a number, in Python. Name the page `move`, store it, and run `move()`:
 
 ```
 x = 0
 k = ""
 while k != "esc":
-    k = getKey(1)
-    if k == "right":
-        x = x + 1
-    elif k == "left":
-        x = x - 1
-    print(x)
+  k = getKey(1)
+  if k == "right":
+    x = x + 1
+  elif k == "left":
+    x = x - 1
+  print(x)
 ```
 
 A function of the program can wait too, if its call is a line of its own (`main()`) or all that is stored or returned (`k = ask()`). In the middle of a calculation, as in `2 * ask()`, it can't, and the error says so. Press **Stop**, or Ctrl+C, to end a program that runs on: a program has no limit of passes while you watch it.
@@ -237,10 +241,11 @@ A function of the program can wait too, if its call is a line of its own (`main(
 
 #### Follow a program line by line
 
-A trace shows what a function or program did, one line at a time. It is an extra in CASSim: the calculator has no such command. On a Calculator page choose **Menu ▸ Functions & programs ▸ Trace…** (Ctrl+T), and put in a call such as `tax(30000)`. The box starts with what is on the entry line, or your last entry. The call runs as an ordinary entry, and its trace takes the place of the screen and the keypad until you close it.
+A trace shows what a function or program did, one line at a time. It is an extra in CASSim: the calculator has no such command. On a Calculator page choose **Menu ▸ Functions & programs ▸ Trace…** (Ctrl+T), and put in a call such as `tax(30000)`. The box starts with what is on the entry line, or your last entry, with the cursor inside its brackets. The call runs as an ordinary entry, and its trace takes the place of the screen and the keypad until you close it.
 
 - The whole function is shown, with the line just run lit up. The table is beside it, or under it on a phone held upright or in a narrow window. Each scrolls by itself, and you can drag the line between them when they are side by side.
 - The table has a column for each variable, filled in where it changes, and a **Result** column for tests, what is shown, and the value returned. Values are as the calculator writes them, so `√(2)` and `t^2+1` can be followed too.
+- A run with no `Return` or `Stop` ends on the last line, `EndPrgm` or `EndFunc`.
 - **Step** and **Back** (▶ and ◀) move a line at a time, **First** and **Last** go to the ends, and the slider goes anywhere.
 - A call to another function, or to itself, is one row. Press the row, or Enter, to see that call's own trace, and **Out** (Esc) to come back.
 - **Close** (Esc, or Back on a phone) goes back to the calculator. So does typing on a keyboard.

@@ -15,9 +15,15 @@ from cassim.app.trace_view import TraceView
 from cassim.core.tracing import Trace
 from cassim.device.keys import Binding
 from cassim.device.program_trace import ProgramTrace
+from cassim.device.screen_form import ScreenForm
 from cassim.devices.nspire import menus
 from cassim.devices.nspire.pages.calculator import Calculator, calculator_on
-from cassim.devices.nspire.pages.program import program_menu, program_of
+from cassim.devices.nspire.pages.program import (
+    ProgramPage,
+    program_menu,
+    program_of,
+    trace_wizard,
+)
 from cassim.devices.nspire.ui.app import App
 from cassim.devices.nspire.ui.state import AppState, Mode
 
@@ -132,8 +138,8 @@ def test_the_program_editor_stores_the_text_and_asks_for_the_values() -> None:
     assert state.finish_form({"entry": "steps(3)"}) == []
     trace = _trace(state)
     trace.move("last")
-    assert trace.rows[-1].note == "9"
-    assert trace.line == 3
+    assert trace.rows[-2].note == "9"
+    assert trace.line == 4  # EndPrgm
 
 
 # ---- the view -----------------------------------------------------------------------------------
@@ -321,7 +327,7 @@ def test_a_program_that_asks_is_traced_once_it_is_answered() -> None:
     state.screen_form.press("OK")
     trace = _trace(state)
     trace.move("last")
-    assert [row.note for row in trace.rows] == ["Radius 3", "9*π"]
+    assert [row.note for row in trace.rows] == ["Radius 3", "9*π", "the program ends"]
     assert trace.value("r") == "3"
 
 
@@ -356,3 +362,35 @@ def test_the_call_being_typed_is_not_put_back_once_traced() -> None:
     _page(state).editor.insert_linear("b(1)")
     state.run(Binding("trace", "run:b(1)"))
     assert _page(state).editor.linear() == ""
+
+
+def test_the_trace_dialog_starts_inside_the_brackets() -> None:
+    """Simon, 2026-12-29: a value is typed at once, on the device's screen and in the dialog."""
+    assert trace_wizard("fact()").fields[0].cursor == 5
+    assert trace_wizard("fact(5)").fields[0].cursor == 6
+    assert trace_wizard("").fields[0].cursor is None
+    form = ScreenForm("Trace", trace_wizard("fact()").fields, lambda _: None)
+    assert (form.cursor, form.selected) == (5, False)
+    form = ScreenForm("Trace", trace_wizard("x").fields, lambda _: None)
+    assert (form.cursor, form.selected) == (1, True)
+
+
+def test_a_letter_in_a_program_draws_its_page_and_not_the_whole_app(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The keypad, the sidebar and the rest drawn for each letter fell behind typing (Simon,
+    2026-12-29)."""
+    app = _app(Mode.COMPUTER, (1280, 800))
+    app.state.document.current.model = ProgramPage(app.state.document.problems[0].session, name="p")
+    app.refresh()
+    drawn: list[str] = []
+    monkeypatch.setattr(app, "refresh", lambda: drawn.append("all"))
+    monkeypatch.setattr(ft.context, "disable_auto_update", lambda: drawn.append("alone"))
+    app.view.program_view._typed("Disp 1")
+    program = program_of(app.state.document.current)
+    assert program is not None
+    assert program.text == "Disp 1"
+    assert app.view.program_view.heading.value == "*p"
+    assert drawn == ["alone"]
+    app.act("program", "check")
+    assert drawn == ["alone", "all"]

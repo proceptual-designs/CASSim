@@ -14,7 +14,14 @@ from cassim.app.program_view import ProgramView
 from cassim.app.theme import THEMES
 from cassim.core.builtin_names import is_function_name
 from cassim.device.code_text import definitions
-from cassim.device.code_typing import BLOCKS, PYTHON_KEYS, indented, new_line, next_indent
+from cassim.device.code_typing import (
+    BLOCKS,
+    PYTHON_KEYS,
+    indented,
+    new_line,
+    next_indent,
+    reindented,
+)
 from cassim.device.editor import MARK
 from cassim.device.engine import EngineCore, RemoteSession
 from cassim.device.keys import Binding
@@ -26,7 +33,8 @@ from cassim.devices.nspire.pages.program import (
     program_menu,
     program_of,
 )
-from cassim.devices.nspire.ui.state import AppState
+from cassim.devices.nspire.ui.state import AppState, System
+from cassim.doc.document import Document
 from cassim.doc.serialize import dumps
 
 AREA = "def area(r):\n    return pi * r**2\n\ndef twice(x):\n    return 2 * x\n"
@@ -62,10 +70,10 @@ def value(state: AppState, line: str) -> str:
 
 def test_new_starts_a_function_in_the_language_chosen() -> None:
     page = editor(new())
-    assert page.text == "def area():\n    return "
+    assert page.text == "def area():\n  return "
     assert page.text[: page.start] == "def area("
     page = editor(new(language="pseudocode"))
-    assert page.text == "define area()\n    return "
+    assert page.text == "define area()\n  return "
     assert editor(new("adding", "Prgm")).text == ""
     assert editor(new(language="")).text.startswith("Define area()=")
 
@@ -172,10 +180,11 @@ def test_in_the_browser_the_engine_answers_later() -> None:
 
 
 def test_enter_goes_as_far_in_as_the_block_needs() -> None:
-    assert next_indent("def f(x):", "python") == "    "
+    assert next_indent("def f(x):", "python") == "  "
+    assert next_indent("def f(x):", "python", 4) == "    "
     assert next_indent("    y = 1", "python") == "    "
     assert next_indent("x = 1", "python") == ""
-    assert next_indent("  if x > 0 then", "pseudocode") == "      "
+    assert next_indent("  if x > 0 then", "pseudocode") == "    "
     before = "def f(x):\n    if x:"
     assert new_line(before, before + "\n") == 2
     assert new_line(before, before + "\nre") == 2  # typed fast
@@ -186,15 +195,101 @@ def test_enter_goes_as_far_in_as_the_block_needs() -> None:
     state = new("p", "Prgm")
     for key in ("if x:", "\n"):
         editor(state).replace(key) if key != "\n" else state.key_event("Enter")
+    assert editor(state).text == "if x:\n  "
+
+
+def test_the_menu_sets_how_far_in_a_block_goes() -> None:
+    """Two spaces unless one chooses four (Simon, 2026-12-29); it is kept for every page."""
+    state, kept = new("p", "Prgm"), []
+    state.save_system = lambda: kept.append(System.loads(state.system.dumps()).code_indent)
+
+    def marked() -> list[str]:
+        items = program_menu("python", state.system.code_indent).items[-2].items
+        return [item.label for item in items if item.mark]
+
+    assert marked() == ["2 spaces"]
+    state.run_action("program", "indent:4")
+    assert (marked(), kept) == (["4 spaces"], [4])
+    editor(state).replace("if x:")
+    state.key_event("Enter")
     assert editor(state).text == "if x:\n    "
+    assert System.loads('{"code_indent": 3}').code_indent == 2
+
+
+def test_code_is_put_to_another_indent() -> None:
+    assert reindented("def f(x):\n    if x:\n        y\n\n    z", 2) == (
+        "def f(x):\n  if x:\n    y\n\n  z"
+    )
+
+
+def test_a_page_is_put_in_another_language_and_what_it_stored_stays() -> None:
+    """Simon, 2026-12-29: as the Pseudocode & Python app translates, with TI-Basic too."""
+    state = stored("def area(r):\n  return pi * r**2\n")
+    page = editor(state)
+    state.run_action("program", "language:")
+    assert (page.language, page.stored_in) == ("", "python")
+    assert page.text == "Define area(r)=\nFunc\nReturn π*r^2\nEndFunc"
+    assert (page.title, page.message) == ("*area", "TI-Basic. Ctrl+B stores it")
+    assert page.is_current  # the Python is still what runs
+    again = editor_of(loads(dumps(state.document)))
+    assert (again.language, again.stored_in, again.is_current) == ("", "python", True)
+    state.run_action("program", "store")
+    assert (page.message, page.stored_in, page.is_current) == ("Stored area", "", True)
+    assert value(state, "area(t)") == "π*t^2"
+    state.run_action("program", "language:pseudocode")
+    assert page.text == "define area(r)\n  return π × r²\nend\n"
+
+
+def editor_of(document: Document) -> ProgramPage:
+    page = program_of(document.current)
+    assert page is not None
+    return page
+
+
+def test_a_page_that_cannot_be_translated_says_why_and_stays() -> None:
+    state = stored(AREA)
+    page = editor(state)
+    state.run_action("program", "language:")
+    assert (page.language, page.text) == ("python", AREA)
+    assert "area, twice" in page.message
+    state = new("steps", "Prgm", "")
+    editor(state).show("Define steps()=\nPrgm\nTry\na:=1\nElse\nEndTry\nEndPrgm")
+    state.run_action("program", "language:python")
+    page = editor(state)
+    assert page.message == "Line 3: not written in Python: Try has no equal in pseudocode"
+    assert (page.language, page.text[: page.start].count("\n")) == ("", 2)
+
+
+def test_the_language_menu_marks_the_pages_own_and_greys_code_that_is_off() -> None:
+    items = program_menu("").items[-1].items
+    assert [(item.label, item.mark) for item in items] == [
+        ("TI-Basic", "●"),
+        ("Pseudocode", ""),
+        ("Python", ""),
+    ]
+    assert [item.enabled for item in program_menu("", code=False).items[-1].items] == [
+        True,
+        False,
+        False,
+    ]
+
+
+def test_an_empty_pages_hint_is_words_and_not_code() -> None:
+    """`print(1 + 1)` there looked like a line that could not be deleted (Simon, 2026-12-29)."""
+    view = ProgramView(THEMES["Dark"], lambda *_: None, lambda: 1.0)
+    view.refresh(editor(new("steps", "Prgm")))
+    assert view.box.value == ""
+    assert view.box.hint_text == "Type your program here"
+    assert view.box.hint_style is not None
+    assert view.box.hint_style.italic
 
 
 def test_a_block_goes_in_as_far_as_its_line() -> None:
     state = new("p", "Prgm")
-    editor(state).replace("def f(x):\n    ")
+    editor(state).replace("def f(x):\n  ")
     state.run_action("insert_linear", dict(BLOCKS["python"])["If and else"])
     page = editor(state)
-    assert page.text == "def f(x):\n    if :\n        \n    else:\n        "
+    assert page.text == "def f(x):\n  if :\n    \n  else:\n    "
     assert page.text[: page.start].endswith("if ")
 
 
@@ -203,7 +298,9 @@ def test_every_block_in_the_menu_reads(language: str) -> None:
     fill = {"Function": "f"} | dict.fromkeys(("Print", "Return", "Input", "Wait for a key"), "x")
     inside = "        x = 1" if language == "python" else "        x ← 1"
     for label, text in BLOCKS[language]:
-        block = text.replace(MARK, fill.get(label, "3" if label == "For each number" else "x > 1"))
+        block = text.replace("\t", "    ").replace(
+            MARK, fill.get(label, "3" if label == "For each number" else "x > 1")
+        )
         lines = [line if line.strip() else inside for line in block.split("\n")]
         if label == "Function":
             source = block + "1\n"
@@ -211,7 +308,7 @@ def test_every_block_in_the_menu_reads(language: str) -> None:
             body = "\n".join("    " + line if line != inside else line for line in lines)
             source = f"{'def g(x):' if language == 'python' else 'define g(x)'}\n{body}\n"
         assert definitions(language, source, "p", is_function_name), label
-    assert [item.label for item in program_menu(language).items][-1] == "Insert"
+    assert [item.label for item in program_menu(language).items][-2:] == ["Indent", "Language"]
 
 
 def test_the_calculators_keys_put_in_what_python_has() -> None:
@@ -265,7 +362,7 @@ def test_the_cursor_is_drawn_when_the_devices_keys_type() -> None:
     def drawn() -> list[tuple[int, str]]:
         found = []
         for number, line in enumerate(view.over.controls):
-            if isinstance(line, ft.Stack) and len(line.controls) == 2:
+            if isinstance(line, ft.Stack) and isinstance(line.controls[0], ft.Stack):
                 caret = line.controls[1]
                 assert isinstance(caret, ft.Container)
                 assert isinstance(caret.content, ft.Text)
@@ -287,14 +384,17 @@ def _insert(text: str):
     return Binding("insert", text)
 
 
-def test_the_view_colours_the_language_and_has_no_brackets() -> None:
+def test_the_view_colours_the_language_and_has_brackets_as_ti_basic_has() -> None:
     page = editor(stored(AREA))
     view = ProgramView(THEMES["Dark"], lambda *_: None, lambda: 1.0)
     view.refresh(page)
     assert len(view.over.controls) == AREA.count("\n") + 1
+    first = view.over.controls[0]
+    assert isinstance(first, ft.Stack)
+    assert len(first.controls) == 2  # the line, and its block's bracket
     code_left = view.lines.left
     view.refresh(editor(new("steps", "Prgm", "")))
-    assert code_left < view.lines.left
+    assert code_left == view.lines.left
 
 
 class Typing:
@@ -313,7 +413,8 @@ class Typing:
     def stops(self) -> str:
         asyncio.run(self.view._settle(self.view.box, self.view._text))
         assert self.view._text == (self.view.box.value or self.view._text)
-        assert self.sent[-1] == ("box_text", self.view._text)
+        assert self.sent[-2] == ("box_text", self.view._text)
+        assert self.sent[-1] == ("box_caret", f"{self.view._at},{self.view._at}")
         return self.view._text
 
 
@@ -321,14 +422,14 @@ def test_a_new_line_gets_its_spaces_when_typing_stops() -> None:
     typing = Typing()
     typing.types("if x:", "if x:\n")
     assert typing.sent[-1] == ("box_text", "if x:\n")  # nothing is written to a box in use
-    assert typing.stops() == "if x:\n    "
+    assert typing.stops() == "if x:\n  "
 
 
 def test_lines_typed_without_a_stop_get_theirs_together() -> None:
     typing = Typing()
     typing.types("def f(x):", "def f(x):\ni", "def f(x):\nif x:", "def f(x):\nif x:\n")
     typing.types("def f(x):\nif x:\nreturn x")
-    assert typing.stops() == "def f(x):\n    if x:\n        return x"
+    assert typing.stops() == "def f(x):\n  if x:\n    return x"
 
 
 def test_a_letter_typed_as_the_spaces_came_is_not_lost() -> None:
@@ -336,7 +437,31 @@ def test_a_letter_typed_as_the_spaces_came_is_not_lost() -> None:
     typing.types("if x:", "if x:\n")
     typing.stops()
     typing.types("if x:\ny")  # the box had not heard yet
-    assert typing.view.box.value == typing.view._text == "if x:\n    y"
+    assert typing.view.box.value == typing.view._text == "if x:\n  y"
+
+
+def test_the_cursor_goes_after_the_spaces_in_the_middle_of_a_program() -> None:
+    """The browser puts it at the end of the text when new text comes: the page is not told that,
+    and the box is sent back (Simon, 2026-12-29)."""
+    typing, box = Typing(), None
+    typing.types("if x:\ny = 1")
+    typing.view._at = len("if x:\n")
+    typing.view._typed("if x:\n\ny = 1")
+    text = typing.stops()
+    box = typing.view.box
+    assert text == "if x:\n  \ny = 1"
+    assert box.selection is None  # the text goes first
+    end, at = len(text), len("if x:\n  ")
+    said: Any = SimpleNamespace(selection=SimpleNamespace(start=end, end=end))
+    typing.view._selected(said)
+    assert typing.sent[-1] == ("box_caret", f"{at},{at}")
+    assert box.selection == ft.TextSelection(base_offset=at, extent_offset=at)
+    box.selection = None
+    asyncio.run(typing.view._put_cursor(box, text, at))
+    assert box.selection == ft.TextSelection(base_offset=at, extent_offset=at)
+    box.selection = None
+    asyncio.run(typing.view._put_cursor(box, "typed since", at))
+    assert box.selection is None
 
 
 def test_spaces_that_were_rubbed_out_stay_out() -> None:
@@ -351,8 +476,8 @@ def test_spaces_that_were_rubbed_out_stay_out() -> None:
 def test_spaces_go_in_only_where_they_are_missing() -> None:
     text = "if x:\n  y = 1\nif z:\nw = 2"
     assert indented(text, {1, 3, 9}, len(text), "python") == (
-        text[:-5] + "    w = 2",
-        len(text) + 4,
+        text[:-5] + "  w = 2",
+        len(text) + 2,
     )
 
 
