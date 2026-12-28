@@ -34,6 +34,8 @@ BLOCKS = {
         ("For each number", f"for k in range({MARK}):\n    "),
         ("While", f"while {MARK}:\n    "),
         ("Print", f"print({MARK})"),
+        ("Input", f"{MARK} = float(input())"),
+        ("Wait for a key", f"{MARK} = getKey(1)"),
         ("Return", f"return {MARK}"),
     ),
     "pseudocode": (
@@ -43,6 +45,8 @@ BLOCKS = {
         ("For each number", f"for k from 1 to {MARK}\n    \nend for"),
         ("While", f"while {MARK} do\n    \nend while"),
         ("Print", f"print {MARK}"),
+        ("Input", f"input {MARK}"),
+        ("Wait for a key", f"{MARK} ← getKey(1)"),
         ("Return", f"return {MARK}"),
     ),
 }

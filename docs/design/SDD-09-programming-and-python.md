@@ -41,6 +41,7 @@ SDD-19 part 2 has the reasons (FR-PROG-004).
 | Keys | `devices/nspire/program_keys.py` names them. A program with `getKey` in it has every key from its start; any other leaves them to wait for the end, as a long calculation does |
 | Stopping | `Runner.stop` sends a Stop, heard at the next pause: the error is `Break`, which `Try` does not catch. If nothing is heard in 0.8 s, one long step is running, and the engine is replaced as before |
 | Rebuilding | A live program is not run again after a Cancel: the journal keeps what it left, as a saved document does (`Result.ran`) |
+| Pseudocode and Python | The interpreter's statements are generators too (`runtime/pseudocode/talk.py`), one path for watched and other runs. `device/code_talk.py` joins them to the entry's `Dialogue`. A call of one of the program's functions that is a whole statement, or all that is stored or returned, runs a statement at a time and so can wait; one in the middle of a calculation cannot be gone back into, and doing it again would print twice, so a wait there is an error that says what to write. Cancel in an `input` ends the program, since a name with no value would be a letter |
 
 - A function that loops on `getKey()` is part of one statement, so it is stopped by its 100,000 statements and hears no key meanwhile. In a program the same loop works.
 - `getKey(1)` twice in one statement after a `getKey()` in it that found nothing: the first may find a key when the statement is run again.

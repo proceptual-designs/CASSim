@@ -91,7 +91,7 @@ cassim/
                             keys), the maths layout every maths line is painted from (math_layout.py and the fonts' numbers
                             in math_metrics.json, decision 0038), words and maths laid out in one flow, and its words' widths (text_flow.py, text_metrics.json from tools/text_metrics.py), typing told from a hidden text box's reports (typing_box.py), the tutorial lesson model and session (lessons.py, SDD-17), tutorial files and their checker (lesson_file.py, tutorial_check.py, decision 0050), the dialog drawn on
                             a device's screen (screen_form.py, decision 0047), stepping through a program's
-                            trace (program_trace.py, SDD-09 section 7) and a program's words by kind and its blocks (program_text.py, section 8), the CAS as code sees it (code_algebra.py, SDD-19) and functions in pseudocode and Python stored in a Problem (code_typing.py: a page's keys, blocks and indents; code_lesson.py: a lesson's next key there; code_text.py reads a page, code_runner.py and code_functions.py run it, code_trace.py traces it),
+                            trace (program_trace.py, SDD-09 section 7) and a program's words by kind and its blocks (program_text.py, section 8), the CAS as code sees it (code_algebra.py, SDD-19) and functions in pseudocode and Python stored in a Problem (code_typing.py: a page's keys, blocks and indents; code_lesson.py: a lesson's next key there; code_talk.py: its keys and answers; code_text.py reads a page, code_runner.py and code_functions.py run it, code_trace.py traces it),
                             wizard, clipboard, the Profile type; and, until slice 3.0,
                             the engine protocol (engine.py) and a live run's slices (live.py, SDD-09 section 3a)
     cli/                    `cassim` REPL (prompt_toolkit) + `cassim run file.tib`
@@ -144,7 +144,7 @@ cassim/
   src/cassim/bundle.py       the devices in this build; tools.publish writes its own copy (M2x step 5)
   src/cassim/sites.py        every published site: its address under cassim.app and its Cloudflare Worker
                             (decision 0043); the Deploy workflow, About and the help read it
-  src/cassim/runtime/        pseudocode lexer, parser, interpreter, trace, syntax file, printer (M5b, built); algebra.py: the interface a calculator's CAS gives it (SDD-19)
+  src/cassim/runtime/        pseudocode lexer, parser, interpreter, trace, syntax file, printer (M5b, built); algebra.py: the interface a calculator's CAS gives it; talk.py: how a watched program waits for a key or an answer (SDD-19)
   tests/  unit/  corpus/  device/  e2e/
   corpus/                   golden cases (YAML); their simulator screenshots are in CASSim-evidence
   tools/                    capture + replay tooling for the simulator corpus

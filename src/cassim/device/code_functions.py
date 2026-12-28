@@ -11,7 +11,9 @@ from typing import TYPE_CHECKING
 
 from cassim.core import ast, errors
 from cassim.core.errors import TIError
+from cassim.core.live import Interrupted, Signal
 from cassim.device.code_algebra import SessionAlgebra, code_settings
+from cassim.device.code_talk import CodeTalk
 from cassim.device.code_text import CodeMistake, read_code
 from cassim.device.code_trace import TracedCode
 from cassim.runtime.pseudocode.errors import PseudocodeError, RunLimitError
@@ -20,6 +22,7 @@ from cassim.runtime.pseudocode.settings import Settings
 
 if TYPE_CHECKING:
     from cassim.core.evaluator import Evaluator
+    from cassim.core.live import Steps
     from cassim.core.session import Session
     from cassim.core.values import Value
 
@@ -37,6 +40,7 @@ class CodeFunctions:
 
     def call(self, evaluator: Evaluator, code: ast.Code, name: str, args: list[Value]) -> Value:
         interpreter, algebra = self._ready(evaluator, code, name)
+        asked = False
         try:
             found = interpreter.call_named(name, [algebra.given(arg) for arg in args])
             if found is None:
@@ -44,26 +48,41 @@ class CodeFunctions:
             return algebra.taken(found)
         except PseudocodeError as error:
             raise _said(name, error) from None
+        except Signal:
+            asked = True  # it is called again when the key or the answer has come
+            raise
         finally:
+            if evaluator.dialogue.runs and not asked:
+                for line in interpreter.output:
+                    evaluator.dialogue.show(line)
             self._done(evaluator, interpreter, algebra)
 
-    def run(self, evaluator: Evaluator, code: ast.Code, name: str) -> None:
-        interpreter, algebra = self._ready(evaluator, code, name)
+    def steps(self, evaluator: Evaluator, code: ast.Code, name: str) -> Steps[None]:
+        interpreter, algebra = self._ready(evaluator, code, name, CodeTalk(evaluator.dialogue))
         try:
             if isinstance(interpreter, TracedCode):
-                result = interpreter.run_program(name)
+                result = yield from interpreter.program_steps(name)
             else:
-                result = interpreter.run()
+                result = yield from interpreter.run_steps()
+        except Interrupted:
+            self._keep(evaluator, interpreter, algebra)
+            raise
         finally:
             self._done(evaluator, interpreter, algebra)
-        # what it had done before an error stays done, as in TI-Basic
-        for variable, value in result.variables.items():
+        self._keep(evaluator, interpreter, algebra)
+        if result.error is not None:
+            raise _said(name, PseudocodeError(result.error, result.error_line))
+
+    def _keep(
+        self, evaluator: Evaluator, interpreter: Interpreter, algebra: SessionAlgebra
+    ) -> None:
+        """A program's variables are the Problem's. What it had done before an error or a Stop
+        stays done, as in TI-Basic."""
+        for variable, value in interpreter.variables().items():
             try:
                 self._store(evaluator, variable, algebra.taken(value))
             except PseudocodeError as error:
                 evaluator.warn(f"{variable} was not stored: {error.message}")
-        if result.error is not None:
-            raise _said(name, PseudocodeError(result.error, result.error_line))
 
     def _store(self, evaluator: Evaluator, name: str, value: Value) -> None:
         try:
@@ -74,7 +93,7 @@ class CodeFunctions:
             evaluator.warn(f"{name} was not stored: the calculator has its own {name}")
 
     def _ready(
-        self, evaluator: Evaluator, code: ast.Code, name: str
+        self, evaluator: Evaluator, code: ast.Code, name: str, talk: CodeTalk | None = None
     ) -> tuple[Interpreter, SessionAlgebra]:
         if self._nested >= _MOST_NESTED:
             raise TIError(errors.RECURSION)
@@ -87,8 +106,8 @@ class CodeFunctions:
         self._nested += 1
         recorder = evaluator.dialogue.recorder
         if recorder is not None:
-            return TracedCode(program, settings, algebra, recorder), algebra
-        return Interpreter(program, settings, trace=False, algebra=algebra), algebra
+            return TracedCode(program, settings, algebra, talk, recorder), algebra
+        return Interpreter(program, settings, trace=False, algebra=algebra, talk=talk), algebra
 
     def _done(
         self, evaluator: Evaluator, interpreter: Interpreter, algebra: SessionAlgebra
@@ -96,9 +115,6 @@ class CodeFunctions:
         self._nested -= 1
         if evaluator.dialogue.recorder is not None:
             evaluator.dialogue.recorder.unknown(interpreter.symbols)
-        if evaluator.dialogue.runs:
-            for line in interpreter.output:
-                evaluator.dialogue.show(line)
         for warning in algebra.warnings:
             evaluator.warn(warning)
 
@@ -107,7 +123,7 @@ def _said(name: str, error: PseudocodeError) -> TIError:
     """An error in the code, with whose it is and its line."""
     message = error.message
     if message.startswith(WAITING_FOR_INPUT):
-        message = "input cannot be used here: give the value as an argument"
+        message = "input is for programs: give the function its value as an argument"
     elif isinstance(error, RunLimitError) and error.limit == "depth":
         message = "it called itself more than 100 deep"
     where = f"{name}, line {error.line}" if error.line else name

@@ -145,7 +145,7 @@ def test_a_locked_variable_is_not_changed() -> None:
         (FACTORIAL, "fact()", "needs a value for n"),
         (FACTORIAL, "fact(1,2)", "takes 1 argument"),
         ("def f(x):\n    while x > 0:\n        x = x + 1\n", "f(1)", "does it ever end"),
-        ("def f(x):\n    y = input()\n    return y\n", "f(1)", "input cannot be used here"),
+        ("def f(x):\n    y = input()\n    return y\n", "f(1)", "input is for programs"),
     ],
 )
 def test_an_error_says_which_function_and_line(source: str, call: str, said: str) -> None:
@@ -395,7 +395,7 @@ def test_the_wikis_example_and_what_it_says_about_noether() -> None:
     problem.store(page)
     assert problem.answer("g(x)") == problem.answer("f(x)") == "x=-2 or x=2"
     assert [problem.answer(f"{name}(x)") for name in "hkm"] == ["w+1", "1/2", "2*√(2)"]
-    assert "give the value as an argument" in problem.answer("n(1)")
+    assert "give the function its value as an argument" in problem.answer("n(1)")
 
 
 def test_code_follows_the_mode_of_the_function_that_calls_it() -> None:

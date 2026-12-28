@@ -213,9 +213,25 @@ It is the Python listed in [[Pseudocode & Python|Pseudocode]], "Which Python it 
 - **A name with no value is a letter**, as on the calculator, so `w + 1` is `w+1`. In the Pseudocode & Python app it is an error, so check your spelling.
 - **Answers follow Document settings.** In Auto, `1/3` stays `1/3` and `sqrt(8)` is `2*√(2)`.
 - **A function** can read the Problem's variables but not change them, even a list it is given. **A program** (a page with lines outside its functions) also stores its variables in the Problem.
-- **`input` doesn't work here:** give the value as an argument, as in `area(3)`.
+- **`input` and `getKey` are for programs** (below). A function is given its values as arguments, as in `area(3)`.
 - **A function can't have a calculator command's name**, such as `count` or `shift`.
-- **Limits:** 100,000 loop passes and calls in all, and 100 calls deep.
+- **Limits:** a function has 100,000 loop passes and calls in all; calls go 100 deep.
+
+**Programs that ask, and read keys.** `r = float(input("Radius? "))`, or `input r` in pseudocode, opens a box for the value. A number can be typed as on the calculator, such as `√(2)`; anything else is kept as text. Cancel ends the program. `getKey()` and `getKey(1)` are as in TI-Basic, with the same names for the keys, and printed lines appear as they are made. Here is the program that moves a number, in Python. Name the page `move`, store it, and run `move()`:
+
+```
+x = 0
+k = ""
+while k != "esc":
+    k = getKey(1)
+    if k == "right":
+        x = x + 1
+    elif k == "left":
+        x = x - 1
+    print(x)
+```
+
+A function of the program can wait too, if its call is a line of its own (`main()`) or all that is stored or returned (`k = ask()`). In the middle of a calculation, as in `2 * ask()`, it can't, and the error says so. Press **Stop**, or Ctrl+C, to end a program that runs on: a program has no limit of passes while you watch it.
 
 **Trace…** follows code line by line, as below. Opening a document doesn't run its code: a graph that uses it is drawn once you press Enter on an entry. To practise with only what the handheld has, set **Pseudocode and Python** to Off in **Document settings…**.
 

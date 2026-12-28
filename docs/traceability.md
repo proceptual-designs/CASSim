@@ -147,7 +147,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-PROG-001 | Could | `tests/devices/nspire/test_multiline_entry.py`, `tests/devices/nspire/test_opening_programs.py`, `tests/devices/nspire/test_programs_page.py` and 3 more |
 | FR-PROG-002 | Could | `tests/device/test_program_text.py`, `tests/devices/nspire/test_code_pages.py`, `tests/devices/nspire/test_code_pages_review.py` and 5 more |
 | FR-PROG-003 | Could | `tests/app/test_back.py`, `tests/device/test_code_functions.py`, `tests/devices/nspire/test_program_trace.py` and 1 more |
-| FR-PROG-004 | Could | `tests/device/test_live_programs.py`, `tests/devices/nspire/test_live_program_keys.py`, `tests/devices/nspire/test_programs_page.py` and 1 more |
+| FR-PROG-004 | Could | `tests/device/test_live_code.py`, `tests/device/test_live_programs.py`, `tests/devices/nspire/test_live_program_keys.py` and 2 more |
 | FR-PY-001 | Could | `tests/device/test_code_functions.py`, `tests/device/test_code_other_calculators.py`, `tests/devices/nspire/test_code_pages.py` and 1 more |
 | FR-DEV-001 | Must | `tests/app/test_keyboard.py`, `tests/device/test_calculator.py`, `tests/device/test_editor.py` and 8 more |
 | FR-DEV-002 | Must | `tests/app/test_flet_diff.py`, `tests/devices/classpad/test_classpad_client.py`, `tests/devices/nspire/test_computer_columns.py` and 1 more |
@@ -181,7 +181,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-RUN-005 | Should | `tests/runtime/test_pseudocode.py` |
 | FR-RUN-006 | Should | `tests/runtime/test_pseudocode_corpus.py` |
 | FR-RUN-008 | Should | `tests/app/test_panes.py`, `tests/app/test_text_size.py`, `tests/e2e/test_pseudocode_workspace_browser.py` |
-| FR-RUN-011 | Could | `tests/device/test_code_functions.py`, `tests/device/test_code_other_calculators.py`, `tests/devices/nspire/test_code_pages.py` and 2 more |
+| FR-RUN-011 | Could | `tests/device/test_code_functions.py`, `tests/device/test_code_other_calculators.py`, `tests/device/test_live_code.py` and 4 more |
 | FR-RUN-012 | Should | `tests/runtime/test_pseudocode.py` |
 | FR-PSE-001 | Should | `tests/runtime/test_pseudocode_corpus.py`, `tests/runtime/test_python_subset.py` |
 | FR-PSE-002 | Should | `tests/runtime/test_pseudocode.py` |

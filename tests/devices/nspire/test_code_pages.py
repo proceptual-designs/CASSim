@@ -200,7 +200,7 @@ def test_a_block_goes_in_as_far_as_its_line() -> None:
 
 @pytest.mark.parametrize("language", ["python", "pseudocode"])
 def test_every_block_in_the_menu_reads(language: str) -> None:
-    fill = {"Function": "f", "Print": "x", "Return": "x"}
+    fill = {"Function": "f"} | dict.fromkeys(("Print", "Return", "Input", "Wait for a key"), "x")
     inside = "        x = 1" if language == "python" else "        x ← 1"
     for label, text in BLOCKS[language]:
         block = text.replace(MARK, fill.get(label, "3" if label == "For each number" else "x > 1"))

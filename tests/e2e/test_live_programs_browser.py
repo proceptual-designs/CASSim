@@ -1,4 +1,4 @@
-# Requirements traced here: FR-PROG-004
+# Requirements traced here: FR-PROG-004, FR-RUN-011
 """A program that reads keys, in the built site: they reach the engine's worker while it runs."""
 
 import time
@@ -67,4 +67,35 @@ def test_keys_reach_a_running_program_and_ctrl_c_stops_it(
     enter("s")
     app.wait(lambda: len(app.results) == 8, "s")
     assert app.results[-1] == "13"
+    app.page.close()
+
+
+def test_a_program_in_python_asks_and_then_reads_a_key(
+    browser: Browser, site: tuple[Path, str]
+) -> None:
+    """SDD-19, step 6."""
+    app = AppPage(browser.new_page(viewport={"width": 1100, "height": 700}), site[1])
+    app.wait(lambda: "CASSIM: ENGINE READY" in app.logs, "ENGINE READY")
+
+    def live() -> int:
+        return len([line for line in app.logs if line.startswith("CASSIM: LIVE")])
+
+    def enter(line: str) -> None:
+        app.type_text(line)
+        app.press("Enter")
+
+    enter('Define c()=Python Prgm "t = float(input())%0Ak = getKey(1)%0Aprint(k, t + 1)"')
+    app.wait(lambda: len(app.results) == 1, "the program")
+    enter("c()")
+    app.wait(lambda: live() > 0, "its question", seconds=20)
+    app.page.wait_for_timeout(1000)
+    seen = live()
+    app.page.keyboard.type("4")
+    app.page.keyboard.press("Enter")
+    app.wait(lambda: live() > seen, "its wait for a key", seconds=20)
+    app.press("a")
+    app.wait(lambda: len(app.results) == 2, "its end", seconds=20)
+    enter("t")
+    app.wait(lambda: len(app.results) == 3, "t")
+    assert app.results[-1].rstrip(".") == "4"
     app.page.close()
