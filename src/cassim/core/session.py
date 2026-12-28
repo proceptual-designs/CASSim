@@ -329,7 +329,7 @@ class Session:
         last = tree.statements[-1]
         if isinstance(last, ast.Store | ast.Assign):
             last = last.value
-        if isinstance(value, Void) or isinstance(last, _NOT_SHOWN):
+        if isinstance(value, Void) or isinstance(last, _NOT_SHOWN | ast.Code):
             return None
         # A stored value goes in only with `replace` (check 7, BK5), but a command needs a list or
         # a matrix itself: `mean(list1)`

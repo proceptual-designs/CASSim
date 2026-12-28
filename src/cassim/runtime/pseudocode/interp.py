@@ -148,7 +148,22 @@ class Builtin:
         return f"function {self.name}"
 
 
-type Function = UserFunc | ExprFunc | Builtin
+@dataclass(slots=True)
+class GivenFunc:
+    """A function a calculator gave as an expression in `variable`: `x^2-2` for `f(x)`."""
+
+    name: str
+    variable: str
+    value: object
+
+    def describe(self) -> str:
+        return f"function {self.name}({self.variable})"
+
+
+type Function = UserFunc | ExprFunc | Builtin | GivenFunc
+
+# What a call from a calculator may do in all, where no one may be watching to stop it
+_MOST_WORK = 100_000
 
 
 # The start of the error a run stops with when `input` has no value yet: the app asks for one.
@@ -185,8 +200,8 @@ def _snapshot(value: object) -> object:
     return deepcopy(value) if isinstance(value, list) else value
 
 
-def _is_function(v: object) -> TypeGuard[UserFunc | ExprFunc | Builtin]:
-    return isinstance(v, UserFunc | ExprFunc | Builtin)
+def _is_function(v: object) -> TypeGuard[Function]:
+    return isinstance(v, UserFunc | ExprFunc | Builtin | GivenFunc)
 
 
 class Interpreter:
@@ -267,6 +282,63 @@ class Interpreter:
             self.loop_entries, self.max_loop_depth, self.body_runs, constants, functions,
             tuple(self.symbols),
         )  # fmt: skip
+
+    def call_named(self, name: str, args: list[object]) -> object:
+        """The value of one of the program's functions, for a calculator that calls it. Capitals
+        in the name do not count, as they do not there. Of the rest of the program only
+        constants (`g = 9.8`) are set, and those only where there is nothing else to run."""
+        limit = sys.getrecursionlimit()
+        sys.setrecursionlimit(max(limit, 30_000))
+        try:
+            body = self.program.body
+            for stmt in body:
+                if isinstance(stmt, Define):
+                    self.exec_define(stmt, record=False)
+            plain = is_library(self.program)
+            for stmt in body:
+                if isinstance(stmt, FuncAssign) or (plain and isinstance(stmt, Assign)):
+                    self.exec(stmt)
+            wanted = name.casefold()
+            found = next((v for n, v in self.globals.vars.items() if n.casefold() == wanted), None)
+            if isinstance(found, UserFunc):
+                shown = ", ".join(self.tfmt(arg) for arg in args)
+                return self.run_function(found, self.bound(found, args), shown, 0)
+            return self.call_function(found, args, 0)
+        except RecursionError:
+            raise PseudocodeRuntimeError("the program recurses too deeply") from None
+        finally:
+            sys.setrecursionlimit(limit)
+
+    def bound(self, f: UserFunc, args: list[object]) -> Scope:
+        """The inside of a call with these values."""
+        if len(args) > len(f.params):
+            raise PseudocodeRuntimeError(
+                f"{f.name} takes {len(f.params)} argument(s), got {len(args)}"
+            )
+        local = Scope(f.scope)
+        for at, param in enumerate(f.params):
+            if at < len(args) and param.sig:
+                local.vars[param.name] = GivenFunc(param.name, param.sig[0], args[at])
+            elif at < len(args):
+                local.vars[param.name] = args[at]
+            elif param.default is not None:
+                self.scope = local
+                try:
+                    local.vars[param.name] = self.eval(param.default)
+                finally:
+                    self.scope = self.globals
+            else:
+                raise PseudocodeRuntimeError(f"{f.name} needs a value for {param.name}")
+        return local
+
+    def spent(self, line: int) -> None:
+        """A pass of a loop or a call is begun: with a calculator, there is a limit to them all."""
+        if self.algebra is not None and self.iterations + self.user_calls > _MOST_WORK:
+            raise RunLimitError(
+                f"stopped after {_MOST_WORK:,} loop passes and calls: does it ever end?",
+                line,
+                "iterations",
+            )
 
     def record(  # noqa: PLR0913
         self,
@@ -456,7 +528,11 @@ class Interpreter:
     def condition(self, cond: Expr, line: int, kind: str) -> bool:
         saved, self.memo = self.memo, {}
         try:
-            result = arith.truthy(self.eval(cond))
+            value = self.eval(cond)
+            if isinstance(value, Expression):
+                settled = value.algebra.decide(value.value)
+                value = value if settled is None else settled
+            result = arith.truthy(value)
             if self.trace:
                 self.record(line, "condition", cond=(self.render(cond), result), calc=kind)
             return result
@@ -471,6 +547,7 @@ class Interpreter:
     def next_pass(self, line: int) -> None:
         self.loops[-1][1] += 1
         self.iterations += 1
+        self.spent(line)
         if self.loops[-1][1] > self.settings.max_iterations:  # per loop run, not across loops
             raise RunLimitError(
                 f"stopped after {self.settings.max_iterations} loop passes "
@@ -801,6 +878,8 @@ class Interpreter:
             return self.call_expr(target, [self.eval(a) for a in e.args], e.line)
         if isinstance(target, Builtin):
             return self.call_builtin(target, [self.eval(a) for a in e.args])
+        if isinstance(target, GivenFunc):
+            return self.call_given(target, [self.eval(a) for a in e.args], e.line)
         # A defined number followed by brackets is a product: `x(a+b)`, `a(x)`.
         value = target if target is not _MISSING else self.special_name(e.name)
         if value is _MISSING:
@@ -833,7 +912,16 @@ class Interpreter:
             return self.call_expr(f, args, line)
         if isinstance(f, Builtin):
             return self.call_builtin(f, args)
+        if isinstance(f, GivenFunc):
+            return self.call_given(f, args, line)
         raise PseudocodeRuntimeError("that is not a function", line)
+
+    def call_given(self, f: GivenFunc, args: list[object], line: int) -> object:
+        if len(args) != 1:
+            raise PseudocodeRuntimeError(f"{f.name} takes 1 argument(s), got {len(args)}", line)
+        if not isinstance(f.value, Expression):
+            return f.value  # a constant
+        return f.value.algebra.put(f.value.value, f.variable, args[0])
 
     def call_builtin(self, f: Builtin, args: list[object]) -> object:
         """One of the language's own functions. With algebra, `sqrt(2)` and `sin(x)` are the
@@ -900,14 +988,19 @@ class Interpreter:
                     self.scope = caller
             else:
                 raise PseudocodeRuntimeError(f"{f.name} needs a value for {p.name}", call.line)
-        shown = ", ".join(self.render(a) for a in arg_exprs)
+        return self.run_function(f, local, ", ".join(self.render(a) for a in arg_exprs), call.line)
+
+    def run_function(self, f: UserFunc, local: Scope, shown: str, line: int) -> object:
+        """The body of `f` run in `local`, which has its parameters; `shown` is what was given."""
+        caller = self.scope
         self.user_calls += 1
+        self.spent(line)
         bound = tuple(
             Change(name, None, value, existed=False)
             for name, value in local.vars.items()
             if not _is_function(value)
         )
-        self.record(call.line, "call", changes=bound, calc=f"{f.name}({shown})", function=f.name)
+        self.record(line, "call", changes=bound, calc=f"{f.name}({shown})", function=f.name)
         recorded = len(self.steps) - 1 if self.trace else -1
         self.depth += 1
         self.functions.append(f.name)
@@ -1296,3 +1389,10 @@ _EXACT = frozenset(BUILTINS) - {
     *("round", "min", "max", "sum", "len", "rand", "randint", "randominteger", "seed", "complex"),
 }
 _LISTS_ONLY = frozenset({"len", "rand", "randint", "randominteger", "seed"})
+
+
+def is_library(program: Program) -> bool:
+    """Whether a program only defines functions, and constants for them: there is nothing to run."""
+    body = program.body
+    plain = all(isinstance(stmt, Define | FuncAssign | Assign) for stmt in body)
+    return plain and any(isinstance(stmt, Define | FuncAssign) for stmt in body)

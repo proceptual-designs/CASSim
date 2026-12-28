@@ -104,6 +104,7 @@ class GraphCalcOp(TypedDict):
     approximate: NotRequired[bool]  # ctrl+Enter in a Notes page's Math Box
     full: NotRequired[bool]  # every digit, for a scatter plot's list
     settings: NotRequired[dict[str, str]]  # for this line alone: a Math Box's angle and digits
+    wakes: NotRequired[bool]  # the person asked for it, so the Problem's code may run
 
 
 type SheetAction = Literal[
@@ -505,6 +506,8 @@ def _check_graph_calc_op(raw: dict[str, object]) -> GraphCalcOp:
         op["full"] = True
     if raw.get("settings") is not None:
         op["settings"] = _check_settings_op(raw["settings"])["values"]
+    if raw.get("wakes") is True:
+        op["wakes"] = True
     return op
 
 
@@ -679,16 +682,17 @@ def graph_compile_op(
     return op
 
 
-def graph_calc_op(
+def graph_calc_op(  # noqa: PLR0913 (each is a field of the op)
     index: int,
     line: str,
     *,
     approximate: bool = False,
     full: bool = False,
     settings: dict[str, str] | None = None,
+    wakes: bool = False,
 ) -> GraphCalcOp:
     """`full`: the answer with every digit, not as Display digits shows it. `settings` hold for
-    this line alone."""
+    this line alone. `wakes`: the person asked for it now, so the Problem's code may run."""
     op: GraphCalcOp = {"op": "graph_calc", "index": index, "line": line}
     if approximate:
         op["approximate"] = True
@@ -696,6 +700,8 @@ def graph_calc_op(
         op["full"] = True
     if settings:
         op["settings"] = settings
+    if wakes:
+        op["wakes"] = True
     return op
 
 
@@ -732,8 +738,19 @@ def local_session(settings: Settings | None = None, dialect: Dialect | None = No
     the UI's worker there only ever makes `RemoteSession`s (decision 0027).
     """
     from cassim.core.session import Session  # noqa: PLC0415
+    from cassim.device.code_runner import LazyCode  # noqa: PLC0415
 
-    return Session(settings, dialect=dialect)
+    session = Session(settings, dialect=dialect)
+    session.scope.code = LazyCode(session)
+    return session
+
+
+def wake_code(session: Session) -> None:
+    """The person has run something: functions in pseudocode and Python may run from now on."""
+    from cassim.device.code_runner import LazyCode  # noqa: PLC0415
+
+    if isinstance(session.scope.code, LazyCode):
+        session.scope.code.wake()
 
 
 # A graph's expression has a name with no value. CASSim's words, with no internal names in them;
@@ -932,7 +949,7 @@ class EngineCore:
         changed since the previous reply for this Problem."""
         return finished(self.applying(problem, ops))
 
-    def applying(  # noqa: PLR0912 (a case for each op)
+    def applying(  # noqa: PLR0912, PLR0915 (a case for each op)
         self, problem: int, ops: Iterable[object], live: Live | None = None
     ) -> Steps[Reply]:
         """`apply`, pausing in an entry that is run live (`device.live.LiveRun`)."""
@@ -956,6 +973,8 @@ class EngineCore:
                 case "ans":
                     session.set_ans(op["line"])
                 case "eval":
+                    if not op.get("opening") and not op.get("keep_ans"):
+                        wake_code(session)
                     if live is not None and op.get("live"):
                         done = yield from session.live(
                             op["line"],
@@ -977,6 +996,8 @@ class EngineCore:
                         )
                     )
                 case "graph_calc":
+                    if op.get("wakes"):
+                        wake_code(session)
                     before = session.scope.revision
                     calculated = graph_calc(
                         session,

@@ -16,6 +16,7 @@ from cassim.core.ast import (
     Assign,
     Binary,
     Call,
+    Code,
     Command,
     Compare,
     Convert,
@@ -43,6 +44,7 @@ from cassim.core.ast import (
     Try,
     Unary,
 )
+from cassim.core.code import LANGUAGES, unquoted
 from cassim.core.dialect import default_dialect
 from cassim.core.errors import (
     MISSING_CLOSE_BRACE,
@@ -262,12 +264,14 @@ class _Parser:
         if after.kind is not Kind.OP or after.text in {"(", ":", "-", "{", "["}:
             raise TISyntaxError(OUTSIDE_PROGRAM, token.pos)
 
-    def _body(self) -> Expr | Program:
+    def _body(self) -> Expr | Program | Code:
         """What a definition defines: an expression, or `Func…EndFunc` or `Prgm…EndPrgm`,
         which may start on the next line, as the Program Editor sets it out."""
         while self._programs and self._at(":") and self._text[self._tok.pos] == "\n":
             self._advance()
         word = self._word() if self._programs else ""
+        if word in LANGUAGES and (code := self._code(word)) is not None:
+            return code
         if word not in ("func", "prgm"):
             return self._expr(0)
         start = self._advance().pos
@@ -276,6 +280,18 @@ class _Parser:
         places, self._places = tuple(self._places), outer
         end = self._advance()
         return Program(word == "func", body, self._text[start : end.pos + len(end.text)], places)
+
+    def _code(self, language: str) -> Code | None:
+        """`Python "…"` or `Python Prgm "…"`; None where the word is only a name."""
+        after = self._tokens[self._i + 1]
+        program = after.kind is Kind.NAME and after.text.casefold() == "prgm"
+        if program:
+            after = self._tokens[self._i + 2]
+        if after.kind is not Kind.STRING:
+            return None
+        for _ in range(3 if program else 2):
+            self._advance()
+        return Code(language, not program, unquoted(after.text))
 
     def _block(self, *ends: str) -> tuple[Step, ...]:
         """The statements up to one of the words in `ends`, which is left to be read."""

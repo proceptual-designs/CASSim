@@ -108,6 +108,15 @@ Built 2026-12-26; how is in SDD-09 section 7.
 - **Marked as CASSim extras:** the trace, algebra in Python, and calling Python from the CAS. The handheld has none of them. One setting turns off the language link, for practice under exam conditions.
 - **Unchanged:** opening a document or share link runs nothing (NFR-SEC-002).
 
+**As built (2026-12-28, the engine's side).**
+
+- *How it is stored.* A page of code gives the Problem each of its functions, by name. Where there is more on it than functions and their constants, it is also a program with the page's name. Each is one line of text, `Define f(x)=Python "…"`, so a file, Undo and Cancel need nothing new (`core/code.py`).
+- *Who runs it.* The core keeps the function and calls the Problem's `CodeRunner` (`device/code_runner.py`), which loads the interpreter at the first call (`device/code_functions.py`). `device/code_text.py` reads a page without loading the CAS, for the interface.
+- *A function* reads the Problem's variables and changes none. *A program* stores its own top-level variables in the Problem, also those it had set before an error. A name the calculator has for a command (`sum`) stays in the program, with a warning.
+- *Opening a document runs no code.* Functions in code are asleep until the person presses Enter on an entry, or stores a page. A graph that calls one says so till then, and is drawn after. An entry's answer is kept in the file with it, as a program's is.
+- *Limits.* 100,000 loop passes and calls in all, and 100 calls deep. `input` is an error for now.
+- *Graphs* work out each way a test on x can go, as for TI-Basic.
+
 ## Part 5. Cauchy and Pascal
 
 Each app gets its own calculator's language first, then the same extras. From the makers' guides:
