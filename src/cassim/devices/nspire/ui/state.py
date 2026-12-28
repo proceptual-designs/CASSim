@@ -1714,7 +1714,8 @@ class AppState:
             return None
         program = program_of(self.document.current)
         if program is not None:
-            return program_menu(program.language, self.system.code_indent)
+            code = self.document.settings.code is not CodeCalls.OFF
+            return program_menu(program.language, self.system.code_indent, code=code)
 
         def grey(label: str, key: str) -> MenuItem:
             return MenuItem(label, key=key, enabled=False)
@@ -2703,6 +2704,7 @@ class AppState:
             return
         actions: dict[str, Callable[[], None]] = {
             "new": lambda: page.new(*rest.split(":")),
+            "language": lambda: page.translate(rest),
             "indent": lambda: self._set_indent(int(rest)),
             "check": lambda: page.check(store=False),
             "store": lambda: page.check(store=True),

@@ -53,6 +53,7 @@ class ProgramPage(TextPage):
     message: str = ""  # what the last check said, shown above the text
     stored: str = ""  # the text as it was last stored
     stored_as: str = ""  # and the page's name then, which a program without a name is stored by
+    stored_in: str = ""  # and its language then: the page may be in another since
     mistaken: bool = False  # the last check found a mistake
     sought: str = ""  # what Find looked for last
     asks_name: bool = False  # a new page: its New dialog is still to be opened
@@ -99,7 +100,7 @@ class ProgramPage(TextPage):
             rows = self.session.variables()
             self.name = next((r.name for r in rows if r.source.endswith(whole)), self.name)
         self.show(listing(variable.source), 0)
-        self.stored, self.stored_as = self.text, self.name
+        self.stored, self.stored_as, self.stored_in = self.text, self.name, self.language
 
     def check(self, *, store: bool) -> None:
         """Read the text; a mistake is said and has the cursor. Then store it."""
@@ -125,7 +126,7 @@ class ProgramPage(TextPage):
         self.message = "No mistakes found"
         if store:
             self.message = "Storing…"
-            self._sent, self._sent_as = self.text, self.name
+            self._sent, self._sent_as, self._sent_in = self.text, self.name, ""
             self._work_out(self.id, self.text, wakes=True)
 
     def _check_code(self, *, store: bool) -> None:
@@ -145,7 +146,7 @@ class ProgramPage(TextPage):
             if self.name not in found:  # functions only: the page goes by the first one's name
                 self.name = next(iter(found))
             self.message = "Storing…"
-            self._sent, self._sent_as = self.text, self.name
+            self._sent, self._sent_as, self._sent_in = self.text, self.name, self.language
             self._work_out(self.id, ":".join(found.values()), wakes=True)
 
     @property
@@ -154,28 +155,31 @@ class ProgramPage(TextPage):
         by what is written: in the browser the engine has yet to say that it is stored."""
         if not self.language:
             return self.name
-        found = self._lines_of(self.text, self.name)
+        found = self._lines_of(self.language, self.text, self.name)
         programs = (n for n, line in found.items() if not _code_of(line).is_function)
         return next(programs, next(iter(found), self.name))
 
-    def _lines_of(self, text: str, name: str) -> dict[str, str]:
+    @staticmethod
+    def _lines_of(language: str, text: str, name: str) -> dict[str, str]:
         # here and not above: the engine's worker loads this module, and most documents have no code
         from cassim.device.code_text import CodeMistake, definitions  # noqa: PLC0415
 
         try:
-            return definitions(self.language, text, name, is_function_name)
+            return definitions(language, text, name, is_function_name)
         except CodeMistake:
             return {}
 
-    _sent = _sent_as = ""
+    _sent = _sent_as = _sent_in = ""
+
+    def _stored_lines(self) -> dict[str, str]:
+        return self._lines_of(self.stored_in, self.stored, self.stored_as)
 
     def _placed(self, key: int, result: str, *, failed: bool) -> None:
         """The engine's answer to a store: `Done`, or why not."""
         if result == "Done":
             self.stored, self.stored_as = self._sent, self._sent_as
-            named = (
-                list(self._lines_of(self.stored, self.stored_as)) if self.language else [self.name]
-            )
+            self.stored_in = self._sent_in
+            named = list(self._stored_lines()) if self.stored_in else [self.name]
             result = f"Stored {', '.join(named)}"
         else:
             self.mistaken = True
@@ -190,8 +194,8 @@ class ProgramPage(TextPage):
         settings = self.session.settings
         found: dict[str, str] = {}
         lines: Iterable[str] = (self.stored,)
-        if self.language:
-            lines = self._lines_of(self.stored, self.stored_as).values()
+        if self.stored_in:
+            lines = self._stored_lines().values()
         for line in lines:
             try:
                 statements = default_dialect().parse(line).statements
@@ -223,12 +227,44 @@ class ProgramPage(TextPage):
         if self.session is None or not self.definitions:
             return
         line = self.stored
-        if self.language:
-            line = ":".join(self._lines_of(self.stored, self.stored_as).values())
+        if self.stored_in:
+            line = ":".join(self._stored_lines().values())
         if isinstance(self.session, RemoteSession):
             self.session.outbox.append(graph_calc_op(-1, line))  # no answer wanted
         else:
             self.session.preview(line)
+
+    def translate(self, target: str) -> None:
+        """The page in another of the three languages, or why it cannot be. What it stored stays
+        stored until it is stored again."""
+        if target == self.language or target not in ("", *LANGUAGES):
+            return
+        if not self.text.strip() and target:
+            self.language, self.message = target, ""
+            self.show("")
+            return
+        from cassim.device.code_text import CodeMistake  # noqa: PLC0415
+        from cassim.device.code_translate import LANGUAGE_NAMES, translated  # noqa: PLC0415
+
+        try:
+            text = translated(
+                self.text,
+                self.language,
+                target,
+                name=self.name,
+                dialect=default_dialect(),
+                is_command=is_function_name,
+                indent=self.indent,
+            )
+        except CodeMistake as mistake:
+            if mistake.line:
+                self.go_to_line(mistake.line)
+            at = f"Line {mistake.line}: " if mistake.line else ""
+            self.message = f"{at}not written in {LANGUAGE_NAMES[target]}: {mistake.said}"
+            return
+        self.language, self.mistaken = target, False
+        self.show(text, 0)
+        self.message = f"{LANGUAGE_NAMES[target]}. Ctrl+B stores it"
 
     def find(self, wanted: str) -> None:
         """Select the next `wanted` after the cursor, going round to the top. Capitals are not
@@ -480,7 +516,24 @@ def _device_menu(label: str, key: str) -> MenuItem:
     return sub(label, key, *chosen.items)
 
 
-def program_menu(language: str = "", indent: int = INDENT) -> MenuItem:
+def _languages(language: str, key: str, *, code: bool) -> MenuItem:
+    """The page in another language (Simon, 2026-12-29): CASSim's own, and greyed where Document
+    settings turn code off."""
+    choices = (("TI-Basic", ""), ("Pseudocode", "pseudocode"), ("Python", "python"))
+    items = (
+        MenuItem(
+            label,
+            ACTION,
+            f"language:{name}",
+            mark="●" if name == language else "",
+            enabled=code or name in ("", language),
+        )
+        for label, name in choices
+    )
+    return sub("Language", key, *items)
+
+
+def program_menu(language: str = "", indent: int = INDENT, *, code: bool = True) -> MenuItem:
     """The page's Menu, in the device's order (to be checked on the emulator, BU). A page of code,
     which the device does not have, has its own blocks in place of TI-Basic's statements."""
     if language:
@@ -491,6 +544,7 @@ def program_menu(language: str = "", indent: int = INDENT) -> MenuItem:
             for n in INDENTS
         )
         extra = (sub("Insert", "3", *blocks), sub("Indent", "4", *widths))
+        extra = (*extra, _languages(language, "5", code=code))
         return MenuItem("Menu", items=(*menu.items[:2], *extra))
     (local,) = (item for item in _device_menu_items() if item.label == "Local")
     return MenuItem(
@@ -519,6 +573,7 @@ def program_menu(language: str = "", indent: int = INDENT) -> MenuItem:
             _device_menu("Transfer", "5"),
             _device_menu("I/O", "6"),
             _device_menu("Mode", "7"),
+            _languages(language, "8", code=code),
         ),
     )
 
@@ -545,6 +600,7 @@ def dump_program(page: ProgramPage) -> dict[str, Any]:
         "stored": page.stored,
         "current": page.is_current,
         **({"language": page.language} if page.language else {}),
+        **({"stored_in": page.stored_in} if page.stored_in != page.language else {}),
         **({"stored_as": page.stored_as} if page.stored_as not in ("", page.name) else {}),
     }
 
@@ -564,6 +620,8 @@ def load_program(
     if isinstance(stored, str):
         page.stored = stored[:MAX_LENGTH]
         page.stored_as = str(data.get("stored_as", page.name))
+        held = data.get("stored_in", page.language)
+        page.stored_in = held if held in LANGUAGES else ""
         page.put_back()
         page.keeps = data.get("current") is not False
     return page

@@ -219,6 +219,8 @@ It is the Python listed in [[Pseudocode & Python|Pseudocode]], "Which Python it 
 - **A function can't have a calculator command's name**, such as `count` or `shift`.
 - **Limits:** a function has 100,000 loop passes and calls in all; calls go 100 deep.
 
+**Change the language.** **Menu ▸ Language** on a Program Editor page rewrites it in TI-Basic, pseudocode or Python, so you can compare the same program in each. ● marks the one it is in. Press Ctrl+B to store the new version; until then the old one is still what runs. If something has no equal, such as `Goto` or `Try`, nothing changes and a message names the line. A TI-Basic page holds one function or program, so a page of code with several functions can't become TI-Basic. Some calculator notation is written as text for the calculator to read: `n!` becomes `cas("n!")`.
+
 **Programs that ask, and read keys.** `r = float(input("Radius? "))`, or `input r` in pseudocode, opens a box for the value. A number can be typed as on the calculator, such as `√(2)`; anything else is kept as text. Cancel ends the program. `getKey()` and `getKey(1)` are as in TI-Basic, with the same names for the keys, and printed lines appear as they are made. Here is the program that moves a number, in Python. Name the page `move`, store it, and run `move()`:
 
 ```

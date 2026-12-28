@@ -34,6 +34,7 @@ from cassim.devices.nspire.pages.program import (
     program_of,
 )
 from cassim.devices.nspire.ui.state import AppState, System
+from cassim.doc.document import Document
 from cassim.doc.serialize import dumps
 
 AREA = "def area(r):\n    return pi * r**2\n\ndef twice(x):\n    return 2 * x\n"
@@ -203,7 +204,7 @@ def test_the_menu_sets_how_far_in_a_block_goes() -> None:
     state.save_system = lambda: kept.append(System.loads(state.system.dumps()).code_indent)
 
     def marked() -> list[str]:
-        items = program_menu("python", state.system.code_indent).items[-1].items
+        items = program_menu("python", state.system.code_indent).items[-2].items
         return [item.label for item in items if item.mark]
 
     assert marked() == ["2 spaces"]
@@ -219,6 +220,58 @@ def test_code_is_put_to_another_indent() -> None:
     assert reindented("def f(x):\n    if x:\n        y\n\n    z", 2) == (
         "def f(x):\n  if x:\n    y\n\n  z"
     )
+
+
+def test_a_page_is_put_in_another_language_and_what_it_stored_stays() -> None:
+    """Simon, 2026-12-29: as the Pseudocode & Python app translates, with TI-Basic too."""
+    state = stored("def area(r):\n  return pi * r**2\n")
+    page = editor(state)
+    state.run_action("program", "language:")
+    assert (page.language, page.stored_in) == ("", "python")
+    assert page.text == "Define area(r)=\nFunc\nReturn π*r^2\nEndFunc"
+    assert (page.title, page.message) == ("*area", "TI-Basic. Ctrl+B stores it")
+    assert page.is_current  # the Python is still what runs
+    again = editor_of(loads(dumps(state.document)))
+    assert (again.language, again.stored_in, again.is_current) == ("", "python", True)
+    state.run_action("program", "store")
+    assert (page.message, page.stored_in, page.is_current) == ("Stored area", "", True)
+    assert value(state, "area(t)") == "π*t^2"
+    state.run_action("program", "language:pseudocode")
+    assert page.text == "define area(r)\n  return π × r²\nend\n"
+
+
+def editor_of(document: Document) -> ProgramPage:
+    page = program_of(document.current)
+    assert page is not None
+    return page
+
+
+def test_a_page_that_cannot_be_translated_says_why_and_stays() -> None:
+    state = stored(AREA)
+    page = editor(state)
+    state.run_action("program", "language:")
+    assert (page.language, page.text) == ("python", AREA)
+    assert "area, twice" in page.message
+    state = new("steps", "Prgm", "")
+    editor(state).show("Define steps()=\nPrgm\nTry\na:=1\nElse\nEndTry\nEndPrgm")
+    state.run_action("program", "language:python")
+    page = editor(state)
+    assert page.message == "Line 3: not written in Python: Try has no equal in pseudocode"
+    assert (page.language, page.text[: page.start].count("\n")) == ("", 2)
+
+
+def test_the_language_menu_marks_the_pages_own_and_greys_code_that_is_off() -> None:
+    items = program_menu("").items[-1].items
+    assert [(item.label, item.mark) for item in items] == [
+        ("TI-Basic", "●"),
+        ("Pseudocode", ""),
+        ("Python", ""),
+    ]
+    assert [item.enabled for item in program_menu("", code=False).items[-1].items] == [
+        True,
+        False,
+        False,
+    ]
 
 
 def test_a_block_goes_in_as_far_as_its_line() -> None:
@@ -245,7 +298,7 @@ def test_every_block_in_the_menu_reads(language: str) -> None:
             body = "\n".join("    " + line if line != inside else line for line in lines)
             source = f"{'def g(x):' if language == 'python' else 'define g(x)'}\n{body}\n"
         assert definitions(language, source, "p", is_function_name), label
-    assert [item.label for item in program_menu(language).items][-2:] == ["Insert", "Indent"]
+    assert [item.label for item in program_menu(language).items][-2:] == ["Indent", "Language"]
 
 
 def test_the_calculators_keys_put_in_what_python_has() -> None:
