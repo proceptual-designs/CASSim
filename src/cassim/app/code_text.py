@@ -20,8 +20,36 @@ CODE_FONT_FILE = "fonts/cassim-code.ttf"  # in a published build
 CODE_FONT_SOURCE = "fonts/RobotoMono-Regular.ttf"  # what it is made from; run from source
 LINE_HEIGHT = 1.4  # of the text's size
 BRACKET_ROOM = 0.6  # of the text's size, for each bracket beside a program's blocks
+CHARACTER = 0.6  # of the text's size: how wide each is in the code's font
+CARET = "|"  # drawn in the middle of a character's width
 FEWEST_BRACKETS = 3  # there is always room for these, so the text seldom moves across
 READABLE = 4.5  # the least contrast of small text with what is behind it
+
+
+def caret_over(line: str, at: int, theme: Theme, size: float, left: float) -> ft.Control:
+    """The cursor at place `at` of a line of code, to go over the line drawn from `left`: for a
+    page typed with a device's own keys, whose text box shows none. It is a line of the same
+    length, so that it wraps in the same places, with all but the cursor clear."""
+    clear = ft.TextStyle(color=ft.Colors.TRANSPARENT)
+    spans = [
+        ft.TextSpan(line[:at], clear),
+        ft.TextSpan(CARET, ft.TextStyle(color=theme.screen_accent, weight=ft.FontWeight.BOLD)),
+        ft.TextSpan(line[at + 1 :], clear),
+    ]
+    half = size * CHARACTER / 2  # back to between two characters
+    return ft.Container(
+        ft.Text(spans=spans, style=code_style(size)),
+        padding=ft.Padding.only(left=max(left - half, 0)),
+        margin=ft.Margin.only(right=half),
+    )
+
+
+def code_colours(text: str, language: str) -> list[list[tuple[str, str]]]:
+    """Python or pseudocode cut into runs by kind, a list for each line. Its reader is loaded only
+    when there is some to colour: every app has this module, and most documents have no code."""
+    from cassim.runtime.pseudocode.colouring import colour  # noqa: PLC0415
+
+    return [list(line) for line in colour(text, language)]
 
 
 def kind_colour(theme: Theme, kind: str) -> str:
@@ -63,22 +91,33 @@ def code_style(size: float) -> ft.TextStyle:
 
 
 class ProgramLines:
-    """A TI-Basic program in colour, a control for each line, with brackets to the left of its
-    blocks. A line that has not changed keeps its control, so little is sent as one types."""
+    """A program in colour, a control for each line. One in TI-Basic has brackets to the left of
+    its blocks; pseudocode and Python show theirs by how far in a line is. A line that has not
+    changed keeps its control, so little is sent as one types."""
 
     def __init__(self) -> None:
         self.controls: list[ft.Control] = []
         self.left = 0.0  # where the text starts
         self._keys: list[tuple[object, ...]] = []
 
-    def draw(self, text: str, theme: Theme, size: float, *, before: float = 0.0) -> None:
-        """`before` is room to leave at the left, for line numbers."""
-        found = brackets(text)
-        most = max((level + 1 for line in found for level, _ in line), default=0)
-        self.left = before + size * BRACKET_ROOM * max(most, FEWEST_BRACKETS)
+    def draw(
+        self, text: str, theme: Theme, size: float, *, before: float = 0.0, language: str = ""
+    ) -> None:
+        """`before` is room to leave at the left, for line numbers. `language` is "python" or
+        "pseudocode", or empty for TI-Basic."""
+        lines = text.split("\n")
+        words: list[tuple[tuple[str, str], ...]]
+        if language:
+            found: list[list[tuple[int, Part]]] = [[] for _ in lines]
+            words = [tuple(line) for line in code_colours(text, language)]
+            self.left = before + size * BRACKET_ROOM
+        else:
+            found, words = brackets(text), [coloured(line) for line in lines]
+            most = max((level + 1 for line in found for level, _ in line), default=0)
+            self.left = before + size * BRACKET_ROOM * max(most, FEWEST_BRACKETS)
         old = dict(enumerate(zip(self._keys, self.controls, strict=True)))
         self._keys, self.controls = [], []
-        for number, (line, parts) in enumerate(zip(text.split("\n"), found, strict=True)):
+        for number, (line, parts) in enumerate(zip(words, found, strict=True)):
             key = (line, tuple(parts), theme, size, before, self.left)
             kept = old.get(number)
             self._keys.append(key)
@@ -88,11 +127,14 @@ class ProgramLines:
                 self.controls.append(self._line(line, parts, theme, size, before))
 
     def _line(
-        self, line: str, parts: list[tuple[int, Part]], theme: Theme, size: float, before: float
+        self,
+        line: tuple[tuple[str, str], ...],
+        parts: list[tuple[int, Part]],
+        theme: Theme,
+        size: float,
+        before: float,
     ) -> ft.Control:
-        words = ft.Text(
-            spans=screen_spans(coloured(line) or [(" ", "plain")], theme), style=code_style(size)
-        )
+        words = ft.Text(spans=screen_spans(line or [(" ", "plain")], theme), style=code_style(size))
         layers: list[ft.Control] = [ft.Container(words, padding=ft.Padding.only(left=self.left))]
         for level, part in parts:
             edge = ft.BorderSide(1.5, colour_on_screen(theme, f"block{level % 3}"))

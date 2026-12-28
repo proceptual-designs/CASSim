@@ -151,6 +151,13 @@ class Break:
 
 
 @dataclass(slots=True)
+class Continue:
+    """On to the next pass; in `repeat … until`, by way of its test."""
+
+    line: int
+
+
+@dataclass(slots=True)
 class If:
     branches: list[tuple[Expr, list[Stmt], int]]  # condition, body, line of the keyword
     orelse: list[Stmt] | None
@@ -215,6 +222,7 @@ type Stmt = (
     | ExprStmt
     | Return
     | Break
+    | Continue
     | If
     | While
     | For

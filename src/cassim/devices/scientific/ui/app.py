@@ -2048,6 +2048,7 @@ class ScientificApp:
         session = self.session
         effect = layouts.normalize(layouts.expand(tuple(self.pending + produced)))
         only_modifiers = bool(effect) and all(c in (k.SHIFT, k.ALPHA) for c in effect)
+        self.lesson_box.key(quiet=only_modifiers)
         if session is not None and not from_demo and self.tutorial_mode == "show":
             self.stop_demo()
         checking = (

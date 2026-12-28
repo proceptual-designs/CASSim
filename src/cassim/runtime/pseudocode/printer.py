@@ -21,6 +21,7 @@ from cassim.runtime.pseudocode.tree import (
     Call,
     Compare,
     Constant,
+    Continue,
     Define,
     Expr,
     ExprStmt,
@@ -346,9 +347,9 @@ class Printer:
         handler: dict[type, Callable[[Any, int], None]] = {
             Assign: self.assign, FuncAssign: self.func_assign, Input: self.input,
             Print: self.print, Append: self.append, ExprStmt: self.expr_stmt,
-            Return: self.ret, Break: self.brk, If: self.if_, While: self.while_,
-            For: self.for_, ForEach: self.for_each, RepeatTimes: self.repeat_times,
-            RepeatUntil: self.repeat_until, Define: self.define,
+            Return: self.ret, Break: self.brk, Continue: self.cont, If: self.if_,
+            While: self.while_, For: self.for_, ForEach: self.for_each,
+            RepeatTimes: self.repeat_times, RepeatUntil: self.repeat_until, Define: self.define,
         }  # fmt: skip
         handler[type(s)](s, depth)
 
@@ -400,6 +401,9 @@ class Printer:
 
     def brk(self, s: Break, depth: int) -> None:
         self.add(depth, self.pick_keyword("break"))
+
+    def cont(self, s: Continue, depth: int) -> None:
+        self.add(depth, self.pick_keyword("continue"))
 
     # ------------------------------------------------------------------ blocks
 

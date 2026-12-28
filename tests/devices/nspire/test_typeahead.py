@@ -4,11 +4,17 @@ keeps them, instead of being lost (the flows browser test lost a sheet's typing 
 
 import asyncio
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
-from tests.devices.nspire.test_splitter_drag import handheld_app
+import flet as ft
+from tests.devices.nspire.test_splitter_drag import DEVICE, FakePage, handheld_app
 
+from cassim.app.shell import Shell
+from cassim.device.engine import LocalEngine
 from cassim.devices.nspire.pages.calculator import calculator_on
+from cassim.devices.nspire.runner import Runner
+from cassim.devices.nspire.ui.app import App
+from cassim.devices.nspire.ui.state import AppState, Mode
 
 
 def key(app, name: str) -> None:
@@ -127,3 +133,32 @@ def test_a_menu_choice_while_busy_is_kept_and_later_keys_follow_it() -> None:
     assert not app.typeahead
     for task in page.tasks:
         task.close()
+
+
+def test_keys_before_the_engine_starts_wait_for_the_answer() -> None:
+    """On a slow phone, keys come between Enter and the start of the run. They changed the entry
+    line, so the answer was filed beside another entry, and a second Enter ran the entry twice."""
+
+    async def go() -> tuple[list[tuple[str, str]], str]:
+        page = FakePage(1200, 700)
+        cast("Any", page).run_task = lambda work, *args: asyncio.ensure_future(work(*args))
+        runner = Runner(LocalEngine())
+        state = AppState(mode=Mode.HANDHELD, sessions=runner.new_session)
+        app = App(Shell(cast("ft.Page", page), DEVICE), state, runner)
+        app.arrange()
+        for name in ("2", "+", "3"):
+            app.press(name)
+        app.press("enter")
+        app.refresh()  # another redraw before the run starts
+        app.press("7")
+        app.press("enter")
+        app.press("5")
+        calculator = calculator_on(app.state.document.current)
+        assert calculator is not None
+        while app.busy or app.typeahead:
+            await asyncio.sleep(0.001)
+        return [(e.text, e.result.text) for e in calculator.history], calculator.editor.linear()
+
+    history, line = asyncio.run(asyncio.wait_for(go(), 20))
+    assert history == [("2+3", "5"), ("7", "7")]
+    assert line == "5"

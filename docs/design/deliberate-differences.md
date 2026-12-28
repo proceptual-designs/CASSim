@@ -56,6 +56,7 @@ CASSim aims to be close enough not to confuse a student or teacher (decision 002
 | A Math Box wider than the page | Cut off at the edge | Goes on over more lines, so a long answer can be read | run 14 CD5 |
 | Math Box Attributes | Has Wrap expressions and Show warning indicator too, both ticked | Left out: long maths always wraps here, and a Math Box shows no warnings yet | run 14 CD13 |
 | Selecting on a Notes page | Not looked at across a Math Box | Stays in the text, the maths or the answer it started in, so that what is copied or deleted is one kind of thing | - |
+| Functions in Python and pseudocode | Its Python has pages of its own, which the Calculator cannot call | Called from entries, graphs and cells, and traced: one language's functions with the CAS's algebra. Off in Document settings, for practice (SDD-19) | - |
 | Stopping a program | F12 held for some seconds, on the emulator; esc does nothing | Stop or Ctrl+C, at once; esc too, if the program has no `getKey` | run 14 CF5 |
 
 ## Scientific

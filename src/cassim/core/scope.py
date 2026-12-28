@@ -8,6 +8,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from cassim.core import ast
+from cassim.core.code import CodeRunner
 from cassim.core.values import Value
 
 
@@ -16,7 +17,7 @@ class Function:
     """A user function. The body stays as typed and is evaluated at each call."""
 
     params: tuple[str, ...]
-    body: ast.Expr | ast.Program
+    body: ast.Expr | ast.Program | ast.Code
 
 
 type Variable = Value | Function
@@ -26,7 +27,7 @@ def definition(name: str, function: Function) -> str:
     """The line that defines a function: `f(x):=…`, or `Define f(x)=Func…` for one with lines
     of its own, which `:=` does not take."""
     head = f"{name}({','.join(function.params)})"
-    if isinstance(function.body, ast.Program):
+    if isinstance(function.body, ast.Program | ast.Code):
         return f"Define {head}={function.body}"
     return f"{head}:={function.body}"
 
@@ -44,6 +45,7 @@ class Scope:
         self.lists: set[str] = set()
         self.read_only: set[str] = set()
         self.locked: set[str] = set()  # by `Lock`, until `unLock`
+        self.code: CodeRunner | None = None  # what runs functions in other languages, if any
 
     def _touch(self, name: str) -> None:
         self.revision += 1

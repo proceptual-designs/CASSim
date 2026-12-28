@@ -114,6 +114,17 @@ def test_the_calculator_keeps_its_size_under_the_box() -> None:
     page.drop_tasks()
 
 
+def test_a_key_with_no_lesson_open_tucks_the_box() -> None:
+    """FR-TUT-001 (Simon, 2026-12-28): as in a lesson, but not SHIFT alone."""
+    app, _, page = opened()
+    app.on_key(k.SHIFT)
+    assert app.lesson_box.shown
+    app.on_key(k.SHIFT)
+    app.on_key("7")
+    assert not app.lesson_box.shown
+    page.drop_tasks()
+
+
 def test_a_key_tucks_the_box_and_its_tab_brings_it_back() -> None:
     """FR-TUT-001, FR-TUT-003 (SDD-17 section 3.3): during a lesson any key pressed tucks the
     box to its tab, which says the step and the next key; a tap on the tab brings it back. A

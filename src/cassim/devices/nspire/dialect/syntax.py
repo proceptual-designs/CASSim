@@ -2,6 +2,7 @@
 
 from types import MappingProxyType
 
+from cassim.core.builtin_names import PLANNED
 from cassim.core.syntax import Syntax
 
 _NSPIRE_COMMANDS = """
@@ -44,6 +45,8 @@ SYNTAX = Syntax(
     postfix_at=MappingProxyType({"t": "ᵀ", "r": "ʳ", "g": "ᵍ", "d": "°"}),
     at_constants=MappingProxyType({"e": "ⅇ", "i": "ⅈ"}),
     programs=True,
+    code=True,
+    unbuilt_names=PLANNED,
     letter_names=MappingProxyType({"theta": "θ"}),  # emulator run 8, D1 F2
     word_operators=frozenset({"and", "or", "not", "xor", "nor", "nand"}),
     one_char_names=_NSPIRE_ONE_CHAR_NAMES,

@@ -49,9 +49,9 @@ This page is a plain summary of what CASSim has, what comes next and what is pla
   - Graph & Table's five sheets, Graph Memory, the Summary Table and Link
   - eActivity strips for Graph & Table, Spreadsheet, Financial and Sequence
 - **Cauchy,** still to come: Trace along a linked table, and the other eActivity strips
-- **Pseudocode & Python:** complex numbers (a Real or Complex setting, exact answers such as `5+5ⅈ`, and ⅈ in the symbol palette)
+- **Pseudocode & Python:** complex numbers (a Real or Complex setting, exact answers such as `5+5ⅈ`, and ⅈ in the symbol palette); `+=`, `pass`, `continue` and `import math` in Python
 - **Scientific:** the constant K and ▸simp; the saved calculator model shown from the start (not the fx-82 first), the button that brings the menu bar back kept clear of the "Two-line display" label, no stray orange icon beside the short lesson tab, and no Skip step once a lesson is complete
-- **Noether:** more of Notes
+- **Noether:** more of Notes; functions and programs in Python or pseudocode, called from the Calculator
 - Start-up: Home's icons drawn once, without a flash, and Fullscreen and Avoid cutout applied together
 - Checking on real iPhones, iPads and Chromebooks
 
@@ -59,7 +59,7 @@ This page is a plain summary of what CASSim has, what comes next and what is pla
 
 - **Pascal**, an HP Prime-style app, if teachers ask for it
 - TI-Basic programs in Noether, and the `mm_`, `sm_` and `gm_` library functions as native commands
-- Python and pseudocode pages inside a Noether document
+- Programs in Cauchy and Pascal: each calculator's own language, then Python and pseudocode as in Noether
 - An exam-style restricted mode
 
 ## Not planned

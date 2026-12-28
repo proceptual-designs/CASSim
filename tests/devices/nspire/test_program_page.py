@@ -11,13 +11,13 @@ import flet as ft
 import pytest
 from tests.devices.nspire.test_splitter_drag import handheld_app
 
+from cassim.app.program_view import ProgramView
 from cassim.app.theme import THEMES
 from cassim.core.session import Session
 from cassim.device.engine import EngineCore, RemoteSession
 from cassim.devices.nspire.document import PageKind, loads
 from cassim.devices.nspire.pages.calculator import calculator_on
 from cassim.devices.nspire.pages.program import ProgramPage, find_wizard, listing, program_of
-from cassim.devices.nspire.ui.program_view import ProgramView
 from cassim.devices.nspire.ui.state import AppState, Mode
 from cassim.devices.nspire.ui.views import CalculatorView
 from cassim.doc.serialize import dumps

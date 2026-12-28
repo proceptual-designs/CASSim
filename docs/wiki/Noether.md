@@ -35,9 +35,9 @@ A menu item that asks for values (Normal Cdf…, Derivative at a point…, Windo
 
 ## Tutorials
 
-**CASSim ▸ Tutorials** puts a lesson beside the handheld, which is the view it uses while it is on. **Guide me** takes one step at a time, with a ring round the key to press next; **Show me** plays the keys for you; **Test me** sets a problem and checks your answer. Your own document is put aside when a lesson starts and comes back when you press **End**. The keys a step names are drawn like keys, and the screen it expects is drawn as the handheld draws it. The lesson sits right beside the handheld and keeps its size as you go, with its buttons at the bottom; drag the grip in its bottom-right corner to make it wider, narrower, taller or shorter. On a phone or in a narrow window the handheld keeps its full size and the lesson slides in over its screen from the right, leaving the keys free: tap **❯** in the lesson's title to slide it away, and the tab left at the right edge shows the step and the next key; tap the tab to bring the lesson back. During a lesson it slides away by itself as soon as you press a key (but not **ctrl** or **shift** on their own), so you can see what the key did, and it stays away until you tap the tab. The tab says when a step is done (**Step 2 done · tap for step 3**) or the whole lesson is (**Lesson done · tap to see**), and after a key the step does not want it names the key to try for a moment (**Not that key: try** …). **Show me** slides it away as it starts pressing keys. With no lesson running it steps aside while a menu or dialog is open and comes back when it closes. Closing the lesson (its ✕, or **CASSim ▸ Tutorials**, which the CASSim key opens even during a lesson) brings back your own document and the view you were in.
+**CASSim ▸ Tutorials** puts a lesson beside the handheld, which is the view it uses while it is on. **Guide me** takes one step at a time, with a ring round the key to press next; **Show me** plays the keys for you; **Test me** sets a problem and checks your answer. Your own document is put aside when a lesson starts and comes back when you press **End**. The keys a step names are drawn like keys, and the screen it expects is drawn as the handheld draws it. The lesson sits right beside the handheld and keeps its size as you go, with its buttons at the bottom; drag the grip in its bottom-right corner to make it wider, narrower, taller or shorter. On a phone or in a narrow window the handheld keeps its full size and the lesson slides in over its screen from the right, leaving the keys free: tap **❯** in the lesson's title to slide it away, and the tab left at the right edge shows the step and the next key; tap the tab to bring the lesson back. During a lesson it slides away by itself as soon as you press a key (but not **ctrl** or **shift** on their own), so you can see what the key did, and it stays away until you tap the tab. The tab says when a step is done (**Step 2 done · tap for step 3**) or the whole lesson is (**Lesson done · tap to see**), and after a key the step does not want it names the key to try for a moment (**Not that key: try** …). **Show me** slides it away as it starts pressing keys. With no lesson running a key slides it away in the same way, and it steps aside while a menu or dialog you opened by a tap is open. Closing the lesson (its ✕, or **CASSim ▸ Tutorials**, which the CASSim key opens even during a lesson) brings back your own document and the view you were in.
 
-There are 51 lessons, by topic. Each lesson is listed with its topic, such as **Algebra: Solve an equation**, and your own lessons with theirs under My tutorials. The topic choice above the list (it starts at **All topics**) lists one topic's lessons only, and is remembered for next time.
+There are 59 lessons, by topic. Each lesson is listed with its topic, such as **Algebra: Solve an equation**, and your own lessons with theirs under My tutorials. The topic choice above the list (it starts at **All topics**) lists one topic's lessons only, and is remembered for next time.
 
 - **Getting started:** set up for your course, a first calculation, fix a mistake, use the last answer, store and use a value, find a command in the menu.
 - **Algebra:** solve an equation (and restrict its domain), define a function and use it, expand and factorise, solve simultaneous equations, solve an exponential equation.
@@ -191,7 +191,33 @@ For anything longer than a line or two, use a Program Editor page: **Doc ▸ Ins
 
 - **Trace…** (Ctrl+T) stores it and asks for the call to follow, such as `tax(30000)` (below).
 
-A page holds one function or program.
+A TI-Basic page holds one function or program.
+
+#### Pages in Python or pseudocode
+
+**New…** has a **Language** box: TI-Basic, Pseudocode or Python. A page of code can hold several functions, and each can be called from a Calculator page, a graph or a cell. This is an extra in CASSim: the handheld's own Python can't be called from its Calculator.
+
+1. Choose **Doc ▸ Insert ▸ Program Editor ▸ New…**, name it `turning`, choose Function and Python, and press OK.
+2. Type the function:
+
+```
+def turning(f, x):
+    return solve(derivative(f, x) == 0, x)
+```
+
+3. Press Ctrl+B to store it. On a Calculator page, `turning(x^3-3x,x)` gives `x=-1 or x=1`.
+
+It is the Python listed in [[Pseudocode & Python|Pseudocode]], "Which Python it runs", or the pseudocode in [[Pseudocode syntax]], with these differences:
+
+- **Algebra works.** The calculator's commands can be used by name: `solve(x**2 - 4 == 0, x)`, `derivative(f, x)`, `integral(f, x, 0, 1)`, `factor`, `expand`, `tangentLine`. `cas("…")` reads a line of maths as the calculator would, as in `cas("solve(x^2=4,x)")`.
+- **A name with no value is a letter**, as on the calculator, so `w + 1` is `w+1`. In the Pseudocode & Python app it is an error, so check your spelling.
+- **Answers follow Document settings.** In Auto, `1/3` stays `1/3` and `sqrt(8)` is `2*√(2)`.
+- **A function** can read the Problem's variables but not change them, even a list it is given. **A program** (a page with lines outside its functions) also stores its variables in the Problem.
+- **`input` doesn't work here:** give the value as an argument, as in `area(3)`.
+- **A function can't have a calculator command's name**, such as `count` or `shift`.
+- **Limits:** 100,000 loop passes and calls in all, and 100 calls deep.
+
+**Trace…** follows code line by line, as below. Opening a document doesn't run its code: a graph that uses it is drawn once you press Enter on an entry. To practise with only what the handheld has, set **Pseudocode and Python** to Off in **Document settings…**.
 
 #### Follow a program line by line
 
@@ -203,7 +229,7 @@ A trace shows what a function or program did, one line at a time. It is an extra
 - A call to another function, or to itself, is one row. Press the row, or Enter, to see that call's own trace, and **Out** (Esc) to come back.
 - **Close** (Esc) goes back to the page. So does typing.
 
-If the run stops with an error, the last row is the line that caused it. Only functions and programs written with `Func` or `Prgm` can be traced, and only the first 5,000 steps are kept.
+If the run stops with an error, the last row is the line that caused it. Only functions and programs written with `Func` or `Prgm`, or in Python or pseudocode, can be traced, and only the first 5,000 steps are kept.
 
 Programs run only from a Calculator page: a graph, a spreadsheet cell or a Math Box can use a function, but not run a program. Opening a document does not run its programs either. You see what they showed last time, with the variables as they left them; press Enter on the entry again to run it. An entry that says `Not run` came from a file with nothing saved for it.
 

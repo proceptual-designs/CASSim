@@ -91,7 +91,7 @@ cassim/
                             keys), the maths layout every maths line is painted from (math_layout.py and the fonts' numbers
                             in math_metrics.json, decision 0038), words and maths laid out in one flow, and its words' widths (text_flow.py, text_metrics.json from tools/text_metrics.py), typing told from a hidden text box's reports (typing_box.py), the tutorial lesson model and session (lessons.py, SDD-17), tutorial files and their checker (lesson_file.py, tutorial_check.py, decision 0050), the dialog drawn on
                             a device's screen (screen_form.py, decision 0047), stepping through a program's
-                            trace (program_trace.py, SDD-09 section 7) and a program's words by kind and its blocks (program_text.py, section 8), the CAS as code sees it (code_algebra.py, SDD-19),
+                            trace (program_trace.py, SDD-09 section 7) and a program's words by kind and its blocks (program_text.py, section 8), the CAS as code sees it (code_algebra.py, SDD-19) and functions in pseudocode and Python stored in a Problem (code_typing.py: a page's keys, blocks and indents; code_lesson.py: a lesson's next key there; code_text.py reads a page, code_runner.py and code_functions.py run it, code_trace.py traces it),
                             wizard, clipboard, the Profile type; and, until slice 3.0,
                             the engine protocol (engine.py) and a live run's slices (live.py, SDD-09 section 3a)
     cli/                    `cassim` REPL (prompt_toolkit) + `cassim run file.tib`
@@ -116,7 +116,7 @@ cassim/
                             engine is kept, and the swap on Cancel, decision 0053); worker_script.py (the
                             engine worker's script, readable by tests); cassim_menu.py (the CASSim menu,
                             SDD-15 4); appearance.py (the shared theme and its dialog, SDD-15 7);
-                            trace_view.py and trace_grid.py (a trace's controls and table: the Code view, Noether's programs); code_text.py (the code font and colours, and TI-Basic's lines with brackets beside the blocks);
+                            trace_view.py and trace_grid.py (a trace's controls and table: the Code view, Noether's programs); program_view.py and program_trace_view.py (a page of a program and its trace, for any calculator); code_text.py (the code font and colours, and TI-Basic's lines with brackets beside the blocks);
                             scene_canvas.py (a graph scene drawn on a Flet canvas); warning.py (the warning
                             triangle, FR-CALC-007); press.py (taps that never take the focus);
                             context_menu.py, repaint.py; flet_diff.py (mends Flet's update of a control
@@ -133,7 +133,7 @@ cassim/
                             the lexer's spellings, its conventions, numbers.py (Display digits, free of SymPy), format.py (its number rules, ASCII spellings
                             and the shared writer with them); registered as the default, SDD-16 3.1); pages/ (page types, Calculator and
                             Graphs models; written.py is what Notes and the Program Editor share); screen.py, runner.py, document.py; lessons.py (its tutorial lessons and their run
-                            on the app's state, SDD-17; the lessons are in lessons.json, decision 0050); ui/ (FLET: app.py joins state.py to views.py, page_layout.py and split_view.py: split pages, notes_view.py and program_view.py,
+                            on the app's state, SDD-17; the lessons are in lessons.json, decision 0050); ui/ (FLET: app.py joins state.py to views.py, page_layout.py and split_view.py: split pages, notes_view.py,
                             layout.py and the Graphs controls; the only part of a device that imports Flet)
     pseudocode/             DEVICE; standalone Code view in ui/ (Flet), backed by runtime/pseudocode/
     scientific/             DEVICE (SDD-14); CASSim Scientific scientific calculator: keys.py (keypad and keyboard),
@@ -583,6 +583,9 @@ Done in branch `arch-cleanup`: the replay interface is public (`serialize.replay
 | A23 | Find why `tests/e2e/test_theme_browser.py::test_saved_custom_theme_is_applied_after_reload[chromium-False]` failed once on GitHub (batch PR 36, 2026-12-24): the colour typed in Appearance's Background box never reached its swatch in 150 s. | It fails again. | It passed on the rerun and 28 of 28 times on Simon's computer, and typing with the browser slowed six times lost nothing (12 of 12). First record what the box holds and whether it has the focus, before changing the test. |
 | A24 | Share the calculations behind the spreadsheets (`sheet/` serves Noether; Cauchy has `devices/classpad/spreadsheet.py`) and the statistics graphs (`stats/plots.py` and `devices/classpad/statgraph.py`), where they really are the same. | Pascal's design, which shows what all three need. | Agreed 2026-12-25: only where reasonable, never for its own sake. Screens, menus, wording and what each calculator does differently stay apart. The distributions stay two: ClassPad's screens run without mpmath, and each checks the other. |
 | A25 | Split `devices/classpad/ui/app.py` (about 7,100 lines): Graph & Table and Main into views of their own, as the other applications are. | Work on Graph & Table (C9). | Move code as each part is touched, not in one go. |
+| A26 | Let `device/program_text.py` (a program's words by kind, its blocks and their brackets), `math_layout.py` and `app/code_text.py` take the calculator's own words: they know only TI-Basic's, and find them through the default dialect. | ClassPad Basic (SDD-19 step 7). | Left on 2026-12-28 so as not to guess: how ClassPad Basic separates statements and ends blocks needs its emulator rows first. |
+| A27 | Use `TraceView` (`app/trace_view.py`) for the Code view's main trace pane, which repeats about 60 lines of its First, Back, Step, Last and slider. | Work on that pane in `devices/pseudocode/ui/app.py`. | It also has column choices, a folded pane and lesson hooks, so it is not a straight swap. |
+| A28 | Move `TextPage` (`devices/nspire/pages/written.py`: a page of plain text, its cursor and the keypad's keys) and the check, store and put-back of a page of code in `pages/program.py` to the shared part. | Cauchy's or Pascal's first page of code (SDD-19 step 7). | They are tied to how a Problem answers a Noether page; the second page will show what is common. |
 
 **Keeping the map in sync.** `tests/test_architecture.py` fails if a package under `src/cassim/` is missing from the map in section 3, or still tagged `[placeholder]` after it has code. AGENTS.md instructs agents to update the map in the same commit as any package move. Review the table above when a trigger is met and delete the row when done.
 

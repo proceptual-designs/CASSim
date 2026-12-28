@@ -10,6 +10,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field, fields, is_dataclass
 from enum import IntEnum
 
+from cassim.core.code import LANGUAGES, quoted
+
 
 class Prec(IntEnum):
     """Binding strength, tightest last. Follows the guide's EOS table, levels 18 to 1."""
@@ -287,7 +289,7 @@ class Assign(Node):
     """`target:=value`."""
 
     target: Expr
-    value: Expr | Program
+    value: Expr | Program | Code
 
     def __str__(self) -> str:
         return f"{self.target}:={self.value}"
@@ -309,7 +311,7 @@ class Define(Node):
     """`Define f(x)=body`, optionally `LibPub` or `LibPriv`."""
 
     target: Expr
-    body: Expr | Program
+    body: Expr | Program | Code
     visibility: str | None = None
 
     def __str__(self) -> str:
@@ -343,6 +345,19 @@ class Program(Node):
             return self.source
         word = "Func" if self.is_function else "Prgm"
         return _block(word, self.body) + f"End{word}"
+
+
+@dataclass(frozen=True, slots=True)
+class Code(Node):
+    """The body of a function or program in another language (`core.code`): `Python "…"`."""
+
+    language: str  # as `code.LANGUAGES` spells it in small letters
+    is_function: bool
+    source: str
+
+    def __str__(self) -> str:
+        word = "" if self.is_function else " Prgm"
+        return f'{LANGUAGES[self.language]}{word} "{quoted(self.source)}"'
 
 
 @dataclass(frozen=True, slots=True)

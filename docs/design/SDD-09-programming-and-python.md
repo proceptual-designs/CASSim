@@ -59,7 +59,7 @@ One entry may run 100,000 statements (`MOST_STEPS`), calls included. A live prog
 
 ## 6. The Program Editor page
 
-`devices/nspire/pages/program.py`. The page is a Notes page with one block of text and no Math Boxes, so it has the same text box, cursor and keypad keys (`ui/notes_view.py`), with a line above for the program's name (a `*` while it has changes that are not stored) and what the last check said.
+`devices/nspire/pages/program.py`. The page is a Notes page with one block of text and no Math Boxes, so it has the same text box, cursor and keypad keys (`cassim/app/program_view.py`), with a line above for the program's name (a `*` while it has changes that are not stored) and what the last check said.
 
 - **New…** asks for a name and a type, and starts the definition. **Open…** lists the Problem's functions and programs and always opens a page of its own, so that nothing written is lost. A definition typed over several lines is shown as typed; one typed on a line is set out with a statement to a line (`listing`).
 - **Check syntax & store** (ctrl+B) reads the text in the interface, which puts the cursor where a mistake is without waiting for the engine, and then sends the text to the engine as an entry. The page holds exactly one definition with brackets after its name.
@@ -67,6 +67,7 @@ One entry may run 100,000 statements (`MOST_STEPS`), calls included. A live prog
 - The document saves the text, what was last stored from it, and whether that was still the Problem's definition. What was stored is stored again when the file is opened, before the other pages' entries, which may use it, and once more after them if it was the one in use: an older entry may define the same name.
 - **Find…** (ctrl+F) selects the next match after the cursor and goes round to the top; capitals are not told apart. **Go to line…** (ctrl+G) takes a line number, which is how a mistake is named.
 - Greyed: Library access, and Import and View, which read a library.
+- A page can be in pseudocode or Python instead: SDD-19 part 4.
 
 ## 7. The trace
 
@@ -77,7 +78,7 @@ A CASSim extra (FR-PROG-003; SDD-19 part 3 has the reasons). An entry is traced 
 | Recording | `core/tracing.py`: a `Recorder` on the entry's `Dialogue`. The runner says which statement it is at, the evaluator what is stored and shown. Each statement, test, loop pass and call is a `TraceStep`, its values text. A run goes on past 5,000 steps, unrecorded (`Trace.cut`) |
 | Which line | A step has its statement's number, counted from the top (`numbered`). The parser keeps where each starts (`ast.Program.places`), so the interface reads the listing it shows and finds the line. The engine sends no positions, which would be those of the entry as typed |
 | Stepping | `device/program_trace.py`: `ProgramTrace` holds the call on show and how far it has got. `move` takes `first`, `back`, `step`, `last`, `go:n`, `open:n` and `out`. The program is not run again, so nothing is asked twice |
-| Drawing | `ui/trace_view.py`, a layer over the Calculator page, not a dialog, so that a lesson's panel stays in reach. The controls and table are the Code view's, in `cassim/app/trace_view.py` and `trace_grid.py` |
+| Drawing | `cassim/app/program_trace_view.py`, a layer over the Calculator page, not a dialog, so that a lesson's panel stays in reach. The controls and table are the Code view's, in `cassim/app/trace_view.py` and `trace_grid.py` |
 
 - **Ways in:** Trace… (ctrl+T) in the Calculator's Functions & programs menu and in the Program Editor's Check syntax & store menu. Both ask for the entry, and run it with the action `trace` and `run:<entry>`.
 - **An error** is one row, at the statement that made it, in the innermost call.

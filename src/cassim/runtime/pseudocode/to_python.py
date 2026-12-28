@@ -23,6 +23,7 @@ from cassim.runtime.pseudocode.tree import (
     Call,
     Compare,
     Constant,
+    Continue,
     Define,
     Expr,
     ExprStmt,
@@ -99,6 +100,8 @@ class _Translator:
     index_from_1: bool = False
     # The program's or the current function's body, to see where else a name is used.
     scopes: list[list[Stmt]] = field(default_factory=list)
+    # The loops around the statement, innermost last: the test of a `repeat … until`, else None.
+    loop_tests: list[Expr | None] = field(default_factory=list)
     # Comments to write before a statement: its line -> placeholder numbers.
     comments_before: dict[int, list[int]] = field(default_factory=dict)
     # Names the program assigns somewhere: there `pi` or `e` is a variable, not a constant.
@@ -152,6 +155,14 @@ class _Translator:
     def call(self, expr: Call) -> ast.expr:
         name = self.rename(expr.name)
         args = [self.expression(a) for a in expr.args]
+        if name in {"radians", "degrees"} and self.built_in(expr.name) and len(args) == 1:
+            if self.settings.angle == "degree":
+                return args[0]  # an angle is in degrees already, and `sin` below converts it
+            self.math_names.add(name)
+            return ast.Call(ast.Name(name), args, [])
+        return self.function_call(expr, name, args)
+
+    def function_call(self, expr: Call, name: str, args: list[ast.expr]) -> ast.expr:
         early = expr.name in self.shadowing and id(expr) in self.early_calls
         if expr.name in self.shadowing and not early:
             raise self.fail(
@@ -333,6 +344,18 @@ class _Translator:
             out.extend(self.statement(stmt))
         return out
 
+    def suite(self, body: list[Stmt]) -> list[ast.stmt]:
+        """The inside of a block, which Python does not let be empty."""
+        return self.block(body) or [ast.Pass()]
+
+    def loop_body(self, body: list[Stmt], test: Expr | None = None) -> list[ast.stmt]:
+        """The inside of a loop; `test` is what a `repeat … until` ends each pass with."""
+        self.loop_tests.append(test)
+        try:
+            return self.block(body) if test is not None else self.suite(body)
+        finally:
+            self.loop_tests.pop()
+
     def statement(self, stmt: Stmt) -> list[ast.stmt]:  # noqa: PLR0911, PLR0912
         match stmt:
             case Assign():
@@ -389,10 +412,16 @@ class _Translator:
                 return [ast.Return(None if stmt.value is None else self.expression(stmt.value))]
             case Break():
                 return [ast.Break()]
+            case Continue():
+                test = self.loop_tests[-1] if self.loop_tests else None
+                if test is None:
+                    return [ast.Continue()]
+                # Python's `while True` would skip the test that `until` makes
+                return [ast.If(self.expression(test), [ast.Break()], []), ast.Continue()]
             case If():
                 return [self.if_statement(stmt)]
             case While():
-                return [ast.While(self.expression(stmt.cond), self.block(stmt.body), [])]
+                return [ast.While(self.expression(stmt.cond), self.loop_body(stmt.body), [])]
             case For():
                 return [self.for_statement(stmt)]
             case ForEach():
@@ -400,7 +429,7 @@ class _Translator:
                     ast.For(
                         ast.Name(self.rename(stmt.var), ast.Store()),
                         self.expression(stmt.iterable),
-                        self.block(stmt.body),
+                        self.loop_body(stmt.body),
                         [],
                         type_comment=None,
                     )
@@ -410,13 +439,13 @@ class _Translator:
                     ast.For(
                         ast.Name("_", ast.Store()),
                         ast.Call(ast.Name("range"), [self.expression(stmt.count)], []),
-                        self.block(stmt.body),
+                        self.loop_body(stmt.body),
                         [],
                         type_comment=None,
                     )
                 ]
             case RepeatUntil():
-                body = self.block(stmt.body)
+                body = self.loop_body(stmt.body, stmt.cond)
                 body.append(ast.If(self.expression(stmt.cond), [ast.Break()], []))
                 return [ast.While(ast.Constant(True), body, [])]
             case Define():
@@ -427,14 +456,14 @@ class _Translator:
         if not stmt.branches:
             raise self.fail(stmt.line, "if", "it has no branch")
         condition, body, _ = stmt.branches[0]
-        result = ast.If(self.expression(condition), self.block(body), [])
+        result = ast.If(self.expression(condition), self.suite(body), [])
         current = result
         for condition, body, _ in stmt.branches[1:]:
-            branch = ast.If(self.expression(condition), self.block(body), [])
+            branch = ast.If(self.expression(condition), self.suite(body), [])
             current.orelse = [branch]
             current = branch
         if stmt.orelse is not None:
-            current.orelse = self.block(stmt.orelse)
+            current.orelse = self.suite(stmt.orelse)
         return result
 
     def scoped_block(self, body: list[Stmt]) -> list[ast.stmt]:
@@ -465,7 +494,7 @@ class _Translator:
         zero = isinstance(start, ast.Constant) and start.value == 0
         self.shifted.add(stmt.var)
         try:
-            body = [_SumSimplifier().visit(line) for line in self.block(stmt.body)]
+            body = [_SumSimplifier().visit(line) for line in self.loop_body(stmt.body)]
         finally:
             self.shifted.discard(stmt.var)
         return ast.For(
@@ -498,7 +527,7 @@ class _Translator:
             return ast.For(
                 ast.Name(self.rename(stmt.var), ast.Store()),
                 ast.Call(ast.Name("_inclusive_range"), args, []),
-                self.block(stmt.body),
+                self.loop_body(stmt.body),
                 [],
                 type_comment=None,
             )
@@ -519,7 +548,7 @@ class _Translator:
         return ast.For(
             ast.Name(self.rename(stmt.var), ast.Store()),
             ast.Call(ast.Name("range"), range_args, []),
-            self.block(stmt.body),
+            self.loop_body(stmt.body),
             [],
             type_comment=None,
         )
@@ -542,7 +571,7 @@ class _Translator:
         return ast.FunctionDef(
             self.rename(stmt.name),
             _arguments(args, defaults),
-            self.scoped_block(stmt.body),
+            self.scoped_block(stmt.body) or [ast.Pass()],
             [],
             returns=None,
             type_comment=None,

@@ -12,7 +12,8 @@ from dataclasses import dataclass, field
 from itertools import count
 from typing import TYPE_CHECKING
 
-from cassim.device.engine import RemoteSession, graph_calc_op
+from cassim.device.code_typing import line_away
+from cassim.device.engine import RemoteSession, graph_calc_op, wake_code
 
 if TYPE_CHECKING:
     from cassim.core.session import Session
@@ -47,17 +48,23 @@ class WrittenPage:
         *,
         approximate: bool = False,
         settings: dict[str, str] | None = None,
+        wakes: bool = False,
     ) -> None:
         """Have the Problem work `line` out: `_placed` is told the answer, now or later.
-        `settings` hold for this line alone."""
+        `settings` hold for this line alone. `wakes`: the person asked for it now, so functions in
+        pseudocode and Python may run from now on."""
         session = self.session
         if session is None:
             return
         if isinstance(session, RemoteSession):
             session.outbox.append(
-                graph_calc_op(REPLY_BASE + key, line, approximate=approximate, settings=settings)
+                graph_calc_op(
+                    REPLY_BASE + key, line, approximate=approximate, settings=settings, wakes=wakes
+                )
             )
             return
+        if wakes:
+            wake_code(session)
         done = session.preview(line, approximate=approximate, based=True, changes=settings)
         failed = done.error is not None
         self._placed(key, done.error if done.error is not None else done.text, failed=failed)
@@ -184,6 +191,10 @@ class TextPage(WrittenPage):
             at = (self.start if step < 0 else self.end) + (step if self.start == self.end else 0)
             self.start = self.end = at
             self._clamp()
+            self.pushed = True
+        elif action in ("up", "down"):
+            at = self.start if action == "up" else self.end
+            self.start = self.end = line_away(self.text, at, -1 if action == "up" else 1)
             self.pushed = True
         elif action == "clear":
             self.text, self.start, self.end, self.pushed = "", 0, 0, True

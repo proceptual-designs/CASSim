@@ -21,6 +21,8 @@ from cassim.app.code_text import CODE_FONT, CODE_FONT_FILE, CODE_FONT_SOURCE
 from cassim.app.math_canvas import PAD, MathLine, draw
 from cassim.app.orientation import SettingField
 from cassim.app.press import pressable
+from cassim.app.program_trace_view import ProgramTraceView
+from cassim.app.program_view import ProgramView
 from cassim.app.screen_form import choice_style
 from cassim.app.theme import DARK, Theme
 from cassim.app.warning import warning_mark
@@ -44,7 +46,6 @@ from cassim.devices.nspire.ui.graph_table_view import GraphTableView
 from cassim.devices.nspire.ui.graphs_view import GraphsView
 from cassim.devices.nspire.ui.layout import COMPUTER_COLUMN_PADDING, SCREEN_H, SCREEN_W
 from cassim.devices.nspire.ui.notes_view import NotesView
-from cassim.devices.nspire.ui.program_view import ProgramView
 from cassim.devices.nspire.ui.sheet_view import SheetView
 from cassim.devices.nspire.ui.split_view import SplitView
 from cassim.devices.nspire.ui.state import AUTO_VIEW, MATH_SIZES, SORTER, AppState, Mode
@@ -52,7 +53,6 @@ from cassim.devices.nspire.ui.statistics_view import StatisticsView
 from cassim.devices.nspire.ui.template_icons import HEIGHT as ICON_H
 from cassim.devices.nspire.ui.template_icons import ICONS, Icon, Slot, Stroke
 from cassim.devices.nspire.ui.template_icons import WIDTH as ICON_W
-from cassim.devices.nspire.ui.trace_view import ProgramTraceView
 
 # Arrows and shapes are not in the default font, and the browser's fallback font comes from a
 # Google server, which the offline build cannot reach (FR-PWA-002). They are set in a vendored font.
@@ -640,7 +640,9 @@ class CalculatorView:
         self.statistics_view, self.notes_view, self.program_view = (
             StatisticsView(theme, on_action, lambda: state.scale, self.plot_text_scale),
             NotesView(theme, on_action, lambda: state.scale, self._device_keys, shift),
-            ProgramView(theme, on_action, lambda: state.scale, self._device_keys),
+            ProgramView(
+                theme, on_action, lambda: state.scale, self._device_keys, hint="Define name()="
+            ),
         )
         # A sheet page's panes (decision 0034 item 2): the sheet and up to three more, placed by
         # `pane_boxes`; `pane_boxes_shown` keeps where each went, for pointer clicks.

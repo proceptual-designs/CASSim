@@ -42,7 +42,7 @@ INDENTS = (2, 4)  # the indent widths Settings offers; 2 is the default (Simon, 
 # Typed spellings the typing aid also writes as symbols
 SYMBOLS = {"<-": "←", "<=": "≤", ">=": "≥", "!=": "≠", "<>": "≠"}
 KEYWORDS = RESERVED | {
-    "define", "function", "print", "output", "input", "return", "break", "end", "endif",
+    "define", "function", "print", "output", "input", "return", "break", "continue", "end", "endif",
     "endwhile", "wend", "endfor", "next", "endrepeat", "false",
 }  # fmt: skip
 _POWER = {"^", "**"}

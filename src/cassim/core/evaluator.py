@@ -18,6 +18,7 @@ from cassim.core.catalog.conversions import (
 )
 from cassim.core.catalog.matrices import matrix_power
 from cassim.core.catalog.matrix_functions import exponential
+from cassim.core.code import CodeRunner
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.dialect import Dialect, default_dialect
 from cassim.core.errors import TIError
@@ -489,6 +490,9 @@ class Evaluator:
         reads = "getkey" in map(str.casefold, _called(function.body))
         self.dialogue.run_program(statement.func, reads_keys=reads)
         program = cast(ast.Program, function.body)
+        if isinstance(function.body, ast.Code):
+            yield from self.dialogue.worked(lambda: self._run_code(statement.func))
+            return Void()
         with self._running(function, statement, args) as activation:
             assert activation is not None
             return (yield from programs.Runner(self, activation).steps(program))
@@ -498,9 +502,22 @@ class Evaluator:
         if not isinstance(statement, ast.Call) or self._in_function:
             return None
         stored = self.stored(self._key(statement.func))
-        if not isinstance(stored, Function) or not isinstance(stored.body, ast.Program):
+        if not isinstance(stored, Function) or not isinstance(stored.body, ast.Program | ast.Code):
             return None
         return None if stored.body.is_function else stored
+
+    def _code_runner(self) -> CodeRunner:
+        runner = self._scope.code
+        if runner is None:
+            raise _unsupported("functions in other languages")
+        return runner
+
+    def _run_code(self, name: str) -> None:
+        """A program in another language (`core.code`)."""
+        stored = self._scope.get(self._key(name))
+        assert isinstance(stored, Function)
+        assert isinstance(stored.body, ast.Code)
+        self._code_runner().run(self, stored.body, name)
 
     def statement(self, statement: ast.Stmt) -> Value:
         if isinstance(statement, ast.Assign):
@@ -656,7 +673,9 @@ class Evaluator:
         else:
             raise TIError(errors.SYNTAX)
         folded = text.casefold()
-        function = self._catalog.is_builtin(folded) or builtin_names.is_function_name(folded)
+        function = self._catalog.is_builtin(folded) or (
+            builtin_names.canonical(folded) in self._syntax.unbuilt_names
+        )
         if function and isinstance(node, ast.Name):
             # The handheld reads a function's name as the start of a call: `count:={5,3,1,1}`
             # gives "Missing (" (emulator check 6), for functions CASSim has not built too.
@@ -677,12 +696,12 @@ class Evaluator:
         if name in self._scope.lists and value is not None and not isinstance(value, ListValue):
             raise TIError(errors.VARIABLE_IN_USE)
 
-    def _assign(self, target: ast.Expr, body: ast.Expr | ast.Program) -> Value:
+    def _assign(self, target: ast.Expr, body: ast.Expr | ast.Program | ast.Code) -> Value:
         """`target:=body` and `body→target`: a variable gets the value, a function the body."""
         if isinstance(target, ast.Call):
             self._put(self._variable_name(target), self._make_function(target, body))
             return Void()
-        if isinstance(body, ast.Program):
+        if isinstance(body, ast.Program | ast.Code):
             raise TIError(errors.SYNTAX, hint="a function or program needs brackets: f(x) or p()")
         if isinstance(target, ast.Index):
             return self._assign_index(target, body)
@@ -700,7 +719,7 @@ class Evaluator:
         self._put(name, kept)
         return value
 
-    def _make_function(self, target: ast.Call, body: ast.Expr | ast.Program) -> Function:
+    def _make_function(self, target: ast.Call, body: ast.Expr | ast.Program | ast.Code) -> Function:
         params = tuple(self._key(arg.text) for arg in target.args if isinstance(arg, ast.Name))
         if len(params) != len(target.args) or len(set(params)) != len(params):
             raise TIError(errors.SYNTAX)
@@ -714,7 +733,7 @@ class Evaluator:
         self._assign(statement.target, statement.body)
         return Void()
 
-    def _refuse_circular(self, target: ast.Call, body: ast.Expr | ast.Program) -> None:
+    def _refuse_circular(self, target: ast.Call, body: ast.Expr | ast.Program | ast.Code) -> None:
         """The ClassPad's Define refuses a function that calls itself, directly, through
         others (p calls q calls p) or in a branch of a piecewise; a refused redefinition
         leaves the name with no definition (ClassPad check 2, G3 and follow-up 1)."""
@@ -1034,12 +1053,14 @@ class Evaluator:
     def _user_call(self, function: Function, node: ast.Call) -> Value:
         """A function's call. A program's is a statement of its own (`statement_steps`)."""
         args = self._arguments(node)
-        self._check_call(function, node, args)
         body = function.body
         whole = node is self._whole
-        if isinstance(body, ast.Program) and not body.is_function:
+        if isinstance(body, ast.Program | ast.Code) and not body.is_function:
             hint = f"{node.func} is a program, not a function"
             raise TIError(errors.INVALID_IN_FUNCTION, hint=hint)
+        if isinstance(body, ast.Code):  # it counts its own arguments: some may be left out
+            return self._code_runner().call(self, body, node.func, args)
+        self._check_call(function, node, args)
         with self._running(function, node, args):
             value = self._dispatch[type(body)](body)
             # only when the call is the whole result: inside a larger expression the factored

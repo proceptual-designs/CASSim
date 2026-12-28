@@ -639,6 +639,21 @@ def test_store_glows_ctrl_then_templates_and_both_routes_type_it() -> None:
     assert run.session.step == 1
 
 
+def test_on_a_phone_a_key_with_no_lesson_open_tucks_the_box() -> None:
+    """FR-TUT-001, SDD-17 section 3.3 (Simon, 2026-12-28), but not ctrl or shift alone."""
+    app, page = handheld_app(412, 860)
+    page.overlay = []
+    app.show_dialog("panel:tutorials")
+    frame = app.tutorials.frame
+    app.press("ctrl")
+    app.press("ctrl")
+    assert frame.revealed
+    app.press("1")
+    app.refresh()
+    assert not frame.revealed
+    assert frame.tab.visible
+
+
 def test_on_a_phone_a_key_in_a_lesson_tucks_the_box_but_ctrl_shift_and_back_do_not() -> None:
     """FR-TUT-001, SDD-17 section 3.3 (Simon, 2026-12-16): the box over the handheld's
     screen slides out to its tab at the student's key, so the screen is seen; ctrl and shift
@@ -829,6 +844,24 @@ def test_the_pi_key_opens_its_list_in_a_typing_step_and_the_panel_names_i() -> N
     app.press("enter")
     assert run.entry() == "z:=1-2*ⅈ"
     assert run.session.done_acts == 1
+
+
+def test_the_glow_moves_without_drawing_the_keys_again() -> None:
+    """FR-TUT-003: a finger down on a key as the glow moved lifted from a control that was gone,
+    so quick typing in a lesson lost letters (Pixel 6)."""
+    app, _ = handheld_app(1200, 800)
+    keypad = app.keypad
+    keypad.glow = "s"
+    keypad.refresh()
+    rows = list(keypad.control.controls)
+    edges = {key.name: box.border for key, box in keypad._boxes}
+    keypad.glow = "o"
+    keypad.refresh()
+    assert all(now is then for now, then in zip(keypad.control.controls, rows, strict=True))
+    now = {key.name: box.border for key, box in keypad._boxes}
+    assert now["o"] == edges["s"] != edges["o"]
+    assert now["s"] == edges["o"]
+    assert {name for name in now if now[name] != edges[name]} == {"s", "o"}
 
 
 def _tap_down_arrow(app: object, name: str) -> None:

@@ -84,6 +84,7 @@ Every spelling in this section and in section 4 is the default of the user's syn
 | Repeat n | `repeat n times ... end repeat` | as written | `for _ in range(n):` |
 | Repeat-until | `repeat ... until c` | as written | `while True: ... if c: break` |
 | Break | `break` | `break` | `break` |
+| Continue | `continue` (in `repeat ... until`, goes to the test) | `continue` | `continue` |
 | Define | `define f(x, y) ... end`; `define f(x):`; the closing `end` is optional (section 5) | `define f(x, y) ... end` | `def f(x, y):` |
 | Return | `return e` | `return e` | `return e` |
 | Call | `y ← f(5)` or `f(5)` as a statement | | |
