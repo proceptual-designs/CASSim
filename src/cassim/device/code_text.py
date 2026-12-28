@@ -49,6 +49,10 @@ def _read(language: str, source: str) -> Program:
     return python_to_program(source) if language == "python" else parse(source)
 
 
+def functions_in(program: Program) -> list[str]:
+    return [stmt.name for stmt in program.body if isinstance(stmt, Define | FuncAssign)]
+
+
 def definitions(language: str, source: str, name: str) -> dict[str, str]:
     """The lines that store what is on a page of code, by the name each defines: every function in
     it, and where there is more than functions and their constants, the program `name()`."""
@@ -72,10 +76,8 @@ def definitions(language: str, source: str, name: str) -> dict[str, str]:
     if not program.body:
         raise CodeMistake(0, "there is nothing here to store")
     if not is_library(program):
-        if name.casefold() in {each.casefold() for each in found}:
-            raise CodeMistake(
-                0, f"{name} is the program and a function in it: give one another name"
-            )
+        while name.casefold() in {each.casefold() for each in found}:
+            name += "_run"  # a page named for its function, with lines that try it out
         body = ast.Code(language, is_function=False, source=source)
         found[name] = definition(name, Function((), body))
     return found

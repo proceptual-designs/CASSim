@@ -30,7 +30,7 @@ from cassim.device.editor import (
 )
 from cassim.device.editor import Row as EditorRow
 from cassim.device.editor_ast import result_row, row_from_text
-from cassim.device.engine import RemoteSession, local_session, question_from
+from cassim.device.engine import RemoteSession, local_session, question_from, wake_code
 from cassim.device.entry_session import EntryRules, EntrySession
 from cassim.device.program_trace import ProgramTrace
 from cassim.device.recall import full_selection
@@ -537,6 +537,8 @@ class Calculator:
         if entry.opening and not isinstance(self.session, RemoteSession):
             result = self.session.reopen(text, approximate=approximate, kept=entry.kept)
         else:
+            if not isinstance(self.session, RemoteSession):
+                wake_code(self.session)
             result = self.session.eval(
                 text, approximate=approximate, answers=entry.answers, traced=entry.traced
             )

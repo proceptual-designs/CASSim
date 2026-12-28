@@ -14,7 +14,13 @@ import flet as ft
 from cassim.app.code_text import ProgramLines, code_style
 from cassim.app.theme import Theme
 from cassim.device.keys import Action
-from cassim.devices.nspire.pages.program import ProgramPage
+from cassim.devices.nspire.pages.program import ProgramPage, after_enter
+
+HINTS = {
+    "": "Define name()=",
+    "python": "print(1 + 1)",
+    "pseudocode": "print 1 + 1",
+}  # an empty page's
 
 
 class ProgramView:
@@ -37,7 +43,8 @@ class ProgramView:
         self.box = ft.TextField()
         self.lines = ProgramLines()  # the program's text in colour, over its box
         self.over = ft.Column([], spacing=0)
-        self._shown: tuple[int, float, bool] | None = None  # the page, scale and keys drawn
+        self._shown: tuple[int, float, bool, str] | None = None  # the page and how it was drawn
+        self._language = self._text = ""  # the page's
         # The cursor a box drawn again is to have. A new box puts it at the end of its text and
         # reports that, which is not the user's doing: it is put back.
         self._cursor: tuple[int, int] | None = None
@@ -48,7 +55,7 @@ class ProgramView:
             multiline=True,
             min_lines=1,
             border=ft.NoInputBorder(),
-            hint_text="Define name()=",
+            hint_text=HINTS[self._language],
             autocorrect=False,
             keyboard_type=ft.KeyboardType.MULTILINE,
             # Flet ignores `keyboard_type` on a multiline box, so with the device's keys the box
@@ -85,11 +92,17 @@ class ProgramView:
         return ft.Row([ft.Container(clicks, expand=True)])
 
     def _recolour(self, text: str) -> None:
-        self.lines.draw(text, self.theme, 13 * self.scale())
+        self.lines.draw(text, self.theme, 13 * self.scale(), language=self._language)
         self.over.controls = list(self.lines.controls) if text else []  # empty: the hint
         self.box.content_padding = ft.Padding.only(left=self.lines.left, right=8, top=6, bottom=8)
 
     def _typed(self, text: str) -> None:
+        further_in = after_enter(self._text, text, self._language)
+        if further_in is not None:
+            text, at = further_in
+            self.box.value = text
+            self.box.selection = ft.TextSelection(base_offset=at, extent_offset=at)
+        self._text = text
         self._recolour(text)
         self.on_action("box_text", text)
 
@@ -120,9 +133,10 @@ class ProgramView:
         self.heading.size = self.message.size = 13 * scale
         # A new page, or text the page changed itself: draw the box again. Its own typing is in it
         # already, and writing it back would move its cursor under the user.
-        shown = (id(page), scale, self.device_keys())
+        shown = (id(page), scale, self.device_keys(), page.language)
         if shown == self._shown and not page.pushed:
             return
+        self._language, self._text = page.language, page.text
         self.box = self._new_box()
         top = ft.Row([self.heading, self.message], spacing=12 * scale)
         self.column.controls = [top, self._layers()]

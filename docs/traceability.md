@@ -146,10 +146,10 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-GRAPH-008 | Should | `tests/app/test_flet_events.py`, `tests/devices/classpad/test_classpad_graph_feedback.py`, `tests/devices/nspire/test_graphs_view.py` and 7 more |
 | FR-NOTE-001 | Should | `tests/devices/nspire/test_notes_page.py`, `tests/e2e/test_notes_browser.py`, `tests/unit/test_text_flow.py` and 1 more |
 | FR-PROG-001 | Could | `tests/devices/nspire/test_multiline_entry.py`, `tests/devices/nspire/test_opening_programs.py`, `tests/devices/nspire/test_programs_page.py` and 3 more |
-| FR-PROG-002 | Could | `tests/device/test_program_text.py`, `tests/devices/nspire/test_opening_programs.py`, `tests/devices/nspire/test_program_page.py` and 1 more |
+| FR-PROG-002 | Could | `tests/device/test_program_text.py`, `tests/devices/nspire/test_code_pages.py`, `tests/devices/nspire/test_opening_programs.py` and 2 more |
 | FR-PROG-003 | Could | `tests/app/test_back.py`, `tests/devices/nspire/test_program_trace.py`, `tests/unit/test_tracing.py` |
 | FR-PROG-004 | Could | `tests/device/test_live_programs.py`, `tests/devices/nspire/test_live_program_keys.py`, `tests/devices/nspire/test_programs_page.py` and 1 more |
-| FR-PY-001 | Could | `tests/device/test_code_functions.py` |
+| FR-PY-001 | Could | `tests/device/test_code_functions.py`, `tests/devices/nspire/test_code_pages.py` |
 | FR-DEV-001 | Must | `tests/app/test_keyboard.py`, `tests/device/test_calculator.py`, `tests/device/test_editor.py` and 8 more |
 | FR-DEV-002 | Must | `tests/app/test_flet_diff.py`, `tests/devices/classpad/test_classpad_client.py`, `tests/devices/nspire/test_computer_columns.py` and 1 more |
 | FR-DEV-003 | Should | `tests/app/test_fold.py`, `tests/app/test_orientation.py`, `tests/app/test_screen_form_drawing.py` and 9 more |
@@ -182,7 +182,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-RUN-005 | Should | `tests/runtime/test_pseudocode.py` |
 | FR-RUN-006 | Should | `tests/runtime/test_pseudocode_corpus.py` |
 | FR-RUN-008 | Should | `tests/app/test_panes.py`, `tests/app/test_text_size.py`, `tests/e2e/test_pseudocode_workspace_browser.py` |
-| FR-RUN-011 | Could | `tests/device/test_code_functions.py` |
+| FR-RUN-011 | Could | `tests/device/test_code_functions.py`, `tests/devices/nspire/test_code_pages.py` |
 | FR-RUN-012 | Should | `tests/runtime/test_pseudocode.py` |
 | FR-PSE-001 | Should | `tests/runtime/test_pseudocode_corpus.py` |
 | FR-PSE-002 | Should | `tests/runtime/test_pseudocode.py` |
@@ -298,7 +298,7 @@ CI runs `--check` (NFR-MAINT-006).
 | NFR-REL-002 | Must | `tests/app/test_spare_engine.py`, `tests/device/test_engine.py` |
 | NFR-REL-003 | Should | `tests/app/test_storage_failure.py`, `tests/e2e/test_storage_and_typing_browser.py` |
 | NFR-SEC-001 | Must | `tests/app/test_about.py`, `tests/devices/scientific/test_scientific_files.py` |
-| NFR-SEC-002 | Must | `tests/device/test_code_functions.py`, `tests/devices/nspire/test_multiline_entry.py`, `tests/devices/nspire/test_opening_programs.py` |
+| NFR-SEC-002 | Must | `tests/device/test_code_functions.py`, `tests/devices/nspire/test_code_pages.py`, `tests/devices/nspire/test_multiline_entry.py` and 1 more |
 | NFR-SEC-003 | Must | `tests/runtime/test_pseudocode_syntax.py` |
 | NFR-SEC-004 | Should | `tests/device/test_code_algebra.py`, `tests/device/test_code_functions.py` |
 | NFR-USE-001 | Must | `tests/devices/nspire/test_typeahead.py`, `tests/flows/test_exam_flows.py` |

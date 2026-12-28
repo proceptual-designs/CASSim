@@ -214,7 +214,6 @@ def test_a_definition_is_one_line_that_reads_back() -> None:
         ("", 0, "nothing here"),
         ("def shift(x):\n    return x\n", 1, "command of the calculator"),
         ("def f(x):\n    return x\n\ndef F(x):\n    return 1\n", 4, "defined twice"),
-        ("def p():\n    return 1\n\nprint(2)\n", 0, "another name"),
     ],
 )
 def test_a_mistake_in_the_text_has_its_line(source: str, line: int, said: str) -> None:
@@ -222,6 +221,21 @@ def test_a_mistake_in_the_text_has_its_line(source: str, line: int, said: str) -
         definitions("python", source, "p")
     assert found.value.line == line
     assert said in found.value.said
+
+
+def test_a_program_page_named_for_its_function_gets_a_name_of_its_own() -> None:
+    problem = Problem()
+    source = "def area(r):\n    return r**2\n\nprint(area(3))\n"
+    assert problem.store(source, "area") == ["area", "area_run"]
+    assert problem.answer("area(2)") == "4"
+    assert list(problem.result("area_run()")["printed"]) == ["9"]
+
+
+def test_capitals_in_a_name_do_not_matter_as_the_calculator_has_it() -> None:
+    problem = Problem()
+    problem.store("def Area(R):\n    return R**2\n")
+    assert problem.answer("area(3)") == "9"
+    assert problem.answer("AREA(4)") == "16"
 
 
 def test_the_words_are_only_names_elsewhere() -> None:

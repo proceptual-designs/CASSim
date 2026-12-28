@@ -1,0 +1,244 @@
+# Requirements traced here: FR-RUN-011, FR-PY-001, FR-PROG-002, NFR-SEC-002
+"""Pages of pseudocode and Python in the Program Editor (SDD-19 part 4)."""
+
+from __future__ import annotations
+
+import pytest
+
+from cassim.app.theme import THEMES
+from cassim.device.code_text import definitions
+from cassim.device.editor import MARK
+from cassim.device.engine import EngineCore, RemoteSession
+from cassim.devices.nspire.document import PageKind, loads
+from cassim.devices.nspire.menus import RECALL_DEFINITION, MenuItem
+from cassim.devices.nspire.pages.calculator import calculator_on
+from cassim.devices.nspire.pages.program import (
+    _BLOCKS,
+    PYTHON_KEYS,
+    ProgramPage,
+    after_enter,
+    next_indent,
+    program_menu,
+    program_of,
+)
+from cassim.devices.nspire.ui.program_view import ProgramView
+from cassim.devices.nspire.ui.state import AppState
+from cassim.doc.serialize import dumps
+
+AREA = "def area(r):\n    return pi * r**2\n\ndef twice(x):\n    return 2 * x\n"
+ADDING = "total = 0\nfor k in range(4):\n    total = total + k\nprint(total)\n"
+
+
+def new(name: str = "area", kind: str = "Func", language: str = "python") -> AppState:
+    state = AppState()
+    state.show_wizard = lambda _: None
+    state.run_action("add_page", "program")
+    values = {"name": name, "kind": kind, "language": language, "library": "none"}
+    assert state.finish_form(values) == []
+    return state
+
+
+def editor(state: AppState) -> ProgramPage:
+    page = program_of(state.document.current)
+    assert page is not None
+    return page
+
+
+def stored(source: str, name: str = "area", language: str = "python") -> AppState:
+    state = new(name, language=language)
+    state.run_action("box_text", source)
+    state.run_action("program", "store")
+    assert editor(state).message.startswith("Stored "), editor(state).message
+    return state
+
+
+def value(state: AppState, line: str) -> str:
+    return state.document.problems[0].session.eval(line).text
+
+
+def test_new_starts_a_function_in_the_language_chosen() -> None:
+    page = editor(new())
+    assert page.text == "def area():\n    return "
+    assert page.text[: page.start] == "def area("
+    page = editor(new(language="pseudocode"))
+    assert page.text == "define area()\n    return "
+    assert editor(new("adding", "Prgm")).text == ""
+    assert editor(new(language="")).text.startswith("Define area()=")
+
+
+def test_check_and_store_puts_every_function_in_the_problem() -> None:
+    state = stored(AREA)
+    page = editor(state)
+    assert (page.message, page.title) == ("Stored area, twice", "area")
+    assert value(state, "area(t)") == "π*t^2"
+    assert value(state, "twice(area(2))") == "8*π"
+
+
+def test_a_mistake_has_its_line_and_the_cursor() -> None:
+    state = new()
+    state.run_action("box_text", "def area(r):\n    return r**\n")
+    state.run_action("program", "store")
+    page = editor(state)
+    assert page.message.startswith("Line 2: ")
+    assert page.text.count("\n", 0, page.start) == 1
+    assert not state.document.problems[0].session.is_defined("area")
+
+
+def test_run_types_the_function_or_the_program() -> None:
+    state = stored(AREA)
+    state.key_event("r", ctrl=True)
+    state.key_event("3")
+    state.key_event("Enter")
+    assert calculator_on(state.document.current).history[-1].text == "area(3)"
+    state = new("adding", "Prgm")
+    state.run_action("box_text", ADDING)
+    state.key_event("r", ctrl=True)
+    state.key_event("Enter")
+    last = calculator_on(state.document.current).history[-1]
+    assert (last.text, last.result.printed) == ("adding()", ("6",))
+    assert value(state, "total") == "6"
+
+
+def test_the_page_is_named_for_its_functions_and_keeps_a_programs_name() -> None:
+    state = stored("def region(r):\n    return r\n")
+    assert editor(state).title == "region"
+    state.run_action("box_text", "def region(r):\n    return r\nprint(region(2))\n")
+    state.run_action("program", "store")
+    assert editor(state).message == "Stored region, region_run"
+    assert editor(state).runs == "region_run"
+
+
+@pytest.mark.parametrize("source", [AREA, AREA + "print(area(1))\n"])
+def test_the_page_is_saved_and_runs_nothing_when_opened(source: str) -> None:
+    state = stored(source)
+    state.key_event("r", ctrl=True)
+    state.key_event("Escape")
+    document = loads(dumps(state.document))
+    page = next(p for p in map(program_of, document.problems[0].pages) if p is not None)
+    assert (page.text, page.language, page.is_current) == (source, "python", True)
+    session = document.problems[0].session
+    assert "has not run" in (session.eval("area(2)").error or "")  # not by a key, so asleep
+
+
+def test_an_entry_wakes_the_code_of_a_document_that_was_opened() -> None:
+    state = stored(AREA)
+    state.key_event("r", ctrl=True)
+    state.key_event("2")
+    state.key_event("Enter")
+    opened = AppState()
+    opened.document = loads(dumps(state.document))
+    calculator = calculator_on(opened.document.current)
+    assert calculator.history[-1].result.text == "4*π"  # kept with the entry
+    session = opened.document.problems[0].session
+    assert "has not run" in (session.eval("twice(4)").error or "")
+    opened.key_event("1")
+    opened.key_event("Enter")
+    assert value(opened, "twice(4)") == "8"
+
+
+def test_recall_definition_does_not_offer_a_page_of_code() -> None:
+    state = stored(AREA)
+    value(state, "Define g(x)=x")
+    state.run_action("add_page", "calculator")
+    menu = state._with_definitions(MenuItem("Menu", items=(MenuItem(RECALL_DEFINITION),)))
+    assert [item.arg for item in menu.items[0].items] == ["Define g(x)=x"]
+
+
+def test_open_shows_the_whole_page_a_function_came_from() -> None:
+    state = stored(AREA + "print(area(1))\n", "page")
+    state.run_action("program", "open:twice")
+    page = editor(state)
+    assert state.document.current.kind is PageKind.PROGRAM
+    assert (page.language, page.name) == ("python", "page")
+    assert page.text == AREA + "print(area(1))\n"
+    page.check(store=True)
+    assert page.message == "Stored area, twice, page"
+
+
+def test_in_the_browser_the_engine_answers_later() -> None:
+    remote, engine = RemoteSession(0), EngineCore()
+    page = ProgramPage(remote, language="python", name="area")
+    page.typed(AREA)
+    page.check(store=True)
+    sent = remote.take()
+    remote.accept(sent, engine.apply(0, sent))
+    page.take_replies()
+    assert (page.message, page.title) == ("Stored area, twice", "area")
+    assert page.is_current
+
+
+def test_enter_goes_as_far_in_as_the_block_needs() -> None:
+    assert next_indent("def f(x):", "python") == "    "
+    assert next_indent("    y = 1", "python") == "    "
+    assert next_indent("x = 1", "python") == ""
+    assert next_indent("  if x > 0 then", "pseudocode") == "      "
+    before = "def f(x):\n    if x:"
+    assert after_enter(before, before + "\n", "python") == (before + "\n        ", 28)
+    assert after_enter("x = 1", "x = 1\n", "python") is None
+    assert after_enter("a", "ab", "python") is None
+    assert after_enter("def f(x):", "def f(x):\n", "") is None
+    state = new("p", "Prgm")
+    for key in ("if x:", "\n"):
+        editor(state).replace(key) if key != "\n" else state.key_event("Enter")
+    assert editor(state).text == "if x:\n    "
+
+
+def test_a_block_goes_in_as_far_as_its_line() -> None:
+    state = new("p", "Prgm")
+    editor(state).replace("def f(x):\n    ")
+    state.run_action("insert_linear", dict(_BLOCKS["python"])["If and else"])
+    page = editor(state)
+    assert page.text == "def f(x):\n    if :\n        \n    else:\n        "
+    assert page.text[: page.start].endswith("if ")
+
+
+@pytest.mark.parametrize("language", ["python", "pseudocode"])
+def test_every_block_in_the_menu_reads(language: str) -> None:
+    fill = {"Function": "f", "Print": "x", "Return": "x"}
+    inside = "        x = 1" if language == "python" else "        x ← 1"
+    for label, text in _BLOCKS[language]:
+        block = text.replace(MARK, fill.get(label, "3" if label == "For each number" else "x > 1"))
+        lines = [line if line.strip() else inside for line in block.split("\n")]
+        if label == "Function":
+            source = block + "1\n"
+        else:
+            body = "\n".join("    " + line if line != inside else line for line in lines)
+            source = f"{'def g(x):' if language == 'python' else 'define g(x)'}\n{body}\n"
+        assert definitions(language, source, "p"), label
+    assert [item.label for item in program_menu(language).items][-1] == "Insert"
+
+
+def test_the_calculators_keys_put_in_what_python_has() -> None:
+    state = new("p", "Prgm")
+    for typed in ("y", "→", "√(", "4", ")", "^", "2"):
+        editor(state).perform(_insert(typed))
+    assert editor(state).text == "y = sqrt(4)**2"
+    for spelling in PYTHON_KEYS.values():
+        assert spelling.isascii()
+
+
+def _insert(text: str):
+    from cassim.device.keys import Binding  # noqa: PLC0415
+
+    return Binding("insert", text)
+
+
+def test_the_view_colours_the_language_and_has_no_brackets() -> None:
+    page = editor(stored(AREA))
+    view = ProgramView(THEMES["Dark"], lambda *_: None, lambda: 1.0)
+    view.refresh(page)
+    assert len(view.over.controls) == AREA.count("\n") + 1
+    code_left = view.lines.left
+    view.refresh(editor(new("steps", "Prgm", "")))
+    assert code_left < view.lines.left
+
+
+def test_a_new_line_typed_in_the_box_goes_in() -> None:
+    page = editor(new("p", "Prgm"))
+    sent: list[tuple[str, str]] = []
+    view = ProgramView(THEMES["Dark"], lambda *said: sent.append(said), lambda: 1.0)
+    view.refresh(page)
+    view._typed("if x:")
+    view._typed("if x:\n")
+    assert view.box.value == "if x:\n    "
+    assert sent[-1] == ("box_text", "if x:\n    ")
