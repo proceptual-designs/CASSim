@@ -269,6 +269,10 @@ class ProgramPage(TextPage):
         super().typed(text)
         self.message = ""
 
+    def replace(self, new: str) -> None:
+        super().replace(new)
+        self.message = ""  # `Stored` is no longer so, by the keypad as by the text box
+
     def perform(self, binding: Binding) -> bool:
         if self.language and binding.action == "enter":
             if not self.focused:

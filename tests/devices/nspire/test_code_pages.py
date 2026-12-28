@@ -235,6 +235,14 @@ def test_equals_after_a_sign_makes_one_sign_with_it(keys: str, text: str) -> Non
     assert editor(state).text == text
 
 
+def test_a_change_by_the_keypad_takes_the_last_checks_message_away() -> None:
+    """FR-XLT-002: `Stored tot` stayed over a page that had been changed (Pixel 6)."""
+    page = editor(stored(AREA))
+    assert page.message
+    page.perform(_insert("x"))
+    assert page.message == ""
+
+
 def _insert(text: str):
     from cassim.device.keys import Binding  # noqa: PLC0415
 
