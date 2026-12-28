@@ -14,7 +14,7 @@ change them; a program can. `activation` is what one call has of its own.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from cassim.core import ast, errors
@@ -540,7 +540,8 @@ def request(evaluator: Evaluator, args: Sequence[ast.Expr], *, as_text: bool) ->
 
 
 def _present(evaluator: Evaluator, target: ast.Expr, *, as_text: bool) -> str:
-    """The value a `Request`'s variable has now, as it would be typed; "" for none."""
+    """The value a `Request`'s variable has now, as it would be typed; "" for none. In full, as
+    recall brings a result down: OK stores what is in the box."""
     if not isinstance(target, ast.Name):
         return ""
     value = evaluator.stored(evaluator.name_for_store(target.text))
@@ -548,7 +549,8 @@ def _present(evaluator: Evaluator, target: ast.Expr, *, as_text: bool) -> str:
         return ""
     if as_text:
         return value.value if isinstance(value, Str) else ""
-    return evaluator.text(value)
+    whole = replace(evaluator.settings, digits="float14")
+    return evaluator.text(value, whole)
 
 
 def message(evaluator: Evaluator, args: Sequence[ast.Expr]) -> None:

@@ -49,7 +49,7 @@ class GraphStrip:
             self.own, self._drawn = host.graph_fields(), bool(host.graph.picture)
             self._rows = host.table_rows
         self.row = row
-        host.eact.page.graph, host.eact.page.graph_defined = row, True  # y1, … from now on
+        host.eact.page.graph = row  # y1, … from now on
         # Before the screen shows, so the application's own graphs are not seen first
         async with self._turn:
             await self._show(kept, draw=True)

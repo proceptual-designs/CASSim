@@ -65,7 +65,10 @@ class Page:
     rows: list[Row] = field(default_factory=lambda: [Row()])
     # The Graph strip opened last: its lines are the page's y1, … (check 7, BI7)
     graph: Row | None = field(default=None, compare=False)
-    graph_defined: bool = field(default=False, compare=False)  # in the engine, since it opened
+    # What its strips stored (the Spreadsheet's Export, NumSolve's letters), by name: no row
+    # makes these again
+    stored: dict[str, str] = field(default_factory=dict)
+    defined: bool = field(default=False, compare=False)  # both in the engine, since it opened
 
     def insert(self, at: int, row: Row) -> int:
         """`row` after row `at`, or in its place if that is empty; where it is now."""
@@ -162,10 +165,15 @@ class Page:
 
     def to_dict(self) -> dict[str, object]:
         rows = [row.to_dict() for row in self.rows]
-        if rows == [Row().to_dict()]:
+        if rows == [Row().to_dict()] and not self.stored:
             return {}
         last = next((n for n, row in enumerate(self.rows) if row is self.graph), None)
-        return {"rows": rows} | ({} if last is None else {"graph": last})
+        kept: dict[str, object] = {"rows": rows}
+        if last is not None:
+            kept["graph"] = last
+        if self.stored:
+            kept["stored"] = dict(self.stored)
+        return kept
 
     @classmethod
     def from_dict(cls, raw: object) -> Page:
@@ -185,4 +193,13 @@ class Page:
             found.append(row)
         last = raw.get("graph") if isinstance(raw, dict) else None
         graph = found[last] if isinstance(last, int) and 0 <= last < len(found) else None
-        return cls(found or [Row()], graph if graph is not None and graph.kind == STRIP else None)
+        stored = raw.get("stored") if isinstance(raw, dict) else None
+        return cls(
+            found or [Row()],
+            graph if graph is not None and graph.kind == STRIP else None,
+            {
+                name: text
+                for name, text in (stored.items() if isinstance(stored, dict) else ())
+                if isinstance(name, str) and name.isidentifier() and isinstance(text, str)
+            },
+        )

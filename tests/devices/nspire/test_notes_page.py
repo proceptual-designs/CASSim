@@ -824,3 +824,11 @@ def test_pasting_nothing_leaves_the_selection() -> None:
     _type(state, "one")
     _keys(state, "select_all", "paste")
     assert notes.selection() == "one"
+
+
+def test_the_hint_goes_when_the_first_line_is_left_empty() -> None:
+    state, _ = _notes_page()
+    view = _view(state)
+    _type(state, "\na")
+    view.refresh()
+    assert "Type a note" not in _drawn(view)

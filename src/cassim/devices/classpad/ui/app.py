@@ -295,6 +295,7 @@ class ClassPadApp:
     gate: tutorials.LessonRun | None = None  # a lesson open: it judges each key
     answer_up = False  # `show_answer`'s dialog is open
     glow = ""  # the label of the key a lesson points at
+    typed_at: tuple[object, ...] = ()  # where the last key left the cursor
     entry_offset = 0.0  # where the 2D entry's scrolling row is scrolled to, in pixels
 
     def __init__(self, shell: Shell) -> None:
@@ -1660,6 +1661,8 @@ class ClassPadApp:
             self.shell.notice(gsolve.ERROR_TITLE, result.error)
         elif calculator is self.main_calculator:
             self.stored.add(name)
+        else:
+            self.eact.page.stored[name] = text
 
     def _stored_values(self) -> dict[str, str]:
         """The variables no entry in Main made, as they are now; a deleted one is left out."""
@@ -6139,24 +6142,36 @@ class ClassPadApp:
             pass  # another application's key (Statistics, Financial, ...)
         elif pressed.action or not self._value_key(pressed.text):  # else Enter Value opened
             self._press(pressed)
+        self.typed_at = self._typing_at()
         if gate is not None:
             gate.ran()
             self._lesson_moved()
+
+    def _typing_at(self) -> tuple[object, ...]:
+        """The text the keys type into, the application's or the box's, and the cursor's place."""
+        if (view := self._other_view()) is not None:
+            return view.lesson_entry(), self.app_name, getattr(view, "focus", None)
+        if self.two_d:
+            editor = self.line2d.editor
+            return self.line2d.text(), self.app_name, tuple(editor.path), editor.pos
+        return self.field.value or "", self.app_name, self.selection
 
     def _multiplied(self, key: kb.Key) -> kb.Key:
         """A letter from the Var keyboard is a variable, so the bracket after it multiplies:
         `a(b+c)` is typed as `a*(b+c)` (ClassPad check 7, BG1). Not where Main has a function of
         that name, nor in the name a Define is giving, nor at the end of a longer name spelt
-        with these keys (`angle(`)."""
+        with these keys (`angle(`), nor once the cursor has moved or a computer has typed."""
         if key.action == kb.CAPS:  # the next letter is still the same name's: `dotP(`
             return key
-        letter, spelt = self.var_letter, self.letters_typed
+        now = self._typing_at()
+        moved = now != self.typed_at
+        letter, spelt = ("", 0) if moved else (self.var_letter, self.letters_typed)
         single = len(key.text) == 1 and key.text.isalpha()
         self.letters_typed = spelt + 1 if single else 0
         self.var_letter = key.text if key.italic else ""
         if not letter or spelt != 1 or not key.text.startswith("("):
             return key
-        line = self.line2d.text() if self.two_d else self.field.value or ""
+        line = str(now[0])
         if line.lstrip().startswith("Define ") and "=" not in line:
             return key
         if letter in CLASSPAD.syntax.product_letters:
@@ -6540,6 +6555,7 @@ class ClassPadApp:
             await calculator.clear_variables(lines=page)
             if page:
                 self.eact.page.graph = None
+                self.eact.page.stored.clear()
 
     def confirm(self, title: str, message: str, then: Callable[[], object]) -> ft.AlertDialog:
         """A question with Cancel and OK, as Clear All and Clear All Variables ask."""
