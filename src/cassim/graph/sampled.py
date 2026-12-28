@@ -7,12 +7,14 @@ from __future__ import annotations
 from bisect import bisect_left
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from heapq import heapify, heappop, heappush
 
 from cassim.graph.sampling import Window, automatic_tick_step
 
 _FINER = 10  # sample steps in each step of the axis's ticks, so whole numbers are among them
 _STRIDES = (8, 4, 2, 1)  # a slow function is drawn coarsely, not from one side
-_CLOSER = 11  # halvings at a jump, which is then under a two thousandth of a step wide
+_LOOKED_INTO = 2  # the stride from which bends are looked into
+_CLOSEST = 1_000  # a jump is found to under this part of a step
 _BEND = 400.0  # a bend under this part of the window's height is not looked into
 _MOST = 2_000  # values for one window
 
@@ -38,33 +40,45 @@ def sample(
             found[x] = function(x)
         return found[x]
 
+    height = window.y_max - window.y_min
+    above, below = window.y_max + height, window.y_min - height
+
+    def bend(left: Value, middle: Value, right: Value) -> float:
+        """How far a straight line would be from the middle, or 0 where that is not seen."""
+        if left is None or middle is None or right is None:
+            return 0.0 if left is None and middle is None and right is None else height
+        if min(left, middle, right) > above or max(left, middle, right) < below:
+            return 0.0  # out of sight
+        off = abs(middle - (left + right) / 2)
+        return min(off, height) if off > height / _BEND else 0.0
+
+    def closer() -> None:
+        """More values where straight lines would look worst, wherever that is."""
+        xs = sorted(found)
+        worst: dict[tuple[float, float], float] = {}
+        for n in range(1, len(xs) - 1):
+            a, b, c = xs[n - 1 : n + 2]
+            if off := bend(found[a], found[b], found[c]):
+                for part in ((a, b), (b, c)):
+                    worst[part] = max(off, worst.get(part, 0.0))
+        due = [(-off, a, c) for (a, c), off in worst.items()]
+        heapify(due)
+        while due and len(found) < _MOST and not hurry():
+            _, a, c = heappop(due)
+            if c - a < step / _CLOSEST:
+                continue
+            b = tidy((a + c) / 2)
+            if off := bend(at(a), at(b), at(c)):
+                heappush(due, (-off, a, b))
+                heappush(due, (-off, b, c))
+
     for stride in _STRIDES:
         for n in range(first, last + 1, stride):
             at(tidy(n * step))
             if hurry():
                 return found
-    height = window.y_max - window.y_min
-    above, below = window.y_max + height, window.y_min - height
-
-    def bends(left: Value, middle: Value, right: Value) -> bool:
-        if left is None or middle is None or right is None:
-            return not (left is None and middle is None and right is None)
-        if min(left, middle, right) > above or max(left, middle, right) < below:
-            return False  # out of sight
-        return abs(middle - (left + right) / 2) > height / _BEND
-
-    xs = sorted(found)
-    due: list[tuple[float, float, int]] = []
-    for n in range(1, len(xs) - 1):
-        a, b, c = xs[n - 1 : n + 2]
-        if bends(found[a], found[b], found[c]):
-            due += [(a, b, _CLOSER), (b, c, _CLOSER)]
-    due = list(dict.fromkeys(due))
-    while due and len(found) < _MOST and not hurry():
-        a, c, left = due.pop(0)  # the widest first
-        b = (a + c) / 2
-        if bends(at(a), at(b), at(c)) and left > 1:
-            due += [(a, b, left - 1), (b, c, left - 1)]
+        if stride <= _LOOKED_INTO:  # before the last of the even steps: the time may run out
+            closer()
     return found
 
 
