@@ -1,0 +1,107 @@
+"""A function drawn from values worked out one at a time: one with a loop, say, which has no
+formula in x (FR-PROG-002). The engine works them out over the window (`sample`), and the page
+draws between them (`Sampled`)."""
+
+from __future__ import annotations
+
+from bisect import bisect_left
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+
+from cassim.graph.sampling import Window, automatic_tick_step
+
+_FINER = 10  # sample steps in each step of the axis's ticks, so whole numbers are among them
+_STRIDES = (8, 4, 2, 1)  # a slow function is drawn coarsely, not from one side
+_CLOSER = 11  # halvings at a jump, which is then under a two thousandth of a step wide
+_BEND = 400.0  # a bend under this part of the window's height is not looked into
+_MOST = 2_000  # values for one window
+
+Value = float | None  # None where the function has none
+
+
+def tidy(x: float) -> float:
+    """0.3, not 0.30000000000000004, so that a table's x and a sample's are the same."""
+    return float(f"{x:.12g}")
+
+
+def sample(
+    function: Callable[[float], Value], window: Window, hurry: Callable[[], bool]
+) -> dict[float, Value]:
+    """Values across `window`, closer together at bends and jumps. It stops early, with what it
+    has, when `hurry` says so."""
+    step = automatic_tick_step(window.x_min, window.x_max) / _FINER
+    first, last = int(window.x_min // step), int(-(-window.x_max // step))
+    found: dict[float, Value] = {}
+
+    def at(x: float) -> Value:
+        if x not in found:
+            found[x] = function(x)
+        return found[x]
+
+    for stride in _STRIDES:
+        for n in range(first, last + 1, stride):
+            at(tidy(n * step))
+            if hurry():
+                return found
+    height = window.y_max - window.y_min
+    above, below = window.y_max + height, window.y_min - height
+
+    def bends(left: Value, middle: Value, right: Value) -> bool:
+        if left is None or middle is None or right is None:
+            return not (left is None and middle is None and right is None)
+        if min(left, middle, right) > above or max(left, middle, right) < below:
+            return False  # out of sight
+        return abs(middle - (left + right) / 2) > height / _BEND
+
+    xs = sorted(found)
+    due: list[tuple[float, float, int]] = []
+    for n in range(1, len(xs) - 1):
+        a, b, c = xs[n - 1 : n + 2]
+        if bends(found[a], found[b], found[c]):
+            due += [(a, b, _CLOSER), (b, c, _CLOSER)]
+    due = list(dict.fromkeys(due))
+    while due and len(found) < _MOST and not hurry():
+        a, c, left = due.pop(0)  # the widest first
+        b = (a + c) / 2
+        if bends(at(a), at(b), at(c)) and left > 1:
+            due += [(a, b, left - 1), (b, c, left - 1)]
+    return found
+
+
+@dataclass(slots=True)
+class Sampled:
+    """What is known of such a function. `number` tells its replies from those of the function
+    that had its name before."""
+
+    number: int
+    window: Window | None = None  # what `xs` cover
+    asked: Window | None = None  # and what the engine is working on
+    xs: list[float] = field(default_factory=list)
+    ys: list[Value] = field(default_factory=list)
+    exact: dict[float, Value] = field(default_factory=dict)
+    wanted: set[float] = field(default_factory=set)  # single values asked for
+
+    def cover(self, window: Window, values: Mapping[float, Value]) -> None:
+        self.window, self.asked = window, None
+        self.exact.update(values)
+        self.xs = sorted(values)
+        self.ys = [values[x] for x in self.xs]
+
+    def __call__(self, x: float) -> float:
+        """The value at x, or between those either side. At a jump it is one side or the other."""
+        value = self.exact.get(tidy(x)) if tidy(x) in self.exact else self._between(x)
+        if value is None:
+            msg = "no value here"
+            raise ValueError(msg)
+        return value
+
+    def _between(self, x: float) -> Value:
+        n = bisect_left(self.xs, x)
+        if not 0 < n < len(self.xs):
+            return None
+        (a, c), (left, right) = self.xs[n - 1 : n + 1], self.ys[n - 1 : n + 1]
+        if left is None or right is None:
+            return None
+        if (c - a) * 1000 < (self.xs[-1] - self.xs[0]) / (_FINER * 20):
+            return left  # a jump, not a steep line
+        return left + (right - left) * (x - a) / (c - a)

@@ -259,6 +259,7 @@ class App:
     key_last: tuple[str | None, float] = (None, 0.0)  # the last key the page reported, and when
     key_since = 0.0  # when the first of its repeats came
     settle_at = 0.0  # graphs are drawn rough until this time (`rough_for_now`)
+    trace_shown = False  # a program's trace is laid out, not the screen and the keys
     called = False  # the engine has been called for the pending entry (`kick`)
 
     def __init__(self, shell: Shell, state: AppState, runner: Runner | None = None) -> None:
@@ -599,6 +600,8 @@ class App:
         self.state.prepare()  # a sheet takes the engine's replies first
         self.state.doc_title = self.doc_title()
         self.autosave()
+        if self.state.tracing != self.trace_shown:  # it takes the place of the screen and keys
+            self.arrange()
         self.view.refresh()
         self.view.show_pointer(self.pointer)
         self.tutorials.draw()
@@ -2086,6 +2089,9 @@ class App:
         else:
             self.split = self.segment = None
             self._arrange_computer()
+        self.trace_shown = state.tracing
+        if self.trace_shown:
+            self._arrange_trace(full=full)
         said = (
             fold.describe_one(self.segment, self.segment, beside=False)
             if self.segment is not None
@@ -2094,6 +2100,23 @@ class App:
         if self.debug and said != self.split_said:  # the browser tests read it
             self.split_said = said
             print(f"CASSIM: SPLIT {said}", flush=True)
+
+    def _arrange_trace(self, *, full: bool) -> None:
+        """A program's trace in place of the screen and the keypad, or of Computer view's columns
+        (Simon, 2026-12-29): it is a CASSim extra, stepped by its own buttons, and needs the
+        room. The rest stays as just arranged: the edges kept clear, the status line, and a
+        lesson beside it or over it."""
+        self.shape = None  # the layout is built again once the trace closes
+        width, height = self.room if self.state.mode.device else (self.page.width, None)
+        margin = self.sizing.margin if self.state.mode.device else MARGIN
+        status = STATUS_H if self.state.mode.device and not full else 0
+        height = height or self.page.height
+        self.view.trace_view.room = (
+            (width or 1000.0) - 2 * margin,
+            (height or 700.0) - 2 * margin - status,
+        )
+        self.layout.width, self.layout.expand, self.layout.alignment = None, True, None
+        self.layout.content = self.view.trace_view.control
 
     def _insets(self, *, phone: bool) -> tuple[float, float, float, float]:
         """The safe area kept clear: a phone's installed app, with Avoid cutout on."""
@@ -2104,7 +2127,7 @@ class App:
         fold, or on a phone on its side in Tablet view (or in a lesson, which is in Handheld
         view); None for the view's usual layout."""
         state = self.state
-        if not state.mode.device:
+        if not state.mode.device or state.tracing:
             return None
         view = Mode.TABLET.value if self.tutorials.on else state.mode.value
         pad_w, pad_h = keypad_size(*keypad_units(state.keypad))

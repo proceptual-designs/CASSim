@@ -1,11 +1,16 @@
 # Requirements traced here: FR-DOC-001, FR-DEV-007
-"""Pages not built yet, and the Graphs page that is (FR-DOC-001, FR-DEV-007)."""
+"""Page types: the Python page that is a Program Editor page, and a file's page of a type that
+CASSim does not have (FR-DOC-001, FR-DEV-007)."""
+
+from dataclasses import replace
 
 import pytest
 
 from cassim.app.shell import BrowserOffers
+from cassim.core.settings import CodeCalls
 from cassim.device.menu import MenuItem
 from cassim.devices.nspire.document import PageKind, loads
+from cassim.devices.nspire.pages.program import program_of
 from cassim.devices.nspire.screen import thumbnail
 from cassim.devices.nspire.ui.app import cassim_items, nspire_menu
 from cassim.devices.nspire.ui.sidebar import Sidebar
@@ -13,7 +18,7 @@ from cassim.devices.nspire.ui.state import AppState, Mode
 from cassim.devices.nspire.ui.views import STUB_NOTICE, CalculatorView
 from cassim.doc.serialize import dumps
 
-# Python is still a stub (ctrl+I then A); the Program Editor was until 2026-12-26.
+# With Pseudocode and Python off, as on the handheld, there is nothing to put on a Python page.
 STUBS = [
     ("python", PageKind.PYTHON, "Python"),
 ]
@@ -22,6 +27,8 @@ STUBS = [
 def insert(state: AppState, key: str) -> None:
     """Doc > Insert > the item numbered `key`, as on the handheld; a page kind by name is added
     as ctrl+I and its item do."""
+    if key == "python":
+        state.document.settings = replace(state.document.settings, code=CodeCalls.OFF)
     if not key.isdigit():
         state.run_action("add_page", key)
         return
@@ -53,6 +60,30 @@ def test_doc_insert_adds_the_page_with_the_device_name(key: str, kind: PageKind,
     assert screen.title == "1.2"
     assert screen.stub == name
     assert screen.lines == ()
+
+
+def test_add_python_is_a_program_editor_page_with_python_chosen() -> None:
+    """FR-PROG-002, FR-DOC-001: the list's Add Python led to an empty page (Simon, 2026-12-29)."""
+    state = AppState(mode=Mode.HANDHELD)
+    state.key_event("i", ctrl=True)
+    state.key_event("a")
+    assert state.form is not None
+    assert state.form.title == "New program"
+    assert state.form.defaults()["language"] == "python"
+    assert state.screen_form is not None
+    state.screen_form.set("name", "area")
+    state.screen_form.press("OK")
+    page = program_of(state.document.current)
+    assert page is not None
+    assert (page.name, page.language) == ("area", "python")
+
+
+def test_a_new_document_can_start_with_a_python_page() -> None:
+    state = AppState(mode=Mode.HANDHELD)
+    state.run_action("first_page", "python")
+    assert state.form is not None
+    assert state.form.defaults()["language"] == "python"
+    assert [kind for _, _, kind in state.document.sorter()] == [PageKind.PROGRAM]
 
 
 def test_a_calculator_page_is_not_a_stub() -> None:

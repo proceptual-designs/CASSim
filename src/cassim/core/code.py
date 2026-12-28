@@ -17,6 +17,7 @@ from urllib.parse import quote, unquote
 if TYPE_CHECKING:
     from cassim.core import ast
     from cassim.core.evaluator import Evaluator
+    from cassim.core.live import Steps
     from cassim.core.values import Value
 
 LANGUAGES = {"python": "Python", "pseudocode": "Pseudocode"}
@@ -46,6 +47,7 @@ class CodeRunner(Protocol):
         """The value of the function `name`, which can read the Problem's variables."""
         ...
 
-    def run(self, evaluator: Evaluator, code: ast.Code, name: str) -> None:
-        """The whole of the code, as the program `name`, which can change them too."""
+    def steps(self, evaluator: Evaluator, code: ast.Code, name: str) -> Steps[None]:
+        """The whole of the code, as the program `name`, which can change them too, and can wait
+        for a key or an answer in a live run."""
         ...

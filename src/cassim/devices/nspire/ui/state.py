@@ -2322,6 +2322,13 @@ class AppState:
         """Whether a dialog or a menu is over the page, and has the keys."""
         return self.screen_form is not None or self.menu is not None
 
+    @property
+    def tracing(self) -> bool:
+        """Whether a program's trace is on show, in place of the screen and the keys. A menu or
+        a dialog opened from the keyboard meanwhile needs the screen, so it has it back."""
+        calculator = calculator_of(self.document.current)
+        return calculator is not None and calculator.trace is not None and not self.covered
+
     def can_present(self) -> bool:
         """Whether a dialog can be shown: on the screen (Handheld, Tablet), or by the GUI."""
         return self.mode.device or self.show_wizard is not None
@@ -2613,6 +2620,9 @@ class AppState:
             if binding.action.startswith(("add", "first_page", FILL))
             else None
         )
+        python = kind is PageKind.PYTHON and document.settings.code is CodeCalls.ON
+        if python:  # Python is written on a Program Editor page (Simon, 2026-12-29)
+            kind = PageKind.PROGRAM
         steps = int(binding.arg or 1) if binding.action.startswith("move") else 0
         actions: dict[Action, Callable[[], object]] = {
             "add_page": lambda: (
@@ -2644,7 +2654,9 @@ class AppState:
         page = program_of(document.current)
         if page is not None and page.asks_name and (self.can_present() or self.gate is not None):
             page.asks_name = False
-            self._show_wizard(new_wizard(code=document.settings.code is CodeCalls.ON))
+            self._show_wizard(
+                new_wizard("python" if python else "", code=document.settings.code is CodeCalls.ON)
+            )
         return True
 
     def _program_action(self, binding: Binding) -> bool:

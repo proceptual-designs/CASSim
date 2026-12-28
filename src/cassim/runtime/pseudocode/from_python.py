@@ -384,7 +384,8 @@ class _Translator:
                 raise self.fail(node, "two = in one line", _ON_ITS_OWN)
             value = node.value
             if _is_input(value):
-                return [Input(self.assignment_target(node.targets[0]), node.lineno)]
+                target = self.assignment_target(node.targets[0])
+                return [Input(target, node.lineno, _prompt(value))]
             return [
                 Assign(
                     self.assignment_target(node.targets[0]),
@@ -867,12 +868,19 @@ def _is_input(node: ast.expr) -> bool:
         if node.func.id == "read_value":
             return not node.args
         if node.func.id in {"input", "int", "float"} and len(node.args) <= 1:
-            if node.func.id == "input":  # with or without a prompt, which is dropped
+            if node.func.id == "input":  # with or without a prompt
                 return not node.args or (
                     isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)
                 )
             return bool(node.args) and _is_input(node.args[0])
     return False
+
+
+def _prompt(node: ast.expr) -> str:
+    """The prompt in `float(input("x = "))`, if it has one."""
+    while isinstance(node, ast.Call) and node.args:
+        node = node.args[0]
+    return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else ""
 
 
 def python_to_program(source: str) -> Program:

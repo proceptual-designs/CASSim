@@ -40,6 +40,8 @@ MOST_STEPS = 100_000
 ERROR_VARIABLE = "errcode"
 # The ways through its tests that a graphed function may have: each is a run of its own
 MOST_WAYS = 200
+# and the tests on one of them: with more it is a loop, whose test has no end of ways to go
+MOST_TESTS = 12
 
 
 @dataclass

@@ -1,7 +1,7 @@
-"""A program's trace over a calculator's page (FR-PROG-003): the listing with the line reached lit,
-beside the Code view's trace controls and table. It covers the page and not the window, so a
-lesson's panel stays in reach. What it shows is `device.program_trace`; its buttons are actions
-(`trace`), as keys are."""
+"""A program's trace (FR-PROG-003): the whole listing with the line reached lit, and the Code view's
+trace controls and table beside it, or under it where the room is narrow, as in that view's window
+for a call. It has the app's window to itself, with no calculator screen or keypad. What it shows
+is `device.program_trace`; its buttons are actions (`trace`), as keys are."""
 
 from __future__ import annotations
 
@@ -12,20 +12,18 @@ from typing import Any, cast
 
 import flet as ft
 
-from cassim.app.code_text import ProgramLines, code_colours, code_style, screen_spans
+from cassim.app.code_text import ProgramLines, code_style
 from cassim.app.theme import Theme
 from cassim.app.trace_grid import Column, TraceGrid, fit_width
 from cassim.app.trace_view import Drawn, TraceView, control_style
+from cassim.app.two_parts import SHARE, TwoParts
 from cassim.device.keys import Action
-from cassim.device.program_text import coloured
 from cassim.device.program_trace import ProgramTrace
 
 NO_VALUE = "The code used these names, which had no value, so they stayed as letters"
-SIDE_BY_SIDE = 520.0  # a page narrower than this shows the line reached, not the listing
-SHORT = 330.0  # a page lower than this (a phone's) leaves the slider out, for more rows
-TEXT = 12.0
-LISTING_SHARE = 0.36
-SMALLER = 0.7  # a table needs less than the page's maths does, down to its own size
+SHORT = 330.0  # room lower than this (a phone on its side) leaves the slider out, for more rows
+EDGE = 8  # the room kept clear at each side
+TEXT = 14.0  # as the Code view's editor
 
 
 def _line_key(number: int) -> ft.ScrollKey:
@@ -34,23 +32,24 @@ def _line_key(number: int) -> ft.ScrollKey:
 
 
 class ProgramTraceView:
-    """`control` is the layer over the page. `refresh` is called at every redraw."""
+    """`control` fills the room it is given, whose size `room` is set to (the App does both).
+    `refresh` is called at every redraw."""
 
     def __init__(
         self,
         theme: Theme,
         on_action: Callable[[Action, str], None],
         scale: Callable[[], float],
-        size: Callable[[], tuple[float, float]],
     ) -> None:
-        self.theme, self.on_action, self.scale, self.size = theme, on_action, scale, size
-        self.control = ft.Container(
-            visible=False, left=0, top=0, right=0, bottom=0, bgcolor=theme.screen
-        )
+        self.theme, self.on_action, self.scale = theme, on_action, scale
+        self.room = (1000.0, 700.0)
+        self.control = ft.Container(visible=False, expand=True, bgcolor=theme.screen)
         self.trace: ProgramTrace | None = None
         self.view: TraceView | None = None
         self.lines: list[ft.Container] = []
         self.listing = ft.Column([], spacing=0, scroll=ft.ScrollMode.AUTO, expand=True)
+        self.parts: TwoParts | None = None  # the listing and the table; None with no listing
+        self._share = SHARE  # the listing's share of the width, kept for the next trace
         self.title = ft.Text(weight=ft.FontWeight.BOLD, expand=True, no_wrap=True)
         self._built: tuple[object, ...] = ()
 
@@ -96,9 +95,6 @@ class ProgramTraceView:
 
     # ---- drawing -----------------------------------------------------------------------------
 
-    def _text_scale(self) -> float:
-        return max(1.0, SMALLER * self.scale())
-
     async def follow(self) -> None:
         """Bring the line reached into view in a long listing, after the page is updated."""
         if self.trace is not None and self.trace.line and self.lines:
@@ -109,25 +105,30 @@ class ProgramTraceView:
         self.control.visible = trace is not None
         self.trace = trace
         if trace is None:
-            self.view, self._built, self.control.content = None, (), None
+            self._keep_share()
+            self.view, self.parts, self._built, self.control.content = None, None, (), None
             return
-        width, height = self.size()
-        shape = (width >= SIDE_BY_SIDE, height < SHORT)
-        look = (id(trace), trace.call, self.scale(), shape, self.theme)
+        width, height = self.room
+        self.control.width, self.control.height = width, height
+        look = (id(trace), trace.call, self.scale(), height < SHORT, self.theme)
         if look != self._built or self.view is None:
-            self._build(trace, wide=width >= SIDE_BY_SIDE)
+            self._build(trace)
             self._built = look
         assert self.view is not None
         count = f"  ({trace.cursor}/{len(trace.rows)})" if height < SHORT else ""
         self.title.value = trace.title + count
         self.view.cursor = trace.cursor
-        if not self.lines:
-            self._show_line(trace)
+        if self.parts is not None:
+            self.parts.fit(width - 2 * EDGE)
         self.view.draw()
 
-    def _build(self, trace: ProgramTrace, *, wide: bool) -> None:
+    def _keep_share(self) -> None:
+        if self.parts is not None:
+            self._share = self.parts.share
+
+    def _build(self, trace: ProgramTrace) -> None:
         """The controls for the call on show; stepping through it only redraws them."""
-        scale, theme = self._text_scale(), self.theme
+        scale, theme = self.scale(), self.theme
         grid = TraceGrid(lambda step: self.on_action("trace", f"open:{step}"))
         grid.scale, grid.edge = scale, theme.chip_edge
         grid.widths["__output__"] = fit_width("Result", [row.note for row in trace.rows])
@@ -140,7 +141,7 @@ class ProgramTraceView:
             go_to=lambda cursor: self.on_action("trace", f"go:{cursor}"),
         )
         self.view.status.color = theme.screen_text
-        if self.size()[1] < SHORT:
+        if self.room[1] < SHORT:
             self.view.content.controls.remove(self.view.slider_row)
         self.title.size, self.title.color = 13 * scale, theme.screen_text
         style = control_style(theme)
@@ -163,35 +164,19 @@ class ProgramTraceView:
         shown = drawn.controls if trace.listing.lines else []
         self.lines = [self._line(n, line, size) for n, line in enumerate(shown, 1)]
         self.listing.controls = list(self.lines)
-        self.reached = ft.Text(style=code_style(size), no_wrap=True)
+        self._keep_share()
+        self.parts = None
         body: ft.Control = self.view.content
-        if self.lines and wide:
-            side = ft.Container(self.listing, width=LISTING_SHARE * self.size()[0])
-            body = ft.Row(
-                [side, ft.VerticalDivider(width=9, color=theme.chip_edge), self.view.content],
-                spacing=0,
-                expand=True,
-                vertical_alignment=ft.CrossAxisAlignment.STRETCH,
-            )
-        else:
-            self.lines = []
-        parts: list[ft.Control] = [ft.Row(heading, spacing=6)]
-        if not self.lines and trace.listing.lines:
-            parts.append(self.reached)
-        self.control.content = ft.Column([*parts, body], spacing=4, expand=True)
-        self.control.padding = ft.Padding.symmetric(horizontal=8, vertical=4)
+        if self.lines:
+            table = ft.Container(self.view.content, expand=True)
+            self.parts = TwoParts(ft.Container(self.listing), table, self.room[0] - 2 * EDGE)
+            self.parts.share = self._share
+            body = self.parts.control
+        self.control.content = ft.Column([ft.Row(heading, spacing=6), body], spacing=4, expand=True)
+        self.control.padding = ft.Padding.symmetric(horizontal=EDGE, vertical=4)
 
     def _line(self, number: int, line: ft.Control, size: float) -> ft.Container:
         style = replace(code_style(size), color=self.theme.screen_text)
         return ft.Container(
             ft.Stack([line, ft.Text(f"{number:>2}", style=style)]), key=_line_key(number)
         )
-
-    def _show_line(self, trace: ProgramTrace) -> None:
-        lines, at = trace.listing.lines, trace.line
-        runs: list[tuple[str, str]] = []
-        if lines and at:
-            line, language = lines[at - 1].strip(), trace.listing.language
-            words = code_colours(line, language)[0] if language else coloured(line)
-            runs = [(f"{at}  ", "plain"), *words]
-        self.reached.spans = screen_spans(runs or [(" ", "plain")], self.theme)

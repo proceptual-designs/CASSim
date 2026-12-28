@@ -347,7 +347,7 @@ def test_folding_all_registered_page_types_across_problems() -> None:
         ("5", PageKind.STATISTICS),
         ("6", PageKind.NOTES),
         ("9", PageKind.PROGRAM),
-        ("a", PageKind.PYTHON),
+        ("a", PageKind.PROGRAM),  # in Python
     ],
 )
 def test_picker_creates_each_offered_page_and_problem(key: str, kind: PageKind) -> None:
