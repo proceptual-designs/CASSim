@@ -14,13 +14,22 @@ import flet as ft
 from cassim.app.code_text import ProgramLines, code_style
 from cassim.app.theme import Theme
 from cassim.device.keys import Action
-from cassim.devices.nspire.pages.program import ProgramPage, after_enter
+from cassim.devices.nspire.pages.program import ProgramPage, indented, new_line
+
+PAUSE = 0.25  # seconds without a letter: typing has stopped
 
 HINTS = {
     "": "Define name()=",
     "python": "print(1 + 1)",
     "pseudocode": "print 1 + 1",
 }  # an empty page's
+
+
+def _without_spaces(text: str, numbers: set[int]) -> set[int]:
+    if not numbers:
+        return numbers
+    lines = text.split("\n")
+    return {n for n in numbers if n < len(lines) and not lines[n].startswith(" ")}
 
 
 class ProgramView:
@@ -45,6 +54,9 @@ class ProgramView:
         self.over = ft.Column([], spacing=0)
         self._shown: tuple[int, float, bool, str] | None = None  # the page and how it was drawn
         self._language = self._text = ""  # the page's
+        self._at = 0  # the cursor, as the box last said
+        self._new_lines: set[int] = set()  # started by Enter, to be given their spaces
+        self._given: set[int] = set()  # given them, and the box has not said so yet
         # The cursor a box drawn again is to have. A new box puts it at the end of its text and
         # reports that, which is not the user's doing: it is put back.
         self._cursor: tuple[int, int] | None = None
@@ -97,14 +109,46 @@ class ProgramView:
         self.box.content_padding = ft.Padding.only(left=self.lines.left, right=8, top=6, bottom=8)
 
     def _typed(self, text: str) -> None:
-        further_in = after_enter(self._text, text, self._language)
-        if further_in is not None:
-            text, at = further_in
-            self.box.value = text
-            self.box.selection = ft.TextSelection(base_offset=at, extent_offset=at)
+        started = new_line(self._text, text) if self._language else None
+        if started is not None:
+            self._new_lines.add(started)
+        self._new_lines = _without_spaces(text, self._new_lines)
+        self._given = _without_spaces(text, self._given)
+        if self._given:  # typed before the spaces came, which then took its place: both, now
+            text, at = indented(text, self._given, self._at, self._language)
+            self._put(text, at)
+        elif self._new_lines:
+            self._when_typing_stops(text)
         self._text = text
         self._recolour(text)
         self.on_action("box_text", text)
+
+    def _put(self, text: str, at: int) -> None:
+        self.box.value = text
+        self.box.selection = ft.TextSelection(base_offset=at, extent_offset=at)
+
+    def _when_typing_stops(self, text: str) -> None:
+        """Put in the spaces then: writing to a box that is being typed in could lose a letter."""
+        page = self._page()
+        if page is not None:
+            page.run_task(self._settle, self.box, text)
+
+    async def _settle(self, box: ft.TextField, text: str) -> None:
+        await asyncio.sleep(PAUSE)
+        if box is not self.box or text != self._text or not self._new_lines:
+            return  # typed in since, and so asked for again
+        given = indented(text, self._new_lines, self._at, self._language)
+        self._given, self._new_lines = _without_spaces(text, self._new_lines), set()
+        if given[0] == text:
+            self._given = set()
+            return
+        text = given[0]
+        self._put(*given)
+        self._text = text
+        self._recolour(text)
+        self.on_action("box_text", text)
+        with contextlib.suppress(RuntimeError):  # drawn again meanwhile
+            self.control.update()
 
     def _focused(self) -> None:
         """With the device's keys the box does not type itself, so the page keeps every key
@@ -118,6 +162,7 @@ class ProgramView:
             self.box.selection = ft.TextSelection(base_offset=wanted[0], extent_offset=wanted[1])
             return
         if start is not None and end is not None:
+            self._at = end
             self.on_action("box_caret", f"{start},{end}")
 
     def refresh(self, page: ProgramPage, *, covered: bool = False) -> None:
@@ -136,7 +181,8 @@ class ProgramView:
         shown = (id(page), scale, self.device_keys(), page.language)
         if shown == self._shown and not page.pushed:
             return
-        self._language, self._text = page.language, page.text
+        self._language, self._text, self._at = page.language, page.text, page.end
+        self._new_lines, self._given = set(), set()
         self.box = self._new_box()
         top = ft.Row([self.heading, self.message], spacing=12 * scale)
         self.column.controls = [top, self._layers()]
@@ -153,12 +199,16 @@ class ProgramView:
     def _take_keyboard(self) -> None:
         """Give the box the focus once it is on the page: `autofocus` does nothing while
         something else has it, as the box it replaces may."""
+        page = self._page()
+        if page is not None:
+            page.run_task(self._focus, self.box, self._cursor)
+
+    def _page(self) -> ft.Page | None:
         try:
             page = self.control.page
         except RuntimeError:  # not on a page yet, as in the tests
-            return
-        if isinstance(page, ft.Page):
-            page.run_task(self._focus, self.box, self._cursor)
+            return None
+        return page if isinstance(page, ft.Page) else None
 
     async def _focus(self, box: ft.TextField, cursor: tuple[int, int] | None) -> None:
         """Taking the focus puts the cursor at the end again, and may say so: see `_cursor`."""

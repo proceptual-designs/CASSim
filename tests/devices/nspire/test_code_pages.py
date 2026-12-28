@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 from cassim.app.theme import THEMES
@@ -16,7 +18,8 @@ from cassim.devices.nspire.pages.program import (
     _BLOCKS,
     PYTHON_KEYS,
     ProgramPage,
-    after_enter,
+    indented,
+    new_line,
     next_indent,
     program_menu,
     program_of,
@@ -173,10 +176,12 @@ def test_enter_goes_as_far_in_as_the_block_needs() -> None:
     assert next_indent("x = 1", "python") == ""
     assert next_indent("  if x > 0 then", "pseudocode") == "      "
     before = "def f(x):\n    if x:"
-    assert after_enter(before, before + "\n", "python") == (before + "\n        ", 28)
-    assert after_enter("x = 1", "x = 1\n", "python") is None
-    assert after_enter("a", "ab", "python") is None
-    assert after_enter("def f(x):", "def f(x):\n", "") is None
+    assert new_line(before, before + "\n") == 2
+    assert new_line(before, before + "\nre") == 2  # typed fast
+    assert new_line("a\nb", "a\n\nb") == 1
+    assert new_line("a", "ab") is None
+    assert new_line("a", "a\nb = 1\nc = 2") is None  # pasted
+    assert new_line("a\nb", "a") is None
     state = new("p", "Prgm")
     for key in ("if x:", "\n"):
         editor(state).replace(key) if key != "\n" else state.key_event("Enter")
@@ -233,12 +238,60 @@ def test_the_view_colours_the_language_and_has_no_brackets() -> None:
     assert code_left < view.lines.left
 
 
-def test_a_new_line_typed_in_the_box_goes_in() -> None:
-    page = editor(new("p", "Prgm"))
-    sent: list[tuple[str, str]] = []
-    view = ProgramView(THEMES["Dark"], lambda *said: sent.append(said), lambda: 1.0)
-    view.refresh(page)
-    view._typed("if x:")
-    view._typed("if x:\n")
-    assert view.box.value == "if x:\n    "
-    assert sent[-1] == ("box_text", "if x:\n    ")
+class Typing:
+    """The view, with what a browser's box would report."""
+
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, str]] = []
+        self.view = ProgramView(THEMES["Dark"], lambda *said: self.sent.append(said), lambda: 1.0)
+        self.view.refresh(editor(new("p", "Prgm")))
+
+    def types(self, *texts: str) -> None:
+        for text in texts:
+            self.view._at = len(text)
+            self.view._typed(text)
+
+    def stops(self) -> str:
+        asyncio.run(self.view._settle(self.view.box, self.view._text))
+        assert self.view._text == (self.view.box.value or self.view._text)
+        assert self.sent[-1] == ("box_text", self.view._text)
+        return self.view._text
+
+
+def test_a_new_line_gets_its_spaces_when_typing_stops() -> None:
+    typing = Typing()
+    typing.types("if x:", "if x:\n")
+    assert typing.sent[-1] == ("box_text", "if x:\n")  # nothing is written to a box in use
+    assert typing.stops() == "if x:\n    "
+
+
+def test_lines_typed_without_a_stop_get_theirs_together() -> None:
+    typing = Typing()
+    typing.types("def f(x):", "def f(x):\ni", "def f(x):\nif x:", "def f(x):\nif x:\n")
+    typing.types("def f(x):\nif x:\nreturn x")
+    assert typing.stops() == "def f(x):\n    if x:\n        return x"
+
+
+def test_a_letter_typed_as_the_spaces_came_is_not_lost() -> None:
+    typing = Typing()
+    typing.types("if x:", "if x:\n")
+    typing.stops()
+    typing.types("if x:\ny")  # the box had not heard yet
+    assert typing.view.box.value == typing.view._text == "if x:\n    y"
+
+
+def test_spaces_that_were_rubbed_out_stay_out() -> None:
+    typing = Typing()
+    typing.types("if x:", "if x:\n")
+    typing.stops()
+    typing.types("if x:\n   ", "if x:\n  ", "if x:\n ", "if x:\n", "if x:\ny")
+    assert typing.view._text == "if x:\ny"
+    assert not typing.view._new_lines
+
+
+def test_spaces_go_in_only_where_they_are_missing() -> None:
+    text = "if x:\n  y = 1\nif z:\nw = 2"
+    assert indented(text, {1, 3, 9}, len(text), "python") == (
+        text[:-5] + "    w = 2",
+        len(text) + 4,
+    )

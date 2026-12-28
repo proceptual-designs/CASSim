@@ -35,6 +35,7 @@ if TYPE_CHECKING:
 
 ACTION = "program"  # the key action's name: `new:<Func or Prgm>:<name>`, `open:<name>`, ...
 INDENT = " " * 4
+_AT_ONCE = 4  # letters typed quickly that a text box may report together
 _DEFINE = {"python": ("def", ":"), "pseudocode": ("define", "")}  # before a name, and after it
 _PSEUDOCODE_OPENS = frozenset({"define", "if", "else", "elseif", "for", "while", "repeat"})
 # What the calculator's keys put in, as Python has it
@@ -292,19 +293,34 @@ def next_indent(line: str, language: str) -> str:
     return here + INDENT if opens else here
 
 
-def after_enter(before: str, now: str, language: str) -> tuple[str, int] | None:
-    """The text `now`, one new line typed into `before`, with that line's spaces put in, and where
-    the cursor goes. None when that is not what was typed, or there are none to put in."""
-    if not language or len(now) != len(before) + 1:
+def new_line(before: str, now: str) -> int | None:
+    """The line (from 0) that Enter has just started, when that is what was typed: with a letter
+    or two after it, if they came as fast. None for anything else, such as text pasted in."""
+    more = len(now) - len(before)
+    if not 0 < more <= _AT_ONCE:
         return None
-    same = zip(before, now, strict=False)
-    at = next((n for n, (old, new) in enumerate(same) if old != new), len(before))
-    if now[at] != "\n" or now[at + 1 :] != before[at:]:
+    pairs = zip(before, now, strict=False)
+    at = next((n for n, (old, new) in enumerate(pairs) if old != new), len(before))
+    typed = now[at : at + more]
+    if now[at + more :] != before[at:] or typed.count("\n") != 1:
         return None
+    at += typed.index("\n")
     while at and now[at - 1] == "\n":  # among new lines, any of them could be the one
         at -= 1
-    indent = next_indent(now[:at].rpartition("\n")[2], language)
-    return (now[: at + 1] + indent + now[at + 1 :], at + 1 + len(indent)) if indent else None
+    return now.count("\n", 0, at) + 1
+
+
+def indented(text: str, lines: Iterable[int], cursor: int, language: str) -> tuple[str, int]:
+    """`text` with the spaces that the new `lines` (from 0) still lack, and the cursor with them."""
+    found = text.split("\n")
+    for number in sorted(lines):
+        if not 0 < number < len(found) or found[number].startswith(" "):
+            continue
+        spaces = next_indent(found[number - 1], language)
+        if cursor >= sum(len(line) + 1 for line in found[:number]):
+            cursor += len(spaces)
+        found[number] = spaces + found[number]
+    return "\n".join(found), cursor
 
 
 def _is_name(node: ast.Expr) -> TypeGuard[ast.Name]:
