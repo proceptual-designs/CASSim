@@ -259,6 +259,7 @@ class App:
     key_last: tuple[str | None, float] = (None, 0.0)  # the last key the page reported, and when
     key_since = 0.0  # when the first of its repeats came
     settle_at = 0.0  # graphs are drawn rough until this time (`rough_for_now`)
+    called = False  # the engine has been called for the pending entry (`kick`)
 
     def __init__(self, shell: Shell, state: AppState, runner: Runner | None = None) -> None:
         page = shell.page
@@ -655,7 +656,9 @@ class App:
             self.draining = False
 
     def engine_owed(self) -> bool:
-        """An entry is waiting for the engine (Enter was pressed, the run not started yet)."""
+        """An entry is waiting for the engine (Enter was pressed, the run not started yet), or is
+        with it. A slow phone handles more keys before the run starts: they must wait, or they
+        change the entry line that the answer is filed beside."""
         calculator = calculator_of(self.state.document.current)
         return calculator is not None and calculator.pending is not None
 
@@ -743,6 +746,7 @@ class App:
             self.starting
             or self.sheet_file_busy
             or (self.runner is not None and not self.runner.idle and not self.asking)
+            or (self.engine_owed() and not self.running)
         )
 
     @property
@@ -776,12 +780,15 @@ class App:
             return
         calculator = calculator_of(self.state.document.current)
         if calculator is not None and calculator.pending is not None:
-            self.page.run_task(self.run_pending, calculator)
+            if not self.called:  # a second redraw before the run starts would run it twice
+                self.called = True
+                self.page.run_task(self.run_pending, calculator)
         elif runner.dirty(self.state.document):
             self.page.run_task(self.run_sync)
 
     async def run_pending(self, calculator: Calculator) -> None:
         assert self.runner is not None
+        self.called = False  # from here the runner is busy until the entry is finished
         self.say("Calculating... press Esc to cancel")
         finished = await self.runner.evaluate(calculator)
         if self.debug:  # the end-to-end tests read the canvas app through the console
