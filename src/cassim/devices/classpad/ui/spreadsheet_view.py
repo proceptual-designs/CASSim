@@ -75,8 +75,8 @@ MENUS = (
             Choice("Import", "import"),
             Choice("Export", "export"),
             Choice("Recalculate", "recalculate"),
-            Choice("Import CSV…", "import_csv"),  # CASSim's own, as in Noether's sheet
-            Choice("Export CSV…", "export_csv"),
+            Choice("Import CSV…", "import_csv", extra=True),  # as in Noether's sheet
+            Choice("Export CSV…", "export_csv", extra=True),
         ),
     ),
     (

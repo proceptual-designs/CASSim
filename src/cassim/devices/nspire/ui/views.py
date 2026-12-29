@@ -18,6 +18,7 @@ import flet.canvas as cv
 from cassim.app import scene_canvas, screen_form
 from cassim.app.cassim_menu import GLYPH_MARKS, LOCK_MARK, mark_control
 from cassim.app.code_text import CODE_FONT, CODE_FONT_FILE, CODE_FONT_SOURCE, caret_after_text
+from cassim.app.extras import tag
 from cassim.app.math_canvas import PAD, MathLine, draw
 from cassim.app.orientation import SettingField
 from cassim.app.press import pressable
@@ -37,7 +38,7 @@ from cassim.device.pointer import Pointer
 from cassim.device.wizard import Field, Wizard
 from cassim.devices.nspire.pages.calculator import calculator_of
 from cassim.devices.nspire.pages.notes import Notes
-from cassim.devices.nspire.pages.program import ProgramPage
+from cassim.devices.nspire.pages.program import EXTRA, ProgramPage
 from cassim.devices.nspire.pages.spreadsheet import AreaPane, Spreadsheet, pane_boxes
 from cassim.devices.nspire.screen import Line, Screen, Tile
 from cassim.devices.nspire.statistics_plot import area_scene, p_value_scene
@@ -1628,7 +1629,10 @@ class CalculatorView:
         last = depth == len(view.panels) - 1
         columns = panel.columns or 1
         lines = -(-len(panel.rows) // columns)  # rows of the list or the grid
-        hinted = last and view.hint and (not wide or panel.columns or not is_shortcut(view.hint))
+        foot = view.hint
+        if view.extra and not wide:
+            foot = f"{EXTRA}. {foot}" if foot else EXTRA
+        hinted = last and foot and (not wide or panel.columns or not is_shortcut(foot))
         shown = self._rows_that_fit(depth, panel, lines, hint=bool(hinted), wide=wide)
         chosen = selected_index(panel) // columns
         start = window_start(chosen, lines, shown)
@@ -1675,7 +1679,7 @@ class CalculatorView:
         if hinted:
             items.append(
                 ft.Container(
-                    ft.Text(view.hint, size=px(10), color=theme.menu_hint, italic=True),
+                    ft.Text(foot, size=px(10), color=theme.menu_hint, italic=True),
                     padding=ft.Padding.only(left=px(4), top=px(3), right=px(4)),
                     border=ft.Border.only(top=ft.BorderSide(1, theme.key_label)),
                 )
@@ -1812,8 +1816,10 @@ class CalculatorView:
                 else label_text(row.mark, size=px(11), color=colour, width=px(10))
             )
             parts.insert(1, mark)
+        hint_colour = colour if on else theme.menu_hint
+        if row.extra:
+            parts.append(tag(px(8), hint_colour))
         if wide and is_shortcut(row.hint):
-            hint_colour = colour if on else theme.menu_hint
             parts.append(ft.Text(row.hint, size=px(11), color=hint_colour, no_wrap=True))
         if row.submenu:
             parts.append(label_text("▶", size=px(10), color=colour))
@@ -1825,7 +1831,7 @@ class CalculatorView:
             alignment=ft.Alignment.CENTER_LEFT,
             border_radius=px(3),
             border=ft.Border(top=ft.BorderSide(1, theme.menu_disabled)) if row.rule else None,
-            tooltip=row.hint or None,
+            tooltip=". ".join(filter(None, (EXTRA if row.extra else "", row.hint))) or None,
         )
         return pressable(line, lambda: self.on_action("menu_pick", f"{depth}:{index}"))
 

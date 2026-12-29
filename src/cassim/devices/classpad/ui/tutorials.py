@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+import re
 from typing import TYPE_CHECKING
 
 import flet as ft
@@ -48,6 +49,7 @@ from cassim.devices.classpad.entry import TEMPLATES
 from cassim.devices.classpad.statistics import box_text
 from cassim.devices.classpad.ui.box_view import BoxView
 from cassim.devices.classpad.ui.eactivity_view import EActivityView
+from cassim.devices.classpad.ui.program_view import ProgramsView
 from cassim.devices.classpad.ui.verify_view import VerifyView
 
 if TYPE_CHECKING:
@@ -156,6 +158,7 @@ OTHERS = frozenset(
         "verify",
         "conics",
         "eactivity",
+        "program",
     }
 )
 # The icon panel's keys that leave another application: refused unless the step wants them
@@ -287,6 +290,51 @@ def _first_app(pages: tuple[str, ...]) -> str:
     return GRAPH if lessons.GRAPH_PAGE in pages else MAIN
 
 
+_BETWEEN_WORDS = re.compile(r"(?<=\w)\s+(?=\w)")
+SPACE = "␣"
+
+
+def _words(line: str) -> str:
+    """A program's line as a lesson compares it: a space counts only between two words or
+    numbers, where `Print s` is not `Prints`."""
+    return " ".join(plain(part) for part in _BETWEEN_WORDS.split(line.strip()))
+
+
+def _lines(text: str) -> list[str]:
+    """A program's lines as a lesson compares them, the blank ones left out."""
+    return [_words(line) for line in text.split("\n") if line.strip()]
+
+
+def _wants_space(got: str, wanted: str) -> bool:
+    """Whether a space comes next in the line of `wanted` that `got` has got to."""
+    line = got.rpartition("\n")[2]
+    if not line.strip() or line[-1].isspace():
+        return False
+    return _lines(wanted)[len(_lines(got)) - 1].startswith(_words(line) + " ")
+
+
+def _lines_so_far(got: str, wanted: str) -> int | None:
+    """`typed_so_far` for a program: its lines so far are the first of those wanted."""
+    have, want = _lines(got), _lines(wanted)
+    if not have:
+        return 0
+    if len(have) > len(want) or have[:-1] != want[: len(have) - 1]:
+        return None
+    if not want[len(have) - 1].startswith(have[-1]):
+        return None
+    return len(plain(got))
+
+
+def _line_at(wanted: str, at: int) -> int:
+    """The line, from 1, of the character `at` of `plain(wanted)`."""
+    ends = 0
+    for number, line in enumerate(_lines(wanted), 1):
+        ends += len(plain(line))
+        if at < ends:
+            return number
+    return 0
+
+
 class LessonRun:
     """One lesson open on the app: the app's gate, and the session's view of the calculator."""
 
@@ -323,7 +371,7 @@ class LessonRun:
             and self.app.keyboard_name == wanted.tab
         ):
             act = wanted
-        types = not key.action or key.action in _EDITS
+        types = not key.action or key.action in _EDITS or (key.action == kb.EXE and self.writing)
         harmless = key.action in _HARMLESS
         if self.app.app_name in OTHERS:  # another application's keys move, type and store
             harmless = key.action not in _LEAVES
@@ -443,12 +491,17 @@ class LessonRun:
         return text
 
     def same_entry(self, got: str, wanted: str) -> bool:
-        """The same text, read loosely (`_kept`): the 2D line's fraction writes `((1)/(3))`."""
+        """The same text, read loosely (`_kept`): the 2D line's fraction writes `((1)/(3))`.
+        A program's lines are compared one by one."""
+        if self.writing:
+            return _lines(got) == _lines(wanted)
         return same_entry(got, wanted) or same_entry(_bare(got), _bare(wanted))
 
     def typed_so_far(self, got: str, wanted: str, after: str) -> int | None:
         """The plain rule; when a template's brackets or a `*` the parser added break it, the
         texts read loosely (`_kept`)."""
+        if self.writing:
+            return _lines_so_far(got, wanted)
         have = typed_so_far(got, wanted, after)
         if have is not None:
             return have
@@ -462,6 +515,12 @@ class LessonRun:
                 return at
             bare -= keep
         return at + 1
+
+    @property
+    def writing(self) -> bool:
+        """Whether the keys go to a program's text, where EXE starts a new line."""
+        view = self._view()
+        return isinstance(view, ProgramsView) and view.writing
 
     def after_cursor(self) -> str:
         app = self.app
@@ -527,6 +586,8 @@ class LessonRun:
             "modify": self._modified,
             "verify": self._verified,
             "row": self._row,
+            "output": lambda line: app.program.output.lines[-1:] == [line],
+            "language": self._language,
         }
         if name in others:
             return others[name](value)
@@ -567,6 +628,11 @@ class LessonRun:
             return False
         found = view.verdicts.get(int(line) - 1)
         return found is not None and found.mark == mark.strip()
+
+    def _language(self, value: str) -> bool:
+        """`python`: what the file in the Program Editor is written in (`basic` for its own)."""
+        editor = self.app.program.programs.editor
+        return editor is not None and (editor.language or "basic") == value
 
     def _row(self, value: str) -> bool:
         """`3=7`: the result of row 3 on the eActivity page, or its error."""
@@ -841,7 +907,11 @@ class Tutorials(CalculatorLessons["ClassPadApp", "LessonRun"]):
                 return panel.short_label(path[min(self.app.menus_open, len(path) - 1)])
             case Type():
                 label = self._typing(target)[1]
-                return label if len(label) > 1 else _DEVICE_CHARS.get(target.char, target.char)
+                return (
+                    label
+                    if len(label) > 1 or label == SPACE
+                    else _DEVICE_CHARS.get(target.char, target.char)
+                )
             case Key(name) | Tap(name):  # a key by its face, as the keypad shows it (⌫)
                 return key_text(name)
             case Soft(tab, label):
@@ -895,6 +965,10 @@ class Tutorials(CalculatorLessons["ClassPadApp", "LessonRun"]):
         if have is None:
             return "", ""
         want = plain(act.text)
+        if run.writing and len(_lines(run.entry() + "x")) < _line_at(act.text, have):
+            return lessons.EXE, lessons.EXE
+        if run.writing and _wants_space(run.entry(), act.text):
+            return (SPACE if app.keyboard_name == "abc" else "abc"), SPACE
         return typing_key(
             want[have:], want[:have], app.keyboard_name, app.capitals, after, two_d=app.two_d
         )

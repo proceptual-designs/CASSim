@@ -244,7 +244,7 @@ class ProgramPage(TextPage):
             self.show("")
             return
         from cassim.device.code_text import CodeMistake  # noqa: PLC0415
-        from cassim.device.code_translate import LANGUAGE_NAMES, translated  # noqa: PLC0415
+        from cassim.device.code_translate import TI_BASIC, translated  # noqa: PLC0415
 
         notes: list[str] = []
         try:
@@ -262,11 +262,11 @@ class ProgramPage(TextPage):
             if mistake.line:
                 self.go_to_line(mistake.line)
             at = f"Line {mistake.line}: " if mistake.line else ""
-            self.message = f"{at}not written in {LANGUAGE_NAMES[target]}: {mistake.said}"
+            self.message = f"{at}not written in {TI_BASIC.language(target)}: {mistake.said}"
             return
         self.language, self.mistaken = target, False
         self.show(text, 0)
-        self.message = "; ".join([f"{LANGUAGE_NAMES[target]}. Ctrl+B stores it", *notes])
+        self.message = "; ".join([f"{TI_BASIC.language(target)}. Ctrl+B stores it", *notes])
 
     def find(self, wanted: str) -> None:
         """Select the next `wanted` after the cursor, going round to the top. Capitals are not
@@ -426,6 +426,11 @@ def _name_problems(values: dict[str, str]) -> list[str]:
     return []
 
 
+EXTRA = "A CASSim extra: not on the TI-Nspire"  # `cassim.app.extras.said`: no Flet here
+# The TI-Nspire has Python, on pages of its own
+CODE_EXTRA = "Pseudocode, and Python that the Calculator can use, are CASSim extras"
+
+
 def new_wizard(language: str = "", *, code: bool = True) -> Wizard:
     """`language` is the one chosen to begin with. `code`: the Document settings let
     the CAS run pseudocode and Python."""
@@ -453,6 +458,7 @@ def new_wizard(language: str = "", *, code: bool = True) -> Wizard:
             Binding(ACTION, f"new:{values['kind']}:{values['name']}:{values.get('language', '')}")
         ],
         check=lambda values: _name_problems(dict(values)),
+        message=CODE_EXTRA if code else "",
         variables=False,
         enter_is_ok=True,
     )
@@ -493,7 +499,7 @@ def trace_wizard(entry: str) -> Wizard:
     return Wizard(
         "Trace",
         (Field("entry", "Entry", entry, cursor=inside),),
-        message="A call to a function or program, such as f(3)",
+        message=f"A call to a function or program, such as f(3). {EXTRA}",
         steps=lambda values: [Binding("trace", f"run:{values['entry']}")],
         variables=False,
         enter_is_ok=True,
@@ -532,7 +538,7 @@ def _languages(language: str, key: str, *, code: bool) -> MenuItem:
         )
         for label, name in choices
     )
-    return sub("Language", key, *items)
+    return replace(sub("Language", key, *items), extra=True)
 
 
 def program_menu(language: str = "", indent: int = INDENT, *, code: bool = True) -> MenuItem:
@@ -545,7 +551,7 @@ def program_menu(language: str = "", indent: int = INDENT, *, code: bool = True)
             MenuItem(f"{n} spaces", ACTION, f"indent:{n}", mark="●" if n == indent else "")
             for n in INDENTS
         )
-        extra = (sub("Insert", "3", *blocks), sub("Indent", "4", *widths))
+        extra = (sub("Insert", "3", *blocks), replace(sub("Indent", "4", *widths), extra=True))
         extra = (*extra, _languages(language, "5", code=code))
         return MenuItem("Menu", items=(*menu.items[:2], *extra))
     (local,) = (item for item in _device_menu_items() if item.label == "Local")
@@ -568,7 +574,7 @@ def program_menu(language: str = "", indent: int = INDENT, *, code: bool = True)
                 MenuItem("Check syntax & store", ACTION, "store", key="1", hint="Ctrl+B"),
                 MenuItem("Check syntax", ACTION, "check", key="2"),
                 MenuItem("Run", ACTION, "run", key="3", hint="Ctrl+R"),
-                MenuItem("Trace…", ACTION, "trace", hint="CASSim, Ctrl+T"),
+                MenuItem("Trace…", ACTION, "trace", hint="Ctrl+T", extra=True),
             ),
             sub("Define variables", "3", MenuItem("Local", local.action, local.arg, key="1")),
             _device_menu("Control", "4"),

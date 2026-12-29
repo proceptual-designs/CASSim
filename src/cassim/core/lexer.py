@@ -72,6 +72,18 @@ def _name_end(src: str, start: int, syntax: Syntax) -> int:
     return i
 
 
+def _escaped_string(src: str, start: int, space: bool) -> tuple[Token, int]:
+    """A string in which `\\"` is a quote mark and `\\\\` a backslash."""
+    found, i = "", start + 1
+    while i < len(src) and src[i] != '"':
+        i += src[i] == "\\" and src[i + 1 : i + 2] in ('"', "\\")
+        found += src[i]
+        i += 1
+    if i >= len(src):
+        raise TISyntaxError(MISSING_QUOTE, start)
+    return Token(Kind.STRING, found, start, space), i + 1
+
+
 def _scan_string(src: str, start: int, space: bool) -> tuple[Token, int]:
     end = src.find('"', start + 1)
     if end < 0:
@@ -120,7 +132,8 @@ def _scan_fixed(src: str, i: int, space: bool, syntax: Syntax) -> tuple[Token, i
 def _scan(src: str, i: int, space: bool, syntax: Syntax) -> tuple[Token, int]:
     ch = src[i]
     if ch == '"':
-        return _scan_string(src, i, space)
+        read = _escaped_string if syntax.string_escapes else _scan_string
+        return read(src, i, space)
     found = _scan_fixed(src, i, space, syntax)
     if found:
         return found
@@ -131,6 +144,9 @@ def _scan(src: str, i: int, space: bool, syntax: Syntax) -> tuple[Token, int]:
     raise TISyntaxError(SYNTAX, i)
 
 
+_BLOCK = re.compile(r"=\s*Prgm\b", re.IGNORECASE)  # a definition's body is a program
+
+
 def tokenize(src: str, syntax: Syntax | None = None) -> list[Token]:
     """Split an entry line into tokens, ending with an EOF token. `syntax` is the default
     dialect's unless named."""
@@ -138,10 +154,17 @@ def tokenize(src: str, syntax: Syntax | None = None) -> list[Token]:
     tokens: list[Token] = []
     i = 0
     space = False
+    form = syntax.form
+    lines = syntax.programs and (not form.only_in_blocks or _BLOCK.search(src) is not None)
     while i < len(src):
-        if syntax.programs and src[i] == "\n":  # a program's lines (FR-PROG-001)
+        if lines and src[i] == "\n":  # a program's lines (FR-PROG-001)
             tokens.append(Token(Kind.OP, ":", i, space))
-        if syntax.programs and src[i] == "©":  # a remark, to the end of its line
+        # a remark, to the end of its line; where its sign has another use, only after a space
+        if (
+            lines
+            and src[i] == form.remark
+            and (not form.only_in_blocks or space or not tokens or tokens[-1].text == ":")
+        ):
             i = end if (end := src.find("\n", i)) >= 0 else len(src)
             continue
         if src[i].isspace():

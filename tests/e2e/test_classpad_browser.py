@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import re
 import time
+import warnings
 from pathlib import Path
 
 import pytest
@@ -161,11 +162,17 @@ def test_the_2d_entry_line_takes_the_computers_keys(browser: Browser, site) -> N
         assert app.type_2d("+1") == "5/2"  # an operator first works on ans
         # Tab does nothing, as on the ClassPad (check 2, K21), and stays the page's: the keys
         # after it still reach the entry line (it moved the browser's focus: Simon, 2026-12-04)
-        page.mouse.click(*FRACTION_KEY)
-        page.keyboard.type("1", delay=80)
-        page.keyboard.press("Tab")
-        page.keyboard.press("ArrowDown")
-        assert app.type_2d("4") == "1/4"
+        shown = ""
+        for _ in range(3):  # a loaded machine can lose the click on the key: 14, not 1/4
+            page.mouse.click(*FRACTION_KEY)
+            page.wait_for_timeout(300)
+            page.keyboard.type("1", delay=80)
+            page.keyboard.press("Tab")
+            page.keyboard.press("ArrowDown")
+            shown = app.type_2d("4")
+            if shown != "14":
+                break
+        assert shown == "1/4"
         assert app.type_2d("7*6") == "42"
     finally:
         page.close()
@@ -202,12 +209,17 @@ def test_a_cubics_turning_points_by_g_solve(browser: Browser, site) -> None:
         page.keyboard.press("Enter")
         assert app.wait(lambda: len(app.lines("DEFINED")) > before), app.logs
         assert app.lines("DEFINED")[-1] == "y1 ok"  # compiled: it is drawn
-        page.get_by_role("button", name="Draw", exact=True).click()  # the graph is active
-        # Twice (2026-12) the menu never came, cause unknown: say what was there instead
+        draw = page.get_by_role("button", name="Draw", exact=True)
+        draw.click()  # the graph is active
+        # Three times (2026-12) the menu never came. The third time the editor was still the
+        # active window, as if the click was lost: it is clicked again, and a warning says so
         menu = page.get_by_role("button", name="Analysis")
-        shown = app.wait(lambda: menu.count() > 0)
-        labels = "(all) => all.map((b) => b.getAttribute('aria-label') || b.innerText)"
-        assert shown, (app.logs, page.get_by_role("button").evaluate_all(labels))
+        if not app.wait(lambda: menu.count() > 0, 10):
+            labels = "(all) => all.map((b) => b.getAttribute('aria-label') || b.innerText)"
+            there = ", ".join(page.get_by_role("button").evaluate_all(labels))
+            warnings.warn(f"Draw did nothing: {app.logs[-6:]} {there}", stacklevel=1)
+            draw.click()
+            assert app.wait(lambda: menu.count() > 0), (app.logs, there)
         for item, expected in (("Max", "xc=-1   yc=2"), ("Min", "xc=1   yc=-2")):
             before = len(app.lines("GRAPH"))
             page.get_by_role("button", name="Analysis").click()

@@ -19,6 +19,8 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from cassim import devices
+from cassim.core.results import Kept
+from cassim.device.engine import kept_from, kept_payload
 from cassim.devices.classpad import dynamic, menus
 from cassim.devices.classpad.dialect import settings as basic_format
 from cassim.devices.classpad.graph_table import (
@@ -75,6 +77,9 @@ class Saved:
     sheet: int = 0  # the Graph Editor's sheet in front, from 0
     sheet_names: tuple[tuple[int, str], ...] = ()  # those not named as they started
     memory: dict[str, tuple[Graph, ...]] = field(default_factory=dict)  # Graph Memory's sets
+    programs: dict[str, Any] = field(default_factory=dict)  # the Program application's files
+    # What the entries that ran a program had left, by their place: opening runs none of them
+    kept: dict[int, Kept] = field(default_factory=dict)
 
     @property
     def labels(self) -> bool:
@@ -137,14 +142,22 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     verify: dict[str, Any] | None = None,
     conics: dict[str, Any] | None = None,
     eactivity: dict[str, Any] | None = None,
+    programs: dict[str, Any] | None = None,
+    kept: Mapping[int, Kept] | None = None,
     compact: bool = False,
 ) -> str:
+    main: dict[str, Any] = {
+        "basic_format": basic_format.basic_format(settings),
+        "entries": entries,
+    }
+    if kept:  # what the entries that ran a program had left: they are not run again
+        main["kept"] = [[at, kept_payload(left)] for at, left in kept.items()]
     document: dict[str, Any] = {
         "format": FORMAT,
         "schema": SCHEMA,
         "device": DEVICE_ID,
         "name": name or UNTITLED,
-        "main": {"basic_format": basic_format.basic_format(settings), "entries": entries},
+        "main": main,
     }
     graph_table: dict[str, Any] = {"functions": [_graph_dict(g) for g in graphs]}
     if window is not None:
@@ -165,13 +178,13 @@ def dumps(  # noqa: PLR0913  (each part of the document)
         graph_table["memory"] = {
             kept: [_graph_dict(line) for line in lines] for kept, lines in memory.items()
         }
-    kept = {
+    changed = {
         key: value
         for key, value in dataclasses.asdict(graph_format).items()
         if value != getattr(START_FORMAT, key)
     }
-    if kept:  # only what differs from the device's start
-        graph_table["graph_format"] = kept
+    if changed:  # only what differs from the device's start
+        graph_table["graph_format"] = changed
     document["graph_table"] = graph_table
     applications = {
         "variables": variables,  # stored by an application, not by an entry
@@ -184,8 +197,9 @@ def dumps(  # noqa: PLR0913  (each part of the document)
         "verify": verify,  # Verify's lines
         "conics": conics,  # the Conics equation, its letters and window
         "eactivity": eactivity,  # its rows, with each strip's work
+        "programs": programs,  # the Program application's files
     }
-    document |= {name: kept for name, kept in applications.items() if kept}
+    document |= {name: part for name, part in applications.items() if part}
     if compact:
         return json.dumps(document, ensure_ascii=False, separators=(",", ":"))
     return json.dumps(document, ensure_ascii=False, indent=1)
@@ -263,7 +277,20 @@ def loads(text: str) -> Saved:
         _statistics(data.get("eactivity")),
         *_sheets(part),
         _memory(part),
+        _statistics(data.get("programs")),
+        _kept(main),
     )
+
+
+def _kept(main: dict[str, Any]) -> dict[int, Kept]:
+    """By the entries' places in `Saved.entries`, which holds the last `LIMIT` of the file's."""
+    found: dict[int, Kept] = {}
+    part, gone = main.get("kept"), max(0, len(main.get("entries", [])) - LIMIT)
+    for each in part if isinstance(part, list) else ():
+        match each:
+            case [int(at), raw] if (left := kept_from(raw)) is not None:
+                found[at - gone] = left
+    return found
 
 
 def _statistics(part: object) -> dict[str, Any]:

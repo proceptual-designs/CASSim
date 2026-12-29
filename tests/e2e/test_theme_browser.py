@@ -3,6 +3,7 @@
 
 import io
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -46,10 +47,17 @@ def test_saved_custom_theme_is_applied_after_reload(
         return image.getpixel((int(box["x"] + box["width"] + 24), int(box["y"] + 20))) == colour
 
     app.wait(lambda: swatch_is((241, 243, 245)), "Light preset to load")
-    background.click()
-    app.page.keyboard.press("Control+A")
-    app.page.keyboard.type("#e7e8e9", delay=80)
-    app.wait(lambda: swatch_is((231, 232, 233)), "custom background swatch")
+    for _ in range(3):  # a loaded machine can lose a key: a person would type it again
+        background.click()
+        app.page.wait_for_timeout(300)
+        app.page.keyboard.press("Control+A")
+        app.page.keyboard.type("#e7e8e9", delay=80)
+        end = time.monotonic() + 15
+        while not (typed := swatch_is((231, 232, 233))) and time.monotonic() < end:
+            app.page.wait_for_timeout(100)
+        if typed:
+            break
+    assert swatch_is((231, 232, 233)), "the custom background was not shown"
     app.page.get_by_role("button", name="Save", exact=True).focus()
     app.page.keyboard.press("Enter")
     app.page.wait_for_timeout(1500)

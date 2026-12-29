@@ -526,7 +526,9 @@ def test_the_menus_follow_the_book_and_grey_what_is_not_built() -> None:
         for name in commands
         if catalog.is_builtin(name) or catalog.lookup_command(name) is not None
     }
-    assert known == menus.READY  # kept in step with the catalogue by hand
+    # READY is kept in step with the catalogue by hand; DispStat is there only to be refused by
+    # name in a program, so it stays greyed
+    assert known - {"DispStat"} == menus.READY
     calculation = next(item for item in menus.ACTION if item.label == "Calculation")
     diff, apply = calculation.items[0], assistant.items[-1]
     assert (diff.label, diff.text, menus.enabled(diff)) == ("diff", "diff(", True)

@@ -87,6 +87,7 @@ _KINDS: dict[type, str] = {
     ast.If: "",
     ast.For: "",
     ast.Repeat: "",
+    ast.Switch: "",
     ast.Try: "",
 }
 
@@ -98,7 +99,8 @@ class Runner:
         self._evaluator = evaluator
         self._activation = activation
         self._last: Value | None = None  # the last value worked out: what a Func gives
-        self._loops = 0
+        self._loops = self._switches = self._ifs = 0
+        self._form = evaluator.syntax.form
         self._recorder = evaluator.dialogue.recorder
         # A function is part of the statement that calls it, so only a program pauses
         self._live = None if activation.is_function else evaluator.dialogue.live
@@ -131,7 +133,7 @@ class Runner:
         if not self._activation.is_function:
             if recorder is not None:
                 recorder.ended("the program ends")
-            return Void()
+            return Void() if left is None or left.value is None else left.value
         value = left.value if left is not None else self._last
         if value is None or isinstance(value, Void):
             raise TIError(errors.NO_VALUE_RETURNED)
@@ -194,6 +196,8 @@ class Runner:
                 left = yield from self._for(statement)
             case ast.Repeat():
                 left = yield from self._repeat(statement)
+            case ast.Switch():
+                left = yield from self._switch(statement)
             case ast.Try():
                 left = yield from self._try(statement)
             case ast.Return():
@@ -202,16 +206,20 @@ class Runner:
                 left = self._jump(statement)
             case ast.Command(name="Local"):
                 self._local(statement)
-            case ast.Command(name="ClrErr"):
-                self._evaluator.set_error_code(0)
-                if self._caught:
-                    self._caught[-1:] = []
-            case ast.Command(name="PassErr"):
-                if self._caught:
-                    raise self._caught.pop()
+            case ast.Command(name="ClrErr" | "PassErr" as name):
+                self._after_error(passes=name == "PassErr")
             case _:
                 self._last = yield from self._evaluator.statement_steps(statement)
         return left
+
+    def _after_error(self, *, passes: bool) -> None:
+        """`ClrErr` in a Try's `Else` forgets the error; `PassErr` hands it on."""
+        if not passes:
+            self._evaluator.set_error_code(0)
+        if self._caught:
+            error = self._caught.pop()
+            if passes:
+                raise error
 
     def _local(self, statement: ast.Command) -> None:
         for argument in statement.args:
@@ -220,7 +228,7 @@ class Runner:
             self._activation.forget(self._evaluator.name_for_store(argument.text))
 
     def _test(
-        self, statement: ast.If | ast.Repeat, condition: ast.Expr, branch: int = 0
+        self, statement: ast.If | ast.Repeat | ast.Switch, condition: ast.Expr, branch: int = 0
     ) -> Steps[bool]:
         """A test of an If or a While. In a trace it is a step of its own."""
         if self._recorder is None:
@@ -237,10 +245,40 @@ class Runner:
         return holds
 
     def _if(self, statement: ast.If) -> Steps[Left | None]:
+        chosen = statement.otherwise or ()
         for branch, (condition, body) in enumerate(statement.branches):
             if (yield from self._test(statement, condition, branch)):
-                return (yield from self._block(body))
-        return (yield from self._block(statement.otherwise or ()))
+                chosen = body
+                break
+        self._ifs += 1
+        try:
+            left = yield from self._block(chosen)
+        finally:
+            self._ifs -= 1
+        ends = left is not None and left.word == "Exit" and not self._loops + self._switches
+        return None if ends else left
+
+    def _switch(self, statement: ast.Switch) -> Steps[Left | None]:
+        """From the case that has the subject's value, or `Default`, through those after it."""
+        start = next((at for at, (value, _) in enumerate(statement.cases) if value is None), None)
+        for at, (value, _) in enumerate(statement.cases):
+            if value is None:
+                continue
+            same = ast.Compare(statement.subject, (("=", value),))
+            if (yield from self._test(statement, same, at + 1)):
+                start = at
+                break
+        if start is None:
+            return None
+        self._switches += 1
+        try:
+            for _, body in statement.cases[start:]:
+                left = yield from self._block(body)
+                if left is not None:
+                    return None if left.word == "Exit" else left
+        finally:
+            self._switches -= 1
+        return None
 
     def _loop_body(self, body: Sequence[ast.Step]) -> Steps[Left | None]:
         """One pass. `Left("Exit")` ends the loop; anything else goes out through it."""
@@ -291,9 +329,14 @@ class Runner:
         self._evaluator.step(live=live is not None)
 
     def _repeat(self, statement: ast.Repeat) -> Steps[Left | None]:
-        while statement.condition is None or (
-            yield from self._test(statement, statement.condition)
+        condition, after = statement.condition, statement.after
+        first = True
+        while (
+            condition is None
+            or (after and first)
+            or (yield from self._test(statement, condition, int(after)))
         ):
+            first = False
             yield from self._breathe()
             left = yield from self._loop_body(statement.body)
             if left is not None:
@@ -319,15 +362,19 @@ class Runner:
             if self._activation.is_function:
                 raise TIError(errors.NO_VALUE_RETURNED)
             return Left("Return")
-        if not self._activation.is_function:
+        if not self._activation.is_function and not self._form.returns_values:
             raise TIError(errors.INVALID_IN_FUNCTION, hint="a program's Return has no value")
         return Left("Return", self._evaluator.evaluated(statement.value))
 
     def _jump(self, statement: ast.Jump) -> Left | None:
         if statement.word == "Lbl":
             return None
-        if statement.word in ("Exit", "Cycle") and not self._loops:
-            raise TIError(errors.OUTSIDE_LOOP, hint=statement.word)
+        places = self._loops
+        if statement.word == "Exit":
+            places += self._switches + (self._ifs if self._form.break_leaves_if else 0)
+        if statement.word in ("Exit", "Cycle") and not places:
+            own = {"Exit": "Break", "Cycle": "Skip"} if self._form.returns_values else {}
+            raise TIError(errors.OUTSIDE_LOOP, hint=own.get(statement.word, statement.word))
         if statement.word == "Stop":
             if self._activation.is_function:
                 raise TIError(errors.INVALID_IN_FUNCTION, hint="Stop")
@@ -418,6 +465,12 @@ class Dialogue:
     def show(self, line: str) -> None:
         self.show_at(len(self.printed), line)
 
+    def clear(self) -> None:
+        """Take away all that has been shown."""
+        self.printed.clear()
+        if self.live is not None:
+            self.live.line_changed(0)
+
     def show_at(self, at: int, line: str) -> None:
         """Write on line `at`, from 0, of what has been shown; it may be the next new one."""
         self.printed.extend([""] * (at + 1 - len(self.printed)))
@@ -468,6 +521,13 @@ class Dialogue:
         key = self.live.key(wait=wait)
         self.ran = True  # another run would not be given the same keys
         return key
+
+    def last_key(self) -> str:
+        """The last key pressed since this was last asked, and any before it are gone."""
+        pressed = ""
+        while key := self.key(wait=False):
+            pressed = key
+        return pressed
 
     def ask(self, question: Question) -> str | None:
         if self.live is not None:
@@ -562,7 +622,7 @@ def request(evaluator: Evaluator, args: Sequence[ast.Expr], *, as_text: bool) ->
         if as_text:
             evaluator.store(args[1], Str(answer))
         else:
-            evaluator.statement(ast.Assign(args[1], _expression(evaluator, answer)))
+            evaluator.statement(ast.Assign(args[1], expression(evaluator, answer)))
         if _wanted(evaluator, args[2:3]):
             evaluator.dialogue.show(f"{prompt} {answer}")
     if len(args) == _MOST_REQUEST:
@@ -598,7 +658,8 @@ def _wanted(evaluator: Evaluator, flag: Sequence[ast.Expr]) -> bool:
     return not flag or evaluator.number(flag[0]) != cas.integer(0)
 
 
-def _expression(evaluator: Evaluator, text: str) -> ast.Expr:
+def expression(evaluator: Evaluator, text: str) -> ast.Expr:
+    """What was typed in a program's dialog, read as an entry is; no command and no store."""
     if not text.strip():
         raise TIError(errors.ARGUMENT)  # OK on an emptied box (run 14, BT7)
     line = parse(text, evaluator.syntax)

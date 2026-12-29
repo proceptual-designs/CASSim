@@ -6,7 +6,7 @@ do; Real and Complex are the Nspire's Real and Rectangular; the Number Format is
 no core setting yet.
 """
 
-from cassim.core.settings import Angle, Assistant, Calc, Case, Domain, Settings
+from cassim.core.settings import Angle, Assistant, Calc, Case, CodeCalls, Domain, Settings
 
 DEFAULTS: dict[str, object] = {
     "format": "standard",
@@ -67,6 +67,7 @@ def settings(basic_format: dict[str, object], base: Settings | None = None) -> S
         ascii=start.ascii,
         logic=start.logic,
         assistant=_ASSISTANT.get(str(basic_format.get("assistant", "")), start.assistant),
+        code=CodeCalls(basic_format.get("code", start.code)),
     )
 
 
@@ -105,6 +106,7 @@ def basic_format(current: Settings) -> dict[str, str]:
         "complex": "1" if current.domain is Domain.RECTANGULAR else "0",
         "decimal": "1" if current.calc is Calc.APPROXIMATE else "0",
         "assistant": "1" if current.assistant is Assistant.ON else "0",
+        **({"code": current.code} if current.code is CodeCalls.OFF else {}),
     }
 
 
@@ -117,6 +119,7 @@ def from_basic_format(values: dict[str, str], current: Settings) -> Settings:
             "domain": "complex" if values.get("complex") == "1" else "real",
             "format": "decimal" if values.get("decimal") == "1" else "standard",
             "assistant": "1" if values.get("assistant") == "1" else "0",
+            "code": values.get("code", current.code),  # CASSim's own, not in the dialog
         },
         base=current,
     )

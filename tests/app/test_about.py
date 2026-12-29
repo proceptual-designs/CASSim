@@ -33,12 +33,13 @@ def test_disclaimer_says_what_nfr_leg_002_requires() -> None:
     assert "HP Prime is a trademark of HP" in text
 
 
-def test_about_says_what_cassim_is_and_credits_sympy() -> None:
+def test_about_says_what_cassim_is_and_credits_sympy_and_flet() -> None:
     """About and the help site's Home page open with the same summary."""
     assert about.SUMMARY == (
-        "CASSim is a simulator of CAS and other calculators, built on Python and SymPy."
+        "CASSim is a simulator of CAS and other calculators, built on Python, SymPy and Flet."
     )
-    assert "SymPy" in about.BUILT_ON
+    for name in ("SymPy", "Flet", "Pyodide", "mpmath", "CodeMirror", "Flutter"):
+        assert name in about.BUILT_ON
     home = (wiki_site.SOURCE / "Home.md").read_text(encoding="utf-8")
     assert about.SUMMARY in home
 

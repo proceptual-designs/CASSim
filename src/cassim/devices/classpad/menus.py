@@ -375,12 +375,13 @@ def enabled(item: Item) -> bool:
 class Choice:
     """An item of the Edit or Settings menu: `action` names what the app does; an item with no
     action is greyed (not built). `rule` draws a line above it, as the device groups them; an
-    item with `items` opens a submenu."""
+    item with `items` opens a submenu. `extra`: a CASSim extra, which the device does not have."""
 
     label: str
     action: str = ""
     rule: bool = False
     items: tuple[Choice, ...] = ()
+    extra: bool = False
 
 
 # Another application's menu bar (Statistics, Financial, ...): each menu's label and its items

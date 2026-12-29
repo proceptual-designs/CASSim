@@ -209,6 +209,8 @@ A check is a name, `=` and a value. Several can be joined: with ` & ` on Noether
 | `modify=x^2-3` | Modify has made the rule this |
 | `verify=2=right` | Verify marks line 2 `right`, `wrong` or `unsure` |
 | `row=3=7` | the result of an eActivity page's third row is 7 |
+| `output=55` | the last line in the Program Output window is 55 |
+| `language=python` | the file in the Program Editor is in Python (`pseudocode`, or `basic` for ClassPad Basic) |
 
 In the Statistics, Financial, Sequence and Spreadsheet checks a number passes when it rounds to the one written, to the decimal places written: `box=PMT=-2101.06` passes for -2101.062708. In those applications a `menu` act names the application's own menus (`["Calc", "Regression", "Linear Reg"]`), a `tap` its toolbar buttons by their names (`"Draw stat graph"`, `"Ordered pair table"`), a Financial page's buttons (`"PMT"`, `"Solve"`) or a wizard's `"Next >>"`, and a `fill` a Financial page's box (`{"fill": "I%", "text": "6.2"}`) or a dialog's.
 

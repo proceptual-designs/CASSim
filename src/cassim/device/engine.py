@@ -35,7 +35,7 @@ from cassim.core.results import Kept, Question, Result, VariableInfo
 from cassim.core.settings import CodeCalls, Settings, updated, variable_key
 from cassim.core.tracing import Trace, TraceStep
 from cassim.core.values import Expr
-from cassim.device.live import LiveRun, News, Said
+from cassim.device.live import LiveRun, News, Said, question_payload
 from cassim.graph.sampling import Window
 
 if TYPE_CHECKING:
@@ -305,6 +305,7 @@ class QuestionPayload(TypedDict):
     prompt: str
     wants_answer: bool
     value: str
+    title: NotRequired[str]
 
 
 class Row(TypedDict):
@@ -1085,12 +1086,29 @@ def trace_from(raw: TracePayload | None) -> Trace | None:
     return Trace(tuple(found), raw["cut"], tuple(map(str, raw.get("unknown", ()))))
 
 
-def question_payload(asks: Question) -> QuestionPayload:
-    return {"prompt": asks.prompt, "wants_answer": asks.wants_answer, "value": asks.value}
-
-
 def question_from(raw: QuestionPayload | None) -> Question | None:
-    return None if raw is None else Question(raw["prompt"], raw["wants_answer"], raw["value"])
+    if raw is None:
+        return None
+    return Question(raw["prompt"], raw["wants_answer"], raw["value"], raw.get("title", ""))
+
+
+def result_from(found: ResultPayload) -> Result:
+    """An entry's result that came from the engine; its value stays there."""
+    ran = found["ran"]
+    return Result(
+        found["text"],
+        found["latex"],
+        None,
+        found["error"],
+        found["full"],
+        tuple(found["warnings"]),
+        found["hint"],
+        found["unread"],
+        tuple(found["printed"]),
+        question_from(found["asks"]),
+        None if ran is None else tuple((name, source) for name, source in ran),
+        trace_from(found.get("trace")),
+    )
 
 
 def _result_payload(done: Result) -> ResultPayload:

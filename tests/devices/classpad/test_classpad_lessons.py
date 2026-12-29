@@ -25,7 +25,7 @@ from cassim.device.tutorial_check import play_route
 from cassim.devices.classpad import financial, menus
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import lessons as C
-from cassim.devices.classpad.ui import skin
+from cassim.devices.classpad.ui import skin, tutorials
 from cassim.devices.classpad.ui.app import VIEW_FIELDS, ClassPadApp
 from cassim.devices.classpad.ui.tutorials import LessonRun, find_key
 
@@ -39,7 +39,7 @@ OTHER_TAPS = {"Draw stat graph", "Set StatGraphs", "Next >>", "Solve", "Recursiv
 OTHER_TAPS |= {"Ordered pair table", "Sequence Table Input", "Connect graph", "Plot graph"}
 OTHER_TAPS |= {"Zoom Auto", "View Window", "Main", "OK", "Cobweb diagram"}
 OTHER_TAPS |= {"Execute", "u=", "a=", "Draw", "IC", "Conics Form", "Fit into form"}
-OTHER_TAPS |= {"Change to a text row", "Close the strip"}
+OTHER_TAPS |= {"Change to a text row", "Close the strip", "Save", "Program Loader", "Run"}
 TAPS |= {"Summary table", "Dynamic Graph", *(f"{name} {arrow}" for name in "ahk" for arrow in "◀▶")}
 
 
@@ -123,6 +123,17 @@ def _taps(other: str | None) -> set[str]:
     if other == "financial":  # its pages' buttons too
         return OTHER_TAPS | {box.name for kind in financial.KINDS.values() for box in kind.boxes}
     return OTHER_TAPS
+
+
+def test_a_programs_spaces_between_words_count() -> None:
+    """FR-TUT-003, FR-PROG-005: `Prints` is not `Print s`, and the space key glows for it."""
+    program = "0⇒s\nPrint s"
+    assert tutorials._lines_so_far("0 ⇒ s\nPrint", program) == len("0⇒sPrint")
+    assert tutorials._lines_so_far("0⇒s\nPrints", program) is None
+    assert tutorials._wants_space("0⇒s\nPrint", program)
+    assert not tutorials._wants_space("0⇒s\nPrint ", program)
+    assert not tutorials._wants_space("0⇒s\n", program)
+    assert tutorials._lines_so_far("", program) == 0
 
 
 def test_another_key_does_not_run_and_the_wanted_one_does() -> None:

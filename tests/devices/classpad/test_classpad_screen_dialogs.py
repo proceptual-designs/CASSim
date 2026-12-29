@@ -48,6 +48,9 @@ def press(app: ClassPadApp, *labels: str) -> None:
     page: Any = app.page
     for label in labels:
         found = find_key(app, label)
+        if found is None and label.isalpha():  # a file's name: the abc keyboard's tab first
+            app.show_keyboard("abc")
+            found = find_key(app, label)
         assert found is not None, label
         app.press(found)
         page.run_tasks()

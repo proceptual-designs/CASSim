@@ -386,6 +386,7 @@ class Evaluator:
         self._dialect = dialect
         self._catalog = dialect.catalog
         syntax = dialect.syntax
+        self._form = syntax.form
         self._split: Syntax | None = syntax if syntax.single_letter_names else None
         self._false_condition = syntax.false_condition
         self._constant_names = dict(syntax.constant_names)
@@ -749,7 +750,16 @@ class Evaluator:
             if isinstance(stored, Function):
                 waiting.extend(self._key(more) for more in _called(stored.body))
 
+    def typed(self, text: str) -> ast.Expr:
+        """An expression typed in answer to a program."""
+        return programs.expression(self, text)
+
     def _command(self, statement: ast.Command) -> Value:
+        if statement.name in self._form.commands.values():  # the dialect's, for programs only
+            run = self._catalog.lookup_command(statement.name)
+            if self._activation is None or run is None:
+                raise TIError(errors.OUTSIDE_PROGRAM, hint=statement.name)
+            return run(self, statement.args)
         if statement.name in ("Disp", "DispAt", "Text", "Request", "RequestStr", "Wait"):
             return self._talk(statement)
         if statement.name in ("Local", "ClrErr", "PassErr"):
@@ -885,14 +895,15 @@ class Evaluator:
     def _unknown(self, text: str, name: str) -> Value:
         """A name with no value: a symbol, or on the ClassPad single-letter variables, `ab` as
         `a·b`."""
-        if self._syntax.programs and text.casefold() in ("exit", "cycle"):
+        if "exit" in self._form.statements and text.casefold() in ("exit", "cycle"):
             raise TIError(errors.OUTSIDE_LOOP, hint=text.capitalize())  # run 14, BT9
         if self._syntax.units and text.startswith("_"):
             meant = units.spelled_like(text)
             if meant:  # the device takes `5_Km` for `5_km`, and so `_Mg` for `_mg` (run 14, BQ7)
                 self.warn(f"{text} is not a unit CASSim knows. Did you mean {' or '.join(meant)}?")
             return Expr(cas.unit_symbol(text))  # a unit of the user's own, or a temperature's
-        if self._split is None or not self._splits(text):
+        # A program's names are whole words, as it was typed and not tapped in
+        if self._split is None or self._activation is not None or not self._splits(text):
             return Expr(cas.symbol(name))
         factors = [self._name(ast.Name(letter)) for letter in text]
         return reduce(lambda left, right: _combine("*", left, right), factors)
@@ -1477,8 +1488,8 @@ class Evaluator:
 def _called(node: object) -> list[str]:
     """The names of every function called anywhere in `node`."""
     found: list[str] = []
-    if isinstance(node, ast.Call):
-        found.append(node.func)
+    if isinstance(node, ast.Call | ast.Command):  # `GetKey k` is a command on the ClassPad
+        found.append(node.func if isinstance(node, ast.Call) else node.name)
     if isinstance(node, tuple | list):
         for item in node:
             found.extend(_called(item))
