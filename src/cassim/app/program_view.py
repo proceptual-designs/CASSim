@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import time
 from collections.abc import Callable
 from dataclasses import replace
 from typing import Protocol
@@ -21,6 +22,7 @@ from cassim.device.program_text import Words
 
 PAUSE = 0.25  # seconds without a letter: typing has stopped
 CARET_SAID = 0.2  # and for a box to say where it put its cursor by itself
+CARET_SETTLES = 1.0  # after a box's first word on its cursor, a slow browser may move it again
 
 HINT = "Type your program here"  # an empty page's: words, as code there looked like a line of it
 
@@ -82,6 +84,11 @@ class ProgramView:
         # The cursor a box drawn again is to have. A new box puts it at the end of its text and
         # reports that, which is not the user's doing: it is put back.
         self._cursor: tuple[int, int] | None = None
+        self._was = -1  # where it was before: a report of that is an old one, not the user's
+        self._first_said = 0.0  # when the box first said where that cursor was; 0 for not yet
+
+    def _want_cursor(self, start: int, end: int, was: int = -1) -> None:
+        self._cursor, self._was, self._first_said = (start, end), was, 0.0
 
     def _new_box(self) -> ft.TextField:
         style = code_style(13 * self.scale())
@@ -148,6 +155,8 @@ class ProgramView:
         started = new_line(self._text, text) if self._language else None
         if started is not None:
             self._new_lines.add(started)
+        if text != self._text:
+            self._cursor = None  # the user is typing: the cursor goes with that
         self._new_lines = _without_spaces(text, self._new_lines)
         self._given = _without_spaces(text, self._given)
         if self._given:  # typed before the spaces came, which then took its place: both, now
@@ -168,13 +177,18 @@ class ProgramView:
     def _put(self, text: str, at: int) -> None:
         """Text for the box to have in place of its own, then its cursor."""
         self.box.value, self.box.selection = text, None
-        self._at, self._cursor = at, (at, at)
+        self._want_cursor(at, at, was=self._at)
+        self._at = at
         page = self._page()
         if page is not None:
             page.run_task(self._put_cursor, self.box, text, at)
 
     async def _put_cursor(self, box: ft.TextField, text: str, at: int) -> None:
-        await caret_after_text(box, at, lambda: box is self.box and self._text == text)
+        await caret_after_text(
+            box,
+            at,  # and the user has not moved it since
+            lambda: box is self.box and self._text == text and self._cursor == (at, at),
+        )
         await asyncio.sleep(CARET_SAID)
         if self._cursor == (at, at):  # nothing was said: what comes now is the user's
             self._cursor = None
@@ -209,13 +223,18 @@ class ProgramView:
 
     def _selected(self, event: ft.TextSelectionChangeEvent) -> None:
         start, end = event.selection.start, event.selection.end
-        wanted, self._cursor = self._cursor, None
-        if wanted is not None and start == end == len(self.box.value or ""):
+        wanted = self._cursor
+        if wanted is not None and (start, end) == (self._was, self._was) != wanted:
+            return
+        if self._boxs_own(wanted, start, end):
+            assert wanted is not None
             self.box.selection = ft.TextSelection(base_offset=wanted[0], extent_offset=wanted[1])
             page = self._page()
             if wanted[1] == 0 and page is not None:
                 page.run_task(self._show_top)
             return
+        if (start, end) != wanted or end == len(self.box.value or ""):
+            self._cursor = None  # the user has moved it, or it is where the box puts it anyway
         if start is not None and end is not None:
             moved, self._at = self._at != end, end
             self.on_action("box_caret", f"{start},{end}")
@@ -223,6 +242,16 @@ class ProgramView:
                 self._recolour(self._text)
                 with contextlib.suppress(RuntimeError):  # not on a page
                     self.over.update()
+
+    def _boxs_own(self, wanted: tuple[int, int] | None, start: int, end: int) -> bool:
+        """Whether the box says that it put the cursor at the end of the text it was given: its
+        first word on it, or soon after, as a slow browser may do so more than once."""
+        if wanted is None or wanted == (start, end):
+            return False
+        now = time.monotonic()
+        self._first_said = self._first_said or now
+        at_end = start == end == len(self.box.value or "")
+        return at_end and now - self._first_said < CARET_SETTLES
 
     async def _show_top(self) -> None:
         """The end of the text was brought into view with the cursor that the box put there."""
@@ -263,7 +292,7 @@ class ProgramView:
         self.box.selection = ft.TextSelection(base_offset=page.start, extent_offset=page.end)
         self.box.autofocus = True
         if page.start < len(page.text):
-            self._cursor = page.start, page.end
+            self._want_cursor(page.start, page.end)
         page.pushed = False
         self._shown = shown
         self._take_keyboard()
@@ -288,7 +317,7 @@ class ProgramView:
             await box.focus()
             if cursor is None or box is not self.box:
                 return
-            self._cursor = cursor
+            self._want_cursor(*cursor)
             box.selection = ft.TextSelection(base_offset=cursor[0], extent_offset=cursor[1])
             box.update()
             await asyncio.sleep(CARET_SAID)
