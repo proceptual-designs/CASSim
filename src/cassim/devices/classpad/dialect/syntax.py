@@ -13,9 +13,46 @@ the store, as on the ClassPad. Still to come: the ClassPad's statements.
 
 from types import MappingProxyType
 
-from cassim.core.syntax import Syntax
+from cassim.core.syntax import ProgramForm, Syntax
 
 _COMMANDS = "DelVar"  # statements written without parentheses; more as the corpus needs them
+# ClassPad Basic (SDD-19 part 5; user's guide 12-4): the commands a program has, and those that
+# are read but not built yet, so that a program that uses one says which
+_IN_PROGRAMS = """
+Local Print PrintNatural Message ClrText DispText Input InputStr InputFunc GetKey Pause Wait
+SetStandard SetDecimal SetReal SetComplex SetDegree SetRadian SetGrad SetFix SetSci SetNormal
+StrLen StrInv StrUpr StrLwr StrLeft StrRight StrMid StrJoin StrCmp StrSrc StrRotate StrShift
+ExpToStr NumToChr NumToStr
+"""
+_LATER = """
+Locate GetPen ChrToNum CopyVar MoveVar Rename Lock Unlock GetType GetFolder SetFolder NewFolder
+DelFolder LockFolder UnlockFolder DefaultSetup ClrGraph Cls ClrPict RclPict StoPict ClearSheet
+SheetActive SheetName DrawGraph DrawShade DrawConics DrawStat DrawFTGCon DrawFTGPlot DrawSeqCon
+DrawSeqPlt DrawSeqEtrCon DrawSeqEtrPlt GraphType GTSelOn GTSelOff ViewWindow StoVWin RclVWin
+ZAuto ZFactor Plot PlotOn PlotOff PlotChg PxlOn PxlOff PxlChg Line Circle Vertical Horizontal
+Text TangentLine NormalLine Inverse Distance DispFTable DispDfrTbl DispDQTbl DispFibTbl
+DispListEditor DispQutTbl DispSeqTbl DispSmryTbl DispStat StatGraph StatGraphSel LinearReg
+MedMedLine QuadReg CubicReg QuartReg LogReg ExpReg abExpReg PowerReg SinReg LogisticReg
+MultiSortA MultiSortD
+"""
+LATER = tuple(_LATER.split())
+_ENDS = "Then ElseIf Else IfEnd To Step Next WhileEnd LpWhile Case Default SwitchEnd EndPrgm"
+PROGRAM = ProgramForm(
+    statements=MappingProxyType(
+        {
+            **{"if": "_if_then", "for": "_for_to", "while": "_while_end", "do": "_do"},
+            **{"switch": "_switch", "return": "_return", "break": "_leaves", "skip": "_leaves"},
+            **{"stop": "_leaves", "goto": "_leaves", "lbl": "_leaves"},
+        }
+    ),
+    stops=MappingProxyType({word.casefold(): word for word in _ENDS.split()}),
+    bodies=frozenset({"prgm"}),  # CASSim's own wrapper: the page shows only what is inside it
+    remark="'",
+    commands=MappingProxyType({name.casefold(): name for name in (*_IN_PROGRAMS.split(), *LATER)}),
+    only_in_blocks=True,
+    returns_values=True,
+    break_leaves_if=True,
+)
 _ONE_CHAR_NAMES = frozenset("π∞ⅈⅇ√∫∏∑")
 
 SYNTAX = Syntax(
@@ -69,6 +106,9 @@ SYNTAX = Syntax(
     constants_restart=True,  # each solve starts at constn(1) (check 2, H4a, H4e)
     empty_argument_is_ans=True,  # `sin(` and `cos()` take ans (check 2, H7)
     refuses_circular=True,  # Define r(x)=r(x-1) is Circular Reference (check 2, G3)
+    programs=True,
+    form=PROGRAM,
+    string_escapes=True,  # `"say \\"hi\\""` (user's guide 12-1)
     primed_names=True,  # `y'=2y` in dSolve; impDiff's `y'=-x/y` (digest 3.4)
 )
 

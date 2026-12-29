@@ -52,7 +52,7 @@ NOT_RUN = "Not run"
 # Statements Assistant mode leaves as they are: a definition, a command, or part of a program
 _NOT_SHOWN = (
     ast.Define | ast.Command | ast.Program | ast.If | ast.For | ast.Repeat | ast.Try
-    | ast.Return | ast.Jump | ast.Store | ast.Assign
+    | ast.Switch | ast.Return | ast.Jump | ast.Store | ast.Assign
 )  # fmt: skip
 
 

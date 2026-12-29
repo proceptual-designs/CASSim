@@ -49,8 +49,9 @@ class Trace:
 
 
 def numbered(body: Iterable[ast.Step]) -> Iterator[tuple[int, int]]:
-    """Every statement in the order it is written, as (its id, 0); each `ElseIf` counts too, as
-    (the If's id, which branch). The parser notes their places in the same order."""
+    """Every statement in the order it is written, as (its id, 0); each `ElseIf` and `Case`
+    counts too, as (the If's or Switch's id, which branch). The parser notes their
+    places in the same order."""
     for step in body:
         yield id(step), 0
         match step:
@@ -60,8 +61,16 @@ def numbered(body: Iterable[ast.Step]) -> Iterator[tuple[int, int]]:
                         yield id(step), branch
                     yield from numbered(inside)
                 yield from numbered(step.otherwise or ())
-            case ast.For() | ast.Repeat():
+            case ast.For():
                 yield from numbered(step.body)
+            case ast.Repeat():
+                yield from numbered(step.body)
+                if step.after:  # its last line has the test
+                    yield id(step), 1
+            case ast.Switch():
+                for case, (_, inside) in enumerate(step.cases, 1):
+                    yield id(step), case
+                    yield from numbered(inside)
             case ast.Try():
                 yield from numbered(step.body)
                 yield from numbered(step.handler)

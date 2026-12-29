@@ -18,6 +18,7 @@ class Question:
     prompt: str
     wants_answer: bool = True
     value: str = ""  # what its box starts with: the variable's present value (run 14, BT7)
+    title: str = ""  # its dialog's, where the program gives one (the ClassPad)
 
 
 @dataclass(frozen=True, slots=True)

@@ -274,7 +274,7 @@ class _Reader:
                 return [tree.Break(line) if word == "Exit" else tree.Continue(line)]
             case ast.Command():
                 return self.command(step, line)
-            case ast.Return() | ast.Jump() | ast.Try() | ast.Define() | ast.Assign():
+            case ast.Return() | ast.Jump() | ast.Try() | ast.Define() | ast.Assign() | ast.Switch():
                 raise self.fail(f"{str(step).partition(':')[0]} has no equal in pseudocode")
         return [tree.ExprStmt(self.expr(step), line)]
 
