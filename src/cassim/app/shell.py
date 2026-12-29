@@ -191,7 +191,6 @@ def about_dialog(page: ft.Page) -> None:
     body = ft.Column(
         [
             ft.Text(about.SUMMARY, weight=ft.FontWeight.BOLD),
-            ft.Text(about.BUILT_ON),
             ft.Text(about.edition(), selectable=True, weight=ft.FontWeight.BOLD),
             ft.Text(about.DISCLAIMER),
             heading("Privacy"),

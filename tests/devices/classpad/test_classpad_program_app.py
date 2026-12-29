@@ -242,6 +242,20 @@ def test_a_file_being_written_is_kept_and_a_damaged_one_left_out() -> None:
     assert model.Programs.from_dict(raw) == model.Programs()
 
 
+def test_trace_has_a_button_beside_run_and_shows_the_working() -> None:
+    """Simon, 2026-12-29: it was only in the Run menu."""
+    app = opened(model.File("squares", text="0⇒s\nFor 1⇒k To 2\ns+k^2⇒s\nNext"))
+    tools = app.program.tools()
+    assert [tool.label for tool in tools[:2]] == ["Run", "Trace"]
+    assert "CASSim extra" in tools[1].tip
+    app.tap_tool("Trace")
+    page: Any = app.page
+    page.run_tasks()
+    assert app.tracing is not None
+    notes = [row.note for row in app.tracing.rows if "s" in row.values]
+    assert notes == ["s = 0", "s = 0+1^2 = 1", "s = 1+2^2 = 5"]
+
+
 def test_the_trace_has_the_window_to_itself_until_it_is_closed() -> None:
     app = opened(model.File("p", text="For 1⇒k To 2\nPrint k\nNext"))
     app.program.run(traced=True)

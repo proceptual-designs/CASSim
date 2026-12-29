@@ -41,6 +41,9 @@ def box(
         autocorrect=False,
         enable_suggestions=False,
         on_change=changed,
+        # Nothing to do, but the box must have this: without it, Flet puts the cursor back where the
+        # last reset had it whenever the box is drawn again, in the middle of what was typed since
+        on_selection_change=lambda _: None,
         on_focus=lambda _: focused(True),
         on_blur=lambda _: focused(False),
     )

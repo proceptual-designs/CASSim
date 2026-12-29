@@ -6,7 +6,17 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from cassim.device import lessons as L
-from cassim.device.lessons import Key, Menu, Mode, Session, Step, Type, Verdict, Waiting
+from cassim.device.lessons import (
+    Key,
+    Menu,
+    Mode,
+    Session,
+    Step,
+    Type,
+    Verdict,
+    Waiting,
+    program_lines,
+)
 
 
 @dataclass
@@ -326,3 +336,16 @@ def test_backticks_mark_code_to_type() -> None:
     )
     assert L.unmarked("Type `print total`") == "Type print total"
     assert L.unmarked(L.literal("a`b")) == "a`b"  # a backtick meant as itself
+
+
+def test_a_program_to_type_is_split_into_its_lines() -> None:
+    """FR-TUT-003: the panel shows it whole (Simon, 2026-12-29)."""
+    lines = program_lines('Define g(n)=Func:s:=0:Return "a:b":EndFunc')
+    assert [line.text for line in lines] == ["Define g(n)=Func", "s:=0", 'Return "a:b"', "EndFunc"]
+    typed = program_lines("0⇒s\nFor 1⇒k To 5\nNext")
+    assert [(line.text, line.start) for line in typed] == [
+        ("0⇒s", 0),
+        ("For 1⇒k To 5", 3),
+        ("Next", 12),
+    ]
+    assert program_lines("solve(x^2=4,x)") == program_lines("f(x):=x^2") == ()

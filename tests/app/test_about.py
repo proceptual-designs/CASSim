@@ -23,7 +23,7 @@ def test_disclaimer_says_what_nfr_leg_002_requires() -> None:
     it follows (Texas Instruments, Casio and HP named); not an approved exam calculator; the
     makers' marks are theirs (decision 0048)."""
     text = about.DISCLAIMER
-    assert text.startswith("CASSim is an independent educational simulator.")
+    assert text.startswith("CASSim is an independent educational program.")
     assert "not affiliated with, endorsed by or sponsored by Texas Instruments, Casio, " in text
     for maker in ("Texas Instruments", "Casio", "HP", "Sharp", "Abacus"):
         assert maker in text
@@ -38,8 +38,9 @@ def test_about_says_what_cassim_is_and_credits_sympy_and_flet() -> None:
     assert about.SUMMARY == (
         "CASSim is a simulator of CAS and other calculators, built on Python, SymPy and Flet."
     )
+    credited = " ".join(notice.name for notice in about.NOTICES)
     for name in ("SymPy", "Flet", "Pyodide", "mpmath", "CodeMirror", "Flutter"):
-        assert name in about.BUILT_ON
+        assert name in credited
     home = (wiki_site.SOURCE / "Home.md").read_text(encoding="utf-8")
     assert about.SUMMARY in home
 

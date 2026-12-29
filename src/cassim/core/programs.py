@@ -27,7 +27,7 @@ from cassim.core.live import Live, Needs, Pause, Signal, Steps, finished
 from cassim.core.parser import parse
 from cassim.core.results import Question
 from cassim.core.scope import Function
-from cassim.core.tracing import Recorder
+from cassim.core.tracing import Recorder, equation
 from cassim.core.valueops import raw_of
 from cassim.core.values import Bool, Expr, Str, Value, Void
 
@@ -78,6 +78,19 @@ class Left:
     label: str = ""
 
 
+# Statements that are not an expression to show with its variables' values
+_NO_WORKING = (
+    ast.Program
+    | ast.Code
+    | ast.Command
+    | ast.Jump
+    | ast.Define
+    | ast.If
+    | ast.For
+    | ast.Repeat
+    | ast.Switch
+    | ast.Try
+)
 # What a traced statement is called. The blocks have none: their tests and passes are the steps
 _KINDS: dict[type, str] = {
     ast.Assign: "set",
@@ -169,6 +182,7 @@ class Runner:
         if recorder is None:
             return (yield from self._done(statement))
         recorder.reach(statement)
+        target, working = self._working(statement)
         try:
             left = yield from self._done(statement)
         except TIError as error:
@@ -177,15 +191,41 @@ class Runner:
         kind = _KINDS.get(type(statement), "other")
         if kind == "return":
             value = "" if left is None or left.value is None else self._evaluator.text(left.value)
-            recorder.done(kind, returned=value)
+            recorder.done(kind, returned=equation(working, value))
         elif kind == "other" and not (isinstance(statement, ast.Jump) and statement.word == "Lbl"):
             last = self._last
             plain = not isinstance(statement, ast.Command | ast.Jump) and last is not None
             show = plain and not isinstance(last, Void | None)
-            recorder.done("show" if show else kind, note=self._evaluator.text(last) if show else "")
+            note = equation(working, self._evaluator.text(last)) if show else ""
+            recorder.done("show" if show else kind, note=note)
         elif kind == "set":
-            recorder.done(kind)
+            last = self._last
+            stored = target and not isinstance(last, Void | None)
+            note = equation(target, working, self._evaluator.text(last)) if stored else ""
+            recorder.done(kind, note=note)
         return left
+
+    def _working(self, statement: ast.Step) -> tuple[str, str]:
+        """For a trace: what a statement stores to ("" for none), and the expression it works
+        out, with the variables' values as they are before it runs."""
+        assert self._recorder is not None
+        target: ast.Expr | None = None
+        match statement:
+            case ast.Assign() | ast.Store():
+                target, node = statement.target, statement.value
+            case ast.Return():
+                node = statement.value
+            case _:
+                node = statement
+        if self._recorder.full or node is None or isinstance(node, _NO_WORKING):
+            return "", ""
+        if isinstance(target, ast.Call):  # a function, whose expression is not worked out here
+            return "", ""
+        values = self._evaluator.with_values
+        name = str(target or "")
+        if isinstance(target, ast.Index):
+            name = f"{target.base}[{','.join(map(values, target.subscripts))}]"
+        return name, values(node)
 
     def _done(self, statement: ast.Step) -> Steps[Left | None]:
         left: Left | None = None
@@ -234,8 +274,9 @@ class Runner:
         if self._recorder is None:
             return (yield from self._worked(lambda: self._holds(condition)))
         self._recorder.reach(statement, branch)
+        tested = "" if self._recorder.full else self._evaluator.with_values(condition)
         holds = yield from self._worked(lambda: self._holds(condition))
-        self._recorder.tested(str(condition), holds=holds)
+        self._recorder.tested(tested, holds=holds)
         return holds
 
     def _holds(self, condition: ast.Expr) -> bool:

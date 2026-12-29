@@ -139,4 +139,10 @@ def test_enter_in_the_middle_of_a_program_keeps_the_cursor_there(
     holds("for k in range(3):\n  |\n  print(k)")
     keyboard.type("n = k", delay=40)
     holds("for k in range(3):\n  n = k|\n  print(k)")
+    keyboard.press("Enter")
+    holds("for k in range(3):\n  n = k\n  |\n  print(k)")
+    keyboard.press("Control+a")  # at once: the cursor was put back, and nothing selected
+    app.page.wait_for_timeout(500)
+    keyboard.type("x")
+    holds("x|")
     app.page.close()

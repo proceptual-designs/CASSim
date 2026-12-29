@@ -393,6 +393,31 @@ def plain(text: str) -> str:
     return "".join(text.split()).translate(_KEYS)
 
 
+# Between the statements of a TI-Basic program written on one line, not in `:=` or a text
+_SEPARATOR = re.compile(r'"[^"]*"|(:)(?!=)')
+
+
+@dataclass(frozen=True)
+class ProgramLine:
+    text: str
+    start: int  # where it starts in `plain` of the whole
+
+
+def program_lines(text: str) -> tuple[ProgramLine, ...]:
+    """A program that a step types, as its lines; none for an entry of one line."""
+    if "\n" in text:
+        ends = [found.start() for found in re.finditer("\n", text)]
+    elif re.search(r"=(Func|Prgm):", text):
+        ends = [found.start(1) for found in _SEPARATOR.finditer(text) if found[1]]
+    else:
+        return ()
+    starts = [0, *(end + 1 for end in ends)]
+    lines = zip(starts, [*ends, len(text)], strict=True)
+    return tuple(
+        ProgramLine(text[a:b], len(plain(text[:a]))) for a, b in lines if text[a:b].strip()
+    )
+
+
 def same_entry(got: str, wanted: str) -> bool:
     """An entry compared with what the step wants: spaces and the keys' own signs aside."""
     return plain(got) == plain(wanted)
@@ -470,6 +495,23 @@ class Session:
         if self._differs:
             return Waiting.DIFFERS
         return Waiting.ACT if self.next_act is not None else Waiting.RESULT
+
+    def program(self) -> tuple[tuple[str, ...], int]:
+        """The program that the step types, as lines, and which is being typed now (-1 when none
+        is). None when the step's own words have it all."""
+        step = self.current
+        typed = [act for act in step.do if isinstance(act, Type)] if step is not None else []
+        act = self.next_act if isinstance(self.next_act, Type) else typed[-1] if typed else None
+        lines = program_lines(act.text) if act is not None else ()
+        if step is None or act is None or all(line.text in unmarked(step.say) for line in lines):
+            return (), -1
+        now = -1
+        if act is self.next_act:
+            calculator = self.calculator
+            have = calculator.typed_so_far(calculator.entry(), act.text, calculator.after_cursor())
+            if have is not None:
+                now = sum(line.start <= have for line in lines) - 1
+        return tuple(line.text for line in lines), now
 
     def target(self) -> Target | None:
         """What glows now (Guide me only): nothing while a result is awaited or in Test me."""

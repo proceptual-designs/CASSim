@@ -96,7 +96,7 @@ class TracedCode(Interpreter):
             self._recorder.changed(change.name, self.tfmt(change.new))
         if kind == "return":
             self._recorder.done("return", returned=calc)
-        elif kind in ("assign", "loop"):
-            self._recorder.done(_KINDS[kind])
+        elif kind == "loop":  # its value is in its column
+            self._recorder.done("loop")
         else:
             self._recorder.done(_KINDS.get(kind, "other"), note=calc if output is None else output)

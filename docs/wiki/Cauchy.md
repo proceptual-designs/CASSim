@@ -219,7 +219,7 @@ Print s
 
 **CASSim extras**, which the ClassPad does not have:
 
-- **Run ▸ Trace Program** runs a program, then shows it one line at a time with a table of its variables.
+- **Trace**, the button beside Run (or **Run ▸ Trace Program**), runs a program, then shows it one line at a time with a table of its variables. The **Result** column shows the working with values in place of names, such as `s = 5+3^2 = 14`.
 - **Edit ▸ Language** puts the program in **pseudocode** or **Python**, or back in ClassPad Basic. Nothing is saved until you press Save. If something is left out, such as `SetDecimal`, a message says so. If a line cannot be put in the other language, such as a `Goto`, the program stays as it was and the message names the line.
 - **Language** in New File starts a file in pseudocode or Python. Its functions work in Main, and their arguments are in the text, not in a box. Several can share a file. With nothing in Parameter, Run runs the lines outside the functions. With values, it calls the function named as the file.
 - In these two languages, `getKey()` gives a key's name, such as `up`. `GetKey` in ClassPad Basic gives its code, 28.
