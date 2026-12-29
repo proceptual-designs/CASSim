@@ -1,27 +1,15 @@
 # Requirements traced here: FR-RUN-011, FR-PY-001, FR-CPD-003
 """The shared code for pages of pseudocode and Python does not lean on the Nspire: here it is used
-with the ClassPad's CAS, as Cauchy's pages are to use it (SDD-19 part 5)."""
+with the ClassPad's CAS, as Cauchy's Program application uses it (SDD-19 part 5)."""
 
 from __future__ import annotations
-
-from dataclasses import dataclass, replace
 
 import pytest
 
 from cassim.core.session import Session
-from cassim.core.syntax import Syntax
 from cassim.device.code_text import CodeMistake, definitions
 from cassim.device.engine import local_session, wake_code
-from cassim.devices.classpad.dialect import CLASSPAD, ClassPadDialect
-
-
-@dataclass(frozen=True)
-class WithCode(ClassPadDialect):
-    """The ClassPad's, reading pseudocode and Python but not TI-Basic."""
-
-    @property
-    def syntax(self) -> Syntax:
-        return replace(super().syntax, code=True)
+from cassim.devices.classpad.dialect import CLASSPAD
 
 
 def is_command(name: str) -> bool:
@@ -29,7 +17,7 @@ def is_command(name: str) -> bool:
 
 
 def stored(source: str, language: str = "python") -> Session:
-    session = local_session(dialect=WithCode())
+    session = local_session(dialect=CLASSPAD)
     wake_code(session)
     for line in definitions(language, source, "page", is_command).values():
         assert session.preview(line).error is None, line
@@ -55,14 +43,9 @@ def test_code_gives_the_classpads_own_answers(
 
 def test_reading_code_does_not_bring_ti_basic_with_it() -> None:
     """The ClassPad has no `Func`: it is letters multiplied together."""
-    session = local_session(dialect=WithCode())
+    session = local_session(dialect=CLASSPAD)
     session.preview("Define p(x)=Func:Return x:EndFunc")
     assert session.preview("p(3)").text == "F*c*n*u"
-
-
-def test_cauchy_reads_no_code_until_it_has_pages_for_it() -> None:
-    session = local_session(dialect=CLASSPAD)
-    assert session.preview('Define f(x)=Python "def f(x): return x"').error is not None
 
 
 def test_a_name_is_refused_when_it_is_this_calculators_command() -> None:

@@ -261,7 +261,9 @@ def test_cauchy_settings_show_spare_engine_then_it() -> None:
     app.cassim_action("settings")
     dialog = app.page.dialogs[-1]  # ty: ignore[missing-attribute]
     assert dialog.scrollable
-    assert dialog.content.controls == [spare.control, field.control]
+    code, *shared = dialog.content.controls
+    assert code.label == "Pseudocode and Python in programs"  # Cauchy's own comes first
+    assert shared == [spare.control, field.control]
     confirm(dialog, "OK")
     assert spared == [SpareChoice.ON]
     assert chosen == [True]

@@ -8,7 +8,7 @@ from cassim.core import errors
 from cassim.core.results import Result
 from cassim.core.session import Session
 from cassim.devices.classpad.dialect import CLASSPAD
-from cassim.devices.classpad.dialect.syntax import LATER, PROGRAM
+from cassim.devices.classpad.dialect.syntax import CLEARS, LATER, PROGRAM
 
 
 def session() -> Session:
@@ -207,7 +207,7 @@ def test_the_setup_lasts_until_the_program_ends() -> None:
 
 
 def test_clear_takes_the_lines_away() -> None:
-    assert printed("Print 1\nClrText\nPrint 2") == ["2"]
+    assert printed("Print 1\nClrText\nPrint 2") == [CLEARS, "2"]
 
 
 @pytest.mark.parametrize(

@@ -9,6 +9,7 @@ import flet as ft
 
 from cassim.app import extras
 from cassim.device.menu import MenuItem, MenuState
+from cassim.devices.classpad import program_menus
 from cassim.devices.classpad.menus import Choice
 from cassim.devices.classpad.ui import spreadsheet_view
 from cassim.devices.classpad.ui.app import ClassPadApp
@@ -43,9 +44,9 @@ def test_every_extra_in_cauchy_is_on_the_wiki() -> None:
                 yield choice.label
             yield from inside(choice.items)
 
-    bar = spreadsheet_view.MENUS
-    labels = {label for _, choices in bar for label in inside(choices)}
-    assert labels == {"Import CSV…", "Export CSV…"}
+    bars = (spreadsheet_view.MENUS, program_menus.LOADER_MENUS, program_menus.EDITOR_MENUS)
+    labels = {label for bar in bars for _, choices in bar for label in inside(choices)}
+    assert {"Import CSV…", "Export CSV…", "Trace Program"} <= labels
     assert all(f"**{label}**" in WIKI for label in labels)
 
 

@@ -59,7 +59,7 @@ This page is a plain summary of what CASSim has, what comes next and what is pla
 
 - **Pascal**, an HP Prime-style app, if teachers ask for it
 - TI-Basic programs in Noether, and the `mm_`, `sm_` and `gm_` library functions as native commands
-- Programs in Cauchy and Pascal: each calculator's own language, then Python and pseudocode as in Noether
+- Programs in Pascal: the calculator's own language, then Python and pseudocode as in Noether and Cauchy
 - An exam-style restricted mode
 
 ## Not planned

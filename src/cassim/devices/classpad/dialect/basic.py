@@ -20,7 +20,7 @@ from cassim.core.programs import Stopped, shown
 from cassim.core.results import Question
 from cassim.core.values import Expr, Str, Value, Void
 from cassim.devices.classpad.dialect.catalog import CATALOG
-from cassim.devices.classpad.dialect.syntax import LATER
+from cassim.devices.classpad.dialect.syntax import CLEARS, LATER
 
 if TYPE_CHECKING:
     from cassim.core.evaluator import Evaluator
@@ -94,7 +94,9 @@ def message(evaluator: Evaluator, args: _Args) -> None:
 
 @_command("ClrText", 0)
 def clear_text(evaluator: Evaluator, _: _Args) -> None:
+    """The output window keeps what earlier programs showed, so it is told to clear too."""
     evaluator.dialogue.clear()
+    evaluator.dialogue.show(CLEARS)
 
 
 @_command("DispText", 0)

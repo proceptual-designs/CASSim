@@ -36,6 +36,7 @@ MedMedLine QuadReg CubicReg QuartReg LogReg ExpReg abExpReg PowerReg SinReg Logi
 MultiSortA MultiSortD
 """
 LATER = tuple(_LATER.split())
+CLEARS = "\f"  # a line that ClrText shows: it takes away those before it
 _ENDS = "Then ElseIf Else IfEnd To Step Next WhileEnd LpWhile Case Default SwitchEnd EndPrgm"
 PROGRAM = ProgramForm(
     statements=MappingProxyType(
@@ -103,6 +104,7 @@ SYNTAX = Syntax(
     whole_names=frozenset({"MinValue", "MaxValue"}),
     constant_names=(("Undefined", "undef"),),  # as the ClassPad writes it (conventions.py)
     ans_before="+*/^×÷·",  # not `-`, which is typed for the (−) key (digest 3.3)
+    code=True,  # CASSim's own: pseudocode and Python in the Program application (SDD-19 part 5)
     constants_restart=True,  # each solve starts at constn(1) (check 2, H4a, H4e)
     empty_argument_is_ans=True,  # `sin(` and `cos()` take ans (check 2, H7)
     refuses_circular=True,  # Define r(x)=r(x-1) is Circular Reference (check 2, G3)

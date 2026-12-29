@@ -1092,6 +1092,25 @@ def question_from(raw: QuestionPayload | None) -> Question | None:
     return Question(raw["prompt"], raw["wants_answer"], raw["value"], raw.get("title", ""))
 
 
+def result_from(found: ResultPayload) -> Result:
+    """An entry's result that came from the engine; its value stays there."""
+    ran = found["ran"]
+    return Result(
+        found["text"],
+        found["latex"],
+        None,
+        found["error"],
+        found["full"],
+        tuple(found["warnings"]),
+        found["hint"],
+        found["unread"],
+        tuple(found["printed"]),
+        question_from(found["asks"]),
+        None if ran is None else tuple((name, source) for name, source in ran),
+        trace_from(found.get("trace")),
+    )
+
+
 def _result_payload(done: Result) -> ResultPayload:
     asks = done.asks
     payload: ResultPayload = {

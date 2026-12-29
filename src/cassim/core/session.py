@@ -146,7 +146,7 @@ class Session:
         if kept is not None:
             for name, source in kept.changes:
                 self._put_back(name, source)
-            if kept.error is None and kept.text != "Done":
+            if kept.error is None and kept.text.casefold() != "done":
                 ans = self._evaluate(kept.full, approximate=False, remember=False)
                 if ans.value is not None and not isinstance(ans.value, Void):
                     self._ans, self._ans_shown = parts_of(ans.value), None

@@ -1,15 +1,17 @@
-"""A Program Editor page from one of its three languages to another (SDD-19 part 6, FR-RUN-011):
-TI-Basic, pseudocode or Python, each through pseudocode. Nothing here runs a program."""
+"""A Program Editor page from one of its three languages to another (SDD-19 parts 5 and 6,
+FR-RUN-011): the calculator's own Basic, pseudocode or Python, each through
+pseudocode. Nothing here runs a program."""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from cassim.core import ast
 from cassim.core.errors import TISyntaxError
-from cassim.device.code_from_basic import to_pseudocode
+from cassim.device.code_from_basic import Reader, to_pseudocode
 from cassim.device.code_text import CodeMistake, read_code
-from cassim.device.code_to_basic import to_basic
+from cassim.device.code_to_basic import Writer, to_basic
 from cassim.runtime.pseudocode import (
     TRANSLATION_MARKER,
     comments,
@@ -28,7 +30,21 @@ if TYPE_CHECKING:
 
     from cassim.core.dialect import Dialect
 
-LANGUAGE_NAMES = {"": "TI-Basic", "pseudocode": "Pseudocode", "python": "Python"}
+
+@dataclass(frozen=True)
+class Basic:
+    """A calculator's own language."""
+
+    name: str
+    reader: type[Reader]
+    writer: type[Writer]
+
+    def language(self, language: str) -> str:
+        """The name of one of a page's three, as `ProgramPage.language` has them."""
+        return {"": self.name, "pseudocode": "Pseudocode", "python": "Python"}[language]
+
+
+TI_BASIC = Basic("TI-Basic", Reader, Writer)
 
 
 def translated(  # noqa: PLR0913 (a page, the two languages and the calculator's)
@@ -41,6 +57,7 @@ def translated(  # noqa: PLR0913 (a page, the two languages and the calculator's
     is_command: Callable[[str], bool],
     indent: int = 2,
     notes: list[str] | None = None,
+    basic: Basic = TI_BASIC,
 ) -> str:
     """The page called `name`, whose `text` is in the language `start`, in `target`; both as
     `ProgramPage.language` has them. `CodeMistake` says what cannot be, with its line in
@@ -49,12 +66,20 @@ def translated(  # noqa: PLR0913 (a page, the two languages and the calculator's
         return text
     at: Callable[[int], int] = int  # a line of the pseudocode, as one of `text`
     try:
-        middle, program = _as_pseudocode(text, start, name, dialect, [] if notes is None else notes)
+        told = [] if notes is None else notes
+        middle, program = _as_pseudocode(text, start, name, dialect, told, basic)
         if program is not None:
             at = _line_finder(parse(middle), program)
         if target == "":
             try:
-                written = to_basic(name, parse(middle), dialect, is_command)
+                written = to_basic(
+                    name,
+                    parse(middle),
+                    dialect=dialect,
+                    is_command=is_command,
+                    kind=basic.writer,
+                    notes=told,
+                )
             except CodeMistake as mistake:
                 raise CodeMistake(at(mistake.line), mistake.said) from None
             dialect.parse(written)  # it is to read back, or is not offered
@@ -114,8 +139,8 @@ def _lines(body: Iterable[tree.Stmt]) -> Iterator[int]:
             yield stmt.until_line or stmt.line
 
 
-def _as_pseudocode(
-    text: str, start: str, name: str, dialect: Dialect, notes: list[str]
+def _as_pseudocode(  # noqa: PLR0913, PLR0917
+    text: str, start: str, name: str, dialect: Dialect, notes: list[str], basic: Basic
 ) -> tuple[str, tree.Program | None]:
     """The page in pseudocode, and the tree it was written from where it was in another."""
     if start == "pseudocode":
@@ -131,5 +156,5 @@ def _as_pseudocode(
         body = statement.value if isinstance(statement, ast.Assign) else body
         target = statement.target if isinstance(statement, ast.Define | ast.Assign) else None
         if isinstance(target, ast.Call) and body is not None and not isinstance(body, ast.Code):
-            return to_pseudocode(name, target, body, text, notes)
+            return to_pseudocode(name, basic.reader(target, body, text), notes)
     raise CodeMistake(1, "the page is to hold one definition: Define name(…)=")

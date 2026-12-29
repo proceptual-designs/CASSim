@@ -32,7 +32,9 @@ when it rounds to the one written, to its decimal places:
 - `sheet=B3=21675`: a Spreadsheet cell as it shows;
 - `slider=a=2`: Dynamic Graph's bar for a; `modify=x^2-3`: the formula as Modify has it;
 - `verify=2=right`: Verify's mark on line 2 (`right`, `wrong`, `unsure`), in a strip too;
-- `row=3=7`: the result of an eActivity page's third row.
+- `row=3=7`: the result of an eActivity page's third row;
+- `output=55`: the last line in the Program Output window; `language=python`: what the file in the
+  Program Editor is written in. A program is typed in one act, its lines ended by EXE.
 
 NumSolve, DiffEq-Graph and Conics take `box` (`box=x=16.8`), `plot` (DiffEq-Graph's `field 2`, a
 field and two curves; a conic's kind, `circle`; Sequence's `cobweb`) and `readout` too. Their
@@ -179,6 +181,7 @@ CHECKS = ("ans", "history", "status", "line", "drawn", "window", "table", "cell"
 CHECKS += ("stat", "plot", "box", "term", "sheet")  # the other applications'
 CHECKS += ("slider", "modify", "verify", "row")  # Dynamic Graph, Modify, Verify and eActivity
 CHECKS += ("summary",)  # the Summary Table
+CHECKS += ("output", "language")  # the Program application
 CHECK_JOIN = ";"
 _LINE = re.compile(r"y([1-9]|1[0-9]|20)")  # the Graph Editor's lines, y1 to y20
 LIST = re.compile(r"list[1-6]")  # the Stat Editor's lists
@@ -188,7 +191,7 @@ _NUMBERS = {"window": 4, "table": 3}  # how many numbers these checks take, comm
 _NAMED = frozenset({"stat", "box", "term", "sheet", "slider", "verify", "row"})
 # The applications with menus, toolbars and boxes of their own, as `Start.pages` names them
 OTHER_APPS = ("statistics", "financial", "sequence", "spreadsheet")
-OTHER_APPS += ("numsolve", "diffeq", "verify", "conics", "eactivity")
+OTHER_APPS += ("numsolve", "diffeq", "verify", "conics", "eactivity", "program")
 # What `Start.pages` may hold: the calculator page is Main; `graph` starts in Graph & Table;
 # another application's name starts in it
 PAGES = frozenset({"calculator", GRAPH_PAGE, *OTHER_APPS})
@@ -220,6 +223,13 @@ def other_menus(app: str) -> menus.MenuBar:
         view = importlib.import_module(f"cassim.devices.classpad.ui.{app}_view")
         bar: menus.MenuBar = view.menu_bar()
         return bar
+    if app == "program":  # both its windows' menus: a lesson goes from one to the other
+        from cassim.devices.classpad import program_menus  # noqa: PLC0415
+
+        both: dict[str, tuple[menus.Choice, ...]] = {}
+        for label, choices in (*program_menus.EDITOR_MENUS, *program_menus.LOADER_MENUS):
+            both[label] = both.get(label, ()) + choices
+        return tuple(both.items())
     from cassim.devices.classpad.ui import spreadsheet_view  # noqa: PLC0415
 
     return spreadsheet_view.MENUS

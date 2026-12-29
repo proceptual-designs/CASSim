@@ -29,8 +29,11 @@ To practise with only what the calculator has, choose **Off** for **Pseudocode a
 | Extra | What it does | On the ClassPad |
 |---|---|---|
 | **Import CSV…** and **Export CSV…** in Spreadsheet | Reads and writes CSV files | - |
+| **Trace Program** in Program | Runs a program, then shows what it did, one line at a time, with a table of its variables ([[Cauchy]]) | No trace: you add `Print` lines to see what is happening |
+| **Language** in Program | Rewrites a program in ClassPad Basic, pseudocode or Python, or starts a new file in one ([[Cauchy]]) | Only ClassPad Basic |
+| **Indent** in Program | Sets how far blocks of pseudocode and Python go in | - |
 
-Programs are not built in Cauchy yet. When they are, you will be able to write them in ClassPad Basic, pseudocode or Python and change between the three. The last two will be extras.
+To practise with only what the calculator has, turn off **Pseudocode and Python in programs** in **CASSim ▸ Settings…**. Trace Program still works on ClassPad Basic.
 
 ## Scientific
 

@@ -1,5 +1,5 @@
 """A page of a program drawn: a text box, the same lines in colour over it, and brackets beside
-the blocks (SDD-09 section 8; Noether's Program Editor). In
+the blocks (SDD-09 section 8; the Program Editors of Noether and Cauchy). In
 Handheld and Tablet view on a touch screen the box is read-only, so the device's keys type and the
 phone's keyboard stays down."""
 
@@ -17,6 +17,7 @@ from cassim.app.code_text import ProgramLines, caret_after_text, caret_over, cod
 from cassim.app.theme import Theme
 from cassim.device.code_typing import INDENT, indented, new_line
 from cassim.device.keys import Action
+from cassim.device.program_text import Words
 
 PAUSE = 0.25  # seconds without a letter: typing has stopped
 CARET_SAID = 0.2  # and for a box to say where it put its cursor by itself
@@ -55,11 +56,14 @@ class ProgramView:
         *,
         hint: str = "",
         indent: Callable[[], int] = lambda: INDENT,
+        words: Words | None = None,
+        titled: bool = True,
     ) -> None:
         self.theme = theme
         self.on_action = on_action
         self.scale = scale
         self.device_keys = device_keys
+        self.titled = titled  # the name and message are drawn here, over the text
         self.hint = hint  # an empty page's, in the calculator's own language
         self.indent = indent  # the spaces a block of pseudocode or Python goes in by
         self.column = ft.Column(spacing=0, scroll=ft.ScrollMode.AUTO, expand=True)
@@ -68,7 +72,7 @@ class ProgramView:
         self.message = ft.Text(color=theme.screen_text, expand=True)
         self.control = ft.Container(self.column, expand=True)
         self.box = ft.TextField()
-        self.lines = ProgramLines()  # the program's text in colour, over its box
+        self.lines = ProgramLines(words)  # the program's text in colour, over its box
         self.over = ft.Column([], spacing=0)
         self._shown: tuple[int, float, bool, str] | None = None  # the page and how it was drawn
         self._language = self._text = ""  # the page's
@@ -208,6 +212,9 @@ class ProgramView:
         wanted, self._cursor = self._cursor, None
         if wanted is not None and start == end == len(self.box.value or ""):
             self.box.selection = ft.TextSelection(base_offset=wanted[0], extent_offset=wanted[1])
+            page = self._page()
+            if wanted[1] == 0 and page is not None:
+                page.run_task(self._show_top)
             return
         if start is not None and end is not None:
             moved, self._at = self._at != end, end
@@ -216,6 +223,12 @@ class ProgramView:
                 self._recolour(self._text)
                 with contextlib.suppress(RuntimeError):  # not on a page
                     self.over.update()
+
+    async def _show_top(self) -> None:
+        """The end of the text was brought into view with the cursor that the box put there."""
+        await asyncio.sleep(CARET_SAID)
+        with contextlib.suppress(RuntimeError, TimeoutError):  # drawn again meanwhile
+            await self.column.scroll_to(offset=0, duration=0)
 
     def refresh(self, page: ProgramText, *, covered: bool = False) -> None:
         """Show the page. While a dialog or a menu is over it (`covered`) its box is read-only:
@@ -244,7 +257,7 @@ class ProgramView:
         self._new_lines, self._given = set(), set()
         self.box = self._new_box()
         top = ft.Row([self.heading, self.message], spacing=12 * scale)
-        self.column.controls = [top, self._layers()]
+        self.column.controls = [*([top] if self.titled else []), self._layers()]
         self._recolour(page.text)
         self.box.value = page.text
         self.box.selection = ft.TextSelection(base_offset=page.start, extent_offset=page.end)

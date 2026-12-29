@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import re
 import time
+import warnings
 from pathlib import Path
 
 import pytest
@@ -208,12 +209,17 @@ def test_a_cubics_turning_points_by_g_solve(browser: Browser, site) -> None:
         page.keyboard.press("Enter")
         assert app.wait(lambda: len(app.lines("DEFINED")) > before), app.logs
         assert app.lines("DEFINED")[-1] == "y1 ok"  # compiled: it is drawn
-        page.get_by_role("button", name="Draw", exact=True).click()  # the graph is active
-        # Twice (2026-12) the menu never came, cause unknown: say what was there instead
+        draw = page.get_by_role("button", name="Draw", exact=True)
+        draw.click()  # the graph is active
+        # Three times (2026-12) the menu never came. The third time the editor was still the
+        # active window, as if the click was lost: it is clicked again, and a warning says so
         menu = page.get_by_role("button", name="Analysis")
-        shown = app.wait(lambda: menu.count() > 0)
-        labels = "(all) => all.map((b) => b.getAttribute('aria-label') || b.innerText)"
-        assert shown, (app.logs, page.get_by_role("button").evaluate_all(labels))
+        if not app.wait(lambda: menu.count() > 0, 10):
+            labels = "(all) => all.map((b) => b.getAttribute('aria-label') || b.innerText)"
+            there = ", ".join(page.get_by_role("button").evaluate_all(labels))
+            warnings.warn(f"Draw did nothing: {app.logs[-6:]} {there}", stacklevel=1)
+            draw.click()
+            assert app.wait(lambda: menu.count() > 0), (app.logs, there)
         for item, expected in (("Max", "xc=-1   yc=2"), ("Min", "xc=1   yc=-2")):
             before = len(app.lines("GRAPH"))
             page.get_by_role("button", name="Analysis").click()

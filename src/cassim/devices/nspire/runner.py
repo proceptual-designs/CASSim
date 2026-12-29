@@ -21,9 +21,8 @@ from cassim.device.engine import (
     RemoteSession,
     Reply,
     eval_op,
-    question_from,
     reopen_op,
-    trace_from,
+    result_from,
 )
 from cassim.doc.serialize import parse, replay_steps
 
@@ -124,24 +123,7 @@ class Runner:
         if found is None:  # an eval op always has a result; a crashed engine has none
             msg = "the engine sent no result"
             raise EngineError(msg)
-        asks, ran = found["asks"], found["ran"]
-        calculator.take(
-            Result(
-                found["text"],
-                found["latex"],
-                None,
-                found["error"],
-                found["full"],
-                tuple(found["warnings"]),
-                found["hint"],
-                found["unread"],
-                tuple(found["printed"]),
-                question_from(asks),
-                None if ran is None else tuple((name, source) for name, source in ran),
-                trace_from(found.get("trace")),
-            ),
-            pending,
-        )
+        calculator.take(result_from(found), pending)
         return True
 
     def dirty(self, document: Document) -> bool:

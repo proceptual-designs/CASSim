@@ -23,6 +23,7 @@ CASSim aims to be close enough not to confuse a student or teacher (decision 002
 | Conics' first window | Stays as it was, so a far curve is out of sight | Shows the whole curve | check 7, BH4 |
 | The cobweb after Zoom Auto | EXE no longer steps, until Analysis ▸ Trace | EXE goes on stepping | check 7, CT75 |
 | CSV files | None on the calculator | Import and Export CSV under the Spreadsheet's File menu | decision 0033 |
+| Programs in pseudocode and Python, and a trace | ClassPad Basic alone, and no trace | A file in any of the three, each put into the others, and Trace Program; marked as extras, and the languages can be turned off (Simon, 2026-12-29) | check 6, AY1 |
 
 ## Noether (TI-Nspire)
 

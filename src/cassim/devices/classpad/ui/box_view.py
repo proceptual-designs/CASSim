@@ -36,6 +36,10 @@ class BoxView:
         self.toolbar = ft.Row(spacing=6, wrap=True)  # Computer view's buttons
         self.body = ft.Column(spacing=2, scroll=ft.ScrollMode.AUTO, expand=True)
         self.menus: list[ft.SubmenuButton] = []
+        self._make_menus(bar)
+
+    def _make_menus(self, bar: MenuBar) -> None:
+        host = self.host
         for label, choices in bar:
             menu = ft.SubmenuButton(content=label, controls=host.menu_choices(choices, self.menu))
             menu.on_open = lambda _: host.menu_shown(1)
