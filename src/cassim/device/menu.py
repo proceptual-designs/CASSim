@@ -43,6 +43,7 @@ class MenuItem:
     icon: str = ""  # a grid cell drawn as this named picture instead of its label
     mark: str = ""  # drawn before the label: ✓ for a toggle that is on, ● for the current choice
     rule: bool = False  # a thin line above the item: it starts a section (SDD-15 section 4.1)
+    extra: bool = False  # a CASSim extra, which the calculator does not have: tagged as one
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,7 @@ class Row:
     icon: str = ""
     mark: str = ""
     rule: bool = False
+    extra: bool = False
 
 
 @dataclass(frozen=True)
@@ -77,6 +79,7 @@ class MenuView:
     panels: tuple[Panel, ...] = ()  # every open level, outermost first
     hint: str = ""  # the syntax of the highlighted row
     search: str = ""  # the letters typed in the deepest level, a jump list
+    extra: bool = False  # whether the highlighted row is a CASSim extra
 
 
 @dataclass
@@ -130,6 +133,7 @@ class MenuState:
                         item.icon,
                         item.mark,
                         item.rule,
+                        item.extra,
                     )
                     for index, (key, item) in enumerate(
                         zip(item_keys(entry.item), entry.item.items, strict=True)
@@ -142,8 +146,9 @@ class MenuState:
         )
         title = " > ".join(entry.item.label for entry in self.levels)
         level = self.level
-        hint = level.item.items[level.index].hint if level.item.items else ""
-        return MenuView(title, panels[-1].rows, panels, hint, level.search)
+        chosen = level.item.items[level.index] if level.item.items else MenuItem("")
+        rows = panels[-1].rows
+        return MenuView(title, rows, panels, chosen.hint, level.search, chosen.extra)
 
     def press(self, action: Action, arg: str = "") -> Binding | None:
         """Handle a navigation action (`up`, `down`, `left`, `right`, `enter`, `escape`) or an

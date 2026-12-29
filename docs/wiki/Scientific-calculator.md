@@ -48,7 +48,7 @@ Quartiles use the method taught in Australian schools: Q1 and Q3 are the medians
 
 ## CASSim extras
 
-Some things the fx-82 and SX-II do not do are in CASSim as extras. They are off until you switch them on under **CASSim extras** in **CASSim ▸ Settings…**:
+Some things the fx-82 and SX-II do not do are in CASSim as extras. They are off until you switch them on under **CASSim extras** in **CASSim ▸ Settings…** ([[CASSim extras]] lists the ones in every app):
 
 - **Exact surds and π**: in MathO, answers such as 3√2, √3/2 and π/2 stay exact, as on more advanced scientific calculators (the fx-8200 AU, for example). S⇔D gives the decimal.
 - **TABLE mode**: adds TABLE to the MODE menu as 4 (see Tables, below).

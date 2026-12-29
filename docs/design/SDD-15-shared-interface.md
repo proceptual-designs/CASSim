@@ -340,6 +340,16 @@ In Handheld and Tablet views a calculator's own dialogs (a menu command's dialog
 - **What does not change.** Each dialog's boxes, defaults, checks and what OK pastes or sets are the same as in Computer view; only where it is drawn and how it is typed into differ.
 - **Devices.** The Nspire draws it over the page under the screen's title bar. The ClassPad (decision 0047 item 10, SDD-16 section 5.3) draws it over the menu bar, toolbar and work area, above the soft keyboard, with OK, Cancel (and View Window's Default) in its order; its EXE goes on to the next box, as the device's does. A lesson's target in the dialog (the box a step fills, then OK) can be ringed in the lesson's colour (`Look.glow`): the ClassPad's lessons do this, the Nspire's do not.
 
+### 9.7 CASSim extras (Simon, 2026-12-29)
+
+A feature that the calculator does not have is a **CASSim extra**, and says so, so that a student does not look for it on their own calculator:
+
+- its menu item, or the submenu that holds only extras, has the **CASSim** tag (`extra=True` on `MenuItem` or `Choice`; drawn by `cassim.app.extras.tag`), with "A CASSim extra: not on the …" as its tooltip or the menu's foot;
+- its dialog says the same in its message. A page has no tag: where it was chosen is enough (Simon, 2026-12-29);
+- the wiki page `CASSim-extras.md` lists it, with what the calculator does instead. `tests/test_extras.py` fails when a tagged item is not there.
+
+The CASSim and Doc menu bars, Tutorials, themes and views are CASSim's own in every app and are not tagged. A small change in how a device feature behaves is not an extra: it goes in `deliberate-differences.md`.
+
 ## 10. Where the code differs (2026-11-26)
 
 Paths are under `src/cassim/`; line numbers are approximate. The list is ordered by what to fix first. A row is deleted when its gap is closed, so the numbers are not consecutive.

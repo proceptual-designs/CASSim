@@ -149,7 +149,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-PROG-003 | Could | `tests/app/test_back.py`, `tests/device/test_code_functions.py`, `tests/devices/nspire/test_program_trace.py` and 1 more |
 | FR-PROG-004 | Could | `tests/device/test_live_code.py`, `tests/device/test_live_programs.py`, `tests/devices/nspire/test_live_program_keys.py` and 2 more |
 | FR-PY-001 | Could | `tests/device/test_code_functions.py`, `tests/device/test_code_other_calculators.py`, `tests/devices/nspire/test_code_pages.py` and 1 more |
-| FR-DEV-001 | Must | `tests/app/test_keyboard.py`, `tests/device/test_calculator.py`, `tests/device/test_editor.py` and 8 more |
+| FR-DEV-001 | Must | `tests/app/test_keyboard.py`, `tests/device/test_calculator.py`, `tests/device/test_editor.py` and 9 more |
 | FR-DEV-002 | Must | `tests/app/test_flet_diff.py`, `tests/devices/classpad/test_classpad_client.py`, `tests/devices/nspire/test_computer_columns.py` and 1 more |
 | FR-DEV-003 | Should | `tests/app/test_fold.py`, `tests/app/test_orientation.py`, `tests/app/test_screen_form_drawing.py` and 9 more |
 | FR-DEV-004 | Must | `tests/app/test_cassim_menu.py`, `tests/app/test_cutout.py`, `tests/app/test_orientation.py` and 16 more |
@@ -301,7 +301,7 @@ CI runs `--check` (NFR-MAINT-006).
 | NFR-SEC-002 | Must | `tests/device/test_code_functions.py`, `tests/devices/nspire/test_code_pages.py`, `tests/devices/nspire/test_multiline_entry.py` and 1 more |
 | NFR-SEC-003 | Must | `tests/runtime/test_pseudocode_syntax.py` |
 | NFR-SEC-004 | Should | `tests/device/test_code_algebra.py`, `tests/device/test_code_functions.py` |
-| NFR-USE-001 | Must | `tests/devices/nspire/test_graphs_view.py`, `tests/devices/nspire/test_typeahead.py`, `tests/flows/test_exam_flows.py` |
+| NFR-USE-001 | Must | `tests/devices/nspire/test_graphs_view.py`, `tests/devices/nspire/test_typeahead.py`, `tests/flows/test_exam_flows.py` and 1 more |
 | NFR-USE-002 | Should | `tests/app/test_pseudocode_view.py`, `tests/devices/scientific/test_scientific_key_history.py`, `tests/e2e/test_scientific_browser.py` and 2 more |
 | NFR-USE-003 | Should | `tests/app/test_appearance.py`, `tests/app/test_calculator_screen.py`, `tests/app/test_screen_form_drawing.py` and 1 more |
 | NFR-PORT-002 | Must | `tests/app/test_back.py`, `tests/app/test_fit.py`, `tests/app/test_math_canvas.py` and 5 more |

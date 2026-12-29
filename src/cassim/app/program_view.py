@@ -84,6 +84,7 @@ class ProgramView:
         return ft.TextField(
             multiline=True,
             min_lines=1,
+            dense=True,  # else a box of one line is 48 px high on a phone, its text half way down
             border=ft.NoInputBorder(),
             hint_text=HINT if self._language else self.hint,
             autocorrect=False,

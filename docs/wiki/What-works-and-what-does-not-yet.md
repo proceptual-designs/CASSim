@@ -38,4 +38,6 @@ What is coming, and in which version each part arrived, is on the [[Roadmap]].
 
 CASSim is a simulator, not a copy. It aims to give answers and a layout close enough not to confuse a student or teacher. An answer may be written in a different but equal form (for example an exact angle in degrees). Where it matters, Noether's results are checked against the TI-Nspire CX CAS, and Scientific key sequences follow the makers' manuals, but check anything important on the real device.
 
+CASSim also has some features that the calculators do not. They have a small **CASSim** tag in the app and are listed on [[CASSim extras]].
+
 It is **not** an approved exam calculator.

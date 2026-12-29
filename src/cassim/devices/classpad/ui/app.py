@@ -66,6 +66,7 @@ from cassim.app.cassim_menu import (
     Panel,
     fill_cassim_menu,
 )
+from cassim.app.extras import said, tag
 from cassim.app.fit import Fitted, fits
 from cassim.app.keyboard import in_case, key_name
 from cassim.app.math_canvas import MathLine, draw
@@ -4927,6 +4928,20 @@ class ClassPadApp:
             self._load_graph_2d(expression)
         self.define_graph(name, expression)
 
+    @staticmethod
+    def _choice_label(choice: menus.Choice) -> str | ft.Control:
+        """In the label, since Flet does not draw a menu button's `trailing`."""
+        if not choice.extra:
+            return choice.label
+        mark = tag(10, ft.Colors.ON_SURFACE_VARIANT)
+        return ft.Row([ft.Text(choice.label), mark], spacing=12, tight=True)
+
+    @staticmethod
+    def _choice_tip(choice: menus.Choice) -> str | None:
+        if not choice.action:
+            return "Not in Cauchy yet"
+        return said("ClassPad") if choice.extra else None
+
     def _choices(
         self, choices: tuple[menus.Choice, ...], pick: Callable[[str], None]
     ) -> list[ft.Control]:
@@ -4944,10 +4959,10 @@ class ClassPadApp:
                 continue
             controls.append(
                 ft.MenuItemButton(
-                    content=choice.label,
+                    content=self._choice_label(choice),
                     style=_MARKED,  # SetGraph's ☑ and ☐
                     disabled=not choice.action,
-                    tooltip=None if choice.action else "Not in Cauchy yet",
+                    tooltip=self._choice_tip(choice),
                     on_click=lambda _, action=choice.action: pick(action),
                 )
             )

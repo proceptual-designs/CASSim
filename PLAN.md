@@ -116,7 +116,7 @@ cassim/
                             engine is kept, and the swap on Cancel, decision 0053); worker_script.py (the
                             engine worker's script, readable by tests); cassim_menu.py (the CASSim menu,
                             SDD-15 4); appearance.py (the shared theme and its dialog, SDD-15 7);
-                            trace_view.py and trace_grid.py (a trace's controls and table: the Code view, Noether's programs); two_parts.py (code and its trace, side by side or stacked); program_view.py and program_trace_view.py (a page of a program and its trace, for any calculator); code_text.py (the code font and colours, and TI-Basic's lines with brackets beside the blocks);
+                            extras.py (the tag on what a calculator has not, SDD-15 section 9.7); trace_view.py and trace_grid.py (a trace's controls and table: the Code view, Noether's programs); two_parts.py (code and its trace, side by side or stacked); program_view.py and program_trace_view.py (a page of a program and its trace, for any calculator); code_text.py (the code font and colours, and TI-Basic's lines with brackets beside the blocks);
                             scene_canvas.py (a graph scene drawn on a Flet canvas); warning.py (the warning
                             triangle, FR-CALC-007); press.py (taps that never take the focus);
                             context_menu.py, repaint.py; flet_diff.py (mends Flet's update of a control

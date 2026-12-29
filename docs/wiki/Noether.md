@@ -195,7 +195,7 @@ A TI-Basic page holds one function or program.
 
 #### Pages in Python or pseudocode
 
-**New…** has a **Language** box: TI-Basic, Pseudocode or Python. A page of code can hold several functions, and each can be called from a Calculator page, a graph or a cell. This is an extra in CASSim: the handheld's own Python can't be called from its Calculator.
+**New…** has a **Language** box: TI-Basic, Pseudocode or Python. A page of code can hold several functions, and each can be called from a Calculator page, a graph or a cell. This is one of the [[CASSim extras]]: the handheld's own Python can't be called from its Calculator.
 
 1. Choose **Doc ▸ Insert ▸ Program Editor ▸ New…**, name it `turning`, choose Function and Python, and press OK. (**Add Python** in the list of pages, Ctrl+I, does the same with Python already chosen.)
 2. Type the function:
@@ -219,7 +219,7 @@ It is the Python listed in [[Pseudocode & Python|Pseudocode]], "Which Python it 
 - **A function can't have a calculator command's name**, such as `count` or `shift`.
 - **Limits:** a function has 100,000 loop passes and calls in all; calls go 100 deep.
 
-**Change the language.** **Menu ▸ Language** on a Program Editor page rewrites it in TI-Basic, pseudocode or Python, so you can compare the same program in each. ● marks the one it is in. Press Ctrl+B to store the new version; until then the old one is still what runs. If something has no equal, such as `Goto` or `Try`, nothing changes and a message names the line. A TI-Basic page holds one function or program, so a page of code with several functions can't become TI-Basic. A program's `Local` names are not local in Python or pseudocode: a message names them, as a run will change those variables in your Problem. Check a function that adds two lists: Python and pseudocode join lists where the calculator adds them item by item. Some calculator notation is written as text for the calculator to read: `n!` becomes `cas("n!")`.
+**Change the language.** (One of the [[CASSim extras]].) **Menu ▸ Language** on a Program Editor page rewrites it in TI-Basic, pseudocode or Python, so you can compare the same program in each. ● marks the one it is in. Press Ctrl+B to store the new version; until then the old one is still what runs. If something has no equal, such as `Goto` or `Try`, nothing changes and a message names the line. A TI-Basic page holds one function or program, so a page of code with several functions can't become TI-Basic. A program's `Local` names are not local in Python or pseudocode: a message names them, as a run will change those variables in your Problem. Check a function that adds two lists: Python and pseudocode join lists where the calculator adds them item by item. Some calculator notation is written as text for the calculator to read: `n!` becomes `cas("n!")`.
 
 **Programs that ask, and read keys.** `r = float(input("Radius? "))`, or `input r` in pseudocode, opens a box for the value. A number can be typed as on the calculator, such as `√(2)`; anything else is kept as text. Cancel ends the program. `getKey()` and `getKey(1)` are as in TI-Basic, with the same names for the keys, and printed lines appear as they are made. Here is the program that moves a number, in Python. Name the page `move`, store it, and run `move()`:
 
@@ -241,7 +241,7 @@ A function of the program can wait too, if its call is a line of its own (`main(
 
 #### Follow a program line by line
 
-A trace shows what a function or program did, one line at a time. It is an extra in CASSim: the calculator has no such command. On a Calculator page choose **Menu ▸ Functions & programs ▸ Trace…** (Ctrl+T), and put in a call such as `tax(30000)`. The box starts with what is on the entry line, or your last entry, with the cursor inside its brackets. The call runs as an ordinary entry, and its trace takes the place of the screen and the keypad until you close it.
+A trace shows what a function or program did, one line at a time. It is one of the [[CASSim extras]]: the calculator has no such command. On a Calculator page choose **Menu ▸ Functions & programs ▸ Trace…** (Ctrl+T), and put in a call such as `tax(30000)`. The box starts with what is on the entry line, or your last entry, with the cursor inside its brackets. The call runs as an ordinary entry, and its trace takes the place of the screen and the keypad until you close it.
 
 - The whole function is shown, with the line just run lit up. The table is beside it, or under it on a phone held upright or in a narrow window. Each scrolls by itself, and you can drag the line between them when they are side by side.
 - The table has a column for each variable, filled in where it changes, and a **Result** column for tests, what is shown, and the value returned. Values are as the calculator writes them, so `√(2)` and `t^2+1` can be followed too.
