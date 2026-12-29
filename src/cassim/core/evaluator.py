@@ -416,6 +416,7 @@ class Evaluator:
             ast.Number: self._number,
             ast.Dms: self._dms,
             ast.String: lambda node: Str(node.value),
+            tracing.Worked: lambda node: node.value,
             ast.Name: self._name,
             ast.Call: self._call,
             ast.Index: self._index,

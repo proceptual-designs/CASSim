@@ -16,9 +16,9 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from time import monotonic
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
-from cassim.core import ast, errors
+from cassim.core import ast, errors, tracing
 from cassim.core.catalog.conversions import as_set
 from cassim.core.catalog.random_numbers import random_state, restore_random
 from cassim.core.compat import sympy_adapter as cas
@@ -302,10 +302,14 @@ class Runner:
     def _switch(self, statement: ast.Switch) -> Steps[Left | None]:
         """From the case that has the subject's value, or `Default`, through those after it."""
         start = next((at for at, (value, _) in enumerate(statement.cases) if value is None), None)
+        evaluator = self._evaluator
+        found = yield from self._worked(lambda: evaluator.condition(statement.subject))
+        # once, as `Switch rand(1,3)` would be another number at each case
+        subject = cast("ast.Expr", tracing.Worked(evaluator.text(found), found))
         for at, (value, _) in enumerate(statement.cases):
             if value is None:
                 continue
-            same = ast.Compare(statement.subject, (("=", value),))
+            same = ast.Compare(subject, (("=", value),))
             if (yield from self._test(statement, same, at + 1)):
                 start = at
                 break

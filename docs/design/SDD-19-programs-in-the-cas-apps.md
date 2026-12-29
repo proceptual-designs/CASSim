@@ -158,6 +158,8 @@ Each app gets its own calculator's language first, then the same extras. From th
 - *The translator* is `classpad/code_basic.py`: a `Reader` and a `Writer` made from TI-Basic's. Capitals are told apart. A program that returns a value is a function in code. `Switch` is an `if` chain, refused where a case runs on into the next. `Do … LpWhile` is `repeat … until`. A program with arguments that stores variables without `Local` is translated with a note, not refused as TI-Basic's is, since the guide's own examples do it. Setup commands, `ClrText`, `Pause`, `Wait` and `DelVar` are left out with a note. `GetKey` is refused both ways, as is text joined with `+` (`StrJoin`).
 - *The setting* is `code`, in CASSim ▸ Settings and saved with the document.
 
+**What a run leaves in Cauchy's document** (review, 2026-12-29). An entry in Main keeps what its program did. A run from the Program Loader, or an entry that failed, has no entry to keep it with, so the document has how those names end: values in `variables`, and functions and deletions (no text) in `made`. They are put back after Main's entries. A Loader run leaves Main's `ans` as it was.
+
 ## Part 6. From one language to another
 
 Asked for by Simon, 2026-12-29, as the Pseudocode & Python app has. The Program Editor's **Menu ▸ Language** puts the page in TI-Basic, pseudocode or Python (`device/code_translate.py`).

@@ -203,11 +203,11 @@ Programs in the ClassPad's own language, ClassPad Basic. There are two windows, 
 
 - **Program Loader** runs a program: choose it in **Name**, put any values it needs in **Parameter**, and press **Run**.
 - **Program Editor** writes one. **Edit ▸ New File** makes a file: **Program(Normal)**, **Program(Text)** (words only) or **Function** (one expression). A name has up to 8 letters and digits. The box at the top takes the program's parameters, such as `a,b`.
-- **Ctrl**, **I/O** and **Misc** have the commands, so you need not spell them. A store is `⇒`, a remark starts with `'`, and `Then` goes after every `If`.
+- **Ctrl**, **I/O** and **Misc** have the commands, so you need not spell them. A store is `⇒`, a remark starts with `'` (straight after a name, as in `y'`, it is a derivative), and `Then` goes after every `If`.
 - **Save** checks the program. A mistake puts the cursor where it is.
 - **Input** asks in a dialog. **Cancel** there ends the program, and so does **Clear** on the keys, **Stop** or Esc. After an error, OK opens the editor at the line.
 - A saved program also runs from Main: `squares()`, or `area(3,4)` with values. `Return` gives Main a result. The variables a program stores are Main's too, unless **Local** names them.
-- Opening a document or a link runs none of its programs.
+- Opening a document or a link runs none of its programs. An eActivity row that calls one written in pseudocode or Python shows **Not run** until you press EXE on it.
 
 ```
 0⇒s

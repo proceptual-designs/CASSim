@@ -169,7 +169,7 @@ if TYPE_CHECKING:
 
     from cassim.app.shell import Shell
     from cassim.app.theme import Theme
-    from cassim.core.results import Question, Result
+    from cassim.core.results import Question
     from cassim.core.settings import Settings
     from cassim.device.keys import Action
     from cassim.device.program_trace import ProgramTrace
@@ -1695,6 +1695,19 @@ class ClassPadApp:
             row = rows.get(variable_key(self.calculator.settings, name))
             if row is not None and not row.is_function:
                 found[name] = row.source.partition(":=")[2]
+        return found
+
+    def _made(self) -> dict[str, str]:
+        """The same for functions, as their definitions, and for the deleted, as no text; not
+        those that are the Program application's files."""
+        rows = {row.name: row for row in self.main_calculator.session.variables()}
+        found: dict[str, str] = {}
+        for name in sorted(self.stored):
+            row = rows.get(variable_key(self.calculator.settings, name))
+            if row is None:
+                found[name] = ""
+            elif row.is_function and self.program.programs.holding(name) is None:
+                found[name] = row.source
         return found
 
     async def _store_values(self, kept: dict[str, str]) -> None:
@@ -6087,17 +6100,14 @@ class ClassPadApp:
         self.refresh()
 
     def close_topmost(self) -> bool:
-        """Back on a phone (SDD-15 section 8.5), one thing a press: the dialog on the screen
+        """Back on a phone (SDD-15 section 8.5), one thing a press: a program's trace, which has
+        the window to itself; the dialog on the screen
         (as Esc: an open list first, else Cancel), the Graph Editor's palette of line types,
         the Tutorials box over the device (to its tab), a window of Statistics, Spreadsheet
         or Sequence (results, then a graph: as Esc or its close button), a tool on Graph &
         Table's graph, then the soft keyboard. False when none is open."""
-        form = self.screen_form
-        if form is not None:
-            before = (form.listing, len(form.alert))
-            self.form_key(Binding("escape"))
-            if self.screen_form is not form or (form.listing, len(form.alert)) != before:
-                return True
+        if self._close_trace() or self._escape_form():
+            return True
         if self.type_palette_open:
             self.toggle_type_palette()
             return True
@@ -6110,6 +6120,22 @@ class ClassPadApp:
             self.close_keyboard()
             return True
         return False
+
+    def _close_trace(self) -> bool:
+        if self.tracing is None:
+            return False
+        self.tracing = None
+        self.relayout()
+        return True
+
+    def _escape_form(self) -> bool:
+        """Esc in the dialog on the screen; False when there is none, or it did nothing."""
+        form = self.screen_form
+        if form is None:
+            return False
+        before = (form.listing, len(form.alert))
+        self.form_key(Binding("escape"))
+        return self.screen_form is not form or (form.listing, len(form.alert)) != before
 
     def close_graph_tool(self) -> bool:
         """Back on Graph & Table: a Zoom Box, Sketch, Trace, G-Solve or Modify under way ends, as
@@ -7049,6 +7075,16 @@ class ClassPadApp:
         heard = self.program.hear if self.program.programs.of_kind("normal") else None
         if heard is not None:
             self.program.begin(text, in_main=True)
+
+        def calculated(at: int) -> None:
+            """Each entry worked out again is a run of its own for the output."""
+            if heard is not None:
+                if (kept := self.area.pairs[at].kept) is not None:
+                    self.program.finish(kept.printed)
+                if at + 1 < len(self.area.pairs):
+                    self.program.begin(self.area.pairs[at + 1].entry, in_main=True)
+            self.refresh()
+
         try:
             if editing is None:
                 pair = await self.area.submit(
@@ -7061,11 +7097,11 @@ class ClassPadApp:
                     # (check 2, G3; check 3, M5)
                     self.shell.notice(gsolve.ERROR_TITLE, pair.error)
                     if pair not in self.area.pairs:
+                        if pair.kept is not None:  # what the program did before it failed
+                            await self.programs_changed(pair.kept.changes)
                         return
             else:
-                await self.area.edit(
-                    editing, text, self.calculator, lambda _at: self.refresh(), heard
-                )
+                await self.area.edit(editing, text, self.calculator, calculated, heard)
             await self.stat.reload()  # the entry may have changed a list: the document keeps it
             self._set_entry("", field=self.entry)
             self.editing = None
@@ -7133,12 +7169,10 @@ class ClassPadApp:
         elif self.screen_form is not None:
             self._close_screen(self.screen_form)
 
-    async def programs_changed(self, result: Result) -> None:
-        """A program run by the Program application stored variables: the document keeps them, as
-        no entry in Main makes them."""
-        for name, source in result.ran or ():
-            if source and not self.main_calculator.session.is_function(name):
-                self.stored.add(name)
+    async def programs_changed(self, changes: Iterable[tuple[str, str]]) -> None:
+        """A program that no entry in Main runs stored, defined or deleted these: the document
+        keeps how they end."""
+        self.stored.update(name for name, _ in changes)
         await self.stat.reload()
 
     def cancel(self) -> None:
@@ -7163,6 +7197,7 @@ class ClassPadApp:
             **(self.graph_strip.own or self.graph_fields()),
             memory=self.memory.kept,
             variables=self._stored_values(),
+            made=self._made(),
             statistics=self.stat.dump(),
             sequence=self.seq.dump(),
             spreadsheet=self.sheet.dump(),
@@ -7320,8 +7355,11 @@ class ClassPadApp:
             # The graphs first: Main's entries may use y1 (as `y1(2.5)`)
             self._set_graphs(kept)
             self.memory.kept = dict(kept.memory)
-            self.stored = {*kept.variables, *(slider.name for slider in self.sliders)}
+            self.stored = {
+                *kept.variables, *kept.made, *(slider.name for slider in self.sliders)
+            }  # fmt: skip
             await self._store_values(kept.variables)  # the graphs and the entries may use them
+            await self.calculator.put_back(kept.made)
             await self._define_graphs()
             self.graph.draw()  # an opened document's graphs are drawn
             await self.stat.load(kept.statistics)  # Main's entries may use the lists
@@ -7332,6 +7370,7 @@ class ClassPadApp:
             )
             if self.stored:  # an entry may have stored to one: they end as they were saved
                 await self._store_values(kept.variables)
+                await self.calculator.put_back(kept.made)
                 await self._define_graphs()
                 self.graph.draw()
             # the lists as they were when it was saved, over what the entries made of them

@@ -110,9 +110,14 @@ class Dms(Node):
 @dataclass(frozen=True, slots=True)
 class String(Node):
     value: str
+    # a quote mark in it is written `\"`, and a backslash `\\` (`Syntax.string_escapes`)
+    escaped: bool = field(default=False, compare=False)
 
     def __str__(self) -> str:
-        return f'"{self.value}"'
+        value = self.value
+        if self.escaped:
+            value = value.replace("\\", "\\\\").replace('"', '\\"')
+        return f'"{value}"'
 
 
 @dataclass(frozen=True, slots=True)

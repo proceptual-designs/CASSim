@@ -445,7 +445,7 @@ class ProgramsView(BoxView):
         return None
 
     def follow_main(self) -> None:
-        """Main may have deleted a program with DelVar, as Variable Manager does."""
+        """An entry or a program may have deleted a program with DelVar, or Variable Manager."""
         session = self.calculator.session
         for name, file in list(self.programs.files.items()):
             stored = file.stored
@@ -484,7 +484,9 @@ class ProgramsView(BoxView):
             self.end()
             host.refresh()
         self.finish(result.printed)
-        await host.programs_changed(result)
+        await self.calculator.set_ans(host.area.ans)  # Main's: this result is in no entry of it
+        self.follow_main()
+        await host.programs_changed(result.ran or ())
         if result.trace is not None and traced:
             self.host.tracing = ProgramTrace(result.trace, call, self._listing)
         elif result.error is not None:

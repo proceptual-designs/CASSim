@@ -413,7 +413,12 @@ class EActivityView(BoxView):
     # ---- working out ----------------------------------------------------------------------------
 
     async def work_out(
-        self, first: int = 0, end: int | None = None, *, boxed: bool = False
+        self,
+        first: int = 0,
+        end: int | None = None,
+        *,
+        boxed: bool = False,
+        opening: bool = False,
     ) -> None:
         """The calculations from row `first` down to `end`. `boxed`, the first error opens a
         box and has the cursor (check 7, BI3); a page being opened leaves its row without a
@@ -423,7 +428,9 @@ class EActivityView(BoxView):
         host, self.working = self.host, True
         failure = None
         try:
-            failure = await self.page.work_out(first, self.calculator, host.refresh, end)
+            failure = await self.page.work_out(
+                first, self.calculator, host.refresh, end, opening=opening
+            )
         except asyncio.CancelledError:
             pass  # the rows not reached have no result
         finally:
@@ -449,7 +456,7 @@ class EActivityView(BoxView):
             self.page.defined = True
             await self._define_kept(self.page)
         if self.page.unworked():
-            await self.work_out()
+            await self.work_out(opening=True)
 
     async def _define_kept(self, page: model.Page) -> None:
         for name, text in page.stored.items():

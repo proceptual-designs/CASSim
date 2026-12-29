@@ -3351,7 +3351,7 @@
         }
       ],
       "challenge": {
-        "problem": "Write a program prod that prints 1 × 2 × 3 × 4 × 5 × 6.",
+        "problem": "Write a program fact6 that prints 1 × 2 × 3 × 4 × 5 × 6.",
         "check": "output=720",
         "answer": [
           {"menu": ["Edit", "New File"]},

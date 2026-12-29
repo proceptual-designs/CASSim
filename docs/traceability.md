@@ -113,7 +113,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-CALC-007 | Should | `corpus/seed/034_real_complex_setting.yaml`, `tests/device/test_calculator.py`, `tests/device/test_warning_triangle.py` and 12 more |
 | FR-DOC-001 | Must | `tests/device/test_document.py`, `tests/device/test_spreadsheet_page.py`, `tests/devices/classpad/test_classpad_graph_memory.py` and 11 more |
 | FR-DOC-002 | Must | `tests/device/test_document.py`, `tests/devices/nspire/test_documents.py`, `tests/devices/nspire/test_entry_run8.py` and 1 more |
-| FR-DOC-003 | Must | `tests/device/test_serialize.py`, `tests/device/test_spreadsheet_page.py`, `tests/devices/classpad/test_classpad_dynamic.py` and 12 more |
+| FR-DOC-003 | Must | `tests/device/test_serialize.py`, `tests/device/test_spreadsheet_page.py`, `tests/devices/classpad/test_classpad_dynamic.py` and 13 more |
 | FR-DOC-004 | Must | `tests/device/test_serialize.py` |
 | FR-DOC-007 | Should | `tests/app/test_back.py`, `tests/app/test_pseudocode_view.py`, `tests/device/test_share.py` and 1 more |
 | FR-DOC-008 | Must | `tests/device/test_engine_delta.py`, `tests/device/test_engine_sheet.py`, `tests/device/test_spreadsheet_page.py` and 6 more |
@@ -146,9 +146,9 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-NOTE-001 | Should | `tests/devices/nspire/test_code_pages_review.py`, `tests/devices/nspire/test_notes_page.py`, `tests/devices/nspire/test_soft_keys.py` and 3 more |
 | FR-PROG-001 | Could | `tests/devices/nspire/test_multiline_entry.py`, `tests/devices/nspire/test_opening_programs.py`, `tests/devices/nspire/test_programs_page.py` and 3 more |
 | FR-PROG-002 | Could | `tests/device/test_code_translate.py`, `tests/device/test_program_text.py`, `tests/devices/nspire/test_code_pages.py` and 7 more |
-| FR-PROG-003 | Could | `tests/app/test_back.py`, `tests/device/test_code_functions.py`, `tests/devices/classpad/test_classpad_basic.py` and 3 more |
+| FR-PROG-003 | Could | `tests/app/test_back.py`, `tests/device/test_code_functions.py`, `tests/devices/classpad/test_classpad_basic.py` and 4 more |
 | FR-PROG-004 | Could | `tests/device/test_live_code.py`, `tests/device/test_live_programs.py`, `tests/devices/classpad/test_classpad_basic.py` and 4 more |
-| FR-PROG-005 | Could | `tests/devices/classpad/test_classpad_basic.py`, `tests/devices/classpad/test_classpad_code.py`, `tests/devices/classpad/test_classpad_lessons.py` and 1 more |
+| FR-PROG-005 | Could | `tests/devices/classpad/test_classpad_basic.py`, `tests/devices/classpad/test_classpad_code.py`, `tests/devices/classpad/test_classpad_lessons.py` and 2 more |
 | FR-PY-001 | Could | `tests/device/test_code_functions.py`, `tests/device/test_code_other_calculators.py`, `tests/devices/nspire/test_code_pages.py` and 1 more |
 | FR-DEV-001 | Must | `tests/app/test_keyboard.py`, `tests/device/test_calculator.py`, `tests/device/test_editor.py` and 9 more |
 | FR-DEV-002 | Must | `tests/app/test_flet_diff.py`, `tests/devices/classpad/test_classpad_client.py`, `tests/devices/nspire/test_computer_columns.py` and 1 more |
@@ -299,7 +299,7 @@ CI runs `--check` (NFR-MAINT-006).
 | NFR-REL-002 | Must | `tests/app/test_spare_engine.py`, `tests/device/test_engine.py` |
 | NFR-REL-003 | Should | `tests/app/test_storage_failure.py`, `tests/e2e/test_storage_and_typing_browser.py` |
 | NFR-SEC-001 | Must | `tests/app/test_about.py`, `tests/devices/scientific/test_scientific_files.py` |
-| NFR-SEC-002 | Must | `tests/device/test_code_functions.py`, `tests/devices/classpad/test_classpad_code.py`, `tests/devices/classpad/test_classpad_program_app.py` and 3 more |
+| NFR-SEC-002 | Must | `tests/device/test_code_functions.py`, `tests/devices/classpad/test_classpad_code.py`, `tests/devices/classpad/test_classpad_program_app.py` and 4 more |
 | NFR-SEC-003 | Must | `tests/runtime/test_pseudocode_syntax.py` |
 | NFR-SEC-004 | Should | `tests/device/test_code_algebra.py`, `tests/device/test_code_functions.py`, `tests/devices/classpad/test_classpad_basic.py` |
 | NFR-USE-001 | Must | `tests/devices/nspire/test_graphs_view.py`, `tests/devices/nspire/test_typeahead.py`, `tests/flows/test_exam_flows.py` and 1 more |
