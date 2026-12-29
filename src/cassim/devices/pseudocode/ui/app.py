@@ -31,7 +31,13 @@ from cassim.app.cassim_menu import (
     label_width,
     with_key,
 )
-from cassim.app.code_text import CODE_FONT, CODE_FONT_FILE, CODE_FONT_SOURCE, kind_colour
+from cassim.app.code_text import (
+    CODE_FONT,
+    CODE_FONT_FILE,
+    CODE_FONT_SOURCE,
+    caret_after_text,
+    kind_colour,
+)
 from cassim.app.keyboard import key_name
 from cassim.app.panes import TITLE_HEIGHT, BoxedPane, PaneOptions
 from cassim.app.saved import SavedDocuments
@@ -123,7 +129,6 @@ HELP_PAGE = "Pseudocode.html"  # this app's page on the help site
 # The typing aid converts once typing has paused this long (seconds). Converting on every
 # key sent the whole text back from Python, overwriting keys typed in the meantime.
 TYPING_AID_PAUSE = 0.5
-CARET_DELAY = 0.05  # s: the caret after a typing aid's text, once the text has arrived
 MIN_COLUMNS_WIDTH = 640  # the narrowest window that has room for two columns
 EDITOR_FONT_SIZE = 14
 CONSOLE_FONT_SIZE = 14  # the console's output and its input box
@@ -1325,8 +1330,9 @@ class CodeApp:
             run_task(self.place_caret_soon, caret, converted)
 
     async def place_caret_soon(self, caret: int, converted: str) -> None:
-        await asyncio.sleep(CARET_DELAY)
-        self.place_caret(caret, converted)
+        await caret_after_text(
+            self.fallback_editor, caret, lambda: self.current_source == converted
+        )
 
     def place_caret(self, caret: int, converted: str) -> None:
         """The caret after a typing aid's change, unless the code has changed again since."""

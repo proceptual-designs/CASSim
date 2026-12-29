@@ -4,14 +4,15 @@ the next key towards it (SDD-17, FR-TUT-003). The key's own name is the device's
 
 from __future__ import annotations
 
-from cassim.device.code_typing import line_away
+from cassim.device.code_typing import depths, line_away
 from cassim.device.lessons import in_order
 
 
 def code_lines(text: str) -> list[tuple[int, str]]:
-    """Each line that is not blank: how far in it is, and its text, whose spaces do not count."""
+    """Each line that is not blank: how many blocks in it is, and its text, whose spaces
+    do not count."""
     lines = [line for line in text.splitlines() if line.strip()]
-    return [(len(line) - len(line.lstrip()), "".join(line.split())) for line in lines]
+    return [(d, "".join(line.split())) for d, line in zip(depths(lines), lines, strict=True)]
 
 
 def _starts_line(code: str) -> bool:

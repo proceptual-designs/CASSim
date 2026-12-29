@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable, Sequence
 from dataclasses import replace
+from time import monotonic
 
 from cassim.core import ast, errors
 from cassim.core.assistant import Assistant as StepAtATime
@@ -14,7 +15,7 @@ from cassim.core.errors import TIError
 from cassim.core.evaluator import Evaluator
 from cassim.core.live import Live, Signal, Steps, finished
 from cassim.core.parser import parse_expression
-from cassim.core.programs import MOST_WAYS, Dialogue, Held, NeedAnswer, Undecided
+from cassim.core.programs import MOST_TESTS, MOST_WAYS, Dialogue, Held, NeedAnswer, Undecided
 from cassim.core.results import Kept, Result, VariableInfo
 from cassim.core.scope import Function, Scope, definition
 from cassim.core.settings import (
@@ -185,30 +186,39 @@ class Session:
         approximate: bool = False,
         based: bool = False,
         changes: dict[str, str] | None = None,
+        seconds: float | None = None,
     ) -> Result:
         """Evaluate a line without changing Ans: graph compilation, Calculate on a graph's text,
         a Notes page's Math Box. `approximate` works it out as ctrl+Enter does; `based`
         shows whole numbers in the document's Base, for a result that is read by a person.
-        `changes` are settings for this line alone (a Math Box's own Angle)."""
+        `changes` are settings for this line alone (a Math Box's own Angle). A program in it
+        is stopped after `seconds`."""
         kept = self._settings
         if changes:
             self._settings = updated(kept, changes)
         try:
-            return self._evaluate(line, approximate=approximate, remember=False, based=based)
+            return self._evaluate(
+                line,
+                approximate=approximate,
+                remember=False,
+                based=based,
+                dialogue=None if seconds is None else Dialogue(until=monotonic() + seconds),
+            )
         finally:
             self._settings = kept
 
     def each_way(self, line: str) -> Result:
         """`preview`, for a graph: a `Func` that tests a variable with no value (`If x<0`) is
         worked out once for each way the test can go, and the answer is the pieces together. A
-        way that ends in an error, such as a function with no Return there, is undefined."""
+        way with no Return is undefined. One that ends in another error (its loop needs x's
+        value) is the answer, as the pieces without it would be a wrong graph."""
         errors_met: list[Result] = []
         ways = 0
 
         def worked(choices: dict[Raw, bool]) -> Raw:
             nonlocal ways
             ways += 1
-            if ways > MOST_WAYS:
+            if ways > MOST_WAYS or len(choices) > MOST_TESTS:
                 raise TIError(errors.UNDECIDED_TEST)
             try:
                 taken = Dialogue(choices=choices)
@@ -226,8 +236,10 @@ class Session:
         except TIError as error:
             message = error.message_in(self.dialect)
             return Result(message, "", None, message)
-        if errors_met and cas.is_undefined(raw):
-            return errors_met[0]
+        no_return = self.dialect.error_message(errors.NO_VALUE_RETURNED)
+        for met in errors_met:
+            if met.error not in (None, no_return) or cas.is_undefined(raw):
+                return met
         return Result("", "", Expr(raw), None)
 
     def _evaluate(

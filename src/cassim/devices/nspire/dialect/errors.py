@@ -45,6 +45,7 @@ from cassim.core.errors import (
     TOO_FEW_ARGUMENTS,
     TOO_MANY_ARGUMENTS,
     TOO_MANY_STEPS,
+    TOO_SLOW,
     UNDECIDED_TEST,
     USE_DERIVATIVE_AT_POINT,
     VARIABLE_IN_USE,
@@ -98,4 +99,5 @@ MESSAGES: dict[int, str] = {
     CANNOT_ASK: "Only a program run on a Calculator page can ask for this",
     BREAK: "Break",
     TOO_MANY_STEPS: "Stopped after 100,000 steps: does a loop never end?",
+    TOO_SLOW: "Too slow to graph: does a loop never end?",
 }

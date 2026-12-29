@@ -98,6 +98,9 @@ def simult(host: Host, args: list[Value]) -> Value:
 
 @eager("augment", 2)
 def augment(host: Host, args: list[Value]) -> Value:
+    """Two lists end to end, or two matrices side by side."""
+    if isinstance(args[0], ListValue) and isinstance(args[1], ListValue):
+        return ListValue((*args[0].items, *args[1].items))
     left, right = raw_rows(args[0]), raw_rows(args[1])
     if len(left) != len(right):
         raise TIError(errors.DIMENSION_MISMATCH)

@@ -179,6 +179,7 @@ class Result:
 
 NEEDS_TWO = "Needs two graphs on the page"
 FUNCTIONS_ONLY = "Works on functions only"
+NEEDS_FORMULA = "Needs a formula. This function has only values: use Trace or a table."
 NEEDS_CONIC = "Needs a conic, such as x²+y²=4"
 
 
@@ -368,8 +369,9 @@ def menu(graphs: Graphs | None = None) -> MenuItem:
 
 
 def _function(graphs: Graphs, name: str) -> Function | None:
+    """The rule of a function that has one: a function drawn from its values has not."""
     entry = next((item for item in graphs.functions if item.name == name), None)
-    if entry is None or entry.compiled is None:
+    if entry is None or entry.sampled is not None:
         return None
     return entry.compiled
 
@@ -426,6 +428,16 @@ def result(graphs: Graphs, item: AnalysisObject) -> Result | None:
         return None
 
 
+def _valued_result(graphs: Graphs, entry: FunctionEntry, item: AnalysisObject) -> Result | None:
+    """On a function drawn from its values, a point is exact, and nothing else would be."""
+    if item.kind != "point":
+        return None
+    try:
+        return Result((item.bounds[0], graphs.exact(entry, item.bounds[0])))
+    except ArithmeticError, ValueError, TypeError:
+        return None
+
+
 def _curve_result(graphs: Graphs, item: AnalysisObject) -> Result | None:
     """A result on graphs of which one at least is not a function (`cassim.graph.curves`).
     Worked out again only when a graph or the window changes: every drawing asks for it."""
@@ -434,6 +446,9 @@ def _curve_result(graphs: Graphs, item: AnalysisObject) -> Result | None:
     if item.kind == FREE:
         return Result((item.bounds[0], item.bounds[1]))
     entries = [entry for name in item.names for entry in graphs.functions if entry.name == name]
+    valued = next((entry for entry in entries if entry.sampled is not None), None)
+    if valued is not None:
+        return _valued_result(graphs, valued, item)
     if item.kind in _FUNCTIONS_ONLY or len(entries) != len(item.names):
         return None
     key = (item, graphs.window, *((e.compiled, e.relation, e.span, *e.traced) for e in entries))
@@ -559,6 +574,9 @@ def _set_bound(graphs: Graphs, x: float) -> None:
     gone after clicked bounds too)."""
     state = graphs.tools
     _, _, count = _SPEC[state.analysis]
+    if any(entry.sampled and entry.name in state.picked for entry in graphs.functions):
+        state.bounds, state.message = [], NEEDS_FORMULA
+        return
     state.bounds.append(x)
     if len(state.bounds) < count:
         return

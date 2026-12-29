@@ -145,11 +145,11 @@ def coordinate_text(value: float | None, digits: str = graph_axis.DEFAULT_DIGITS
     return graph_axis.number_text(value, digits)
 
 
-def _value(entry: FunctionEntry, x: float) -> float | None:
+def _value(graphs: Graphs, entry: FunctionEntry, x: float) -> float | None:
     if entry.compiled is None:
         return None
     try:
-        value = entry.compiled(x)
+        value = graphs.exact(entry, x)
     except ArithmeticError, TypeError, ValueError:
         return None
     return value if math.isfinite(value) else None
@@ -239,7 +239,7 @@ def trace_place(graphs: Graphs, index: int) -> tuple[float, float, float] | None
     points = trace_points(graphs, index)
     if points:
         return _on_curve(graphs, index, at) or points[_here(graphs, index, points)]
-    y = _value(graphs.functions[index], at)
+    y = _value(graphs, graphs.functions[index], at)
     return None if y is None else (at, at, y)
 
 
@@ -364,7 +364,7 @@ def _trace_to(graphs: Graphs, x: float) -> None:
         state.trace_at = x, y
     else:
         state.trace_x = x
-        y = _value(graphs.functions[state.trace_index], x)
+        y = _value(graphs, graphs.functions[state.trace_index], x)
         state.trace_at = None if y is None else (x, y)
     window = graphs.window
     shift = x - window.x_max if x > window.x_max else x - window.x_min if x < window.x_min else 0

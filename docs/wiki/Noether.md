@@ -178,7 +178,7 @@ EndPrgm
 
 `getKey` also works on a Calculator line and in a function you call there, but not in a Math Box, a graph or a cell. In the desktop version `getKey(1)` cannot wait yet, and a program shows its lines when it ends.
 
-A function without `Return` gives the last value it worked out. It can use the Problem's variables but not change them, so make its own with `Local`; a program can change them. A condition must be true or false: `tax(a)` is an error if `a` has no value. A function written with `If` can be graphed (`f1(x)=tax(x)`), unless it has a loop whose number of passes depends on `x`. To differentiate or integrate it, use the piecewise template instead. Esc stops a program that runs on, and one that takes more than 100,000 steps is stopped.
+A function without `Return` gives the last value it worked out. It can use the Problem's variables but not change them, so make its own with `Local`; a program can change them. A condition must be true or false: `tax(a)` is an error if `a` has no value. A function written with `If` can be graphed (`f1(x)=tax(x)`). One with a loop whose number of passes depends on `x` is drawn from its values, so Trace and the table work but **Analyze graph** needs a formula. To differentiate or integrate it, use the piecewise template instead. Esc stops a program that runs on, and one that takes more than 100,000 steps is stopped.
 
 #### The Program Editor
 
@@ -197,13 +197,15 @@ A TI-Basic page holds one function or program.
 
 **New…** has a **Language** box: TI-Basic, Pseudocode or Python. A page of code can hold several functions, and each can be called from a Calculator page, a graph or a cell. This is an extra in CASSim: the handheld's own Python can't be called from its Calculator.
 
-1. Choose **Doc ▸ Insert ▸ Program Editor ▸ New…**, name it `turning`, choose Function and Python, and press OK.
+1. Choose **Doc ▸ Insert ▸ Program Editor ▸ New…**, name it `turning`, choose Function and Python, and press OK. (**Add Python** in the list of pages, Ctrl+I, does the same with Python already chosen.)
 2. Type the function:
 
 ```
 def turning(f, x):
-    return solve(derivative(f, x) == 0, x)
+  return solve(derivative(f, x) == 0, x)
 ```
+
+   Enter after a line that opens a block starts the next one two spaces further in, and brackets at the left show which lines belong together. For four spaces, choose **Menu ▸ Indent ▸ 4 spaces**: it is kept for every page of code, and lines already written stay as they are.
 
 3. Press Ctrl+B to store it. On a Calculator page, `turning(x^3-3x,x)` gives `x=-1 or x=1`.
 
@@ -213,21 +215,40 @@ It is the Python listed in [[Pseudocode & Python|Pseudocode]], "Which Python it 
 - **A name with no value is a letter**, as on the calculator, so `w + 1` is `w+1`. In the Pseudocode & Python app it is an error, so check your spelling.
 - **Answers follow Document settings.** In Auto, `1/3` stays `1/3` and `sqrt(8)` is `2*√(2)`.
 - **A function** can read the Problem's variables but not change them, even a list it is given. **A program** (a page with lines outside its functions) also stores its variables in the Problem.
-- **`input` doesn't work here:** give the value as an argument, as in `area(3)`.
+- **`input` and `getKey` are for programs** (below). A function is given its values as arguments, as in `area(3)`.
 - **A function can't have a calculator command's name**, such as `count` or `shift`.
-- **Limits:** 100,000 loop passes and calls in all, and 100 calls deep.
+- **Limits:** a function has 100,000 loop passes and calls in all; calls go 100 deep.
+
+**Change the language.** **Menu ▸ Language** on a Program Editor page rewrites it in TI-Basic, pseudocode or Python, so you can compare the same program in each. ● marks the one it is in. Press Ctrl+B to store the new version; until then the old one is still what runs. If something has no equal, such as `Goto` or `Try`, nothing changes and a message names the line. A TI-Basic page holds one function or program, so a page of code with several functions can't become TI-Basic. A program's `Local` names are not local in Python or pseudocode: a message names them, as a run will change those variables in your Problem. Check a function that adds two lists: Python and pseudocode join lists where the calculator adds them item by item. Some calculator notation is written as text for the calculator to read: `n!` becomes `cas("n!")`.
+
+**Programs that ask, and read keys.** `r = float(input("Radius? "))`, or `input r` in pseudocode, opens a box for the value. A number can be typed as on the calculator, such as `√(2)`; anything else is kept as text. Cancel ends the program. `getKey()` and `getKey(1)` are as in TI-Basic, with the same names for the keys, and printed lines appear as they are made. Here is the program that moves a number, in Python. Name the page `move`, store it, and run `move()`:
+
+```
+x = 0
+k = ""
+while k != "esc":
+  k = getKey(1)
+  if k == "right":
+    x = x + 1
+  elif k == "left":
+    x = x - 1
+  print(x)
+```
+
+A function of the program can wait too, if its call is a line of its own (`main()`) or all that is stored or returned (`k = ask()`). In the middle of a calculation, as in `2 * ask()`, it can't, and the error says so. Press **Stop**, or Ctrl+C, to end a program that runs on: a program has no limit of passes while you watch it.
 
 **Trace…** follows code line by line, as below. Opening a document doesn't run its code: a graph that uses it is drawn once you press Enter on an entry. To practise with only what the handheld has, set **Pseudocode and Python** to Off in **Document settings…**.
 
 #### Follow a program line by line
 
-A trace shows what a function or program did, one line at a time. It is an extra in CASSim: the calculator has no such command. On a Calculator page choose **Menu ▸ Functions & programs ▸ Trace…** (Ctrl+T), and put in a call such as `tax(30000)`. The box starts with what is on the entry line, or your last entry. The call runs as an ordinary entry, and its trace covers the page.
+A trace shows what a function or program did, one line at a time. It is an extra in CASSim: the calculator has no such command. On a Calculator page choose **Menu ▸ Functions & programs ▸ Trace…** (Ctrl+T), and put in a call such as `tax(30000)`. The box starts with what is on the entry line, or your last entry, with the cursor inside its brackets. The call runs as an ordinary entry, and its trace takes the place of the screen and the keypad until you close it.
 
-- The function is on the left, with the line just run lit up. On a phone only that line is shown, and the slider is left out.
+- The whole function is shown, with the line just run lit up. The table is beside it, or under it on a phone held upright or in a narrow window. Each scrolls by itself, and you can drag the line between them when they are side by side.
 - The table has a column for each variable, filled in where it changes, and a **Result** column for tests, what is shown, and the value returned. Values are as the calculator writes them, so `√(2)` and `t^2+1` can be followed too.
+- A run with no `Return` or `Stop` ends on the last line, `EndPrgm` or `EndFunc`.
 - **Step** and **Back** (▶ and ◀) move a line at a time, **First** and **Last** go to the ends, and the slider goes anywhere.
 - A call to another function, or to itself, is one row. Press the row, or Enter, to see that call's own trace, and **Out** (Esc) to come back.
-- **Close** (Esc) goes back to the page. So does typing.
+- **Close** (Esc, or Back on a phone) goes back to the calculator. So does typing on a keyboard.
 
 If the run stops with an error, the last row is the line that caused it. Only functions and programs written with `Func` or `Prgm`, or in Python or pseudocode, can be traced, and only the first 5,000 steps are kept.
 

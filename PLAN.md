@@ -77,7 +77,7 @@ cassim/
                             references in formulas), sheet.py (cells, named columns = lists, formula columns, deps graph)
     stats/                  Backend-neutral Data & Statistics value parsing and plot scenes (slice 3d);
                             regression fitting is shared with core/compat/statistics.py (pure Python, no SciPy)
-    graph/                  scene.py: the backend-neutral scene (FR-GRAPH-006, slice 3.0); sampling.py: checked math-source compilation,
+    graph/                  scene.py: the backend-neutral scene (FR-GRAPH-006, slice 3.0); sampled.py: a function with no formula, drawn from its values; sampling.py: checked math-source compilation,
                             windows, ticks and adaptive function sampling; analysis.py: headless Trace and Analyze Graph numerics;
                             zoom.py: the Window / Zoom windows and window values; implicit.py: relations in x and y by marching
                             squares and inequality regions filled column by column; diffeq.py (Euler and Runge-Kutta
@@ -91,7 +91,7 @@ cassim/
                             keys), the maths layout every maths line is painted from (math_layout.py and the fonts' numbers
                             in math_metrics.json, decision 0038), words and maths laid out in one flow, and its words' widths (text_flow.py, text_metrics.json from tools/text_metrics.py), typing told from a hidden text box's reports (typing_box.py), the tutorial lesson model and session (lessons.py, SDD-17), tutorial files and their checker (lesson_file.py, tutorial_check.py, decision 0050), the dialog drawn on
                             a device's screen (screen_form.py, decision 0047), stepping through a program's
-                            trace (program_trace.py, SDD-09 section 7) and a program's words by kind and its blocks (program_text.py, section 8), the CAS as code sees it (code_algebra.py, SDD-19) and functions in pseudocode and Python stored in a Problem (code_typing.py: a page's keys, blocks and indents; code_lesson.py: a lesson's next key there; code_text.py reads a page, code_runner.py and code_functions.py run it, code_trace.py traces it),
+                            trace (program_trace.py, SDD-09 section 7) and a program's words by kind and its blocks (program_text.py, section 8), a program from one language to another (code_translate.py, code_from_basic.py, code_to_basic.py, SDD-19 part 6), the CAS as code sees it (code_algebra.py, SDD-19) and functions in pseudocode and Python stored in a Problem (code_typing.py: a page's keys, blocks and indents; code_lesson.py: a lesson's next key there; code_talk.py: its keys and answers; code_text.py reads a page, code_runner.py and code_functions.py run it, code_trace.py traces it),
                             wizard, clipboard, the Profile type; and, until slice 3.0,
                             the engine protocol (engine.py) and a live run's slices (live.py, SDD-09 section 3a)
     cli/                    `cassim` REPL (prompt_toolkit) + `cassim run file.tib`
@@ -116,7 +116,7 @@ cassim/
                             engine is kept, and the swap on Cancel, decision 0053); worker_script.py (the
                             engine worker's script, readable by tests); cassim_menu.py (the CASSim menu,
                             SDD-15 4); appearance.py (the shared theme and its dialog, SDD-15 7);
-                            trace_view.py and trace_grid.py (a trace's controls and table: the Code view, Noether's programs); program_view.py and program_trace_view.py (a page of a program and its trace, for any calculator); code_text.py (the code font and colours, and TI-Basic's lines with brackets beside the blocks);
+                            trace_view.py and trace_grid.py (a trace's controls and table: the Code view, Noether's programs); two_parts.py (code and its trace, side by side or stacked); program_view.py and program_trace_view.py (a page of a program and its trace, for any calculator); code_text.py (the code font and colours, and TI-Basic's lines with brackets beside the blocks);
                             scene_canvas.py (a graph scene drawn on a Flet canvas); warning.py (the warning
                             triangle, FR-CALC-007); press.py (taps that never take the focus);
                             context_menu.py, repaint.py; flet_diff.py (mends Flet's update of a control
@@ -144,7 +144,7 @@ cassim/
   src/cassim/bundle.py       the devices in this build; tools.publish writes its own copy (M2x step 5)
   src/cassim/sites.py        every published site: its address under cassim.app and its Cloudflare Worker
                             (decision 0043); the Deploy workflow, About and the help read it
-  src/cassim/runtime/        pseudocode lexer, parser, interpreter, trace, syntax file, printer (M5b, built); algebra.py: the interface a calculator's CAS gives it (SDD-19)
+  src/cassim/runtime/        pseudocode lexer, parser, interpreter, trace, syntax file, printer (M5b, built); algebra.py: the interface a calculator's CAS gives it; talk.py: how a watched program waits for a key or an answer (SDD-19)
   tests/  unit/  corpus/  device/  e2e/
   corpus/                   golden cases (YAML); their simulator screenshots are in CASSim-evidence
   tools/                    capture + replay tooling for the simulator corpus

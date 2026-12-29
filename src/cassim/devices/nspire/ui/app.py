@@ -62,6 +62,7 @@ from cassim.devices.nspire.pages.calculator import (
     calculator_of,
 )
 from cassim.devices.nspire.pages.notes import Notes, Words
+from cassim.devices.nspire.pages.program import ProgramPage
 from cassim.devices.nspire.pages.written import WrittenPage
 from cassim.devices.nspire.program_keys import computer_text, keypad_text, typed_text
 from cassim.devices.nspire.runner import Runner, Status
@@ -140,6 +141,8 @@ from cassim.sheet.fileio import read_csv, read_xlsx, write_csv, write_xlsx
 
 TITLE_H = 20  # the screen's title bar, in the handheld's pixels
 TYPEAHEAD = 64  # keys kept while the engine works
+# A held key's first repeat from the keyboard comes within this: a second at most by its settings
+FIRST_REPEAT = 1.1
 NATIVE_REPEAT = 0.1  # seconds: an arrow again sooner than this is the keyboard's own repeat
 COLUMN_HEADER_H = 32  # a column's header, if shown: its name, to drag
 # < and > either side of a resize bar: they fit the bar's width, and are tall for a finger
@@ -259,6 +262,8 @@ class App:
     key_last: tuple[str | None, float] = (None, 0.0)  # the last key the page reported, and when
     key_since = 0.0  # when the first of its repeats came
     settle_at = 0.0  # graphs are drawn rough until this time (`rough_for_now`)
+    opener_down = False  # an arrow that opens something is down (Ctrl+▲), as far as we know
+    trace_shown = False  # a program's trace is laid out, not the screen and the keys
     called = False  # the engine has been called for the pending entry (`kick`)
 
     def __init__(self, shell: Shell, state: AppState, runner: Runner | None = None) -> None:
@@ -360,6 +365,7 @@ class App:
         shell.close_topmost = self.close_topmost  # Back (SDD-15 section 8.5)
         state.show_wizard = self.show_wizard
         state.request_paste = self.request_paste
+        state.save_system = lambda: self.shell.write(SYSTEM_KEY, state.system.dumps())
         self.typing_dialog: ft.AlertDialog | None = None  # its text boxes take the keyboard
         self.appearance_error = ""  # a saved theme that could not be read
         self.saved = ""  # the last text autosaved, so an idle refresh writes nothing
@@ -599,6 +605,8 @@ class App:
         self.state.prepare()  # a sheet takes the engine's replies first
         self.state.doc_title = self.doc_title()
         self.autosave()
+        if self.state.tracing != self.trace_shown:  # it takes the place of the screen and keys
+            self.arrange()
         self.view.refresh()
         self.view.show_pointer(self.pointer)
         self.tutorials.draw()
@@ -1041,6 +1049,7 @@ class App:
             self.arrow_event = None
             self.arrow_heard = None
             self.releases_unheard = False
+            self.opener_down = False
             self.pad_hold = None
             self.pad_hold_generation += 1
         if e.state in (ft.AppLifecycleState.HIDE, ft.AppLifecycleState.PAUSE) and self.save_waiting:
@@ -1062,6 +1071,8 @@ class App:
         self.track_shift(key, down=False)
         if key_name(key) == self.arrow_heard:
             self.arrow_heard = None
+        if key_name(key) in ARROW_KEYS:
+            self.opener_down = False
         released_arrow = self.arrow_event is not None and key_name(key) == key_name(
             self.arrow_event.key
         )
@@ -1101,6 +1112,16 @@ class App:
         repeated = last == key and now - at < NATIVE_REPEAT
         if not repeated:
             self.key_since = now
+        if key in ARROW_KEYS and self._opens(e):
+            # Ctrl+▲ opens the page sorter and closes it, so it acts once however long it is held.
+            # Repeated like an arrow, it went from one to the other, and for ever if the release
+            # was not heard (Simon, 2026-12-29)
+            self.arrow_event = None
+            held = self.opener_down and self.arrow_heard == key and now - at < FIRST_REPEAT
+            if not repeated and not held:
+                self.opener_down = True
+                await self._handle_key(e)
+            return
         if key in ARROW_KEYS and self.releases_unheard and self.busy and repeated:
             return  # the keyboard's own repeats do not pile up while the engine works
         if key in ARROW_KEYS and not self.releases_unheard:
@@ -1114,6 +1135,11 @@ class App:
         self.state.held = 0.0
         if self.arrow_event is e:
             self.page.run_task(self.repeat_arrow, e)
+
+    def _opens(self, e: ft.KeyboardEvent) -> bool:
+        """Whether an arrow, with Ctrl, opens something and does not move."""
+        binding = self.state.binding_for(e.key, shift=e.shift, ctrl=e.ctrl, alt=e.alt, meta=e.meta)
+        return binding is not None and binding.action in ("dialog", "open_menu")
 
     def _caps_key(self, binding: Binding) -> bool:
         """Whether this was the Caps Lock key and the page has said which way it went, so the
@@ -1263,6 +1289,17 @@ class App:
             self.page.run_task(self.run_statistics_eval, arg)
             return
         self.state.run_action(action, arg)
+        program = self.state.notes
+        if (
+            action in ("box_text", "box_caret")
+            and isinstance(program, ProgramPage)
+            and self.tutorials.run is None
+        ):  # a letter in a program: its page alone, not the keypad, the sidebar and the rest
+            if action == "box_text":
+                self.autosave()
+                self.view.program_view.refresh_typed(program)
+            ft.context.disable_auto_update()
+            return
         if action == "graphs_gesture" and self.state.graphs is not None:
             if not self.view.graphs_view.take_live_done():
                 self.rough_for_now()
@@ -2086,6 +2123,9 @@ class App:
         else:
             self.split = self.segment = None
             self._arrange_computer()
+        self.trace_shown = state.tracing
+        if self.trace_shown:
+            self._arrange_trace(full=full)
         said = (
             fold.describe_one(self.segment, self.segment, beside=False)
             if self.segment is not None
@@ -2094,6 +2134,23 @@ class App:
         if self.debug and said != self.split_said:  # the browser tests read it
             self.split_said = said
             print(f"CASSIM: SPLIT {said}", flush=True)
+
+    def _arrange_trace(self, *, full: bool) -> None:
+        """A program's trace in place of the screen and the keypad, or of Computer view's columns
+        (Simon, 2026-12-29): it is a CASSim extra, stepped by its own buttons, and needs the
+        room. The rest stays as just arranged: the edges kept clear, the status line, and a
+        lesson beside it or over it."""
+        self.shape = None  # the layout is built again once the trace closes
+        width, height = self.room if self.state.mode.device else (self.page.width, None)
+        margin = self.sizing.margin if self.state.mode.device else MARGIN
+        status = STATUS_H if self.state.mode.device and not full else 0
+        height = height or self.page.height
+        self.view.trace_view.room = (
+            (width or 1000.0) - 2 * margin,
+            (height or 700.0) - 2 * margin - status,
+        )
+        self.layout.width, self.layout.expand, self.layout.alignment = None, True, None
+        self.layout.content = self.view.trace_view.control
 
     def _insets(self, *, phone: bool) -> tuple[float, float, float, float]:
         """The safe area kept clear: a phone's installed app, with Avoid cutout on."""
@@ -2104,7 +2161,7 @@ class App:
         fold, or on a phone on its side in Tablet view (or in a lesson, which is in Handheld
         view); None for the view's usual layout."""
         state = self.state
-        if not state.mode.device:
+        if not state.mode.device or state.tracing:
             return None
         view = Mode.TABLET.value if self.tutorials.on else state.mode.value
         pad_w, pad_h = keypad_size(*keypad_units(state.keypad))

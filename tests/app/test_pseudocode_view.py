@@ -22,6 +22,7 @@ from cassim.app.trace_grid import (
 )
 from cassim.app.trace_grid import ROW_HEIGHT as TRACE_ROW_HEIGHT
 from cassim.app.trace_view import TraceView
+from cassim.app.two_parts import DIVIDER_WIDTH
 from cassim.devices.pseudocode.examples import (
     BISECTION,
     D4_SAMPLE_SPACE,
@@ -54,7 +55,7 @@ from cassim.devices.pseudocode.ui.app import (
     runs_in_top_bar,
     wrapped_rows,
 )
-from cassim.devices.pseudocode.ui.call_window import DIVIDER_WIDTH, CallWindow
+from cassim.devices.pseudocode.ui.call_window import CallWindow
 from cassim.doc.library import Current
 from cassim.runtime.pseudocode import TRANSLATION_MARKER, Settings, run, trace
 
@@ -1237,21 +1238,21 @@ def test_a_call_window_divider_resizes_its_columns() -> None:
         for control in [control.content]
     ]
     width = window.width - 16 - DIVIDER_WIDTH  # less the body's padding and the divider
-    start = window.first.width
+    start = window.parts.first.width
     assert start is not None
     assert start == pytest.approx(0.42 * width)
 
     def drag(dx: float) -> None:
-        window.resize_columns(SimpleNamespace(global_delta=SimpleNamespace(x=dx, y=0)))  # ty: ignore[invalid-argument-type]
+        window.parts.resize_columns(SimpleNamespace(global_delta=SimpleNamespace(x=dx, y=0)))  # ty: ignore[invalid-argument-type]
 
     drag(100)
-    assert window.first.width == pytest.approx(start + 100)
+    assert window.parts.first.width == pytest.approx(start + 100)
     drag(10_000)
-    assert window.split == 0.8  # no further than this
+    assert window.parts.share == 0.8  # no further than this
     resize = SimpleNamespace(global_position=SimpleNamespace(x=0, y=0))
     window.start_drag(resize)  # ty: ignore[invalid-argument-type]
     window.resize(SimpleNamespace(global_position=SimpleNamespace(x=-100, y=0)))  # ty: ignore[invalid-argument-type]
-    assert window.first.width == pytest.approx(
+    assert window.parts.first.width == pytest.approx(
         0.8 * (window.width - 16 - DIVIDER_WIDTH)
     )  # keeps its share
 

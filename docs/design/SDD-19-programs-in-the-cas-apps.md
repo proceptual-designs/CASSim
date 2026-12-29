@@ -114,7 +114,7 @@ Built 2026-12-26; how is in SDD-09 section 7.
 - *Who runs it.* The core keeps the function and calls the Problem's `CodeRunner` (`device/code_runner.py`), which loads the interpreter at the first call (`device/code_functions.py`). `device/code_text.py` reads a page without loading the CAS, for the interface.
 - *A function* reads the Problem's variables and changes none. *A program* stores its own top-level variables in the Problem, also those it had set before an error. A name the calculator has for a command (`sum`) stays in the program, with a warning.
 - *Opening a document runs no code.* Functions in code are asleep until the person presses Enter on an entry, or stores a page. A graph that calls one says so till then, and is drawn after. An entry's answer is kept in the file with it, as a program's is.
-- *Limits.* 100,000 loop passes and calls in all, and 100 calls deep. `input` is an error for now.
+- *Limits.* 100,000 loop passes and calls in all, and 100 calls deep..
 - *Graphs* work out each way a test on x can go, as for TI-Basic.
 
 **As built (2026-12-28, the pages).**
@@ -148,6 +148,20 @@ Each app gets its own calculator's language first, then the same extras. From th
 - **Drawing commands** (`DrawGraph`, `PIXON`) come after text output, if wanted.
 - **Not checked:** all of this is from the guides. Each language needs emulator rows before it is built.
 
+## Part 6. From one language to another
+
+Asked for by Simon, 2026-12-29, as the Pseudocode & Python app has. The Program Editor's **Menu ▸ Language** puts the page in TI-Basic, pseudocode or Python (`device/code_translate.py`).
+
+- **Everything goes through pseudocode.** Python and pseudocode have had each other's translators since M5; `code_from_basic.py` reads a TI-Basic definition into the same program tree, and `code_to_basic.py` writes one from it.
+- **What pseudocode has no words for** (`n!`, `∑(…)`, `x^2|x=3`) is given to the calculator as text, `cas("n!")`, and comes back as itself.
+- **What is not the same is not left the same:** `log(x)` is `log10(x)`, `round(x)` is to 12 places, `l+{3}` and `L + [3]` are different sums, and TI-Basic takes `P` and `p` for one name. `tests/device/test_code_translate.py` runs each translation beside the program it is from.
+- **Sums of lists.** The calculator adds lists item by item and code joins them, so a sum with a known list in it stays the calculator's: `cas("a+{1,1}")`. A list is known by what it is given or how it is used (`l[1]`, `dim(l)`). An argument that nothing shows to be a list is taken for a number, both ways.
+- **`Local`.** A program's own lines have no local names in code, so the page says which names now change the Problem's. A program with arguments becomes a function, whose names are its own; one that also stores to the Problem is refused.
+- **Refused, with the line:** `Goto`, `Try` and commands such as `DelVar`; and to TI-Basic, a page of more than one function, a function given to a function, or a function that also prints.
+- **What the page stored stays stored,** in the language it was in (`ProgramPage.stored_in`), until it is stored again.
+- Remarks and comments are kept. A remark after a statement goes on the line above it. A comment after a statement in Python or pseudocode is lost, as in the Pseudocode & Python app.
+- The files know nothing of the Nspire but TI-Basic's own words, so ClassPad Basic and HP PPL need a reader and a writer each (part 5).
+
 ## Order
 
 | Step | What | Depends on |
@@ -157,7 +171,7 @@ Each app gets its own calculator's language first, then the same extras. From th
 | 3 | Live runs and `getKey` in TI-Basic (built 2026-12-27: SDD-09 section 3a) | Nothing |
 | 4 | Algebraic values in pseudocode and Python (built 2026-12-28, in the shared code) | Nothing |
 | 5 | Pseudocode and Python programs in a Noether document, called from the CAS (built 2026-12-28) | 4 |
-| 6 | `getKey` in pseudocode and Python programs in Noether | 3, 5 |
+| 6 | `getKey` and `input` in pseudocode and Python programs in Noether (built 2026-12-29: SDD-09 section 3a) | 3, 5 |
 | 7 | ClassPad Basic in Cauchy: programs, trace, `GetKey`, then pseudocode and Python | 1, 3, 5 |
 | 8 | HP PPL in Pascal, the same way | Pascal having its CAS and Home screens |
 

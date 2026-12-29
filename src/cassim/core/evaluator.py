@@ -487,12 +487,14 @@ class Evaluator:
             return (yield from self.dialogue.worked(lambda: self.statement(statement)))
         args = yield from self.dialogue.worked(lambda: self._arguments(statement))
         self._check_call(function, statement, args)
-        reads = "getkey" in map(str.casefold, _called(function.body))
+        code = function.body if isinstance(function.body, ast.Code) else None
+        called = _called(function.body) if code is None else [code.source]
+        reads = any("getkey" in name.casefold() for name in called)
         self.dialogue.run_program(statement.func, reads_keys=reads)
-        program = cast(ast.Program, function.body)
-        if isinstance(function.body, ast.Code):
-            yield from self.dialogue.worked(lambda: self._run_code(statement.func))
+        if code is not None:
+            yield from self._code_runner().steps(self, code, statement.func)
             return Void()
+        program = cast(ast.Program, function.body)
         with self._running(function, statement, args) as activation:
             assert activation is not None
             return (yield from programs.Runner(self, activation).steps(program))
@@ -511,13 +513,6 @@ class Evaluator:
         if runner is None:
             raise _unsupported("functions in other languages")
         return runner
-
-    def _run_code(self, name: str) -> None:
-        """A program in another language (`core.code`)."""
-        stored = self._scope.get(self._key(name))
-        assert isinstance(stored, Function)
-        assert isinstance(stored.body, ast.Code)
-        self._code_runner().run(self, stored.body, name)
 
     def statement(self, statement: ast.Stmt) -> Value:
         if isinstance(statement, ast.Assign):
@@ -538,6 +533,8 @@ class Evaluator:
         self._steps = 0 if live else self._steps + 1
         if self._steps > programs.MOST_STEPS:
             raise TIError(errors.TOO_MANY_STEPS)
+        if self.dialogue.out_of_time:
+            raise TIError(errors.TOO_SLOW)
 
     def condition(self, node: ast.Expr) -> Value:
         return self._evaluated(node)

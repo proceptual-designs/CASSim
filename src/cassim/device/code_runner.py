@@ -19,6 +19,7 @@ from cassim.core.settings import CodeCalls
 
 if TYPE_CHECKING:
     from cassim.core.evaluator import Evaluator
+    from cassim.core.live import Steps
     from cassim.core.session import Session
     from cassim.core.values import Value
     from cassim.device.code_functions import CodeFunctions
@@ -48,9 +49,8 @@ class LazyCode:
         evaluator.dialogue.call_code(name)
         return self._ready(name).call(evaluator, code, name, args)
 
-    def run(self, evaluator: Evaluator, code: ast.Code, name: str) -> None:
-        evaluator.dialogue.run_program(name)
-        self._ready(name).run(evaluator, code, name)
+    def steps(self, evaluator: Evaluator, code: ast.Code, name: str) -> Steps[None]:
+        return self._ready(name).steps(evaluator, code, name)
 
     def _ready(self, name: str) -> CodeFunctions:
         if self._session.settings.code is CodeCalls.OFF:

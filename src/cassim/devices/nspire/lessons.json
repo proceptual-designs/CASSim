@@ -1573,13 +1573,13 @@
           "say": "Put p(4) in Entry and press OK.",
           "do": [{"fill": "Entry", "text": "p(4)"}, {"tap": "OK"}],
           "done": {"holds": "trace=0"},
-          "why": "The function is on the left. The table starts with the value given, n = 4."
+          "why": "The trace takes the place of the keypad. It shows the function, and a table that starts with the value given, n = 4."
         },
         {
-          "say": "Press Step four times, or press [▶].",
+          "say": "Press Step four times.",
           "do": [{"tap": "Step"}, {"tap": "Step"}, {"tap": "Step"}, {"tap": "Step"}],
           "done": {"holds": "trace=4"},
-          "why": "Each step runs the line that lights up. The first pass has i = 1, and adds 1 to t."
+          "why": "Each step runs the line that lights up. On a keyboard, ▶ steps too. The first pass has i = 1, and adds 1 to t."
         },
         {
           "say": "Press Last to go to the end.",
@@ -1588,7 +1588,7 @@
           "why": "Read down the t column: 1, 4, 9, 16. The first n odd numbers add to n². For ends when i passes 4."
         },
         {
-          "say": "Press Close, or [esc].",
+          "say": "Press Close.",
           "do": [{"tap": "Close"}],
           "done": {"holds": "trace=closed"},
           "why": "p(4) is in the history like any other entry."
@@ -1706,7 +1706,7 @@
           "why": "n is not 1, so it needs u(2). That call is one row, with the value it gave: 7."
         },
         {
-          "say": "Press [enter], or press the u(2) row, to go into that call.",
+          "say": "Press the u(2) row to go into that call.",
           "do": [{"key": "enter"}],
           "done": {"holds": "trace:n=2"},
           "why": "This is a new call with its own n, which is 2. The first call is waiting for its answer."
@@ -1760,8 +1760,8 @@
           "why": "This is an extra in CASSim: the handheld's own Python can't be called from its Calculator."
         },
         {
-          "say": "Make the page read:\ndef turning(f, x):\n    return solve(derivative(f, x) == 0, x)",
-          "do": [{"type": "def turning(f, x):\n    return solve(derivative(f, x) == 0, x)"}],
+          "say": "Make the page read:\ndef turning(f, x):\n  return solve(derivative(f, x) == 0, x)",
+          "do": [{"type": "def turning(f, x):\n  return solve(derivative(f, x) == 0, x)"}],
           "why": "solve and derivative are the calculator's own commands. In Python, == asks whether two things are equal."
         },
         {
@@ -1793,7 +1793,7 @@
           {"fill": "Type", "text": "Function"},
           {"fill": "Language", "text": "Python"},
           {"tap": "OK"},
-          {"type": "def area(f, x, a, b):\n    return integral(f, x, a, b)"},
+          {"type": "def area(f, x, a, b):\n  return integral(f, x, a, b)"},
           {"key": "ctrl+b"},
           {"key": "ctrl+left"},
           {"type": "area(x^2,x,0,3)"},

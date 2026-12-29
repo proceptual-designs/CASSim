@@ -247,6 +247,35 @@ def test_a_held_arrow_does_not_pile_up_while_the_engine_works(
     assert len(app.typeahead) == 2
 
 
+def test_ctrl_up_acts_once_however_long_it_is_held(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The page sorter opened and closed over and over, for ever once the arrow's release was
+    missed (Simon, 2026-12-29)."""
+    app, page = handheld_app()
+    monkeypatch.setattr(app, "refresh", lambda: None)
+    clock = [100.0]
+    monkeypatch.setattr(app_module.time, "monotonic", lambda: clock[0])
+
+    def press(after: float) -> bool:
+        clock[0] += after
+        event = ft.KeyboardEvent(
+            "keyboard_event", cast("ft.Page", page), "Arrow Up", False, True, False, False
+        )
+        asyncio.run(app.on_key(event))
+        assert not page.tasks  # nothing goes on by itself
+        return app.state.sorting
+
+    app.keyboard_down("Arrow Up")
+    assert press(1.0)
+    assert press(0.5)  # the keyboard's own repeats
+    assert all(press(0.033) for _ in range(30))
+    app.keyboard_up("Arrow Up")
+    app.keyboard_down("Arrow Up")
+    assert not press(0.3)  # a second press closes it
+    assert press(2.0)  # its release was missed: a later press still counts
+    app.on_lifecycle(cast("Any", SimpleNamespace(state=ft.AppLifecycleState.INACTIVE)))
+    assert not press(0.3)
+
+
 def test_caps_lock_swaps_the_case_of_a_typed_letter_only() -> None:
     assert in_case("a", caps=True) == "A"
     assert in_case("A", caps=True) == "a"  # Shift with the lock on

@@ -17,7 +17,7 @@ import flet.canvas as cv
 
 from cassim.app import scene_canvas, screen_form
 from cassim.app.cassim_menu import GLYPH_MARKS, LOCK_MARK, mark_control
-from cassim.app.code_text import CODE_FONT, CODE_FONT_FILE, CODE_FONT_SOURCE
+from cassim.app.code_text import CODE_FONT, CODE_FONT_FILE, CODE_FONT_SOURCE, caret_after_text
 from cassim.app.math_canvas import PAD, MathLine, draw
 from cassim.app.orientation import SettingField
 from cassim.app.press import pressable
@@ -507,9 +507,10 @@ LIVE_LINES = 60  # of a running program: more would make each redraw slow
 STATUS_FIELDS = ("angle", "calc", "domain")  # the order of the words in the status line
 
 
-STUB_NOTICE = "This page type is not built yet. CASSim has the Calculator page so far."
+STUB_NOTICE = "CASSim has no page of this type. Python is written on a Program Editor page."
 STUB_HELP = (
-    "Doc ▸ Insert adds a Calculator page; Doc ▸ Page layout ▸ Delete page removes this one; "
+    "Doc ▸ Insert ▸ Program Editor adds one, with Pseudocode and Python on in Document "
+    "settings…; Doc ▸ Page layout ▸ Delete page removes this one; "
     "undo takes it away again."
 )
 
@@ -641,7 +642,12 @@ class CalculatorView:
             StatisticsView(theme, on_action, lambda: state.scale, self.plot_text_scale),
             NotesView(theme, on_action, lambda: state.scale, self._device_keys, shift),
             ProgramView(
-                theme, on_action, lambda: state.scale, self._device_keys, hint="Define name()="
+                theme,
+                on_action,
+                lambda: state.scale,
+                self._device_keys,
+                hint="Define name()=",
+                indent=lambda: state.system.code_indent,
             ),
         )
         # A sheet page's panes (decision 0034 item 2): the sheet and up to three more, placed by
@@ -649,7 +655,9 @@ class CalculatorView:
         self.sheet_panes = ft.Stack([], expand=True)
         self.pane_boxes_shown: list[tuple[float, float, float, float]] = []
         self.body_size: Callable[[], tuple[float, float]] = lambda: (320.0, 200.0)  # set by the App
-        self.trace_view = ProgramTraceView(theme, on_action, lambda: state.scale, self._whole_page)
+        self.trace_view = ProgramTraceView(  # the App shows it, in place of all this
+            theme, on_action, lambda: state.system.zoom
+        )
         self.split = SplitView(  # a split page: this view draws the pane in use
             self, lambda: CalculatorView(state, theme, on_action, shift)
         )
@@ -690,9 +698,9 @@ class CalculatorView:
         self._refresh()
         if not self.in_pane:
             calculator = calculator_of(self.state.document.current)
-            self.trace_view.refresh(None if calculator is None else calculator.trace)
-            traced = [self.trace_view.control] if self.trace_view.trace is not None else []
-            layers = [*self.split.controls(), *traced, self.error, self.menu_layer]
+            tracing = calculator is not None and self.state.tracing
+            self.trace_view.refresh(calculator.trace if calculator and tracing else None)
+            layers = [*self.split.controls(), self.error, self.menu_layer]
             self.page_stack.controls = layers
             self._screen_form()
 
@@ -700,9 +708,6 @@ class CalculatorView:
         """The room for the application in use: the screen under its title bar, or its pane."""
         box = self.split.box
         return self.body_size() if box is None else box[2:]
-
-    def _whole_page(self) -> tuple[float, float]:
-        return self.body_size()  # the App sets it later
 
     def _screen_form(self) -> None:
         """The dialog open on the screen, if any, drawn over the page."""
@@ -1192,14 +1197,16 @@ class CalculatorView:
     def follow_selection(self) -> None:
         """Steer the history after the page update: to its end (the entry line) when that is
         due, to the picked line, or, for a line picked by a click, back where the view was. The
-        same for the Calculators of a split page's other panes."""
+        same for the Calculators of a split page's other panes. Under a trace none of that is on
+        the page, and what is due waits for it."""
+        if self.trace_view.trace is not None:
+            with contextlib.suppress(RuntimeError):  # not on a page yet
+                self.trace_view.control.page.run_task(self.trace_view.follow)
+            return
         for _, view in self.split.others.values():
             view.follow_selection()
         if isinstance(self.state.notes, Notes):
             self.notes_view.settle()
-        if self.trace_view.trace is not None:
-            with contextlib.suppress(RuntimeError):  # not on a page yet
-                self.history.page.run_task(self.trace_view.follow)
         to_end, self._to_end = self._to_end and self._calculator_shown, False
         keep = self._keep if self._held is not None and not self._follow else None
         due = [strip for strip in self._strips.values() if strip.due]
@@ -1224,10 +1231,11 @@ class CalculatorView:
 
     async def _scroll_to_end(self) -> None:
         """To the end, and again a moment later: the first can run before the new last line is
-        laid out, and then stops short of it."""
-        await self.history.scroll_to(offset=-1, duration=0)
-        await asyncio.sleep(_SETTLE)
-        await self.history.scroll_to(offset=-1, duration=0)
+        laid out, and then stops short of it. By then a trace may have the history's place."""
+        with contextlib.suppress(RuntimeError):  # the history is off the page
+            await self.history.scroll_to(offset=-1, duration=0)
+            await asyncio.sleep(_SETTLE)
+            await self.history.scroll_to(offset=-1, duration=0)
 
     def _status_field(self, word: str, size: float, number: int) -> ft.Control:
         """One word of the status; angle, calculation mode and real/complex cycle when clicked."""
@@ -2302,6 +2310,9 @@ def wizard_dialog(
     first = next((box for box in boxes.values() if isinstance(box, ft.TextField)), None)
     if first is not None:
         first.autofocus = True
+        cursor = next((f.cursor for f in wizard.fields if boxes[f.name] is first), None)
+        if cursor is not None:
+            page.run_task(caret_after_text, first, cursor, lambda: True)
     actions = _wizard_actions(wizard, ok, closing.cancel, lambda: calculate(focused[0]))
     dialog = ft.AlertDialog(
         title=ft.Text(wizard.title),

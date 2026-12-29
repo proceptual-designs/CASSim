@@ -6,7 +6,7 @@ from cassim.core import dialect
 from cassim.device import math_layout as ml
 from cassim.device import program_text
 from cassim.device.editor import Editor, Kind, Template
-from cassim.device.program_text import blocks, brackets, coloured, is_program
+from cassim.device.program_text import blocks, brackets, coloured, indented_blocks, is_program
 
 FULL = """Define z(n)=
 Func
@@ -29,6 +29,21 @@ Else
 EndTry
 Return a
 EndFunc"""
+
+
+def test_python_and_pseudocode_have_brackets_too() -> None:
+    """As TI-Basic has (Simon, 2026-12-29), by how far in the lines are."""
+    python = "def f(n):\n  p = 1\n\n  if n:\n    p = 2\n  else:\n    p = 3\n  return p\nf(1)"
+    assert indented_blocks(python) == [(0, 7, 0), (3, 6, 1)]
+    pseudocode = "for k from 1 to 3\n  if k > 1 then\n    print k\n  end if\nend for\nprint 1"
+    assert indented_blocks(pseudocode) == [(0, 4, 0), (1, 3, 1)]
+    assert indented_blocks("repeat\n  x ← 1\nuntil x = 1\nwhile y\n  y ← 0") == [
+        (0, 2, 0),
+        (3, 4, 0),
+    ]
+    assert indented_blocks("x = 1\nif x:\n  ") == [(1, 2, 0)]  # still being typed
+    assert indented_blocks("a\nb\n\nc") == []
+    assert brackets("if x:\n  y", "python") == [[(0, "first")], [(0, "last")]]
 
 
 def test_each_block_has_its_lines_and_how_many_it_is_in() -> None:

@@ -193,7 +193,7 @@ def test_pages_and_problems_render_fold_and_scroll(
             ("5", "Data & Statistics"),
             ("6", "Notes"),
             ("9", "Program Editor"),
-            ("a", "Python"),
+            ("a", "Program Editor"),  # with Python chosen
         ],
         2,
     ):
@@ -202,8 +202,8 @@ def test_pages_and_problems_render_fold_and_scroll(
         if name == "Program Editor":  # it asks for the program's name first (FR-PROG-002)
             box = page.get_by_role("textbox", name="Name")
             box.click()
-            app.type_text("area")
-            expect(box).to_have_value("area")
+            app.type_text(f"area{key}")
+            expect(box).to_have_value(f"area{key}")
             button(page, "OK").click()
         expect(page_button(page, f"1.{number}", name)).to_be_attached()
     app.press("ctrl+alt+i")
@@ -237,12 +237,12 @@ def test_pages_and_problems_render_fold_and_scroll(
     second.click()
     expect(page_button(page, "2.2", "Calculator")).not_to_be_attached()
     button(page, "Expand Problem 1").click()
-    expect(page_button(page, "1.7", "Python")).to_be_attached()
+    expect(page_button(page, "1.7", "Program Editor")).to_be_attached()
     button(page, "Hide pages Pages").click()
     expect(page_button(page, "1.1", "Calculator")).not_to_be_attached()
     expect(button(page, "Move page earlier")).not_to_be_attached()
     button(page, "Show pages Pages").click()
-    expect(page_button(page, "1.7", "Python")).to_be_attached()
+    expect(page_button(page, "1.7", "Program Editor")).to_be_attached()
     expect(button(page, "Expand Problem 2")).to_be_attached()
     page.close()
 

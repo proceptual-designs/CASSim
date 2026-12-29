@@ -97,6 +97,8 @@ class SessionAlgebra:
     def kind(self, name: str) -> CallKind:
         if isinstance(self._session.scope.get(self._key(name)), Function):
             return "function"
+        if name.casefold() == "getkey":  # the evaluator's own: it is in no catalogue
+            return "command"
         entry = self._dialect.catalog.lookup(_SPELLED.get(name, name))
         return "" if entry is None else "command"
 
@@ -140,6 +142,10 @@ class SessionAlgebra:
         except TIError as error:
             raise PseudocodeRuntimeError(f"cas: {error.message_in(self._dialect)}") from None
         return self._worked(node, {self._key(n): self.taken(v) for n, v in names.items()})
+
+    @property
+    def out_of_time(self) -> bool:
+        return self._dialogue is not None and self._dialogue.out_of_time
 
     def decide(self, condition: object) -> bool | None:
         """In a graph, a test on its variable is worked out each way (`Session.each_way`)."""

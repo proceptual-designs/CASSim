@@ -22,6 +22,7 @@ from cassim.core.errors import TIError
 from cassim.core.parser import parse_expression
 from cassim.core.settings import PRESETS
 from cassim.device.code_lesson import code_lines, code_step
+from cassim.device.code_typing import reindented
 from cassim.device.editor import MARK, NEW_LINE, Editor, Template, linear_text, quoted_at_end
 from cassim.device.editor_ast import normal_form
 from cassim.device.engine import RemoteSession
@@ -667,6 +668,7 @@ class LessonRun:
 
     def _code_press(self, program: ProgramPage, wanted: str) -> Press | None:
         """The key that brings the page of code nearer to the lesson's."""
+        wanted = reindented(wanted, program.indent)
         at = code_step(program.text, program.start, wanted)
         if isinstance(at, str):
             return Press(at)

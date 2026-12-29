@@ -31,6 +31,7 @@ from cassim.runtime.pseudocode.errors import (
 )
 from cassim.runtime.pseudocode.settings import Settings
 from cassim.runtime.pseudocode.steps import Change, RunResult, Step
+from cassim.runtime.pseudocode.talk import Steps, Talk, finished
 from cassim.runtime.pseudocode.tree import (
     Append,
     Assign,
@@ -175,6 +176,7 @@ _MOST_WORK = 100_000
 WAITING_FOR_INPUT = "waiting for a value for "
 
 
+_WORD = re.compile(r"[^\W\d]\w*")
 _IMAGINARY_UNIT = exact_complex.Gaussian(0, 1)
 
 
@@ -209,6 +211,19 @@ def _is_function(v: object) -> TypeGuard[Function]:
     return isinstance(v, UserFunc | ExprFunc | Builtin | GivenFunc)
 
 
+# The statements with others in them. A program that nobody watches runs the rest straight through
+_BLOCKS = (If, While, For, ForEach, RepeatTimes, RepeatUntil)
+
+
+def _placed(error: Exception, line: int) -> Exception:
+    """An error in a statement, with its line unless it has one from further in."""
+    if isinstance(error, PseudocodeError):
+        error.line = error.line or line
+        return error
+    division = isinstance(error, ZeroDivisionError)
+    return PseudocodeRuntimeError("division by zero" if division else "a number is too large", line)
+
+
 class Interpreter:
     def __init__(  # noqa: PLR0913
         self,
@@ -219,6 +234,7 @@ class Interpreter:
         trace: bool = True,
         cancelled: Callable[[], bool] | None = None,
         algebra: Algebra | None = None,
+        talk: Talk | None = None,
     ) -> None:
         self.program = program
         self.settings = settings or Settings()
@@ -240,11 +256,20 @@ class Interpreter:
         self.rng = random.Random(self.settings.seed)
         self.cancelled = cancelled
         self.algebra = algebra
+        self.talk = talk
+        # The statement being run may wait. One in a function that a calculation calls may not: it
+        # would have to go on from the middle of that calculation.
+        self.pausing = talk is not None and talk.live
+        self.work = 0  # the loop passes and calls that count towards the limit to them all
         self.symbols: list[str] = []  # names used with no value, in the order met
 
     # ------------------------------------------------------------------ running
 
-    def run(self) -> RunResult:  # noqa: PLR0912
+    def run(self) -> RunResult:
+        """The whole program, where nobody watches it."""
+        return finished(self.run_steps())
+
+    def run_steps(self) -> Steps[RunResult]:
         limit = sys.getrecursionlimit()
         sys.setrecursionlimit(max(limit, 30_000))
         halt, error, error_line = "finished", None, 0
@@ -252,7 +277,7 @@ class Interpreter:
             for stmt in self.program.body:
                 if isinstance(stmt, Define):  # callable before its line; recorded at it
                     self.exec_define(stmt, record=False)
-            self.exec_block(self.program.body)
+            yield from self.block_steps(self.program.body)
         except _Return:
             pass
         except RunLimitError as e:
@@ -270,13 +295,9 @@ class Interpreter:
         self.steps.append(
             Step(len(self.steps), error_line or last, "halt", 0, calc=error or "finished")
         )
-        functions: dict[str, str] = {}
-        variables: dict[str, object] = {}
-        for name, value in self.globals.vars.items():
-            if _is_function(value):
-                functions[name] = value.describe()
-            else:
-                variables[name] = value
+        held = self.globals.vars
+        functions = {n: v.describe() for n, v in held.items() if _is_function(v)}
+        variables = self.variables()
         change_counts: dict[str, int] = {}
         for step in self.steps:
             for change in step.changes:
@@ -287,6 +308,10 @@ class Interpreter:
             self.loop_entries, self.max_loop_depth, self.body_runs, constants, functions,
             tuple(self.symbols),
         )  # fmt: skip
+
+    def variables(self) -> dict[str, object]:
+        """The program's own variables, as they are now."""
+        return {n: v for n, v in self.globals.vars.items() if not _is_function(v)}
 
     def call_named(self, name: str, args: list[object]) -> object:
         """The value of one of the program's functions, for a calculator that calls it. Capitals
@@ -342,12 +367,15 @@ class Interpreter:
 
     def spent(self, line: int) -> None:
         """A pass of a loop or a call is begun: with a calculator, there is a limit to them all."""
-        if self.algebra is not None and self.iterations + self.user_calls > _MOST_WORK:
+        self.work += 1
+        if self.algebra is not None and self.work > _MOST_WORK:
             raise RunLimitError(
                 f"stopped after {_MOST_WORK:,} loop passes and calls: does it ever end?",
                 line,
                 "iterations",
             )
+        if self.algebra is not None and self.algebra.out_of_time:
+            raise RunLimitError("too slow", line, "time")
 
     def record(  # noqa: PLR0913
         self,
@@ -378,37 +406,106 @@ class Interpreter:
             )
         )
 
-    def run_body(self, body: list[Stmt]) -> None:
-        """One pass through a loop body."""
+    def body_steps(self, body: list[Stmt]) -> Steps[None]:
+        """One pass through a loop body. It may pause even with nothing in it, so that an empty
+        loop can be stopped."""
         self.body_runs += 1
+        if self.pausing:
+            yield from self.breathe()
         try:
-            self.exec_block(body)
+            yield from self.block_steps(body)
         except _Continue:
             return
 
-    def exec_block(self, body: list[Stmt]) -> None:
+    def breathe(self) -> Steps[None]:
+        """Let others in, if it is time to. A program that can be stopped by hand has no limit."""
+        assert self.talk is not None
+        self.work = 0
+        pause = self.talk.rest()
+        if pause is not None:
+            yield pause
+
+    def worked[T](self, work: Callable[[], T]) -> Steps[T]:
+        """A part of a statement, which may need a key or an answer that has not come. It is then
+        done again when it has, so none of the program's functions may have been called in it: what
+        they did would be done twice."""
+        if not self.pausing or self.talk is None:
+            return work()
+        calls = self.user_calls
+        return (yield from self.talk.worked(work, lambda: self.user_calls == calls))
+
+    def block_steps(self, body: list[Stmt]) -> Steps[None]:
         for stmt in body:
-            self.exec(stmt)
+            if self.pausing or isinstance(stmt, _BLOCKS):
+                yield from self.statement_steps(stmt)
+            else:
+                self.exec(stmt)
+
+    def reached(self, s: Stmt) -> None:
+        """A statement is about to run: for a trace that wants to know."""
 
     def exec(self, s: Stmt) -> None:
+        """A statement with no others in it, where the program cannot wait."""
         saved, self.memo = self.memo, {}
         try:
+            self.reached(s)
             self._exec(s)
-        except PseudocodeError as e:
-            if not e.line:
-                e.line = s.line
-            raise
-        except ZeroDivisionError:
-            raise PseudocodeRuntimeError("division by zero", s.line) from None
-        except OverflowError:
-            raise PseudocodeRuntimeError("a number is too large", s.line) from None
+        except (PseudocodeError, ZeroDivisionError, OverflowError) as error:
+            raise _placed(error, s.line) from None
         finally:
             self.memo = saved
 
-    def _exec(self, s: Stmt) -> None:  # noqa: PLR0912
+    def statement_steps(self, s: Stmt) -> Steps[None]:  # noqa: PLR0912
+        saved, self.memo = self.memo, {}
+        try:
+            if self.pausing:
+                yield from self.breathe()
+            self.reached(s)
+            match s:
+                case If():
+                    yield from self.if_steps(s)
+                case While():
+                    yield from self.while_steps(s)
+                case For():
+                    yield from self.for_steps(s)
+                case ForEach():
+                    yield from self.foreach_steps(s)
+                case RepeatTimes():
+                    yield from self.repeat_times_steps(s)
+                case RepeatUntil():
+                    yield from self.repeat_until_steps(s)
+                case Assign():
+                    value = yield from self.value_steps(s.value)
+                    yield from self.worked(lambda: self.exec_assign(s, value))
+                case Return(value=Call() as call):
+                    value = yield from self.value_steps(call)
+                    self.exec_return(s, value)
+                case ExprStmt():
+                    before = self.user_calls
+                    yield from self.value_steps(s.expr)
+                    self.called_alone(s, before)
+                case _:
+                    yield from self.worked(lambda: self._exec(s))
+        except (PseudocodeError, ZeroDivisionError, OverflowError) as error:
+            raise _placed(error, s.line) from None
+        finally:
+            self.memo = saved
+
+    def value_steps(self, e: Expr) -> Steps[object]:
+        """An expression's value. A call of one of the program's functions that is all of it is
+        run a statement at a time, so that the function can wait."""
+        target = self.scope.get(e.name) if isinstance(e, Call) else None
+        if not isinstance(e, Call) or not isinstance(target, UserFunc):
+            return (yield from self.worked(lambda: self.eval(e)))
+        local, shown = yield from self.worked(lambda: self.given_to(target, e))
+        value = yield from self.function_steps(target, local, shown, e.line)
+        self.memo[id(e)] = value
+        return value
+
+    def _exec(self, s: Stmt) -> None:
         match s:
             case Assign():
-                self.exec_assign(s)
+                self.exec_assign(s, self.eval(s.value))
             case FuncAssign():
                 self.scope.vars[s.name] = ExprFunc(s.name, s.params, s.body, self.scope)
                 self.record(
@@ -434,35 +531,28 @@ class Interpreter:
                 self.record(s.line, "assign", changes=grown, calc=f"append {self.tfmt(value)}")
             case ExprStmt():
                 before = self.user_calls
-                value = self.eval(s.expr)
-                if self.user_calls == before:
-                    self.record(s.line, "call", calc=self.render(s.expr))
-                del value
+                self.eval(s.expr)
+                self.called_alone(s, before)
             case Return():
-                value = None if s.value is None else self.eval(s.value)
-                shown = "" if s.value is None else self.render(s.value)
-                result = "" if value is None else self.tfmt(value)
-                calc = result if shown == result or not shown else f"{shown} = {result}"
-                self.record(s.line, "return", calc=calc)
-                raise _Return(value)
+                self.exec_return(s, None if s.value is None else self.eval(s.value))
             case Break() | Continue():
                 self.leave_pass(s)
-            case If():
-                self.exec_if(s)
-            case While():
-                self.exec_while(s)
-            case For():
-                self.exec_for(s)
-            case ForEach():
-                self.exec_foreach(s)
-            case RepeatTimes():
-                self.exec_repeat_times(s)
-            case RepeatUntil():
-                self.exec_repeat_until(s)
             case Define():
                 self.exec_define(s)
 
     # ------------------------------------------------------------------ statements
+
+    def exec_return(self, s: Return, value: object) -> None:
+        shown = "" if s.value is None else self.render(s.value)
+        result = "" if value is None else self.tfmt(value)
+        calc = result if shown == result or not shown else f"{shown} = {result}"
+        self.record(s.line, "return", calc=calc)
+        raise _Return(value)
+
+    def called_alone(self, s: ExprStmt, before: int) -> None:
+        """A call that is a statement: the program's own functions have made their row."""
+        if self.user_calls == before:
+            self.record(s.line, "call", calc=self.render(s.expr))
 
     def leave_pass(self, s: Break | Continue) -> None:
         stops = isinstance(s, Break)
@@ -489,8 +579,7 @@ class Interpreter:
         self.scope.vars[name] = value
         return Change(name, None if old is _MISSING else old, value, old is not _MISSING)
 
-    def exec_assign(self, s: Assign) -> None:
-        value = self.eval(s.value)
+    def exec_assign(self, s: Assign, value: object) -> None:
         if value is None:
             raise PseudocodeRuntimeError("that function returned no value")
         shown, result = self.render(s.value), self.tfmt(value)
@@ -507,14 +596,46 @@ class Interpreter:
         calc = f"{label} = {result}" if shown == result else f"{label} = {shown} = {result}"
         self.record(s.line, "assign", changes=(change,), calc=calc)
 
-    def exec_input(self, s: Input) -> None:
-        try:
-            text = next(self.inputs)
-        except StopIteration:
-            raise PseudocodeRuntimeError(
-                f"{WAITING_FOR_INPUT}{self.render(s.target)}", s.line
-            ) from None
+    def answer(self, s: Input) -> str:
+        """What is typed for an `input`."""
+        text = next(self.inputs, None)
+        if text is not None:
+            return text
+        name = self.input_name(s.target)
+        if self.talk is None:
+            raise PseudocodeRuntimeError(f"{WAITING_FOR_INPUT}{name}")
+        text = self.talk.ask(s.prompt or name)
+        if text is None:
+            raise PseudocodeRuntimeError(f"stopped: no value was given for {name}")
+        return text
+
+    def input_name(self, target: Name | Index) -> str:
+        if isinstance(target, Name):
+            return target.name
+        within = target.target.name if isinstance(target.target, Name) else "the list"
+        return f"{within}[{self.fmt(self.eval(target.index))}]"
+
+    def typed(self, text: str) -> object:
+        """What was typed, as a value. A calculator also reads a number as it does, so √(2) and
+        2π are exact; any other text is text."""
         value = infer_input(text, self.settings)
+        if self.algebra is None or not isinstance(value, str) or not text.strip():
+            return value
+        if any(self._in_problem(self.algebra, word) for word in _WORD.findall(text)):
+            return value  # the word `a`, not what the Problem has under that name
+        try:
+            read = self.algebra.read(text, {})
+        except PseudocodeError:
+            return value
+        real = isinstance(read, Expression) and self.algebra.number(read.value) is not None
+        return read if real or arith.is_number(read) else value
+
+    @staticmethod
+    def _in_problem(algebra: Algebra, word: str) -> bool:
+        return algebra.value_of(word) is not None or algebra.kind(word) == "function"
+
+    def exec_input(self, s: Input) -> None:
+        value = self.typed(self.answer(s))
         if isinstance(s.target, Name):
             change = self.set_var(s.target.name, value)
         else:
@@ -533,16 +654,23 @@ class Interpreter:
             parts.append(self.fmt(value))
         text = " ".join(parts)
         self.output.append(text)
+        if self.talk is not None:
+            self.talk.say(text)
         self.record(s.line, "print", output=text, calc=text)
 
-    def exec_if(self, s: If) -> None:
+    def if_steps(self, s: If) -> Steps[None]:
         for cond, body, line in s.branches:
-            result = self.condition(cond, line, "if")
+            result = yield from self.test_steps(cond, line, "if")
             if result:
-                self.exec_block(body)
+                yield from self.block_steps(body)
                 return
         if s.orelse is not None:
-            self.exec_block(s.orelse)
+            yield from self.block_steps(s.orelse)
+
+    def test_steps(self, cond: Expr, line: int, kind: str) -> Steps[bool]:
+        if not self.pausing:
+            return self.condition(cond, line, kind)
+        return (yield from self.worked(lambda: self.condition(cond, line, kind)))
 
     def condition(self, cond: Expr, line: int, kind: str) -> bool:
         saved, self.memo = self.memo, {}
@@ -567,7 +695,8 @@ class Interpreter:
         self.loops[-1][1] += 1
         self.iterations += 1
         self.spent(line)
-        if self.loops[-1][1] > self.settings.max_iterations:  # per loop run, not across loops
+        # per loop run, not across loops; a program that is watched can be stopped by hand
+        if self.loops[-1][1] > self.settings.max_iterations and not self.pausing:
             raise RunLimitError(
                 f"stopped after {self.settings.max_iterations} loop passes "
                 "(the loop limit; change it in the settings)",
@@ -575,24 +704,28 @@ class Interpreter:
                 "iterations",
             )
 
-    def exec_while(self, s: While) -> None:
+    def while_steps(self, s: While) -> Steps[None]:
         self.enter_loop(s.line)
         try:
             while True:
                 self.next_pass(s.line)
-                if not self.condition(s.cond, s.line, "while"):
+                if not (yield from self.test_steps(s.cond, s.line, "while")):
                     break
                 try:
-                    self.run_body(s.body)
+                    yield from self.body_steps(s.body)
                 except _Break:
                     break
         finally:
             self.loops.pop()
 
-    def exec_for(self, s: For) -> None:
-        start = self.eval(s.start)
-        stop = self.eval(s.stop)
-        step = 1 if s.step is None else self.eval(s.step)
+    def for_steps(self, s: For) -> Steps[None]:
+        start, stop, step = yield from self.worked(
+            lambda: (
+                self.eval(s.start),
+                self.eval(s.stop),
+                1 if s.step is None else self.eval(s.step),
+            )
+        )
         try:
             lo = arith.real_value("from", start)
             hi = arith.real_value("to", stop)
@@ -610,7 +743,7 @@ class Interpreter:
                 change = self.set_var(s.var, value)
                 self.record(s.line, "loop", changes=(change,), calc=f"{s.var} = {self.tfmt(value)}")
                 try:
-                    self.run_body(s.body)
+                    yield from self.body_steps(s.body)
                 except _Break:
                     break
         finally:
@@ -623,8 +756,8 @@ class Interpreter:
             quotient += 1e-9 * max(1.0, abs(quotient))  # 0.1 + 0.1 + ... should reach the stop
         return max(0, math.floor(quotient) + 1)
 
-    def exec_foreach(self, s: ForEach) -> None:
-        seq = self.eval(s.iterable)
+    def foreach_steps(self, s: ForEach) -> Steps[None]:
+        seq = yield from self.worked(lambda: self.eval(s.iterable))
         if not isinstance(seq, list | str):
             raise PseudocodeRuntimeError("for each needs a list", s.line)
         self.enter_loop(s.line)
@@ -634,14 +767,14 @@ class Interpreter:
                 change = self.set_var(s.var, item)
                 self.record(s.line, "loop", changes=(change,), calc=f"{s.var} = {self.tfmt(item)}")
                 try:
-                    self.run_body(s.body)
+                    yield from self.body_steps(s.body)
                 except _Break:
                     break
         finally:
             self.loops.pop()
 
-    def exec_repeat_times(self, s: RepeatTimes) -> None:
-        n = self.eval(s.count)
+    def repeat_times_steps(self, s: RepeatTimes) -> Steps[None]:
+        n = yield from self.worked(lambda: self.eval(s.count))
         if not isinstance(n, int) or isinstance(n, bool):
             raise PseudocodeRuntimeError("repeat needs a whole number of times", s.line)
         self.enter_loop(s.line)
@@ -650,22 +783,22 @@ class Interpreter:
                 self.next_pass(s.line)
                 self.record(s.line, "loop", calc=f"pass {k} of {n}")
                 try:
-                    self.run_body(s.body)
+                    yield from self.body_steps(s.body)
                 except _Break:
                     break
         finally:
             self.loops.pop()
 
-    def exec_repeat_until(self, s: RepeatUntil) -> None:
+    def repeat_until_steps(self, s: RepeatUntil) -> Steps[None]:
         self.enter_loop(s.line)
         try:
             while True:
                 self.next_pass(s.line)
                 try:
-                    self.run_body(s.body)
+                    yield from self.body_steps(s.body)
                 except _Break:
                     break
-                if self.condition(s.cond, s.until_line, "until"):
+                if (yield from self.test_steps(s.cond, s.until_line, "until")):
                     break
         finally:
             self.loops.pop()
@@ -872,6 +1005,8 @@ class Interpreter:
         return builtin if builtin is not None else _MISSING
 
     def undefined(self, name: str, line: int) -> PseudocodeRuntimeError:
+        if name.lower() == "getkey":
+            return PseudocodeRuntimeError("getKey is only for a program in Noether", line)
         known = sorted(n for n in self.scope.names() if not n.startswith("_"))
         close = get_close_matches(name, known, n=1, cutoff=0.6)
         if not close:
@@ -978,6 +1113,11 @@ class Interpreter:
         return self.algebra.read(args[0], names)
 
     def call_user(self, f: UserFunc, call: Call) -> object:
+        local, shown = self.given_to(f, call)
+        return self.run_function(f, local, shown, call.line)
+
+    def given_to(self, f: UserFunc, call: Call) -> tuple[Scope, str]:
+        """The inside of a call as it is written, and what it was given as a trace shows it."""
         if self.depth + 1 > self.settings.max_depth:
             raise RunLimitError(
                 f"stopped: {f.name} called itself more than {self.settings.max_depth} deep "
@@ -1009,9 +1149,17 @@ class Interpreter:
                     self.scope = caller
             else:
                 raise PseudocodeRuntimeError(f"{f.name} needs a value for {p.name}", call.line)
-        return self.run_function(f, local, ", ".join(self.render(a) for a in arg_exprs), call.line)
+        return local, ", ".join(self.render(a) for a in arg_exprs)
 
     def run_function(self, f: UserFunc, local: Scope, shown: str, line: int) -> object:
+        """A call in the middle of a calculation, which cannot wait."""
+        pausing, self.pausing = self.pausing, False
+        try:
+            return finished(self.function_steps(f, local, shown, line))
+        finally:
+            self.pausing = pausing
+
+    def function_steps(self, f: UserFunc, local: Scope, shown: str, line: int) -> Steps[object]:
         """The body of `f` run in `local`, which has its parameters; `shown` is what was given."""
         caller = self.scope
         self.user_calls += 1
@@ -1028,7 +1176,7 @@ class Interpreter:
         saved_loops, self.loops = self.loops, []
         self.scope = local
         try:
-            self.exec_block(f.body)
+            yield from self.block_steps(f.body)
             return None
         except _Return as r:
             if recorded >= 0 and r.value is not None:  # the call's row shows its value

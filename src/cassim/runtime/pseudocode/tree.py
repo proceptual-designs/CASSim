@@ -118,6 +118,7 @@ class FuncAssign:
 class Input:
     target: Name | Index
     line: int
+    prompt: str = field(default="", compare=False)  # Python's `input("x = ")`; pseudocode has none
 
 
 @dataclass(slots=True)

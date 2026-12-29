@@ -92,6 +92,8 @@ class ScreenForm:
             self.values.setdefault(box.name, box.default)
         first = next((n for n, box in enumerate(self.fields) if self._is_text(box)), 0)
         self.focus_on(first if self.fields else len(self.fields))
+        if self.box is not None and self.box.cursor is not None:
+            self.cursor, self.selected = min(self.box.cursor, self.cursor), False
 
     # -- where the focus is --------------------------------------------------------------------
 

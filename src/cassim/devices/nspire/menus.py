@@ -36,7 +36,7 @@ from cassim.devices.nspire.syntax import COMMANDS, CONVERSIONS, FUNCTIONS, PROGR
 
 NOT_YET = "Not in CASSim yet"
 RECALL_DEFINITION = "Recall definition"
-STUB_PAGE = "Adds a placeholder: this page type is not built yet"
+PYTHON_PAGE = "A Program Editor page in Python"
 
 
 def fn(label: str, name: str, key: str = "") -> MenuItem:
@@ -1825,10 +1825,10 @@ SHEET_COLUMN = MenuItem(
 def _app_picker(action: Action, title: str) -> MenuItem:
     """The list of applications a new page or Problem offers (emulator checks: graphs2 D, graphs3,
     sharing G, split H): the device's ten items and numbers; Geometry, Vernier DataQuest and
-    Widget are greyed; Python is not built yet."""
+    Widget are greyed; Python is a Program Editor page in that language."""
 
-    def add(label: str, kind: str, key: str, *, stub: bool = False) -> MenuItem:
-        return MenuItem(f"Add {label}", action, kind, key=key, hint=STUB_PAGE if stub else "")
+    def add(label: str, kind: str, key: str, hint: str = "") -> MenuItem:
+        return MenuItem(f"Add {label}", action, kind, key=key, hint=hint)
 
     return MenuItem(
         title,
@@ -1842,7 +1842,7 @@ def _app_picker(action: Action, title: str) -> MenuItem:
             todo("Add Vernier DataQuest™", "7"),
             todo("Add widget", "8"),
             add("Program Editor", "program", "9"),
-            add("Python", "python", "A", stub=True),
+            add("Python", "python", "A", PYTHON_PAGE),
         ),
     )
 
