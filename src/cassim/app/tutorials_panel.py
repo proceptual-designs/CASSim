@@ -49,6 +49,7 @@ if TYPE_CHECKING:
     from cassim.app.theme import Theme
 
 
+LINE_LABEL = 16  # characters of the line being typed that the tab has room for
 WIDTH = 340  # the panel's width beside a device until its grip is dragged, in pixels
 MIN_WIDTH, MAX_WIDTH = 280.0, 640.0
 MIN_HEIGHT = 200.0  # beside a device
@@ -563,6 +564,9 @@ def _step(
         heading = text(f"Step {session.step + 1} of {total}", size=12, muted=True)
         heading.key = step_key()
         body = [heading, text(step.say, size=14, bold=True)]
+        lines, now = session.program()
+        if lines:
+            body.append(_program(lines, now, look))
         if step.why:
             body.append(text(step.why, size=12, muted=True))
         target = session.target()
@@ -613,6 +617,35 @@ def _step(
     return body, pinned
 
 
+def _program(lines: tuple[str, ...], now: int, look: Look) -> ft.Control:
+    """A program to type, whole, with the line being typed marked (Simon, 2026-12-29: a key at a
+    time is no way to learn what it says)."""
+    theme, size = look.theme, 13 * look.text_scale
+    rows: list[ft.Control] = []
+    for at, line in enumerate(lines):
+        shown = ft.Text(
+            spans=code_spans(line, theme, look.code)[1:-1],
+            size=size,
+            semantics_label=f"{line}, the line to type now" if at == now else line,
+        )
+        edge = theme.panel_accent if at == now else ft.Colors.TRANSPARENT
+        rows.append(
+            ft.Container(
+                shown,
+                padding=ft.Padding.symmetric(horizontal=6, vertical=1),
+                border=ft.Border(left=ft.BorderSide(3, edge)),
+            )
+        )
+    return ft.Container(
+        ft.Column(rows, spacing=0),
+        bgcolor=theme.code_background,
+        border_radius=6,
+        padding=ft.Padding.symmetric(vertical=6),
+        width=look.width - 32,
+        data="program",
+    )
+
+
 def strip(shown: Shown, look: Look) -> list[ft.Control]:
     """What the tab shows while the box is out of the way over a device: the step and what to
     press next, so the student can go on pressing keys with the screen in view."""
@@ -633,8 +666,14 @@ def strip(shown: Shown, look: Look) -> list[ft.Control]:
     target = session.target()
     if target is None:
         return [count]
+    lines, now = session.program()
+    line: list[ft.Control] = []
+    if now >= 0:  # with the box away, the line that the next key is part of
+        short = short_label(lines[now], LINE_LABEL)
+        line = [ft.Text(short, size=12, color=theme.panel_text, no_wrap=True)]
     return [
         count,
+        *line,
         ft.Text("Next", size=12, color=theme.menu_hint),
         _cap(look.target_text(target), theme, look.code),
     ]

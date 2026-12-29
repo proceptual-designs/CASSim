@@ -31,7 +31,7 @@ familiar and what students practise carries over to the real thing. Where a scre
 or touch can do something better, CASSim takes the advantage. The first calculator is the
 TI-Nspire CX CAS; future devices keep their own behaviour and corpus.
 
-CASSim is an independent educational simulator. It is not affiliated with, endorsed by or
+CASSim is an independent educational program. It is not affiliated with, endorsed by or
 sponsored by Texas Instruments, Casio, Hewlett-Packard, Sharp or Abacus, and it is not an
 approved exam calculator: do not use it in an assessment that requires an approved device.
 TI-Nspire is a trademark of Texas Instruments; ClassPad is a trademark of Casio Computer Co.,

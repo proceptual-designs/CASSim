@@ -125,6 +125,25 @@ def _taps(other: str | None) -> set[str]:
     return OTHER_TAPS
 
 
+def test_a_program_to_type_is_shown_whole_with_the_line_reached() -> None:
+    """FR-TUT-003: Simon, 2026-12-29: a key at a time, no one learns what it says."""
+    lesson = next(lesson for lesson in C.LESSONS if lesson.id == "a-first-program")
+    app = opened(lesson)
+    for act in lesson.steps[0].do:
+        do(app, act)
+    session = run_of(app).session
+    assert session.program() == (("0⇒s", "For 1⇒k To 5", "s+k^2⇒s", "Next", "Print s"), 0)
+    editor = app.program.programs.editor
+    assert editor is not None
+    editor.text = "0⇒s\nFor 1"
+    editor.start = editor.end = len(editor.text)
+    assert session.program()[1] == 1
+    editor.text = "0⇒s\nXx"  # off the route: nothing is marked, and the program still shows
+    editor.start = editor.end = len(editor.text)
+    assert len(session.program()[0]) == 5
+    assert session.program()[1] == -1
+
+
 def test_a_programs_spaces_between_words_count() -> None:
     """FR-TUT-003, FR-PROG-005: `Prints` is not `Print s`, and the space key glows for it."""
     program = "0⇒s\nPrint s"

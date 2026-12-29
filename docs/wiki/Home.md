@@ -13,7 +13,7 @@ CASSim is free, for school maths and made for educational purposes. It runs in y
 
 Pascal, an HP Prime-style calculator, is planned. CASSim's apps are checked against the calculators they follow, so that using them feels familiar and what students practise carries over to the real thing. Where a screen, keyboard or touch can do something better, CASSim takes the advantage.
 
-> **CASSim is an independent educational simulator.** It is not affiliated with, endorsed by or sponsored by Texas Instruments, Casio, Hewlett-Packard, Sharp or Abacus, and it is not an approved exam calculator: do not use it in an assessment that requires an approved device. TI-Nspire is a trademark of Texas Instruments; ClassPad is a trademark of Casio Computer Co., Ltd.; HP Prime is a trademark of HP. Other calculator names belong to their makers and are used only to say which calculator an app or layout follows.
+> **CASSim is an independent educational program.** It is not affiliated with, endorsed by or sponsored by Texas Instruments, Casio, Hewlett-Packard, Sharp or Abacus, and it is not an approved exam calculator: do not use it in an assessment that requires an approved device. TI-Nspire is a trademark of Texas Instruments; ClassPad is a trademark of Casio Computer Co., Ltd.; HP Prime is a trademark of HP. Other calculator names belong to their makers and are used only to say which calculator an app or layout follows.
 
 CASSim is still being built. See [[What works and what does not yet]] before you rely on it.
 

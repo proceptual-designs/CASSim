@@ -140,8 +140,9 @@ class ProgramsView(BoxView):
             run = Tool("Run", self.run, icon=icons.PLAY_ARROW)
             if self.running:
                 run = Tool("Stop", self.stop, icon=icons.STOP)
+            trace = Tool("Trace", lambda: self.run(traced=True), icon=icons.TABLE_ROWS, extra=True)
             editor = Tool(program_menus.PROGRAM_EDITOR, lambda: self.show(EDITOR), icon=icons.EDIT)
-            return [run, editor, new, open_]
+            return [run, trace, editor, new, open_]
         loader = Tool(
             program_menus.PROGRAM_LOADER, lambda: self.show(LOADER), icon=icons.PLAY_CIRCLE_OUTLINE
         )
@@ -168,7 +169,10 @@ class ProgramsView(BoxView):
         if not host.device:
             self.toolbar.controls = [
                 ft.OutlinedButton(
-                    content=t.label, icon=t.icon, on_click=lambda _, label=t.label: self._tap(label)
+                    content=t.label,
+                    icon=t.icon,
+                    on_click=lambda _, label=t.label: self._tap(label),
+                    tooltip=t.tip if t.extra else None,
                 )
                 for t in self.tools()
             ]

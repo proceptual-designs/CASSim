@@ -83,9 +83,34 @@ def test_tests_are_steps_and_an_else_if_has_a_place_of_its_own() -> None:
     text = "Define g(x)=Func:If x<0 Then:0:ElseIf x<2 Then:x^2:Else:√(x):EndIf:EndFunc"
     session = _session(text)
     found = [(s.at, s.test, s.holds) for s in _trace(session, "g(5)").steps if s.kind == "test"]
-    assert found == [(0, "x<0", False), (2, "x<2", False)]
+    assert found == [(0, "5<0", False), (2, "5<2", False)]
     last = _trace(session, "g(5)").steps[-2]  # before EndFunc
     assert (last.at, last.kind, last.note) == (4, "show", "√(5)")  # exact, as the CAS writes it
+
+
+def test_the_result_column_shows_the_working_with_values() -> None:
+    """Simon, 2026-12-29: as the Pseudocode & Python app's trace does."""
+    text = (
+        "Define g(x,l)=Func:Local k,m:k:=-x:l[2]:=k^2+l[1]:m:=∑(k^2,k,1,x):"
+        "m:=k^2+x|k=3:m:=l[randInt(1,1)]:Return m+y:EndFunc"
+    )
+    steps = _trace(_session(text), "g(3,{1,2,3})").steps
+    notes = [step.note for step in steps if step.kind == "set"]
+    assert notes == [
+        "k = -3",
+        "l[2] = (-3)^2+1 = 10",
+        "m = ∑(k^2,k,1,3) = 14",  # k is the sum's own letter
+        "m = k^2+3 | k=3 = 12",
+        "m = l[randInt(1,1)] = 1",  # not worked out twice: it could be another number
+    ]
+    assert steps[-1].returned == "1+y = y+1"  # y has no value
+
+
+def test_a_long_value_stays_a_name_in_the_working() -> None:
+    steps = _trace(
+        _session("Define h(l)=Func:Local s:s:=sum(l):Return s:EndFunc"), "h(seq(n,n,1,40))"
+    ).steps
+    assert [step.note for step in steps if step.kind == "set"] == ["s = sum(l) = 820"]
 
 
 def test_a_call_inside_a_call_belongs_to_it() -> None:

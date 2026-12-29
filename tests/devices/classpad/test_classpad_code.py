@@ -188,6 +188,18 @@ def test_an_error_in_code_opens_the_editor_at_its_line() -> None:
     assert editor.start == len("x = 1\n")
 
 
+def test_a_trace_of_code_shows_its_working() -> None:
+    text = "s = 0\nfor k in range(1, 3):\n    s = s + k**2\nprint(s)"
+    app = opened(model.File("sq", text=text, language="python"))
+    app.program.run(traced=True)
+    page: Any = app.page
+    page.run_tasks()
+    assert app.tracing is not None
+    notes = [row.note.replace(" ", "") for row in app.tracing.rows if "s" in row.values]
+    assert notes[-1].startswith("s=1+2")
+    assert notes[-1].endswith("=5")
+
+
 def test_a_trace_shows_the_code() -> None:
     app = opened(model.File("fact", text=FACT, language="python"))
     app.program.programs.parameter = "3"

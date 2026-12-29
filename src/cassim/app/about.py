@@ -10,17 +10,10 @@ from cassim import bundle, devices, sites
 
 # What CASSim is, first in About and on the help site's Home page
 SUMMARY = "CASSim is a simulator of CAS and other calculators, built on Python, SymPy and Flet."
-BUILT_ON = (
-    "SymPy, the open-source Python library for symbolic mathematics, does the algebra in the "
-    "CAS apps: solving, factorising, calculus and simplifying. Flet, the open-source framework "
-    "for building apps in Python, draws every screen and packages CASSim for the web. Pyodide "
-    "runs it all in your browser. mpmath (high-precision numbers), CodeMirror (the code editor in "
-    "Pseudocode & Python) and Flutter (the drawing beneath Flet) do much of the rest."
-)
 
 # The standard disclaimer (decision 0048), as the README and the help's Home page have it
 DISCLAIMER = (
-    "CASSim is an independent educational simulator. It is not affiliated with, endorsed by or "
+    "CASSim is an independent educational program. It is not affiliated with, endorsed by or "
     "sponsored by Texas Instruments, Casio, Hewlett-Packard, Sharp or Abacus, and it is not an "
     "approved exam calculator: do not use it in an assessment that requires an approved device.\n"
     "TI-Nspire is a trademark of Texas Instruments; ClassPad is a trademark of Casio Computer "

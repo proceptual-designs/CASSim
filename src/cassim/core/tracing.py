@@ -9,16 +9,18 @@ each of them starts (`ast.Program.places`), which gives the line of a listing.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+import re
+from dataclasses import dataclass, field, fields, is_dataclass, replace
 from typing import TYPE_CHECKING
 
 from cassim.core import ast
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator, Sequence
+    from collections.abc import Callable, Iterable, Iterator, Sequence
 
 MOST_TRACED = 5_000  # steps kept; the run goes on past them, and `Trace.cut` says so
 _LONGEST = 200  # characters of one value: a long list is cut short in the table
+_LONGEST_PUT_IN = 40  # characters of a value put in place of its name in the working shown
 ENTRY = -1  # the `call` of what the entry itself called
 
 
@@ -37,7 +39,9 @@ class TraceStep:
     changes: tuple[tuple[str, str], ...] = ()  # each variable stored to, with its new value
     test: str = ""
     holds: bool = False
-    note: str = ""  # what was shown, the value worked out, the call as made, or the error
+    # what was shown, a store's working (`s = 1+2^2 = 5`), the value worked out, the call as
+    # made, or the error
+    note: str = ""
     returned: str = ""  # a call's value, or the value a Return gives
 
 
@@ -82,6 +86,99 @@ def shortened(text: str) -> str:
     return text if len(text) <= _LONGEST else f"{text[: _LONGEST - 1]}…"
 
 
+# A value that needs no brackets where its name was: a number, a word, a list or a text, `√(2)`
+_ONE_PIECE = re.compile(r"""[\w.]+|[\w√]*\([^()]*\)|\{[^{}]*\}|\[.*\]|"[^"]*\"""")
+# Whose second argument is a letter of their own, or several: it is not the variable's value
+_OWNERS = """
+    ∑ sumseq ∏ prodseq ∫ integral tabintegral nint d derivative diff nderiv nderivative lim
+    limit seq seqgen solve csolve ctosolve linsolve zeros czeros nsolve fmin fmax nfmin nfmax
+    taylor tangentline normalline tanline normal arclen impdif impdiff desolve dsolve domain
+    factor cfactor rfactor expand collect comdenom completesquare polycoeffs
+"""
+_OWN_LETTER = frozenset(_OWNERS.split())
+
+
+@dataclass(frozen=True, slots=True)
+class _Value(ast.Node):
+    """A variable's value, as text, where its name was."""
+
+    text: str
+
+    @property
+    def prec(self) -> int:
+        if _ONE_PIECE.fullmatch(self.text):
+            return ast.Prec.ATOM
+        negative = self.text.startswith("-") and _ONE_PIECE.fullmatch(self.text[1:])
+        return ast.Prec.NEGATE if negative else 0
+
+    def __str__(self) -> str:
+        return self.text
+
+
+type ValueOf = Callable[[ast.Name | ast.Index], str | None]
+
+
+def with_values(node: ast.Expr, value_of: ValueOf) -> str:
+    """An expression with its variables' values put in: `s+k^2` as `0+3^2`. `value_of` gives a
+    name's value as text, or that of a list's item (`l[k]`), or None for one that stays (no
+    value, a constant, a function). A long value stays a name too."""
+    return str(_put_in(node, value_of, frozenset()))
+
+
+def _put_in(node: object, value_of: ValueOf, own: frozenset[str]) -> object:
+    if isinstance(node, tuple):
+        return tuple(_put_in(each, value_of, own) for each in node)
+    fixed = not is_dataclass(node) or isinstance(node, type | ast.Program | ast.Code)
+    if fixed or (isinstance(node, ast.Unary) and node.op == "#"):
+        return node
+    match node:
+        case ast.Name(text):
+            value = None if text.casefold() in own else value_of(node)
+            return node if value is None or len(value) > _LONGEST_PUT_IN else _Value(value)
+        case ast.Index(base=ast.Name()):
+            return _item(node, value_of, own)
+        case ast.Call(func, args) if func.casefold() in _OWN_LETTER and len(args) > 1:
+            own |= _letters(args[1])
+        case ast.Binary(op="|"):  # `x^2|x=3`: x is a letter there
+            own |= _letters(node.right)
+        case _:
+            pass
+    changed = {each.name: _put_in(getattr(node, each.name), value_of, own) for each in fields(node)}
+    return replace(node, **changed)
+
+
+def _item(node: ast.Index, value_of: ValueOf, own: frozenset[str]) -> object:
+    """A list's item, or `l[2]` when it is not to be shown: not `{1,4,9}[2]`."""
+    value = None if own.intersection(_all_names(node)) else value_of(node)
+    if value is not None and len(value) <= _LONGEST_PUT_IN:
+        return _Value(value)
+    return replace(node, subscripts=_put_in(node.subscripts, value_of, own))
+
+
+def _all_names(node: ast.Expr) -> set[str]:
+    return {name.casefold() for name in ast.names_used(node)}
+
+
+def _letters(node: object) -> frozenset[str]:
+    """The names a call or a `|` has for its own: `x`, `{x,y}`, `x=1`, `x>0 and y>0`."""
+    match node:
+        case ast.Name(text):
+            return frozenset({text.casefold()})
+        case ast.ListLit(items):
+            return frozenset().union(*map(_letters, items))
+        case ast.Compare(first):
+            return _letters(first)
+        case ast.Binary(left=left, right=right):
+            return _letters(left) | _letters(right)
+        case _:
+            return frozenset()
+
+
+def equation(*parts: str) -> str:
+    """`s = 0+1^2 = 1`, with what would only be said twice left out."""
+    return " = ".join(dict.fromkeys(part for part in parts if part))
+
+
 @dataclass
 class _Call:
     """A call being run: its step, and what the statement it is on has done so far."""
@@ -108,6 +205,11 @@ class Recorder:
     def trace(self) -> Trace:
         return Trace(tuple(self._steps), self._cut, tuple(self._unknown))
 
+    @property
+    def full(self) -> bool:
+        """Whether what comes next is not kept, so nothing need be written out for it."""
+        return len(self._steps) >= MOST_TRACED
+
     def unknown(self, names: Iterable[str]) -> None:
         self._unknown.update(dict.fromkeys(names))
 
@@ -125,7 +227,7 @@ class Recorder:
         return self._calls[-1]
 
     def _add(self, step: TraceStep) -> int:
-        if len(self._steps) >= MOST_TRACED:
+        if self.full:
             self._cut = True
             return ENTRY
         self._steps.append(step)

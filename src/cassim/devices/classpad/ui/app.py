@@ -1288,6 +1288,9 @@ class ClassPadApp:
                 self._tool(t.label, self._gated_tool(t.label, t.act), icon=t.icon, text=t.text)
                 for t in view.tools()
             ]
+            for tool, control in zip(view.tools(), tools, strict=True):
+                if tool.extra:
+                    control.tooltip = tool.tip
         elif graph:
             pages = self._graph_tools()
             page = min(self.tool_page, len(pages) - 1)
@@ -7724,9 +7727,12 @@ class Tool:
     act: Callable[[], object] | None
     icon: ft.IconData | None = None
     text: str = ""
+    extra: bool = False  # CASSim's own, not on the ClassPad (SDD-15 section 9.7)
 
     @property
     def tip(self) -> str:
+        if self.extra:
+            return f"{self.label}. {said('ClassPad')}"
         return self.label if self.act else f"{self.label} (not built yet)"
 
 

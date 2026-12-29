@@ -1503,7 +1503,7 @@
       "problem": "Halve a number again and again, and watch it get close to 0.",
       "steps": [
         {
-          "say": "Type the program, with [⏎] at the end of each line, and press [enter].",
+          "say": "Type this program, with [⏎] at the end of each line, and press [enter].",
           "do": [
             {"type": "Define h()=Prgm:Local i:For i,1,5:Disp 1/2^i:Wait 1:EndFor:EndPrgm"},
             {"key": "enter"}
@@ -1518,7 +1518,7 @@
           "why": "Each line is half the one before. Stop, under the lines, ends a program early."
         },
         {
-          "say": "Type DispAt 1,1/2^i in place of Disp 1/2^i in a new program, g(), and press [enter].",
+          "say": "Type a new program, g(), with DispAt 1,1/2^i in place of Disp 1/2^i, and press [enter].",
           "do": [
             {"type": "Define g()=Prgm:Local i:For i,1,5:DispAt 1,1/2^i:Wait 1:EndFor:EndPrgm"},
             {"key": "enter"}
@@ -1555,7 +1555,7 @@
       "problem": "See what a function does, line by line, as it adds the first n odd numbers.",
       "steps": [
         {
-          "say": "Type the function, with [⏎] at the end of each line, and press [enter].",
+          "say": "Type this function, with [⏎] at the end of each line, and press [enter].",
           "do": [
             {"type": "Define p(n)=Func:Local i,t:t:=0:For i,1,n:t:=t+2i-1:EndFor:Return t:EndFunc"},
             {"key": "enter"}
@@ -1614,7 +1614,7 @@
       "problem": "g(n) should add the first n terms of 5, 10, 20, 40, … but it gives the wrong answer. Find out why.",
       "steps": [
         {
-          "say": "Type the function, with [⏎] at the end of each line, and press [enter].",
+          "say": "Type this function, with [⏎] at the end of each line, and press [enter].",
           "do": [
             {"type": "Define g(n)=Func:Local i,s,t:s:=0:t:=5:For i,1,n:t:=2t:s:=s+t:EndFor:Return s:EndFunc"},
             {"key": "enter"}
@@ -1644,7 +1644,7 @@
           "why": "s should be 5 after the first pass, but it is 10. The term was doubled before it was added."
         },
         {
-          "say": "Press Close. Type the function with those two lines the other way round, and press [enter].",
+          "say": "Press Close. Type the function again with those two lines the other way round, and press [enter].",
           "do": [
             {"tap": "Close"},
             {"type": "Define g(n)=Func:Local i,s,t:s:=0:t:=5:For i,1,n:s:=s+t:t:=2t:EndFor:Return s:EndFunc"},
@@ -1680,7 +1680,7 @@
       "problem": "A sequence has u(1) = 3 and u(n) = 2u(n−1) + 1. Write it as a function, and see how it works.",
       "steps": [
         {
-          "say": "Type the function, with [⏎] at the end of each line, and press [enter].",
+          "say": "Type this function, with [⏎] at the end of each line, and press [enter].",
           "do": [
             {"type": "Define u(n)=Func:If n=1:Return 3:Return 2u(n-1)+1:EndFunc"},
             {"key": "enter"}

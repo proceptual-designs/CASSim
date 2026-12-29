@@ -9,7 +9,7 @@ from functools import reduce
 from itertools import pairwise
 from typing import Any, cast
 
-from cassim.core import angles, ast, builtin_names, catalog, errors, programs, units
+from cassim.core import angles, ast, builtin_names, catalog, errors, programs, tracing, units
 from cassim.core.catalog.conversions import (
     is_turned,
     polar_form,
@@ -633,6 +633,26 @@ class Evaluator:
 
     def text(self, value: Value, settings: Settings | None = None) -> str:
         return self._writer(value, settings or self._settings)
+
+    def with_values(self, node: ast.Expr) -> str:
+        """An expression with its variables' values put in, for a trace."""
+        return tracing.with_values(node, self._value_text)
+
+    def _value_text(self, node: ast.Name | ast.Index) -> str | None:
+        """What a name holds, or a list's item; None for a constant, or for an item whose place
+        a function gives, since `randInt(1,3)` worked out twice is two numbers."""
+        if isinstance(node, ast.Name) and self._constant(node.text) is not None:
+            return None
+        if isinstance(node, ast.Index) and any("(" in str(each) for each in node.subscripts):
+            return None
+        try:
+            if isinstance(node, ast.Index):
+                value = self._evaluated(node)
+            else:
+                value = self.lookup(self._key(node.text))
+        except TIError:  # Local, with no value yet
+            return None
+        return None if value is None else self.text(value)
 
     def message(self, error: TIError) -> str:
         """An error in this dialect's words, with its hint."""

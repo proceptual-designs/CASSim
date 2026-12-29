@@ -168,7 +168,7 @@ def test_the_view_shows_the_listing_and_the_rows_reached() -> None:
     assert drawn is not None
     assert [title for _, title, _ in drawn.columns] == ["Line", "n", "v", "i", "Result"]
     assert drawn.rows[0] == ["", "2", "", "", "Values given"]
-    assert drawn.rows[-1] == ["6", "", "152.", "", ""]
+    assert drawn.rows[-1] == ["6", "", "152.", "", "v = 1.02*100+50 = 152."]
     assert isinstance(view.view, TraceView)
     view.view.go(5)
     assert sent == [("trace", "go:5")]

@@ -3334,7 +3334,7 @@
           "why": "The Program Editor opens. The N beside the name is for Normal, a program and not a text or a function."
         },
         {
-          "say": "Type the program, with [EXE] at the end of each line.",
+          "say": "Type this program, with [EXE] at the end of each line.",
           "do": [{"type": "0⇒s\nFor 1⇒k To 5\ns+k^2⇒s\nNext\nPrint s"}],
           "why": "The words are in the Ctrl and I/O menus too, so you need not spell them. s holds the total so far, and the lines from For to Next run once for each k."
         },
@@ -3378,7 +3378,7 @@
           "do": [{"menu": ["Edit", "New File"]}, {"fill": "name", "text": "cubes"}, {"tap": "OK"}]
         },
         {
-          "say": "Type the program, with [EXE] at the end of each line.",
+          "say": "Type this program, with [EXE] at the end of each line.",
           "do": [{"type": "0⇒s\nFor 1⇒k To 4\ns+k^3⇒s\nNext\nPrint s"}],
           "why": "It adds the cubes of 1 to 4."
         },
