@@ -17,7 +17,13 @@ import flet.canvas as cv
 
 from cassim.app import scene_canvas, screen_form
 from cassim.app.cassim_menu import GLYPH_MARKS, LOCK_MARK, mark_control
-from cassim.app.code_text import CODE_FONT, CODE_FONT_FILE, CODE_FONT_SOURCE, caret_after_text
+from cassim.app.code_text import (
+    CODE_FONT,
+    CODE_FONT_FILE,
+    CODE_FONT_SOURCE,
+    caret_after_text,
+    keep_cursor,
+)
 from cassim.app.extras import tag
 from cassim.app.math_canvas import PAD, MathLine, draw
 from cassim.app.orientation import SettingField
@@ -2160,6 +2166,7 @@ def field_box(
         on_focus=on_focus,
         on_submit=on_submit,
         on_change=on_change,
+        on_selection_change=keep_cursor,
     )
 
 
@@ -2209,6 +2216,14 @@ def _lesson_hooks(
     form = state.form
     if form is not None and form.title == wizard.title:
         form.show, form.press = show, ok
+
+
+def _start_in(page: ft.Page, box: ft.TextField, cursor: int | None) -> None:
+    """The dialog opens with the keyboard in `box`, its cursor at `cursor` if there is one."""
+    box.autofocus = True
+    if cursor is not None:
+        given = box.value  # once something is typed, the cursor is the person's
+        page.run_task(caret_after_text, box, cursor, lambda: box.value == given)
 
 
 def _wizard_hint(wizard: Wizard) -> list[ft.Control]:
@@ -2315,10 +2330,8 @@ def wizard_dialog(
 
     first = next((box for box in boxes.values() if isinstance(box, ft.TextField)), None)
     if first is not None:
-        first.autofocus = True
         cursor = next((f.cursor for f in wizard.fields if boxes[f.name] is first), None)
-        if cursor is not None:
-            page.run_task(caret_after_text, first, cursor, lambda: True)
+        _start_in(page, first, cursor)
     actions = _wizard_actions(wizard, ok, closing.cancel, lambda: calculate(focused[0]))
     dialog = ft.AlertDialog(
         title=ft.Text(wizard.title),

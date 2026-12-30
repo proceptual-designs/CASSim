@@ -36,6 +36,7 @@ from cassim.app.code_text import (
     CODE_FONT_FILE,
     CODE_FONT_SOURCE,
     caret_after_text,
+    keep_cursor,
     kind_colour,
 )
 from cassim.app.keyboard import key_name
@@ -3096,6 +3097,7 @@ window.CASSimTypingAids = function(editor, change) {
             value=heading,
             # selected, so that typing replaces it
             selection=ft.TextSelection(base_offset=0, extent_offset=len(heading)),
+            on_selection_change=keep_cursor,
             label="Heading",
             helper="Type F_n for Fₙ or x^2 for x². Leave it empty for the name in the code.",
             helper_max_lines=3,  # a phone cut it off
