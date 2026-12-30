@@ -1,8 +1,8 @@
 # CASSim: agent instructions
 
-## Development workflow: local checks, batched CI (agreed 2026-11-20; review 1 December 2026)
+## Development workflow: local checks, batched CI (agreed 2026-11-20; reviewed 2026-12-30)
 
-GitHub Actions minutes are limited, so the thorough testing happens locally and CI runs once per batch.
+The thorough testing happens locally and CI runs once per batch, so that each batch gets one review, one deploy to the testing site and one checklist for Simon. Minutes are not the reason: the repository is public, and GitHub's standard runners are free for public repositories (checked 2026-12-30). Larger runners are billed even there, and Copilot code reviews use AI credits, so use neither unless Simon asks.
 - **Feature work:** a branch in its own worktree, small local commits, the focused tests from `docs/testing/TESTING.md` while working.
 - **Before a branch merges into local `main`:** `uv run python -m tools.local_ci` must pass. It runs what the branch's changes need and says what and why: a **scoped** run when only one device plug-in changed, every check otherwise (the rules and options are in `docs/testing/TESTING.md`, "Development and pre-merge test selection"). A pass is recorded against the commit's tree, and a `--no-ff` merge of a branch made from `main`'s tip has the branch's tree, so `main` needs no run of its own until the push. Merge with `git merge --no-ff`, check `local_ci --status` on `main`, then delete the branch and worktree.
 - **Before `main` is pushed as a batch:** run `uv run python -m tools.local_ci` on `main`, which always runs every check. The pre-push hook refuses a tree with only a scoped pass, so every batch has one full run before GitHub sees it. If that run fails on something a scoped run missed, fix it on a branch as usual.
@@ -13,7 +13,6 @@ GitHub Actions minutes are limited, so the thorough testing happens locally and 
 - **Hooks:** `uv run pre-commit install` installs the commit hook (Ruff, Ty) and a pre-push hook that refuses commits whose tree has not passed every check of `local_ci` (a scoped pass is not enough). Never bypass it (`--no-verify`, `CASSIM_SKIP_LOCAL_CI`) unless Simon asks.
 - **Previews (decision 0043):** `uv run --group web python -m tools.preview` in the branch's worktree; see the README, "Previews".
 - **Stable releases (decision 0043):** `main` is the testing (beta) channel; the `release` branch is stable. Release only when Simon asks, and follow the steps in the README, "Publishing" (the `Release X.Y.Z` commit, `git push origin main:release`, rolling back). The push is fast-forward only (the `protect-release` ruleset refuses force pushes and deletion) and the branch never moves back. Do not create tags or releases by hand: the Deploy workflow does.
-- **1 December 2026:** review the minutes used and the batch cadence, then adjust this section.
 
 Read `PLAN.md` first. It holds the architecture, milestones and decisions. `docs/SRS.md` holds the requirements (stable IDs such as `FR-CAT-001`, `NFR-SEC-001`; MoSCoW priorities). This file is the working brief.
 

@@ -210,7 +210,7 @@ class EActivityView(BoxView):
         box = self.box(name, row.text)
         if row.kind == model.TEXT:  # wraps, with no outline: Enter still goes to the next row
             box.multiline, box.shift_enter = True, True
-            box.border = ft.InputBorder.NONE
+            box.border = ft.NoInputBorder()
         elif row.kind == model.STRIP:
             box.hint_text = "Title"
         return box

@@ -1198,7 +1198,7 @@ class ClassPadApp:
         for field in (entry, *(row[1] for row in getattr(self, "graph_rows", {}).values())):
             field.keyboard_type = keyboard
         if self.device:
-            entry.border = ft.InputBorder.NONE
+            entry.border = ft.NoInputBorder()
             entry.hint_text = None
             entry.content_padding = ft.Padding.all(0)
             entry.text_size = self.plan.px(14)
@@ -2324,7 +2324,7 @@ class ClassPadApp:
             label.size, field.text_size = size, size
             label.width = px(30) if self.device else 34
             self._draw_second_row(function, label)
-            field.border = ft.InputBorder.NONE if self.device else None
+            field.border = ft.NoInputBorder() if self.device else None
             field.content_padding = ft.Padding.all(0) if self.device else None
             field.color = field.cursor_color = theme.screen_text if self.device else None
             self._draw_graph_line(function.name)
