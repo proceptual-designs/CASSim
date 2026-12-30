@@ -18,7 +18,7 @@ Open it from the Home screen of <https://cassim.app/>, or use its own site, <htt
 1. Type a program in the Code pane, or choose one from **Examples** (linear, loops, bisection, GCD and LCM, a prime sieve, dice simulations, Riemann sums, Newton's method). [[Pseudocode algorithms]] explains each one beside its Python, with more algorithms and exercises.
 2. Press **Run**. Output appears below the code. If something goes wrong, the error is shown after the output so far.
 3. A program with `input` asks for each value in the Console: "Type a value for a in the box above and press Enter". Type it in the Console's box and press Enter; the program runs again from the start with every value so far. In pseudocode, a value that looks like a number (`3`, `-1.5`, `2/3`) is a number and anything else is text. In Python the program says which it wants: see "Values you type" below. What you type is never run as code.
-4. **Stop** ends a program that runs too long. Each loop is also limited to 100,000 passes, so a mistake cannot run forever. The trace keeps the first 20,000 steps; a longer program runs on without it, and the Console says so.
+4. **Stop** ends a program that runs too long. Each loop is also limited to 100,000 passes, and a whole run to 300,000 passes and calls, so a mistake cannot run forever. The trace keeps the first 20,000 steps; a longer program runs on without it, and the Console says so.
 
 The **√π** button on the toolbar lists the symbols the pseudocode accepts (`←`, `≠`, `≤`, `×`, `÷`, `π`, `ⅇ`, superscript powers and more) and templates such as `√□` and `|□|`. Tap one to put it at the cursor in the Code pane, or in the Console's input box if you used that last; a template puts the cursor inside its brackets. Hover over a button to see what you can type instead, such as `<-` for `←` or `\sqrt` for `√`: the typing aid turns it into the symbol. **Vertical | Horizontal** in the Trace Table pane's title picks the trace layout; collapse the pane (the arrow at the right of its title) to run a long program without drawing its table.
 
@@ -50,7 +50,7 @@ CASSim runs the part of Python that VCE maths programs use, with its own interpr
 - **A list is shared, not copied**, as in Python. If a function appends to a list it was given, the caller's list changes too. Pseudocode does the same. The one exception: `L += M`, where `M` is another list, makes a new list.
 - **Angles** follow the program's Angle setting. In Degree, `sin(30)` is 0.5, and `radians` and `degrees` leave an angle as it is, so `sin(radians(30))` is 0.5 in both settings.
 - **Values are shown as Python shows them**, such as `True` and `3.0`, where pseudocode has `TRUE` and `3.`. Long decimals are rounded to six figures.
-- **Limits:** 100,000 passes of a loop, and functions that call themselves up to 100 deep.
+- **Limits:** 100,000 passes of a loop, 300,000 passes and calls in a whole run, and functions that call themselves up to 100 deep.
 
 ### Values you type
 

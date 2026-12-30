@@ -429,3 +429,12 @@ def test_a_constant_may_have_a_functions_letter_in_the_other_case() -> None:
     problem = Problem()
     problem.store("G ← 10\ng(x) ← G * x\n", language="pseudocode")
     assert problem.answer("g(2)") == "20"
+
+
+def test_constants_given_together_are_a_functions_too() -> None:
+    """FR-RUN-011"""
+    problem = Problem()
+    source = "g, h = 9.8, 2\ndef w(m):\n    return m*g*h"
+    for line in definitions("python", source, "w", is_function_name).values():
+        problem.result(line)
+    assert problem.result("w(10)")["text"] == "196."

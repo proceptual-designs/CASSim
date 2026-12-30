@@ -291,3 +291,16 @@ def test_the_words_of_pythons_input_are_kept() -> None:
     python = 'r = input_num("Radius in cm")\nprint(r)\n'
     assert 'Request "Radius in cm",r' in to(python, "python", "")
     assert to(python, "python", "pseudocode") == 'print "Radius in cm"\ninput r\nprint r\n'
+
+
+def test_a_repeated_item_that_may_differ_is_refused() -> None:
+    """FR-XLT-003: `seq` works its item out for each place, and Python once."""
+    with pytest.raises(CodeMistake, match="work the call out first"):
+        to("def f(n):\n    return [randint(1, 6)] * n", "python", "")
+    assert "seq(√(2),k,1,n)" in to("def f(n):\n    return [sqrt(2)] * n", "python", "")
+
+
+def test_a_repeated_list_finds_a_free_counter() -> None:
+    names = "k, j, k1, k2, k3"
+    text = to(f"def f({names}):\n    return [0] * (k + j + k1 + k2 + k3)", "python", "")
+    assert "seq(0,k4,1," in text

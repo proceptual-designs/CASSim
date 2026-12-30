@@ -19,6 +19,7 @@ class Settings:
     seed: int | None = None
     python: bool = False  # values are shown as Python shows them: True, 3.0 (FR-XLT-004)
     max_iterations: int = 100_000  # passes of any one loop run (FR-SET-009)
+    max_work: int = 300_000  # passes and calls of a whole run: loops in loops end too
     max_depth: int = 100  # recursion depth
     max_events: int = 20_000  # recorded steps: the run goes on without a trace, and says so
 

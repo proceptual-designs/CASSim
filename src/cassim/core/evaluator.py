@@ -7,7 +7,7 @@ from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager
 from functools import reduce
 from itertools import pairwise
-from typing import Any, cast
+from typing import Any, TypeGuard, cast
 
 from cassim.core import angles, ast, builtin_names, catalog, errors, programs, tracing, units
 from cassim.core.catalog.conversions import (
@@ -272,11 +272,21 @@ def _leaves_of(value: Value) -> Iterator[Value]:
     elif isinstance(value, MatrixValue):
         for row in value.rows:
             yield from row
+    elif _is_kept_product(value):
+        for part in value.args:
+            yield from _leaves_of(part)
     else:
         yield value
 
 
+def _is_kept_product(value: Value) -> TypeGuard[Unevaluated]:
+    """`(x<2)*a` or `(x<2)^n`: see `_left_as_typed`."""
+    return isinstance(value, Unevaluated) and value.name in ("*", "^")
+
+
 def _tidied(value: Value) -> Value:
+    if _is_kept_product(value):
+        return value
     return map_value(lambda v: Expr(cas.tidy_substitution(raw_of(v))), value)
 
 
@@ -1008,8 +1018,19 @@ class Evaluator:
 
     def _with(self, value: Value, name: str, new: Raw) -> Value:
         """`value` with `new` in place of the variable `name`."""
+        if _is_kept_product(value):
+            left, right = (self._with(part, name, new) for part in value.args)
+            return self._product(value.name, left, right)
         symbol, unit = cas.symbol(name), self._settings.angle
         return map_value(lambda v: Expr(angles.substitute(raw_of(v), symbol, new, unit)), value)
+
+    def _product(self, op: str, left: Value, right: Value) -> Value:
+        """`left*right` or `left^right`, of values that were kept as they were typed."""
+        if (kept := _left_as_typed(op, left, right)) is not None:
+            return kept
+        if op == "^" and isinstance(left, Expr) and isinstance(right, Expr):
+            return Expr(self._power(left.raw, right.raw))
+        return _combine(op, left, right)
 
     def _now(self, name: str, value: Value, using: tuple[str, ...] = ()) -> Value:
         """A stored value whose variables have since been given values, worked out again:

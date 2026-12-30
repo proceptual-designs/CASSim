@@ -13,6 +13,7 @@ from cassim.core import ast
 from cassim.core.errors import TISyntaxError
 from cassim.device.code_text import CodeMistake
 from cassim.runtime.pseudocode import comments, tree
+from cassim.runtime.pseudocode.interp import BUILTINS
 from cassim.runtime.pseudocode.syntax import DEFAULT
 
 if TYPE_CHECKING:
@@ -30,6 +31,18 @@ _CALLS = {
 _OPS = {"+": "+", "-": "-", "*": "*", "÷": "/", "/": "/", "^": "^", "and": "and", "or": "or"}
 _LISTS, _TEXTS = "augment", "&"
 _WORD = re.compile(r"[^\W\d]\w*")
+_RANDOM = frozenset({"rand", "randint", "randominteger"})
+
+
+def _calls_in(node: object) -> Iterator[tree.Call]:
+    if isinstance(node, tree.Call):
+        yield node
+    if isinstance(node, tuple | list):
+        for each in node:
+            yield from _calls_in(each)
+    elif is_dataclass(node):
+        for each in fields(node):
+            yield from _calls_in(getattr(node, each.name))
 
 
 def to_basic(  # noqa: PLR0913 (a page, and the calculator's language)
@@ -470,11 +483,22 @@ class Writer:
         held, times = (left, right) if self.kind(left) else (right, left)
         match plain(held):
             case tree.ListLit(items=(item,)) if self.kind(item) != _LISTS:
+                if any(self.varies(call) for call in _calls_in(item)):  # `seq` works out each item
+                    raise self.fail(
+                        "a list of one call, repeated with *: work the call out first, in a "
+                        "variable of its own"
+                    )
                 taken = {*self.spelled, *self.read}
-                at = next(name for name in ("k", "j", "k1", "k2", "k3") if name not in taken)
+                names = ("k", "j", *(f"k{number}" for number in range(1, len(taken) + 2)))
+                at = next(name for name in names if name not in taken)
                 ends = (ast.Name(at), ast.Number("1"), self.expr(times))
                 return ast.Call("seq", (self.expr(item), *ends))
         raise self.fail("a list or text repeated with *: only a list of one item can be")
+
+    def varies(self, call: tree.Call) -> bool:
+        """Whether a call may give another value the next time, or do something."""
+        name = call.name.casefold()
+        return call.name in self.bound or name not in BUILTINS or name in _RANDOM
 
     def as_number(self, value: ast.Expr) -> ast.Expr:
         """Text as the number it says."""

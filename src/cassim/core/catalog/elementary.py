@@ -47,8 +47,13 @@ def _kept_as_typed(name: str, raw: Raw, result: Raw, angle: Angle) -> bool:
 def _note_non_real(host: Host, raw: Raw, result: Raw) -> None:
     """In Real mode a real number that gives a complex result (√-1, ln(-1), sin⁻¹(2)) is an error
     unless the final value is real, as in √(-1)·√(-1) (device: -1 with a warning triangle)."""
-    if host.settings.domain == "real" and raw.is_real is True and cas.is_non_real_number(result):
+    if _is_new_non_real(host, raw, result):
         host.note_non_real()
+
+
+def _is_new_non_real(host: Host, raw: Raw, result: Raw) -> bool:
+    real = host.settings.domain == "real" and raw.is_real is True
+    return real and cas.is_non_real_number(result)
 
 
 def _unary(name: str) -> Callable[[Host, list[Value]], Value]:
@@ -62,12 +67,16 @@ def _unary(name: str) -> Callable[[Host, list[Value]], Value]:
         ):
             return matrix_functions.of_matrix(host, name, given)
 
+        def of_side(side: Raw) -> Raw:
+            result = _compute(name, side, settings.angle)
+            if _is_new_non_real(host, side, result):
+                raise TIError(errors.NON_REAL)
+            return result
+
         def one(value: Value) -> Value:
             raw = raw_of(value)
             if cas.is_equation(raw):  # `√(x=4)` is `√(x)=2`, on both (check 6, CO3)
-                return Expr(
-                    cas.on_each_side(lambda side: _compute(name, side, settings.angle), raw)
-                )
+                return Expr(cas.on_each_side(of_side, raw))
             if cas.relation_sides(raw) is not None:  # it need not follow of an inequality
                 raise TIError(errors.DATA_TYPE)
             result = _compute(name, raw, settings.angle)

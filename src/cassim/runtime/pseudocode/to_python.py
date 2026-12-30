@@ -704,18 +704,51 @@ def _children(node: object) -> list[object]:
 
 
 def _counts(body: list[Stmt]) -> set[str]:
-    """The names that Python needs whole numbers for: the ends of a `range`, and an index."""
+    """The names that Python needs whole numbers for: the ends of a `range`, an index, how many
+    times a list is repeated, what `factorial` and the like are given; and what those are made of.
+    """
     found: set[str] = set()
+    own = {node.name for node in _walk(body) if isinstance(node, Define)}
     for node in _walk(body):
         match node:
             case RepeatTimes(count=count):
-                found |= _names_in(count)
+                found |= _whole_names(count)
             case Index(index=index) | Call(name="insert" | "pop", args=(_, index, *_)):
-                found |= _names_in(index)
+                found |= _whole_names(index)
+            case Call(name=name, args=args) if name in _OF_WHOLE_NUMBERS - own:
+                found |= _whole_names(args)
+            case Binary(op="*", left=left, right=right):
+                for held, times in ((left, right), (right, left)):
+                    if isinstance(held, ListLit | Str):
+                        found |= _whole_names(times)
             case For(start=start, stop=stop, step=step) if all(
                 _integer_expression(each) for each in (start, stop)
             ) and (step is None or _integer_step(step)):
-                found |= _names_in([start, stop])
+                found |= _whole_names([start, stop])
+    given = [node for node in _walk(body) if isinstance(node, Assign)]
+    more = True
+    while more:  # `m ← n`, where m is to be whole
+        before = len(found)
+        for each in given:
+            whole = isinstance(each.target, Name) and each.target.name in found
+            if whole and _integer_expression(each.value):
+                found |= _whole_names(each.value)
+        more = len(found) > before
+    return found
+
+
+_OF_WHOLE_NUMBERS = frozenset({"factorial", "comb", "gcd", "randint", "randominteger"})
+_MAKE_WHOLE = frozenset({"round", "floor", "ceil", "int", "len"})
+
+
+def _whole_names(node: object) -> set[str]:
+    """The names in an expression that is to be a whole number, but not those in `round(r × 2)`,
+    which makes one of any number."""
+    if isinstance(node, Call) and node.name in _MAKE_WHOLE:
+        return set()
+    found = {node.name} if isinstance(node, Name) else set()
+    for child in _children(node):
+        found |= _whole_names(child)
     return found
 
 

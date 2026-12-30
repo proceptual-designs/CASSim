@@ -65,8 +65,8 @@ class Algebra(Protocol):
         """An expression that is a real number, such as √2, as a decimal."""
         ...
 
-    def item(self, value: object, index: int) -> object:
-        """Row `index`, from 1, of a matrix."""
+    def item(self, value: object, index: int, *, from_end: bool = False) -> object:
+        """Row `index`, from 1, of a matrix; `from_end`: 1 is the last."""
         ...
 
 

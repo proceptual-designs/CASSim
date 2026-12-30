@@ -8,7 +8,16 @@ from typing import Any
 import pytest
 
 from cassim.devices.pseudocode.typing_aids import convert_region, convert_symbols, convert_typing
-from cassim.runtime.pseudocode import PRESETS, RunResult, Settings, parse, run, trace
+from cassim.runtime.pseudocode import (
+    PRESETS,
+    RunResult,
+    Settings,
+    parse,
+    python_to_program,
+    run,
+    run_python,
+    trace,
+)
 from cassim.runtime.pseudocode.errors import PseudocodeSyntaxError
 from cassim.runtime.pseudocode.interp import Interpreter
 from cassim.runtime.pseudocode.lexer import SUPERSCRIPT_RUN, tokenize
@@ -979,3 +988,39 @@ def test_a_compact_horizontal_table_gives_later_passes_only_what_the_code_does_n
 def test_converting_short_text_to_symbols_does_not_read_past_its_end(text: str) -> None:
     """A `@` spelling longer than what is left of the text was checked past its end."""
     assert convert_symbols(text, "unicode") == text
+
+
+def test_loops_inside_loops_end_too() -> None:
+    """FR-SET-009: each run of the inner loop is within its own limit."""
+    source = "while true\n  for j from 1 to 50\n    x ← j\n  end for\nend while"
+    result = run(source, Settings(max_work=1_000))
+    assert result.halt == "step_limit"
+    assert "1,000 loop passes and calls" in (result.error or "")
+    assert Settings().max_work == 300_000
+
+
+def test_stop_works_after_the_trace_is_full() -> None:
+    """FR-RUN-012"""
+    asked: list[int] = []
+
+    def cancelled() -> bool:
+        asked.append(1)
+        return len(asked) > 200
+
+    source = "for i from 1 to 5000\n  x ← i\nend for"
+    result = run(source, Settings(max_events=10), cancelled=cancelled)
+    assert result.halt == "cancelled"
+
+
+def test_a_variable_changed_after_the_trace_is_full_is_no_constant() -> None:
+    source = "z ← 1\nfor i from 1 to 50\n  x ← i\nend for\nz ← 2"
+    assert "z" not in run(source, Settings(max_events=10)).constants
+
+
+def test_the_else_of_a_python_program_has_its_line() -> None:
+    """FR-TRC-002: a row for line 0 came first (review, 2026-12-30)."""
+    source = "x = 5\nif x > 9:\n    print(1)\n# or\nelse:\n    print(2)\n"
+    source += "for k in range(2):\n    print(k)"
+    table = trace.horizontal(run_python(source), python_to_program(source), Settings())
+    assert table is not None
+    assert [row.line for row in table.rows][:5] == [1, 2, 3, 5, 6]
