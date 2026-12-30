@@ -301,14 +301,14 @@ def python_workers() -> tuple[str, ...]:
 
 
 def python_steps(*, thorough: bool = False) -> tuple[tuple[str, ...], ...]:
-    """`PYTHON_STEPS` with its workers; `thorough` adds the tests marked slow, without coverage
-    and two at a time, as a long simulation keeps a long trace in memory."""
+    """`PYTHON_STEPS` with its workers; `thorough` adds the tests marked slow, without
+    coverage."""
     pytest = ("uv", "run", "pytest")
     steps = tuple(
         (*pytest, *python_workers(), *step[3:]) if step[:3] == pytest else step
         for step in PYTHON_STEPS
     )
-    return (*steps, (*pytest, "-n", "2", "-m", "slow")) if thorough else steps
+    return (*steps, (*pytest, *python_workers(), "-m", "slow")) if thorough else steps
 
 
 def browser_steps(*, full: bool) -> tuple[tuple[str, ...], ...]:

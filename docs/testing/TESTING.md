@@ -57,8 +57,15 @@ four, or two when less than 6 GB of memory is free; `CASSIM_TEST_WORKERS` overri
 `uv run python -m tools.local_ci --thorough`. It is every check, the whole browser suite, and the
 tests marked `slow`, which everyday runs and GitHub leave out: simulations of 10^5 to 10^6 passes
 (everyday runs have a copy of each with 2,000), and Cauchy's lessons played in line input as well
-as 2D, for the lessons whose keys are the same in both (`OTHER_KEYS_IN_LINE` has the rest). Mark a
+as 2D, for the lessons whose keys are the same in both (`SAME_KEYS_IN_LINE` names them, and a new lesson is played in both every day). Mark a
 test `slow` only when a quicker one, run every day, covers the same behaviour.
+
+**Random use** (`tests/app/test_random_use.py`, 2026-12-31): each app is given random keys, views
+and applications, against a stand-in for the browser that applies every update as the real one
+does. It fails when something raises, when the browser would show something else than the app
+means, or when a part kept between redraws (`cassim.app.kept`) is not what a fresh drawing gives.
+A failure names what was done. Four sessions an app run every day, 60 in the thorough run. The same
+file holds the limits on what a redraw may send.
 
 `tools.local_ci` holds the one list of browser tests CI runs; CI calls it for each job. The
 pre-push hook (`uv run pre-commit install`) refuses a push whose tree has not passed. Only one

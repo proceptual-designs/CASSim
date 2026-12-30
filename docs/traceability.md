@@ -151,7 +151,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-PROG-005 | Could | `tests/devices/classpad/test_classpad_basic.py`, `tests/devices/classpad/test_classpad_check8.py`, `tests/devices/classpad/test_classpad_code.py` and 3 more |
 | FR-PY-001 | Could | `tests/device/test_code_algebra.py`, `tests/device/test_code_functions.py`, `tests/device/test_code_other_calculators.py` and 3 more |
 | FR-DEV-001 | Must | `tests/app/test_keyboard.py`, `tests/device/test_calculator.py`, `tests/device/test_editor.py` and 9 more |
-| FR-DEV-002 | Must | `tests/app/test_flet_diff.py`, `tests/devices/classpad/test_classpad_client.py`, `tests/devices/nspire/test_computer_columns.py` and 1 more |
+| FR-DEV-002 | Must | `tests/app/test_flet_diff.py`, `tests/app/test_random_use.py`, `tests/devices/classpad/test_classpad_client.py` and 2 more |
 | FR-DEV-003 | Should | `tests/app/test_fold.py`, `tests/app/test_orientation.py`, `tests/app/test_screen_form_drawing.py` and 9 more |
 | FR-DEV-004 | Must | `tests/app/test_cassim_menu.py`, `tests/app/test_cutout.py`, `tests/app/test_orientation.py` and 16 more |
 | FR-DEV-005 | Should | `tests/device/test_accents.py`, `tests/device/test_pointer.py`, `tests/device/test_screen.py` and 7 more |
@@ -292,7 +292,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-TUT-010 | Should | `tests/device/test_lesson_file.py`, `tests/device/test_tutorial_check.py`, `tests/devices/classpad/test_classpad_lessons.py` and 1 more |
 | FR-TUT-011 | Should | `tests/app/test_my_tutorials.py`, `tests/device/test_lesson_file.py`, `tests/device/test_tutorial_check.py` and 2 more |
 | FR-TUT-012 | Should | `tests/app/test_my_tutorials.py`, `tests/device/test_lesson_file.py`, `tests/device/test_tutorial_check.py` and 3 more |
-| NFR-PERF-006 | Should | `tests/device/test_sheet_scene.py`, `tests/devices/nspire/test_key_time.py`, `tests/devices/nspire/test_sheet_view.py` |
+| NFR-PERF-006 | Should | `tests/app/test_random_use.py`, `tests/device/test_sheet_scene.py`, `tests/devices/nspire/test_key_time.py` and 1 more |
 | NFR-PERF-007 | Could | `tests/app/test_home.py`, `tests/e2e/test_home_browser.py` |
 | NFR-PERF-004 | Must | `tests/app/test_spare_engine.py`, `tests/devices/classpad/test_classpad_spare_setting.py`, `tests/devices/nspire/test_spare_engine_setting.py` and 2 more |
 | NFR-REL-001 | Must | `tests/device/test_serialize.py` |
