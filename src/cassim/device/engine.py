@@ -291,6 +291,7 @@ class ResultPayload(TypedDict):
     asks: QuestionPayload | None
     ran: list[list[str]] | None  # `Result.ran`
     trace: NotRequired[TracePayload]  # only for an entry that was traced
+    setup: NotRequired[list[list[str]]]  # `Result.setup`, where there is any
 
 
 class TracePayload(TypedDict):
@@ -306,6 +307,7 @@ class QuestionPayload(TypedDict):
     wants_answer: bool
     value: str
     title: NotRequired[str]
+    needs_answer: NotRequired[bool]
 
 
 class Row(TypedDict):
@@ -642,7 +644,9 @@ def check_reply(raw: object) -> Reply:
     result = raw["result"]
     wanted = set(ResultPayload.__annotations__)
     if result is not None and not (
-        set(result) | {"trace"} == wanted and _is_trace(result.get("trace"))
+        set(result) | {"trace", "setup"} == wanted
+        and _is_trace(result.get("trace"))
+        and _is_setup(result.get("setup", []))
     ):
         msg = f"not a result: {result!r}"
         raise EngineError(msg)
@@ -1063,6 +1067,13 @@ def trace_payload(trace: Trace) -> TracePayload:
     return {"steps": steps, "cut": trace.cut, "unknown": list(trace.unknown)}
 
 
+def _is_setup(raw: object) -> bool:
+    return isinstance(raw, list) and all(
+        isinstance(each, list) and len(each) == 2 and all(isinstance(part, str) for part in each)  # noqa: PLR2004
+        for each in raw
+    )
+
+
 def _is_trace(raw: object) -> bool:
     """None, or steps of as many fields as `trace_from` reads."""
     if raw is None:
@@ -1089,7 +1100,13 @@ def trace_from(raw: TracePayload | None) -> Trace | None:
 def question_from(raw: QuestionPayload | None) -> Question | None:
     if raw is None:
         return None
-    return Question(raw["prompt"], raw["wants_answer"], raw["value"], raw.get("title", ""))
+    return Question(
+        raw["prompt"],
+        raw["wants_answer"],
+        raw["value"],
+        raw.get("title", ""),
+        raw.get("needs_answer", False),
+    )
 
 
 def result_from(found: ResultPayload) -> Result:
@@ -1108,6 +1125,7 @@ def result_from(found: ResultPayload) -> Result:
         question_from(found["asks"]),
         None if ran is None else tuple((name, source) for name, source in ran),
         trace_from(found.get("trace")),
+        tuple((name, value) for name, value in found.get("setup", ())),
     )
 
 
@@ -1127,6 +1145,8 @@ def _result_payload(done: Result) -> ResultPayload:
     }
     if done.trace is not None:
         payload["trace"] = trace_payload(done.trace)
+    if done.setup:
+        payload["setup"] = [list(each) for each in done.setup]
     return payload
 
 

@@ -94,7 +94,8 @@ def translated(  # noqa: PLR0913 (a page, the two languages and the calculator's
             raise CodeMistake(0, mistake.said) from None
     except TISyntaxError as error:
         line = text.count("\n", 0, error.pos) + 1 if start == "" else 0
-        raise CodeMistake(line, error.message_in(dialect)) from None
+        said = error.message_in(dialect) + (f": {error.hint}" if error.hint else "")
+        raise CodeMistake(line, said) from None
     except TranslationError as error:
         said = f"{error.construct}: {error.detail}" if error.detail else error.construct
         raise CodeMistake(at(error.line), said) from None

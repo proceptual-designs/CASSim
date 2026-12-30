@@ -115,10 +115,12 @@ class _Parser:
         self._in_row = False
         self._programs, self._code_read = syntax.programs, syntax.code
         self._form = syntax.form
+        self._word_operators = syntax.word_operators
         self._stops = syntax.form.stops
         # The letters whose brackets multiply here. A displayed result says what it means.
         self._products = frozenset() if display else syntax.product_letters - set(functions)
         self._calling = ""  # the function whose arguments are being read
+        self._loops = 0  # and how many of them a `Break` can leave
         self._blocks = 0  # how many of a program's blocks the parser is inside
         self._places: list[int] = []  # where the statements of the one being read start
 
@@ -289,6 +291,13 @@ class _Parser:
             self._advance()
         return Code(language, not program, unquoted(after.text))
 
+    def _loop_block(self, *ends: str) -> tuple[Step, ...]:
+        """A block that ClassPad Basic's `Break` leaves."""
+        self._loops += 1
+        body = self._block(*ends)
+        self._loops -= 1
+        return body
+
     def _block(self, *ends: str) -> tuple[Step, ...]:
         """The statements up to one of the words in `ends`, which is left to be read."""
         self._blocks += 1
@@ -313,7 +322,23 @@ class _Parser:
     def _program_statement(self) -> Step:
         self._places.append(self._tok.pos)
         method = self._form.statements.get(self._word())
-        return self._statement() if method is None else getattr(self, method)()
+        if method is not None:
+            return getattr(self, method)()
+        if self._form.strict_names and self._unknown_command():
+            name = self._advance().text
+            return Command(name, self._command_args())
+        return self._statement()
+
+    def _unknown_command(self) -> bool:
+        """`Prnt 3`: a word with a value after it and no sign between, which is no product
+        here. Running it is the error, as on the ClassPad (check 8, CR6)."""
+        word, after = self._word(), self._tokens[self._i + 1]
+        if len(word) < 2 or word == _DEFINE or self._command_name(word):  # noqa: PLR2004
+            return False
+        if after.kind is Kind.OP:
+            return after.text in ("{", "[") and after.space_before
+        joins = {*self._stops, *self._word_operators}
+        return after.kind is not Kind.EOF and after.text.casefold() not in joins
 
     def _then(self) -> Expr:
         """The condition after `ElseIf`, up to `Then`."""
@@ -364,11 +389,14 @@ class _Parser:
     # ClassPad Basic's blocks (`Syntax.form`), where they are not TI-Basic's
 
     def _starts_then(self) -> None:
-        """`Then`, which may start the next line."""
+        """`Then`, which starts the next line."""
+        apart = self._at(":")
         while self._accept(":"):
             pass
         if self._word() != "then":
             raise TISyntaxError(SYNTAX, self._tok.pos, hint="Then is missing")
+        if self._form.lines_apart and not apart:
+            raise TISyntaxError(SYNTAX, self._tok.pos, hint="put Then on the next line")
         self._advance()
 
     def _if_then(self) -> If:
@@ -404,21 +432,21 @@ class _Parser:
         if self._word() == "step":
             self._advance()
             step = self._expr(0)
-        body = self._block("next")
+        body = self._loop_block("next")
         self._advance()
         return For(variable, low, high, step, body)
 
     def _while_end(self) -> Repeat:
         self._advance()
         condition = self._expr(0)
-        body = self._block("whileend")
+        body = self._loop_block("whileend")
         self._advance()
         return Repeat(condition, body)
 
     def _do(self) -> Repeat:
         """`Do:…:LpWhile c`: the test comes after each pass."""
         self._advance()
-        body = self._block("lpwhile")
+        body = self._loop_block("lpwhile")
         self._places.append(self._advance().pos)
         return Repeat(self._expr(0), body, after=True)
 
@@ -434,7 +462,7 @@ class _Parser:
         while (word := self._word()) != "switchend":
             self._places.append(self._advance().pos)
             value = self._expr(0) if word == "case" else None
-            cases.append((value, self._block("case", "default", "switchend")))
+            cases.append((value, self._loop_block("case", "default", "switchend")))
         self._advance()
         return Switch(subject, tuple(cases))
 
@@ -443,6 +471,9 @@ class _Parser:
         word = self._word()
         if word not in ("break", "skip"):
             return self._jump()
+        if word == "break" and not self._loops:  # refused when saved (check 8, CR27)
+            hint = "Break leaves a loop or a Switch, and this is in neither"
+            raise TISyntaxError(SYNTAX, self._tok.pos, hint=hint)
         self._advance()
         return Jump({"break": "Exit", "skip": "Cycle"}[word])
 
@@ -482,13 +513,16 @@ class _Parser:
 
     def _command(self) -> Command:
         name = self._command_name(self._advance().text.casefold())
+        return Command(name, self._command_args())
+
+    def _command_args(self) -> tuple[Expr, ...]:
         args: list[Expr] = []
         ended = self._blocks and self._word() in self._stops
         if self._tok.kind is not Kind.EOF and not self._at(":") and not ended:
             args.append(self._expr(0))
             while self._accept(","):
                 args.append(self._expr(0))
-        return Command(name, tuple(args))
+        return tuple(args)
 
     # Expressions
 

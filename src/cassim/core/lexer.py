@@ -161,13 +161,18 @@ def tokenize(src: str, syntax: Syntax | None = None) -> list[Token]:
             tokens.append(Token(Kind.OP, ":", i, space))
         # a remark, to the end of its line; the `'` of `y'` or of `5°3'` is read with its token
         if lines and src[i] == form.remark:
+            if form.lines_apart and not (tokens and tokens[-1].text == ":"):
+                raise TISyntaxError(SYNTAX, i, hint="put the remark on a line of its own")
             i = end if (end := src.find("\n", i)) >= 0 else len(src)
             continue
         if src[i].isspace():
             i += 1
             space = True
             continue
+        start = i
         token, i = _scan(src, i, space, syntax)
+        if lines and form.store and token.text == "→" and src[start:i] != form.store:
+            raise TISyntaxError(SYNTAX, start, hint=f"store with {form.store}")
         tokens.append(token)
         space = False
     tokens.append(Token(Kind.EOF, "", len(src), space))

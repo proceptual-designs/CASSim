@@ -159,10 +159,6 @@ def test_a_remark_is_told_from_a_prime(line: str, remark: str) -> None:
     )
 
 
-def test_a_remark_needs_no_space_before_it() -> None:
-    assert printed("Print 1'show one\nPrint (2)'two") == ["1", "2"]
-
-
 def test_a_derivative_makes_no_comment_in_code() -> None:
     notes: list[str] = []
     found = model.File("p", text="dSolve(y'=x,x,y)⇒s").translated("python", 2, notes)

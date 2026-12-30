@@ -23,6 +23,12 @@ CASSim aims to be close enough not to confuse a student or teacher (decision 002
 | Conics' first window | Stays as it was, so a far curve is out of sight | Shows the whole curve | check 7, BH4 |
 | The cobweb after Zoom Auto | EXE no longer steps, until Analysis ▸ Trace | EXE goes on stepping | check 7, CT75 |
 | CSV files | None on the calculator | Import and Export CSV under the Spreadsheet's File menu | decision 0033 |
+| `=>` in a program | Refused | Save writes it as `⇒`, since a computer's keyboard has no key for the arrow | check 8, CR3 |
+| A remark after a statement | Saved, then an error when it runs | Refused by Save, which says to give it a line of its own | check 8, CR17, CR28 |
+| `Return 5` with lines after it | Saved without a word, and the lines run | The same, with a warning when it is saved | check 8, CR16 |
+| Cancel on a program's dialog | Break, then the editor opens at the line | Break, and the editor stays shut: nothing in the program is wrong | check 8, CR8, CR18 |
+| Roots in a program's output | `2·2^(1/2)` for √8 | `2*√2`, which is easier to read | check 8, CR7 |
+| Error messages of a program | A few words | The same words, then what in particular is wrong and the line | check 8, CR6, CR24 |
 | Programs in pseudocode and Python, and a trace | ClassPad Basic alone, and no trace | A file in any of the three, each put into the others, and Trace Program; marked as extras, and the languages can be turned off (Simon, 2026-12-29) | check 6, AY1 |
 
 ## Noether (TI-Nspire)

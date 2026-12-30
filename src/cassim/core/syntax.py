@@ -48,8 +48,17 @@ class ProgramForm:
     # Lines and remarks are read only in the text of a block. Elsewhere a line's end is a space
     # and the remark's sign has its other meaning (the ClassPad's `'`)
     only_in_blocks: bool = False
-    returns_values: bool = False  # `Return a` in a program: the entry that ran it shows it
-    break_leaves_if: bool = False  # `Break` in an If that is in no loop ends the If
+    # `Return a` in a program sets the value it has for its caller, and the run goes on: a plain
+    # `Return` goes back. Such a program can be called in an expression (check 8, CR16)
+    returns_values: bool = False
+    where: str = "on a Calculator page"  # that an entry can be typed and so run a program
+    store: str = ""  # the one spelling of the store key that a program takes, if only one
+    lines_apart: bool = False  # `Then` and a remark each start a line, or come after a `:`
+    keeps_last: bool = False  # after a `For` its variable is the last value used, not the next
+    setup_stays: bool = False  # a program's settings are the document's after it
+    strict_names: bool = False  # `Prnt 3`, and `zz()` alone on a line, are errors
+    unset_is_name: bool = False  # `Local a` with no value yet is the letter a
+    undecided_lists: bool = False  # `If {1,2}` is the same error as a test on a letter
 
 
 TI_BASIC = ProgramForm(

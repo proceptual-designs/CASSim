@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 from dataclasses import asdict, dataclass, field, replace
 from functools import lru_cache
+from typing import TYPE_CHECKING
 
 from cassim.core import ast, errors
 from cassim.core.code import LANGUAGES
@@ -31,6 +32,9 @@ from cassim.device.program_text import Words
 from cassim.devices.classpad import catalog_list, keyboards, menus
 from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect.syntax import CLEARS, PROGRAM
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Sequence
 
 NORMAL, TEXT, FUNCTION = "normal", "text", "function"
 TYPES = ((NORMAL, "Program(Normal)"), (TEXT, "Program(Text)"), (FUNCTION, "Function"))
@@ -124,6 +128,37 @@ class File:
             return None
         return self._mistake_in_code() if self.language else self._mistake_in_basic()
 
+    def tidied(self) -> File:
+        """With the `=>` that a computer's keyboard has for the store key written as `⇒`, which
+        is all that a program takes (check 8, CR3)."""
+        if self.language or self.kind != NORMAL or "=>" not in self.text:
+            return self
+        lines = []
+        for line in self.text.split("\n"):
+            code = WORDS.code(line)
+            parts = zip(re.split("(=>)", code), _cut(line, re.split("(=>)", code)), strict=True)
+            lines.append("".join("⇒" if seen == "=>" else as_is for seen, as_is in parts))
+        return replace(self, text="\n".join(lines))
+
+    def warning(self) -> str | None:
+        """What a program that can be saved does otherwise than it seems to."""
+        if self.language or self.kind != NORMAL:
+            return None
+        try:
+            made = CLASSPAD.parse(self.source).statements[0]
+        except TISyntaxError:
+            return None
+        if not isinstance(made, ast.Define) or not isinstance(made.body, ast.Program):
+            return None
+        steps = made.body.body
+        found = next((step for step in returns_in(steps) if id(step) not in final(steps)), None)
+        if found is None:
+            return None
+        return (
+            f"{found} sets the program's value, but the lines after it still run on a ClassPad. "
+            "To go back there, put Return on the next line."
+        )
+
     def _mistake_in_basic(self) -> Mistake | None:
         start = len(self.head) + (len("Prgm\n") if self.kind == NORMAL else 0)
         try:
@@ -189,6 +224,55 @@ class File:
         return found
 
 
+def _cut(text: str, parts: list[str]) -> list[str]:
+    """`text` cut into lengths of `parts`."""
+    found, at = [], 0
+    for part in parts:
+        found.append(text[at : at + len(part)])
+        at += len(part)
+    return found
+
+
+def _blocks(step: ast.Step) -> list[tuple[ast.Step, ...]]:
+    match step:
+        case ast.If(branches=branches, otherwise=otherwise):
+            return [*(body for _, body in branches), otherwise or ()]
+        case ast.For(body=body) | ast.Repeat(body=body):
+            return [body]
+        case ast.Switch(cases=cases):
+            return [body for _, body in cases]
+    return []
+
+
+def returns_in(steps: Sequence[ast.Step]) -> Iterator[ast.Return]:
+    """Every `Return` that has a value."""
+    for step in steps:
+        if isinstance(step, ast.Return) and step.value is not None:
+            yield step
+        for body in _blocks(step):
+            yield from returns_in(body)
+
+
+def final(steps: Sequence[ast.Step], *, ends: bool = True) -> set[int]:
+    """The `id` of each `Return a` after which nothing runs. On the ClassPad it sets the
+    program's value and the run goes on (check 8, CR16), so it is one at the end of the program
+    or with a plain `Return` after it. `ends`: nothing runs after these steps."""
+    found: set[int] = set()
+    for at, step in enumerate(steps):
+        after = steps[at + 1] if at + 1 < len(steps) else None
+        last = ends if after is None else after == ast.Return()
+        if isinstance(step, ast.Return) and step.value is not None and last:
+            found.add(id(step))
+        for number, body in enumerate(_blocks(step)):
+            leaves = body[-1:] == (ast.Jump("Exit"),)
+            if isinstance(step, ast.Switch):  # a case runs on into the next
+                stops = last and (leaves or number == len(step.cases) - 1)
+                found |= final(body[:-1] if leaves else body, ends=stops)
+            else:
+                found |= final(body, ends=last and isinstance(step, ast.If))
+    return found
+
+
 def _file_of(definition: str) -> File:
     """`Define name(a,b)=Prgm…EndPrgm` as a file: a function where all it does is return a value."""
     head, _, body = definition.partition(")=")
@@ -228,7 +312,8 @@ def name_problem(name: str) -> str | None:
     """Why a file cannot have this name."""
     if not _NAME.fullmatch(name):
         return "A name has a letter first, and up to 8 letters and digits"
-    if name in _taken() or name.casefold() in _kinds():
+    # `z3` and `z16` are refused (check 8, CR0); which others are is row CS2
+    if name in _taken() or name.casefold() in _kinds() or re.fullmatch(r"z\d+", name):
         return f"{name} is a name the calculator uses"
     return None
 

@@ -1,7 +1,7 @@
 """The engine's public API: one calculator session, as specified in docs/testing/TESTING.md."""
 
 from collections.abc import Iterable, Sequence
-from dataclasses import replace
+from dataclasses import asdict, replace
 from time import monotonic
 
 from cassim.core import ast, errors
@@ -96,16 +96,25 @@ class Session:
         """
         recorder = Recorder() if traced else None
         dialogue, start = Dialogue(answers, runs=True, recorder=recorder), self.scope.revision
-        before, random = self.scope.snapshot(), random_state()
+        before, random, setup = self.scope.snapshot(), random_state(), self._settings
         try:
             done = self._evaluate(line, approximate=approximate, remember=True, dialogue=dialogue)
         except NeedAnswer as asked:
+            self._settings = setup
             self.scope.restore(before)
             restore_random(random)
             return Result("", "", None, None, asks=asked.question)
         if recorder is not None:
             done = replace(done, trace=recorder.trace())
+        done = replace(done, setup=self._setup_since(setup))
         return replace(done, ran=self._changes(start)) if dialogue.ran else done
+
+    def _setup_since(self, before: Settings) -> tuple[tuple[str, str], ...]:
+        """For `Result.setup`."""
+        if self._settings is before:
+            return ()
+        then, now = asdict(before), asdict(self._settings)
+        return tuple((name, str(now[name])) for name in now if now[name] != then[name])
 
     def live(
         self, line: str, live: Live, *, approximate: bool = False, traced: bool = False
@@ -115,11 +124,13 @@ class Session:
         and what it had done by then stays done, as on the calculator."""
         recorder = Recorder() if traced else None
         dialogue, start = Dialogue(runs=True, recorder=recorder, live=live), self.scope.revision
+        setup = self._settings
         done = yield from self._evaluating(
             line, approximate=approximate, remember=True, dialogue=dialogue
         )
         if recorder is not None:
             done = replace(done, trace=recorder.trace())
+        done = replace(done, setup=self._setup_since(setup))
         return replace(done, ran=self._changes(start)) if dialogue.ran else done
 
     def _changes(self, start: int) -> tuple[tuple[str, str], ...]:
@@ -253,6 +264,15 @@ class Session:
             )
         )
 
+    def _worked(self, evaluator: Evaluator, tree: ast.Line) -> Steps[Value | None]:
+        """The entry's value. The settings a program changes may be the document's from then on,
+        after an error or a Stop too."""
+        try:
+            return (yield from evaluator.steps(tree))
+        finally:
+            if self.dialect.syntax.form.setup_stays:
+                self._settings = evaluator.settings
+
     def _evaluating(
         self,
         line: str,
@@ -282,7 +302,7 @@ class Session:
                 dialogue=dialogue,
             )
             with cas.arbitrary_constants(counters):
-                value = yield from evaluator.steps(tree)
+                value = yield from self._worked(evaluator, tree)
             if value is None:
                 return Result("", "", None, None)
             if approximate:
