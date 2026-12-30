@@ -261,6 +261,30 @@ def test_the_language_menu_changes_what_is_written() -> None:
     assert (editor.given, editor.text) == ("n", FACT_BASIC)
 
 
+def test_what_a_program_asks_for_is_asked_for_in_python() -> None:
+    """FR-RUN-011: `Input` is for a number and `InputStr` for text (Simon, 2026-12-30)."""
+    file = model.File("p", text='Input r,"r?"\nInputStr n,"n?"\nPrint r')
+    python = file.translated("python", 2, [])
+    assert isinstance(python, model.File), python
+    assert "r = input_num(" in python.text
+    assert "n = input(" in python.text
+    back = python.translated("", 2, [])
+    assert isinstance(back, model.File), back
+    assert "Input r" in back.text
+    assert "InputStr n" in back.text
+
+
+def test_a_program_with_no_equal_says_where_to_read_more() -> None:
+    """FR-XLT-003"""
+    app = opened(model.File("p", text="Lbl a\nGoto a"))
+    app.program.show(EDITOR)
+    app.program.menu("language:python")
+    page, message = said(app)[-1]
+    assert page == "Cauchy.html#change-the-language"
+    assert "Line " in message
+    assert "not written in Python" in message
+
+
 def test_keys_type_code() -> None:
     editor = model.Editor.new(model.File("f", model.FUNCTION, language="python"))
     assert (editor.text, editor.start) == ("def f():\n  return ", 6)

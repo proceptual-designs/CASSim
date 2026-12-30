@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 import flet as ft
 import flet.canvas as cv
 
+from cassim.app.code_text import keep_cursor
 from cassim.app.scene_canvas import layer_shapes
 from cassim.core.errors import SYNTAX as SYNTAX_CODE
 from cassim.device.wizard import Field
@@ -208,6 +209,7 @@ class SpreadsheetView:
             content_padding=ft.Padding.symmetric(horizontal=6, vertical=4),
             on_submit=lambda _: self.exe(),
             on_change=lambda _: self._touched(),
+            on_selection_change=keep_cursor,
         )
         self.ok = ft.IconButton(ft.Icons.CHECK, on_click=lambda _: self.exe(), tooltip="Store")
         self.cancel = ft.IconButton(ft.Icons.CLOSE, on_click=lambda _: self.undo_line(),

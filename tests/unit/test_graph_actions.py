@@ -1072,7 +1072,7 @@ def test_redefine_moves_a_point_onto_another_graph() -> None:
 
 def test_redefine_onto_empty_space_makes_a_free_point() -> None:
     """Emulator run 14, R14-BZ1. It goes anywhere when dragged, is saved, and can be put on a
-    graph again; a slope needs a graph, so it stays."""
+    graph again."""
     graphs = graphs_with("x^2")
     graphs.objects.append(AnalysisObject("point", ("f1",), (2.0,)))
     graph_tools.perform(graphs, "tool:redefine")
@@ -1088,10 +1088,55 @@ def test_redefine_onto_empty_space_makes_a_free_point() -> None:
     tap(graphs, -3, 5)
     tap(graphs, 3, 4)
     assert (graphs.objects[0].kind, graphs.objects[0].names) == ("point", ("f1",))
-    graphs.objects[:] = [AnalysisObject("dydx", ("f1",), (2.0,))]
-    tap(graphs, 2, 3)
-    tap(graphs, 6, -6)
-    assert place_of(graphs) == pytest.approx((2, 3))
+
+
+def test_a_slope_on_empty_space_stays_its_graphs_at_the_points_x() -> None:
+    """FR-GRAPH-003: check 6 run 15, CJ5. The point goes anywhere; the slope is written on the
+    graph at its x, and follows as it is dragged."""
+    graphs = graphs_with("x^2")
+    graphs.objects.append(AnalysisObject("dydx", ("f1",), (2.0,)))
+    graph_tools.perform(graphs, "tool:redefine")
+    tap(graphs, 2, 4)
+    tap(graphs, 3, -6)
+    assert place_of(graphs) == pytest.approx((3, -6))
+
+    def label() -> tuple[tuple[float, float], str]:
+        view = graph_pick.viewport(graphs)
+        ((_, _, corner, text),) = graph_analyze.point_labels(graphs, view)
+        return corner, text
+
+    x, y = graphs.window.to_screen(3, 9, 400, 400)
+    dx, dy = graph_analyze.POINT_LABEL_OFFSET
+    assert label() == (pytest.approx((x + dx, y + dy)), "dy/dx=6")
+    # a pointer picks it up, as it does a free point
+    at = graphs.window.to_screen(3, -6, 400, 400)
+    assert graph_actions.point_at(graphs, *at) == 0
+    graph_actions.move_point(graphs, 0, *graphs.window.to_screen(-1, 5, 400, 400))
+    assert place_of(graphs) == pytest.approx((-1, 5))
+    assert label()[1] == "dy/dx=-2"
+    assert AnalysisObject.load(graphs.objects[0].dump()) == graphs.objects[0]
+    graph_drag.follow(graphs, "f1", 1.0)
+    assert place_of(graphs) == pytest.approx((-1, 5))
+    tap(graphs, -1, 5)
+    tap(graphs, 1, 1)  # onto the graph again
+    assert len(graphs.objects[0].bounds) == 1
+
+
+def test_a_free_point_can_be_picked_up() -> None:
+    graphs = graphs_with("x^2")
+    graphs.objects.append(AnalysisObject(graph_analyze.FREE, (), (3.0, -6.0)))
+    assert graph_actions.point_at(graphs, *graphs.window.to_screen(3, -6, 400, 400)) == 0
+
+
+def test_zoom_data_with_only_a_time_plot_widens_the_window_by_one() -> None:
+    """Check 6 run 15, CJ4."""
+    graphs = graphs_with()
+    graphs.open_kind("sequence")
+    graphs.submit(graphs.active_index, "n^2")
+    before = graphs.window
+    graph_tools.zoom(graphs, "data")
+    assert graphs.window.x_max == pytest.approx(before.x_max + 1)
+    assert graphs.window.y_min == pytest.approx(before.y_min - 1)
 
 
 @pytest.mark.parametrize(

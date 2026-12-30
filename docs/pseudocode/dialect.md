@@ -91,6 +91,10 @@ Every spelling in this section and in section 4 is the default of the user's syn
 
 **Input typing** (decided 2026-11-02, to be revisited after real use): `input x` reads a line and infers its type. Anything that can be a number is a number: `12` is an integer, `0.5` a real, `3/4` a fraction (a rational in Auto and Exact modes, the real 0.75 in Approx), `1+2i` or `2ⅈ` a complex number. Anything else is a string. Python's `input()` always returns text; the generated Python reads a number with `float(input("x = "))`, the variable's name as the prompt (Simon, 2026-12-01: a maths class reads numbers, and a slip is caught as an error, so the earlier `read_value` helper, which inferred numbers, fractions and text, is gone). Python to pseudocode turns `int(input())`, `float(input())` and `input()`, with or without a prompt, into `input x`, which is looser but safe.
 
+**Python's own input** (Simon, 2026-12-30): Python now runs as it is written, so `input()` is text there, `int(input())` and `float(input())` are numbers, and `input_num()`, a CASSim extra, takes any number the pseudocode's `input` does. `input n` becomes `int(input(…))` where a loop counts to `n` or it is an index. In Noether and Cauchy it becomes `input_num(…)`, so that an exact value stays exact.
+
+**List functions** (`runtime/pseudocode/list_functions.py`, 2026-12-30): `sort(L)`, `insert(L, i, x)`, `remove(L, x)` and `pop(L)` or `pop(L, i)` are Python's methods with the list first, and change the list itself, as `append` does; `i` counts from 1. An insert past the end is an error, where Python puts the item at the end. `sorted(L)` gives a new list. Slices, `list(range(n))` and `reverse=True` have no pseudocode form: Python runs them and Translate refuses them.
+
 `for` ranges are inclusive at both ends ("from 1 to 3" gives 1, 2, 3). `case of` is not used in VCE Maths and is not supported. The "post-condition" `repeat ... until c` stops when `c` becomes **true**.
 
 ## 5 Block structure and error tolerance

@@ -15,7 +15,7 @@ This page lists what the Pseudocode & Python app accepts with its default settin
 |---|---|---|---|
 | Comment | `// a note` | `# a note` | `# a note` |
 | Assignment | `count ← 5` | `count <- 5`, `count := 5`; `count = 5` (warning, because `=` also means "is equal to") | `count = 5` |
-| Input | `input n` | `Input n` | `n = float(input("n = "))` (the app's own `input` also takes a fraction such as `2/3`, or text) |
+| Input | `input n` | `Input n` | `n = float(input("n = "))`, or `int(…)` for a number that a loop counts to (in pseudocode, `input` also takes a fraction such as `2/3`, or text) |
 | Output | `print x, 5, x*x` | `print(x, 5, x*x)`, `output x`, `Output x`; `print "x is" x` without a comma (warning) | `print(x, 5, x*x)` |
 | Define a function | `define f(x)` … `end` | `function f(x)` … `end function`; `end define`; a colon after the header (`define f(x):`); no `end` at all, if the next line is back at the indent of `define` | `def f(x):` |
 | One-line function | `f(x) ← x² + 1` | | `def f(x):` / `return x ** 2 + 1` |
@@ -55,6 +55,8 @@ This page lists what the Pseudocode & Python app accepts with its default settin
 | Change an item | `data[2] ← 7` | `data[1] = 7` |
 | Add to the end | `append 5 to data` (or `Append`) | `data.append(5)` |
 | Length, total | `len(data)`, `sum(data)` | `len(data)`, `sum(data)` |
+| Is it in the list? | `5 in data`, `5 not in data` | `5 in data`, `5 not in data` |
+| A list of zeros | `[0] × 10` | `[0] * 10` |
 
 Square brackets always make a list. Use round brackets `( )` to group.
 
@@ -94,7 +96,9 @@ Superscripts: a run of superscript digits is a power (`x²`, `10⁻⁶`). A run 
 | Imaginary unit | `ⅈ`, `@i`, and a plain `i` unless your program gives `i` its own value |
 | Infinity | `∞`, `inf` |
 | Functions | `sqrt`, `√`, `abs`, `exp`, `ln` or `loge`, `log10`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `floor`, `ceil`, `round`, `min`, `max`, `sum`, `len`, `radians`, `degrees`; for complex numbers `re`, `im`, `conj`, `arg` |
-| Random numbers | `rand()` (between 0 and 1), `randint(a, b)` or `randominteger(a, b)` (both ends included), `seed(n)` to repeat the same numbers |
+| Random numbers | `rand()` (between 0 and 1), `randint(a, b)` or `randominteger(a, b)` (both ends included), `uniform(a, b)` (a decimal between them), `choice(L)` (an item of a list), `seed(n)` to repeat the same numbers |
+| Counting | `factorial(n)`, `comb(n, r)` (ways to choose r from n), `gcd(a, b)` |
+| Lists | `sorted(L)` gives a new list in order. These change the list itself: `sort(L)`, `insert(L, 2, x)` (x becomes item 2), `remove(L, x)` (the first x), `pop(L)` (takes the last item off and gives it) and `pop(L, 1)` (the first) |
 
 Angles are in radians unless the toolbar says Degree.
 

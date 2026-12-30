@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 import flet as ft
 
+from cassim.app.code_text import keep_cursor
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import statistics as stats
 
@@ -80,6 +81,7 @@ class BoxView:
             on_focus=lambda _: self._focused(name),
             on_change=lambda event: self._changed(name, event.control.value),
             on_submit=lambda _: self.exe(),
+            on_selection_change=keep_cursor,
         )
 
     def text_size(self) -> float:

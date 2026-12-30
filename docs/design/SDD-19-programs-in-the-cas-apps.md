@@ -114,7 +114,7 @@ Built 2026-12-26; how is in SDD-09 section 7.
 - *Who runs it.* The core keeps the function and calls the Problem's `CodeRunner` (`device/code_runner.py`), which loads the interpreter at the first call (`device/code_functions.py`). `device/code_text.py` reads a page without loading the CAS, for the interface.
 - *A function* reads the Problem's variables and changes none. *A program* stores its own top-level variables in the Problem, also those it had set before an error. A name the calculator has for a command (`sum`) stays in the program, with a warning.
 - *Opening a document runs no code.* Functions in code are asleep until the person presses Enter on an entry, or stores a page. A graph that calls one says so till then, and is drawn after. An entry's answer is kept in the file with it, as a program's is.
-- *Limits.* 100,000 loop passes and calls in all, and 100 calls deep..
+- *Limits.* 100,000 loop passes and calls in all, and 100 calls deep.
 - *Graphs* work out each way a test on x can go, as for TI-Basic.
 
 **As built (2026-12-28, the pages).**
@@ -124,6 +124,15 @@ Built 2026-12-26; how is in SDD-09 section 7.
 - *The setting* is `code` in Document settings, so it is saved with the document. Off, a call of code is an error that says why, and New… greys the two languages. What is stored stays stored.
 - *The Python* is the Code view's (`from_python.py`), listed in the wiki's Pseudocode page; `tests/runtime/test_python_subset.py` runs every item of that list. The common functions need no import (Simon, 2026-12-28), so that Python stays as close to pseudocode as it can.
 - *Lists* are shared with a function, as in Python, in both languages (Simon, 2026-12-28: to see what users say). The Problem's own lists are not: a function changes nothing there.
+
+**What Translate matches (Simon, 2026-12-30).** Only what VCE programs use.
+
+- `Request` and `Input` are `input_num()`; `RequestStr` and `InputStr` are `input()`. Pseudocode's `input x` does for both, and a note says so where text was asked for.
+- Settings, pauses, clearing the screen and colours are left out, with a note.
+- `Goto`, `Try`, drawing and a `Switch` that runs on are refused, with the line. The message (`Shell.cannot_translate`) links to the help page and to Reporting a problem. It never sends or copies the program.
+- Maths that only the CAS has stays as `cas("…")`.
+- `[0] * n` is `seq(0,k,1,n)`, since `*` works on each item of a calculator's list.
+- `sort(L)` is `SortA L`, `comb` is `nCr` and `factorial(n)` is `n!`. The other list functions, `uniform` and `choice` are refused.
 
 ## Part 5. Cauchy and Pascal
 

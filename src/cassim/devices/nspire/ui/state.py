@@ -550,6 +550,8 @@ class AppState:
         self.ask_discard: Callable[[Callable[[], None]], None] | None = None
         # set by the GUI: a yes-or-no question (title, message, the action's label, then what)
         self.ask_confirm: Callable[[str, str, str, Callable[[], None]], None] | None = None
+        # Says why a program has no equal in the language chosen
+        self.on_untranslated: Callable[[str], None] | None = None
         self.on_new_document: Callable[[], None] | None = None  # set by the GUI
         self.gate: Gate | None = None  # set while a tutorial lesson is open
         self._gated = False  # inside a binding the gate has already let through
@@ -2704,7 +2706,7 @@ class AppState:
             return
         actions: dict[str, Callable[[], None]] = {
             "new": lambda: page.new(*rest.split(":")),
-            "language": lambda: page.translate(rest),
+            "language": lambda: self._translate(page, rest),
             "indent": lambda: self._set_indent(int(rest)),
             "check": lambda: page.check(store=False),
             "store": lambda: page.check(store=True),
@@ -2715,6 +2717,11 @@ class AppState:
         }
         if verb in actions:
             actions[verb]()
+
+    def _translate(self, page: ProgramPage, language: str) -> None:
+        said = page.translate(language)
+        if said and self.on_untranslated is not None:
+            self.on_untranslated(said)
 
     def _follow_indent(self) -> None:
         program = program_of(self.document.current)

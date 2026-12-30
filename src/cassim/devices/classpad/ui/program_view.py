@@ -777,7 +777,7 @@ class ProgramsView(BoxView):
         found = editor.now.translated(target, self.programs.indent, notes)
         if isinstance(found, model.Mistake):
             editor.point(found)
-            self.host.shell.notice(title, found.said[:1].upper() + found.said[1:])
+            self.host.shell.cannot_translate(found.said, "Cauchy.html#change-the-language")
             return
         editor.fill(found)
         self._fill_given()

@@ -14,6 +14,8 @@ The prompt was the control while the sandbox was unproven: Pyodide is CPython wi
 - **The Python Console was the exception, and is closed.** It ran each line with Python's `exec` and full built-ins in the app's process: in the browser that reached the page's JavaScript (and so the network and saved documents), and on the desktop the whole computer. It now sends each line through the same translator and interpreter as Run (`CodeApp.submit_python_console`; tests in `tests/app/test_pseudocode_view.py`, `test_python_console_is_sandboxed`).
 - The only other `eval` in the code, `core/compat/math_source.py`, compiles graph expressions after checking them against a whitelist of syntax, names (`x`, `math`, `min`, `max`), `math` functions and numeric constants, with no built-ins.
 
+**Changed 2026-12-30:** a Python program is no longer turned into pseudocode text first. The same reader (`python_to_program`), with the same refusals, makes the tree that the interpreter runs, so the trace has the Python's own lines. A loop may now make 100,000 passes, and a run longer than 20,000 trace steps goes on without its trace.
+
 ## Limits
 
 - The sandbox holds because no user code reaches a real Python. If a real Python runtime is added (FR-RUN-003 names the standard library), the 5a spike on keeping that code off the network and the host page must pass first, and this decision is reviewed then.

@@ -138,7 +138,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-FIN-001 | Must | `tests/devices/classpad/test_classpad_bonds.py`, `tests/devices/classpad/test_classpad_financial.py`, `tests/unit/test_distributions_finance.py` |
 | FR-GRAPH-001 | Must | `tests/devices/classpad/test_classpad_graph_angle.py`, `tests/devices/classpad/test_classpad_graph_sheets.py`, `tests/devices/classpad/test_classpad_sequence.py` and 17 more |
 | FR-GRAPH-002 | Must | `tests/devices/classpad/test_classpad_conics.py`, `tests/devices/classpad/test_classpad_examples.py`, `tests/devices/classpad/test_classpad_graph_check2.py` and 25 more |
-| FR-GRAPH-003 | Must | `tests/devices/classpad/test_classpad_examples.py`, `tests/devices/classpad/test_classpad_graph_check2.py`, `tests/devices/classpad/test_classpad_graph_feedback.py` and 13 more |
+| FR-GRAPH-003 | Must | `tests/devices/classpad/test_classpad_examples.py`, `tests/devices/classpad/test_classpad_graph_check2.py`, `tests/devices/classpad/test_classpad_graph_feedback.py` and 14 more |
 | FR-GRAPH-004 | Must | `tests/unit/test_batch_c_review2.py`, `tests/unit/test_graph_breaks.py`, `tests/unit/test_graph_page.py` and 1 more |
 | FR-GRAPH-005 | Should | `tests/app/test_flet_events.py`, `tests/devices/classpad/test_classpad_dynamic.py`, `tests/devices/classpad/test_classpad_graph_check2.py` and 11 more |
 | FR-GRAPH-006 | Must | `tests/device/test_sheet_scene.py`, `tests/devices/nspire/test_computer_columns.py`, `tests/unit/test_graph_page.py` and 2 more |
@@ -149,7 +149,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-PROG-003 | Could | `tests/app/test_back.py`, `tests/device/test_code_functions.py`, `tests/devices/classpad/test_classpad_basic.py` and 4 more |
 | FR-PROG-004 | Could | `tests/device/test_live_code.py`, `tests/device/test_live_programs.py`, `tests/devices/classpad/test_classpad_basic.py` and 5 more |
 | FR-PROG-005 | Could | `tests/devices/classpad/test_classpad_basic.py`, `tests/devices/classpad/test_classpad_check8.py`, `tests/devices/classpad/test_classpad_code.py` and 3 more |
-| FR-PY-001 | Could | `tests/device/test_code_functions.py`, `tests/device/test_code_other_calculators.py`, `tests/devices/nspire/test_code_pages.py` and 1 more |
+| FR-PY-001 | Could | `tests/device/test_code_algebra.py`, `tests/device/test_code_functions.py`, `tests/device/test_code_other_calculators.py` and 3 more |
 | FR-DEV-001 | Must | `tests/app/test_keyboard.py`, `tests/device/test_calculator.py`, `tests/device/test_editor.py` and 9 more |
 | FR-DEV-002 | Must | `tests/app/test_flet_diff.py`, `tests/devices/classpad/test_classpad_client.py`, `tests/devices/nspire/test_computer_columns.py` and 1 more |
 | FR-DEV-003 | Should | `tests/app/test_fold.py`, `tests/app/test_orientation.py`, `tests/app/test_screen_form_drawing.py` and 9 more |
@@ -194,12 +194,12 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-PSE-008 | Could | `corpus/pseudocode/batch3.yaml`, `tests/runtime/pseudo_cases.py`, `tests/runtime/test_pseudocode_printer.py` |
 | FR-PSE-011 | Should | `tests/runtime/test_pseudocode_complex.py` |
 | FR-XLT-001 | Should | `tests/runtime/test_pseudocode_translation.py`, `tests/runtime/test_python_subset.py` |
-| FR-XLT-002 | Should | `tests/device/test_code_translate.py`, `tests/devices/classpad/test_classpad_code.py`, `tests/devices/nspire/test_code_pages.py` and 1 more |
-| FR-XLT-003 | Should | `tests/device/test_code_translate.py`, `tests/devices/classpad/test_classpad_code.py`, `tests/runtime/test_pseudocode_translation.py` and 1 more |
+| FR-XLT-002 | Should | `tests/app/test_pseudocode_view.py`, `tests/device/test_code_translate.py`, `tests/devices/classpad/test_classpad_code.py` and 2 more |
+| FR-XLT-003 | Should | `tests/app/test_back.py`, `tests/device/test_code_translate.py`, `tests/devices/classpad/test_classpad_code.py` and 3 more |
 | FR-XLT-004 | Should | `tests/runtime/test_pseudocode_translation.py`, `tests/runtime/test_python_subset.py` |
 | FR-XLT-005 | Should | `tests/runtime/test_pseudocode_translation.py` |
 | FR-XLT-006 | Should | `tests/runtime/test_pseudocode_translation.py` |
-| FR-TRC-001 | Should | `tests/app/test_pseudocode_view.py`, `tests/e2e/test_pseudocode_workspace_browser.py`, `tests/runtime/test_pseudocode.py` and 1 more |
+| FR-TRC-001 | Should | `tests/app/test_pseudocode_view.py`, `tests/e2e/test_pseudocode_workspace_browser.py`, `tests/runtime/test_pseudocode.py` and 2 more |
 | FR-TRC-002 | Should | `tests/app/test_pseudocode_view.py`, `tests/e2e/test_pseudocode_workspace_browser.py`, `tests/runtime/test_pseudocode.py` |
 | FR-TRC-003 | Should | `tests/app/test_pseudocode_view.py`, `tests/runtime/test_pseudocode.py`, `tests/runtime/test_pseudocode_corpus.py` |
 | FR-TRC-004 | Should | `tests/runtime/test_pseudocode.py` |
@@ -210,7 +210,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-SET-003 | Could | `tests/app/test_pseudocode_view.py`, `tests/devices/pseudocode/test_file_header.py`, `tests/runtime/test_pseudocode_complex.py` |
 | FR-SET-006 | Should | `tests/runtime/test_pseudocode.py` |
 | FR-SET-008 | Should | `tests/runtime/test_pseudocode.py` |
-| FR-SET-009 | Should | `tests/runtime/test_pseudocode.py` |
+| FR-SET-009 | Should | `tests/app/test_pseudocode_view.py`, `tests/runtime/test_pseudocode.py`, `tests/runtime/test_python_subset.py` |
 | FR-SYN-001 | Should | `tests/runtime/test_pseudocode_syntax.py` |
 | FR-SYN-002 | Should | `tests/runtime/test_pseudocode_syntax.py` |
 | FR-SYN-003 | Should | `tests/runtime/test_pseudocode_syntax.py` |

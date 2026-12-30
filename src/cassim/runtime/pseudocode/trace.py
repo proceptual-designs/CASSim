@@ -62,6 +62,9 @@ class HorizontalTable:
     rows: list[HorizontalRow] = field(default_factory=list)
 
 
+_MOST_COLUMNS = 1_000  # passes that a table with a column for each can show
+
+
 def _show(value: object, settings: Settings) -> str:
     return arith.format_value(value, settings, minus=arith.MINUS)
 
@@ -299,7 +302,7 @@ def horizontal(
     for a test. Init gets the values too (Simon, 2026-12-20), but keeps each test's worked text,
     and a line that sets two variables keeps their names.
     """
-    if not result.horizontal_eligible:
+    if not result.horizontal_eligible or result.loop_body_runs > _MOST_COLUMNS:
         return None
     looped = [s for s in result.steps if s.kind != "halt" and s.loop is not None]
     if not looped:
@@ -338,6 +341,8 @@ def call_horizontal(  # noqa: PLR0913
     every = own()
     loops = [s.loop for s in every if s.loop is not None]
     numbers = [number for _, number in loops]
+    if len(set(numbers)) > _MOST_COLUMNS:
+        return None
     # one loop, run once: its pass numbers never go back to an earlier one
     if len({line for line, _ in loops}) != 1 or numbers != sorted(numbers):
         return None

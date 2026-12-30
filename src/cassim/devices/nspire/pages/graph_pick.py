@@ -171,7 +171,8 @@ def boxes(graphs: Graphs) -> list[tuple[str, str, Box, tuple[float, float]]]:
 
 def points(graphs: Graphs) -> list[tuple[int, float, float, bool]]:
     """Every kept point on the screen: its index in `graphs.objects`, where it is, and whether
-    a drag slides it (a traced point or a dy/dx; a zero or a maximum is worked out, and stays)."""
+    a drag moves it (a traced point, a dy/dx or a free point; a zero or a maximum is worked out,
+    and stays)."""
     from cassim.devices.nspire.pages import graph_analyze  # noqa: PLC0415
 
     view = viewport(graphs)
@@ -181,7 +182,8 @@ def points(graphs: Graphs) -> list[tuple[int, float, float, bool]]:
         if outcome is None or outcome.point is None:
             continue
         sx, sy = view.window.to_screen(*outcome.point, view.width, view.height)
-        found.append((index, sx, sy, len(item.bounds) == 1))
+        movable = len(item.bounds) == 1 or graph_analyze.is_free(graphs, item)
+        found.append((index, sx, sy, movable))
     return found
 
 

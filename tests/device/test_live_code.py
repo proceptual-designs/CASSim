@@ -40,7 +40,7 @@ while k ≠ "esc" do
     print x
 end while
 """
-AREA = 'r = float(input("Radius? "))\nprint(pi * r**2)\n'
+AREA = 'r = input_num("Radius? ")\nprint(pi * r**2)\n'
 
 
 def watched(source: str, language: str = "python") -> Watched:
@@ -203,4 +203,4 @@ def test_a_word_typed_is_not_what_the_problem_has_under_that_name() -> None:
     watch = watched('n = input("name")\nprint(n == "a", n)\n')
     watch.core.apply(0, [eval_op("a:=5", approximate=False)])
     watch.start("p()")
-    assert ended(watch.say(("answer", "a")))["printed"] == ["TRUE a"]
+    assert ended(watch.say(("answer", "a")))["printed"] == ["True a"]

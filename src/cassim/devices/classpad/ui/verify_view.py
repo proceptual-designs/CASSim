@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 import flet as ft
 
+from cassim.app.code_text import keep_cursor
 from cassim.core.compat.math_source import ARGUMENTS, compile_many_source
 from cassim.core.settings import Domain
 from cassim.devices.classpad import keyboards as kb
@@ -85,6 +86,7 @@ class VerifyView:
                 on_focus=lambda _, at=at: self._focused(at),
                 on_change=lambda event, at=at: self._typed(at, event.control.value),
                 on_submit=lambda _: self.exe(),
+                on_selection_change=keep_cursor,
             )
             for at, text in enumerate(self.sheet.lines)
         ]

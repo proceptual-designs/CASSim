@@ -365,6 +365,9 @@ class App:
         shell.close_topmost = self.close_topmost  # Back (SDD-15 section 8.5)
         state.show_wizard = self.show_wizard
         state.request_paste = self.request_paste
+        state.on_untranslated = lambda said: shell.cannot_translate(
+            said, "Noether.html#change-the-language"
+        )
         state.save_system = lambda: self.shell.write(SYSTEM_KEY, state.system.dumps())
         self.typing_dialog: ft.AlertDialog | None = None  # its text boxes take the keyboard
         self.appearance_error = ""  # a saved theme that could not be read

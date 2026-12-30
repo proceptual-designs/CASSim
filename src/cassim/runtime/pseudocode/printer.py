@@ -48,7 +48,8 @@ from cassim.runtime.pseudocode.tree import (
 )
 
 _SUP_DIGITS = {v: k for k, v in SUPERSCRIPT.items()}
-_LINE_FIELDS = frozenset({"line", "else_line", "until_line"})
+# What a program's text does not say: where a statement is, and what Python asked for
+_LINE_FIELDS = frozenset({"line", "else_line", "until_line", "prompt", "read"})
 
 # Binding strength, loosest first. A child needs brackets when it binds more loosely than its slot.
 _OR, _AND, _NOT, _CMP, _ADD, _MUL, _UNARY, _POW, _POSTFIX = range(9)
@@ -182,6 +183,8 @@ class Printer:
         return self.pick(preferred, _DIVIDE_CANDIDATES, "division")
 
     def compare_op(self, op: str) -> str:
+        if op in ("in", "not in"):
+            return self.words(op)
         if op not in _COMPARE_ASCII:
             return op
         order = (op, _COMPARE_ASCII[op]) if self.unicode else (_COMPARE_ASCII[op], op)

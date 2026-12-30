@@ -219,9 +219,7 @@ It is the Python listed in [[Pseudocode & Python|Pseudocode]], "Which Python it 
 - **A function can't have a calculator command's name**, such as `count` or `shift`.
 - **Limits:** a function has 100,000 loop passes and calls in all; calls go 100 deep.
 
-**Change the language.** (One of the [[CASSim extras]].) **Menu ▸ Language** on a Program Editor page rewrites it in TI-Basic, pseudocode or Python, so you can compare the same program in each. ● marks the one it is in. Press Ctrl+B to store the new version; until then the old one is still what runs. If something has no equal, such as `Goto` or `Try`, nothing changes and a message names the line. A TI-Basic page holds one function or program, so a page of code with several functions can't become TI-Basic. A program's `Local` names are not local in Python or pseudocode: a message names them, as a run will change those variables in your Problem. Check a function that adds two lists: Python and pseudocode join lists where the calculator adds them item by item. Some calculator notation is written as text for the calculator to read: `n!` becomes `cas("n!")`.
-
-**Programs that ask, and read keys.** `r = float(input("Radius? "))`, or `input r` in pseudocode, opens a box for the value. A number can be typed as on the calculator, such as `√(2)`; anything else is kept as text. Cancel ends the program. `getKey()` and `getKey(1)` are as in TI-Basic, with the same names for the keys, and printed lines appear as they are made. Here is the program that moves a number, in Python. Name the page `move`, store it, and run `move()`:
+**Programs that ask, and read keys.** `r = input_num("Radius? ")`, or `input r` in pseudocode, opens a box for the value. Type a number as on the calculator, such as `√(2)` or `1/2`: it stays exact. `input()` gives text, as in Python, and `float(input())` a decimal. Cancel ends the program. `getKey()` and `getKey(1)` are as in TI-Basic, with the same names for the keys, and printed lines appear as they are made. Here is the program that moves a number, in Python. Name the page `move`, store it, and run `move()`:
 
 ```
 x = 0
@@ -238,6 +236,10 @@ while k != "esc":
 A function of the program can wait too, if its call is a line of its own (`main()`) or all that is stored or returned (`k = ask()`). In the middle of a calculation, as in `2 * ask()`, it can't, and the error says so. Press **Stop**, or Ctrl+C, to end a program that runs on: a program has no limit of passes while you watch it.
 
 **Trace…** follows code line by line, as below. Opening a document doesn't run its code: a graph that uses it is drawn once you press Enter on an entry. To practise with only what the handheld has, set **Pseudocode and Python** to Off in **Document settings…**.
+
+#### Change the language
+
+(One of the [[CASSim extras]].) **Menu ▸ Language** on a Program Editor page rewrites it in TI-Basic, pseudocode or Python, so you can compare the same program in each. ● marks the one it is in. Press Ctrl+B to store the new version; until then the old one is still what runs. If something has no equal, such as `Goto` or `Try`, nothing changes, and a message names the line and links to this page and to [[Reporting a problem]]. TI-Basic's `Request` becomes `input_num()`, and `RequestStr` becomes `input()`. `setMode`, colours and pauses are left out, with a note. A TI-Basic page holds one function or program, so a page of code with several functions can't become TI-Basic. A program's `Local` names are not local in Python or pseudocode: a message names them, as a run will change those variables in your Problem. Check a function that adds two lists: Python and pseudocode join lists where the calculator adds them item by item. Some calculator notation is written as text for the calculator to read: `n!` becomes `cas("n!")`.
 
 #### Follow a program line by line
 
@@ -291,4 +293,6 @@ Right-click for a menu of what you can do there (Ctrl then menu on the on-screen
 
 Choosing a maths template while the cursor is in text opens a Math Box for it.
 
-Math Boxes use the Problem's variables, and are worked out again each time the page is shown, so they follow changes made on other pages.
+Math Boxes use the Problem's variables. When you press Enter in one that changes a variable (`a:=5`), the others that use it change at once. They are also worked out again each time the page is shown, so they follow changes made on other pages.
+
+To type something else in a box that has an answer, press Ctrl+M in it: the answer goes and the whole input is selected. Delete in an answer takes the answer away and keeps the input.

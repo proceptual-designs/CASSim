@@ -253,9 +253,12 @@ def test_a_page_that_cannot_be_translated_says_why_and_stays() -> None:
     assert (page.language, page.text) == ("python", AREA)
     assert "area, twice" in page.message
     state = new("steps", "Prgm", "")
+    told: list[str] = []
+    state.on_untranslated = told.append
     editor(state).show("Define steps()=\nPrgm\nTry\na:=1\nElse\nEndTry\nEndPrgm")
     state.run_action("program", "language:python")
     page = editor(state)
+    assert told == [page.message]  # and in a dialog, with links to the help pages
     assert page.message == "Line 3: not written in Python: Try has no equal in pseudocode"
     assert (page.language, page.text[: page.start].count("\n")) == ("", 2)
 

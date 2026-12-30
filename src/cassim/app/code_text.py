@@ -29,6 +29,12 @@ CARET_DELAY = 0.05  # s: the cursor after new text for a box, once the text has 
 READABLE = 4.5  # the least contrast of small text with what is behind it
 
 
+def keep_cursor(_: object) -> None:
+    """The `on_selection_change` of every box whose cursor the app places and that has no other.
+    There is nothing to do, but without one Flet puts the cursor back at the last place the app
+    gave it whenever the box is drawn again, in the middle of what was typed since."""
+
+
 async def caret_after_text(box: ft.TextField, at: int, still: Callable[[], bool]) -> None:
     """Put a text box's cursor at `at` once the new text it was given has arrived, if that is
     `still` its text. The browser puts the cursor at the end when the text comes, after any cursor

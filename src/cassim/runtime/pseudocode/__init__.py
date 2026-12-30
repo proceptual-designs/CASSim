@@ -40,6 +40,7 @@ __all__ = [
     "python_to_program",
     "python_to_pseudocode",
     "run",
+    "run_python",
     "shape",
 ]  # fmt: skip
 
@@ -64,3 +65,17 @@ def run(  # noqa: PLR0913
     return Interpreter(
         program, settings, inputs, trace=trace, cancelled=cancelled, algebra=algebra
     ).run()
+
+
+def run_python(
+    source: str,
+    settings: Settings | None = None,
+    inputs: Iterable[str] = (),
+    *,
+    trace: bool = True,
+    cancelled: Callable[[], bool] | None = None,
+) -> RunResult:
+    """Run CASSim's Python with its own interpreter, never Python's (decision 0040). What is not
+    in it raises `TranslationError`, and what is not Python `SyntaxError`."""
+    program = python_to_program(source)
+    return Interpreter(program, settings, inputs, trace=trace, cancelled=cancelled).run()
