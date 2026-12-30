@@ -128,7 +128,7 @@ class SequenceView:
         return ft.TextField(
             dense=True,
             expand=True,
-            border=ft.InputBorder.NONE,
+            border=ft.NoInputBorder(),
             content_padding=ft.Padding.symmetric(horizontal=4, vertical=2),
             on_focus=lambda _: self._focused(at, part),
             on_change=lambda _: self.host.lesson_moved(),
