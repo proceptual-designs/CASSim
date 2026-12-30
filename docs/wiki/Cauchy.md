@@ -2,11 +2,11 @@
 
 > Cauchy is CASSim's ClassPad-style calculator, styled on the Casio ClassPad II. It is not made or endorsed by Casio, and it is not an approved exam calculator. ClassPad is a trademark of Casio Computer Co., Ltd.
 
-Cauchy currently has the calculator's **Main**, **Graph & Table**, **Statistics**, **Sequence**, **Spreadsheet**, **Financial**, **NumSolve**, **DiffEq-Graph**, **Conics**, **eActivity** and **Verify** applications, with its menus, keyboards and settings arranged as on the device.
+Cauchy currently has the calculator's **Main**, **Graph & Table**, **Statistics**, **Sequence**, **Spreadsheet**, **Financial**, **NumSolve**, **DiffEq-Graph**, **Conics**, **eActivity**, **Program** and **Verify** applications, with its menus, keyboards and settings arranged as on the device.
 
 Open it from the Home screen of <https://cassim.app/>, or use its own site, <https://cauchy.cassim.app/>, which opens straight into it.
 
-Cauchy is new: version 0.3.0 brought Main and Graph & Table, and version 0.4.0 the Statistics, Sequence, Spreadsheet and Financial applications. NumSolve, DiffEq-Graph, Conics, eActivity and Verify are on the beta site first, and come with the next version. CASSim's apps are checked against the calculators they follow, so that using them feels familiar and what students practise carries over to the real thing. Where a screen, keyboard or touch can do something better, CASSim takes the advantage. Some answer forms are still being checked; see [[What works and what does not yet]].
+Cauchy is new: version 0.3.0 brought Main and Graph & Table, and version 0.4.0 the Statistics, Sequence, Spreadsheet and Financial applications. NumSolve, DiffEq-Graph, Conics, eActivity, Verify and Program are on the beta site first, and come with the next version. CASSim's apps are checked against the calculators they follow, so that using them feels familiar and what students practise carries over to the real thing. Where a screen, keyboard or touch can do something better, CASSim takes the advantage. Some answer forms are still being checked; see [[What works and what does not yet]].
 
 ## Main
 
@@ -23,7 +23,7 @@ Type an entry and press **EXE** (or Enter). Each entry and its result stay in th
 - **Action and Interactive.** Action puts a command at the caret. Interactive works on the selected part of the entry (or at the caret), asks for anything else the command needs, and calculates.
 - **Basic Format.** The status bar shows the settings, for example `Alg Standard Real Rad`. Tap a word to change it, or use **⚙ ▸ Basic Format**. Standard gives exact answers (a typed decimal is read as a fraction) and Decimal gives decimals; Real or Complex chooses the number system; Rad, Deg or Gra is the angle unit.
 - **Assist.** Tap **Alg** in the status bar for the Assistant mode, which shows algebra a step at a time. An entry stays as you typed it: `2x+3=7`, then `ans-3`, gives `2·x+3-3=7-3`, and `simplify(ans)` gives `2·x=4`. A command such as `diff`, `factor` or `solve` is still worked out. **Action ▸ Assistant** has `arrange`, which puts terms in order without collecting them, and `replace`, which puts stored values in place of their letters. Tap **Assist** to go back.
-- **Arithmetic on an equation** is done to both sides: `(2x+3=7)-3` gives `2·x=4`. An inequality multiplied or divided by a negative number is turned round.
+- **Arithmetic on an equation** is done to both sides: `(2x+3=7)-3` gives `2·x=4`. A function goes to both sides too: `√(x=4)` gives `√(x)=2`. An inequality multiplied or divided by a negative number is turned round, and two inequalities the same way round can be added: `(x<2)+(y<3)` gives `x+y<5`.
 
 Some commands are spelt as the ClassPad spells them, not as the TI-Nspire does: `diff(` for a derivative, `∫(` for an integral, `approx(` for a decimal, and in the distributions the standard deviation comes before the mean (`normCDf(-1,1,1,0)`).
 
@@ -96,7 +96,7 @@ Open it from **Menu ▸ Spreadsheet**. The sheet has columns A to BL and rows 1 
 - **Edit ▸ Format** has **Column Width** (80 to start with), **AutoFit Selection** (as wide as the selected cells need) and **Number Format** (System, Normal 1 and 2, Fix 0 to 9, Sci 0 to 9). A wider column shows more figures, up to ten. The toolbar's **½** button shows the selected cells' fractions as fractions, and **0.5** as decimals again.
 - **Edit ▸ Insert** and **Delete ▸ Rows** and **Columns** put in or take out as many as you have selected, and formulas follow the cells they use; one that used a deleted cell has `??` there and shows `#REF`. **Sort/Search ▸ Sort** puts a range's rows in order of its **Key Column**: each row moves whole, and blanks go last. **Search** finds text in the cells, and **Search Again** goes to the next one.
 - **Calc ▸ Test**, **Interval**, **Distribution** and **Inv. Distribution** are Statistics' own, and their lists are the columns you have selected (`A`, `B` and so on), or every column in use if only one cell is selected. χ² Test starts with the selected range as its matrix. **Output >>** on any results writes their labels and values into the sheet, and **DispStat** shows the last results again.
-- **File ▸ Import CSV…** puts a CSV file's cells in from the selected cell, and **File ▸ Export CSV…** saves the whole sheet's values, for Excel or another spreadsheet.
+- **File ▸ Import CSV…** puts a CSV file's cells in from the selected cell, and **File ▸ Export CSV…** saves the whole sheet's values, for Excel or another spreadsheet. Both are [[CASSim extras]].
 - **File ▸ Import** puts a variable from Main in the sheet: a list goes down from the cell, and a matrix fills a block. **Export** stores a range as a list (read column by column), a matrix, or an expression (its first cell). An empty cell becomes `Undefined`, so the values after it keep their places; a matrix cannot hold text.
 - **File ▸ Recalculate** works the sheet out again, as opening the app does. The cells are kept in the document.
 - **Graph** draws the selected cells in a graph window under the sheet: Line, Scatter, Column, Bar, Pie, Histogram and Box Whisker. Line, Column and Bar can be **Clustered** (side by side), **Stacked** or **100% Stacked** (each place's total is 100). Each column is a series (Column Series), or each row (Row Series). Scatter takes the first series as x and plots each other one against it; Pie and Histogram use the first series; Box Whisker draws a box for each. On a computer, **Close graph** closes it.
@@ -147,7 +147,7 @@ Open it from **Menu ▸ DiffEq-Graph** (Differential Equation Graph). It draws s
 - **Graphs** draws functions over the field, such as your own solution, to compare with the curve.
 - On the graph, drag to move the window. **Analysis ▸ Modify**, then a tap, adds a start point; **Select** drags one, and its curve follows; **Trace** reads points with the arrow keys.
 - **Zoom** has Box (drag a rectangle), Zoom In and Out, Original (the window you last set in View Window), Square, Previous and Quick Initialize (the first window).
-- On a phase plane an arrow is longer where the point moves faster. **Edit ▸ Unit Vectors** makes them all one length, and **Edit ▸ Arrows** changes between arrows and plain lines.
+- On a phase plane an arrow is longer where the point moves faster, in step with its speed. **Edit ▸ Unit Vectors** makes them all one length, and **Edit ▸ Arrows** changes between arrows and plain lines.
 - **View Window** sets the window, the field (arrows, lines or none), how many arrows there are, and which way the curves run.
 - A curve stops where the solution does, such as at an asymptote. The curves are worked out numerically, so a traced value is approximate.
 
@@ -195,9 +195,59 @@ Open it from **Menu ▸ eActivity**. It is a page that mixes text, calculations 
 
 Not built yet: the other strips (Stat Graph, Stat Editor, Main, Conics Graph, DiffEqGraph and Probability among them), Geometry Link, strip help, and the File menu's Open and Save.
 
+## Program
+
+Programs in the ClassPad's own language, ClassPad Basic. There are two windows, with the **Program Output** window under both.
+
+> The Program application was checked against ClassPad Manager in December 2026, so a program that runs here should run on the calculator.
+
+- **Program Loader** runs a program: choose it in **Name**, put any values it needs in **Parameter**, and press **Run**.
+- **Program Editor** writes one. **Edit ▸ New File** makes a file: **Program(Normal)**, **Program(Text)** (words only) or **Function** (one expression). A name has up to 8 letters and digits. The box at the top takes the program's parameters, such as `a,b`.
+- **Ctrl**, **I/O** and **Misc** have the commands, so you need not spell them. A store is `⇒` (type `=>` on a computer, and Save writes `⇒`). `Then` goes on the line under its `If`. A remark starts with `'` and has a line of its own. `Break` leaves a loop or a `Switch`.
+- **Save** checks the program. A mistake puts the cursor where it is.
+- **Input** asks in a dialog. **OK** needs something in the box. **Cancel** there ends the program, and so does **Clear** on the keys, **Stop** or Esc. After an error, OK opens the editor at the line.
+- A saved program also runs from Main: `squares()`, or `area(3,4)` with values. `area(3,4)+1` works too, if the program returns a value. The variables a program stores are Main's too, unless **Local** names them.
+- **`Return 5` does not end the program.** It sets the program's value, and the lines after it still run. To go back at once, put `Return` on the next line. Save warns you when lines would run on. **Edit ▸ Language** adds the second `Return` for you when it turns Python or pseudocode into ClassPad Basic.
+- After `For 1⇒k To 5` … `Next`, `k` is 5, the last value used.
+- `SetDecimal`, `SetDegree` and the other settings stay after the program ends, as the status bar shows.
+- Opening a document or a link runs none of its programs. An eActivity row that calls one written in pseudocode or Python shows **Not run** until you press EXE on it.
+
+```
+0⇒s
+For 1⇒k To 5
+s+k^2⇒s
+Next
+Print s
+```
+
+**CASSim extras**, which the ClassPad does not have:
+
+- **Trace**, the button beside Run (or **Run ▸ Trace Program**), runs a program, then shows it one line at a time with a table of its variables. The **Result** column shows the working with values in place of names, such as `s = 5+3^2 = 14`.
+- **Edit ▸ Language** puts the program in **pseudocode** or **Python**, or back in ClassPad Basic. Nothing is saved until you press Save. If something is left out, such as `SetDecimal`, a message says so. If a line cannot be put in the other language, such as a `Goto`, the program stays as it was and the message names the line. More below.
+- **Language** in New File starts a file in pseudocode or Python. Its functions work in Main, and their arguments are in the text, not in a box. Several can share a file. With nothing in Parameter, Run runs the lines outside the functions. With values, it calls the function named as the file.
+- In these two languages, `input_num()` (or `input x` in pseudocode) asks for a number, which stays exact, as `Input` does, and `input()` gives text, as `InputStr` does.
+- In these two languages, `getKey()` gives a key's name, such as `up`. `GetKey` in ClassPad Basic gives its code, 28.
+- To practise with only what the ClassPad has, turn off **Pseudocode and Python in programs** in **CASSim ▸ Settings…**. The choice is saved with the document.
+
+[[Pseudocode & Python|Pseudocode]] lists the Python that CASSim runs.
+
+### Change the language
+
+**Edit ▸ Language** matches what VCE programs use:
+
+| ClassPad Basic | Python | Pseudocode |
+|---|---|---|
+| `Input r,"Radius?"` | `r = input_num("Radius?")` | `print "Radius?"`, then `input r` |
+| `InputStr n,"Name?"` | `n = input("Name?")` | `print "Name?"`, then `input n` |
+| `If`, `For`, `While`, `Do` | `if`, `for`, `while`, `while True` | `if`, `for`, `while`, `repeat` |
+| `SetDecimal`, `Pause`, `ClrText`, colours | left out, and a message says so | the same |
+| `Goto`, a `Switch` that runs on, drawing | no equal | no equal |
+
+Where there is no equal, the message links to this page and to [[Reporting a problem]].
+
 ## Tutorials
 
-**CASSim ▸ Tutorials** puts a lesson beside the calculator, which goes to Handheld view while it is on. On a phone or in a narrow window the calculator keeps its full size and the lesson slides in over its screen from the right, down to the soft keyboard: tap **❯** to slide it away and the tab at the right edge to bring it back. During a lesson it slides away by itself as soon as you press a key or choose from a menu or toolbar (but not **Shift**, **CAPS**, the **Keyboard** key or the soft keyboard's tabs), so you can see what happened, and it stays away until you tap the tab. With no lesson open a key slides the list of lessons away too. The tab says when a step is done (**Step 2 done · tap for step 3**) or the whole lesson is (**Lesson done · tap to see**), and after a key the step does not want it names the key to try for a moment. **Show me** slides it away as it starts pressing keys. There are 69 lessons, by topic. Each lesson is listed with its topic, such as **Algebra: Solve an equation**, and your own lessons with theirs under My tutorials. The topic choice above the list (it starts at **All topics**) lists one topic's lessons only, and is remembered for next time.
+**CASSim ▸ Tutorials** puts a lesson beside the calculator, which goes to Handheld view while it is on. On a phone or in a narrow window the calculator keeps its full size and the lesson slides in over its screen from the right, down to the soft keyboard: tap **❯** to slide it away and the tab at the right edge to bring it back. During a lesson it slides away by itself as soon as you press a key or choose from a menu or toolbar (but not **Shift**, **CAPS**, the **Keyboard** key or the soft keyboard's tabs), so you can see what happened, and it stays away until you tap the tab. With no lesson open a key slides the list of lessons away too. The tab says when a step is done (**Step 2 done · tap for step 3**) or the whole lesson is (**Lesson done · tap to see**), and after a key the step does not want it names the key to try for a moment. **Show me** slides it away as it starts pressing keys. There are 71 lessons, by topic. Each lesson is listed with its topic, such as **Algebra: Solve an equation**, and your own lessons with theirs under My tutorials. The topic choice above the list (it starts at **All topics**) lists one topic's lessons only, and is remembered for next time.
 
 - **Getting started:** setting up for your course from the status bar, a first calculation, the last answer, fixing a mistake, storing a value, finding solve in the Action menu, and a worksheet that works itself out in eActivity.
 - **Algebra:** an equation a step at a time in Assist, solving an equation, defining a function, expanding and factorising, simultaneous equations, exponential and logarithm equations, solving numerically with NumSolve, and checking your algebra line by line with Verify.
@@ -225,11 +275,12 @@ How they work:
 - **The soft keyboard by the keys.** Where the calculator's keys have room beside or above them (Tablet view, a foldable), the **Keyboard** key has three states: press it once for the soft keyboard on the screen, as on the ClassPad, again to move it above the keys (on a foldable open like a laptop, beside them, at their left in the lower half), so the whole screen shows, and again to close it. The key is lit while the keyboard is open, with a small ▲ (or ◀) when it is by the keys; hold the pointer on it to see where it is. In Handheld view, and on a phone on its side (where the keys would have to get smaller), it shows and hides the keyboard on the screen, as before. **Back** on a phone closes it from either place.
 - **Open**, **Save** and **Save as** keep your work by name on this device; **Import** and **Export** use `.cassim` files (Export names them `homework.c.cassim`, the `c` for Cauchy). A document keeps the settings, the Main entries, the Graph Editor and the window, the other applications' lists, sequences, cells and pages, and the variables they stored (Table to List, the Spreadsheet's Export, Dynamic Graph's letters), and your work comes back after a reload. **Share link…** puts a small document in a link: whoever opens it gets the same settings, entries and graphs, and nothing is sent anywhere. Opening a link asks first, because it replaces what is open. For a document too big for a link, the app says to use Export file… instead.
 - **CASSim ▸ Appearance…** changes the theme for every app.
-- **CASSim ▸ Settings…** has the **Spare engine** choice, shared with Noether, and **Turn with the phone**, shared with every app ([[Settings]]).
+- **CASSim ▸ Settings…** has **Pseudocode and Python in programs** (above), the **Spare engine** choice, shared with Noether, and **Turn with the phone**, shared with every app ([[Settings]]).
 
 ## Not built yet
 
-- The other applications (Geometry, 3D Graph, Probability, Picture Plot and Program).
+- The other applications (Geometry, 3D Graph, Probability, and Picture Plot).
+- In Program: folders, Compress, `Locate`, `GetPen`, and the commands that draw or use other applications (greyed in its menus). `PrintNatural` shows text and not 2D maths, and `Print` leaves out its colour.
 - The Catalog's Program commands (greyed there), and the Action menu's DispStat and Clear_a_z.
 - Trace moving along a linked table.
 

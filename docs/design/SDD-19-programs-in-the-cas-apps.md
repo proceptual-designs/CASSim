@@ -114,7 +114,7 @@ Built 2026-12-26; how is in SDD-09 section 7.
 - *Who runs it.* The core keeps the function and calls the Problem's `CodeRunner` (`device/code_runner.py`), which loads the interpreter at the first call (`device/code_functions.py`). `device/code_text.py` reads a page without loading the CAS, for the interface.
 - *A function* reads the Problem's variables and changes none. *A program* stores its own top-level variables in the Problem, also those it had set before an error. A name the calculator has for a command (`sum`) stays in the program, with a warning.
 - *Opening a document runs no code.* Functions in code are asleep until the person presses Enter on an entry, or stores a page. A graph that calls one says so till then, and is drawn after. An entry's answer is kept in the file with it, as a program's is.
-- *Limits.* 100,000 loop passes and calls in all, and 100 calls deep..
+- *Limits.* 100,000 loop passes and calls in all, and 100 calls deep.
 - *Graphs* work out each way a test on x can go, as for TI-Basic.
 
 **As built (2026-12-28, the pages).**
@@ -124,6 +124,15 @@ Built 2026-12-26; how is in SDD-09 section 7.
 - *The setting* is `code` in Document settings, so it is saved with the document. Off, a call of code is an error that says why, and New… greys the two languages. What is stored stays stored.
 - *The Python* is the Code view's (`from_python.py`), listed in the wiki's Pseudocode page; `tests/runtime/test_python_subset.py` runs every item of that list. The common functions need no import (Simon, 2026-12-28), so that Python stays as close to pseudocode as it can.
 - *Lists* are shared with a function, as in Python, in both languages (Simon, 2026-12-28: to see what users say). The Problem's own lists are not: a function changes nothing there.
+
+**What Translate matches (Simon, 2026-12-30).** Only what VCE programs use.
+
+- `Request` and `Input` are `input_num()`; `RequestStr` and `InputStr` are `input()`. Pseudocode's `input x` does for both, and a note says so where text was asked for.
+- Settings, pauses, clearing the screen and colours are left out, with a note.
+- `Goto`, `Try`, drawing and a `Switch` that runs on are refused, with the line. The message (`Shell.cannot_translate`) links to the help page and to Reporting a problem. It never sends or copies the program.
+- Maths that only the CAS has stays as `cas("…")`.
+- `[0] * n` is `seq(0,k,1,n)`, since `*` works on each item of a calculator's list.
+- `sort(L)` is `SortA L`, `comb` is `nCr` and `factorial(n)` is `n!`. The other list functions, `uniform` and `choice` are refused.
 
 ## Part 5. Cauchy and Pascal
 
@@ -143,10 +152,25 @@ Each app gets its own calculator's language first, then the same extras. From th
 
 - **ClassPad Basic is a good fit.** Its loops and tests map onto the statements TI-Basic has. New ones: `Switch`, `Do … LpWhile`, `Skip`, folders. Only `⇒` stores in a program. A user function is a single expression.
 - **HP PPL is further away.** It keeps the CAS apart from Home: capital-letter variables hold numbers, and algebra goes through the CAS. Its debugger means Pascal's trace follows the device and is not an extra.
-- **Ready to use for both** (2026-12-28; `tests/device/test_code_other_calculators.py` runs it with the ClassPad's CAS): `Syntax.code` lets a dialect store pseudocode and Python without TI-Basic (`Syntax.programs`); `code_text.definitions` is told which names are the calculator's; `device/code_typing.py` has the blocks, keys and indents; `device/code_lesson.py` the next key in a lesson; `app/program_view.py` and `app/program_trace_view.py` draw the page and the trace. A device adds its page, menu, wording and its own language. `device/program_text.py` (the colours and brackets) still knows only TI-Basic's words: PLAN.md section 12, A26.
+- **Ready to use for both** (2026-12-28; `tests/device/test_code_other_calculators.py` runs it with the ClassPad's CAS): `Syntax.code` lets a dialect store pseudocode and Python without TI-Basic (`Syntax.programs`); `code_text.definitions` is told which names are the calculator's; `device/code_typing.py` has the blocks, keys and indents; `device/code_lesson.py` the next key in a lesson; `app/program_view.py` and `app/program_trace_view.py` draw the page and the trace. A device adds its page, menu, wording and its own language, and gives `device/program_text.py` (the colours and brackets) its words as a `Words`.
 - **Extending slightly** means the same in each: the trace, pseudocode and Python functions called from the CAS, both marked as CASSim extras.
+- **Cauchy has all three languages** (Simon, 2026-12-29): ClassPad Basic, pseudocode and Python, each turned into the others as in part 6. The ClassPad has no Python (check 6, AY1), so pseudocode and Python there are CASSim extras, marked as SDD-15 section 9.7 says.
 - **Drawing commands** (`DrawGraph`, `PIXON`) come after text output, if wanted.
-- **Not checked:** all of this is from the guides. Each language needs emulator rows before it is built.
+- **Not checked:** all of this is from the guides. The ClassPad's rows are CR1 to CR27; HP PPL needs rows of its own.
+
+**As built in Cauchy (2026-12-29), from the user's guide, and put right on 2026-12-30 from the emulator (check 8, rows CR1 to CR31).**
+
+- *The language* is `classpad/dialect/syntax.py` (`ProgramForm`: the blocks) and `basic.py` (the commands), run by the shared runner. A program is stored as `Define name(a,b)=Prgm…EndPrgm`, a wrapper that is CASSim's own and never shown; Main refuses the words, so an entry cannot use them.
+- *The application* is `programs.py` (the files, editor and output, no Flet), `program_menus.py` and `ui/program_view.py`. A run is live and always recorded, so that an error opens the editor at its line; Trace shows the same record.
+- *As the emulator has it* (`ProgramForm`'s fields): `Return a` sets the program's value and the run goes on, so it is an ending only as the last thing run or with a plain `Return` under it (`programs.final`); a program can be called in an expression; after a `For` the variable is the last value used; a `Set…` stays, so `Result.setup` tells the page (CR25); `Break` leaves loops and `Switch` only; `Prnt 3` and `zz()` are errors as they run; `Local u` with no value is the letter.
+- *A program called in an expression* runs as part of its statement, so it cannot ask for a value there in a live run: the statement would be run again from its start with the answer.
+- *Refused when saved, with what to write:* `Then` on the `If`'s line, `→` for the store key, and a remark after a statement (the ClassPad refuses the last only as it runs). `=>` is written as `⇒` by Save, since a computer has no key for it.
+- *Not checked:* Main goes past a `Pause` by itself (guide p. 93); rows CS1 to CS4, with whether a program can call itself (it is Circular Reference here).
+- *Pseudocode and Python* are files too (`File.language`). Such a file stores each of its functions, and its own lines as a program, as a page of Noether's does. A name that another file defines is refused. A key is read by name there and by code in ClassPad Basic.
+- *The translator* is `classpad/code_basic.py`: a `Reader` and a `Writer` made from TI-Basic's. Capitals are told apart. A program that returns a value is a function in code. `Switch` is an `if` chain, refused where a case runs on into the next. `Do … LpWhile` is `repeat … until`. A program with arguments that stores variables without `Local` is translated with a note, not refused as TI-Basic's is, since the guide's own examples do it. Setup commands, `ClrText`, `Pause`, `Wait` and `DelVar` are left out with a note. `GetKey` is refused both ways, as is text joined with `+` (`StrJoin`).
+- *The setting* is `code`, in CASSim ▸ Settings and saved with the document.
+
+**What a run leaves in Cauchy's document** (review, 2026-12-29). An entry in Main keeps what its program did. A run from the Program Loader, or an entry that failed, has no entry to keep it with, so the document has how those names end: values in `variables`, and functions and deletions (no text) in `made`. They are put back after Main's entries. A Loader run leaves Main's `ans` as it was.
 
 ## Part 6. From one language to another
 
@@ -172,7 +196,7 @@ Asked for by Simon, 2026-12-29, as the Pseudocode & Python app has. The Program 
 | 4 | Algebraic values in pseudocode and Python (built 2026-12-28, in the shared code) | Nothing |
 | 5 | Pseudocode and Python programs in a Noether document, called from the CAS (built 2026-12-28) | 4 |
 | 6 | `getKey` and `input` in pseudocode and Python programs in Noether (built 2026-12-29: SDD-09 section 3a) | 3, 5 |
-| 7 | ClassPad Basic in Cauchy: programs, trace, `GetKey`, then pseudocode and Python | 1, 3, 5 |
+| 7 | ClassPad Basic in Cauchy: programs, trace, `GetKey`, then pseudocode and Python (built 2026-12-29 from the guide; rows CR wait) | 1, 3, 5 |
 | 8 | HP PPL in Pascal, the same way | Pascal having its CAS and Home screens |
 
 Cauchy and Pascal are to reach what Noether has here: their own language, the trace, code pages and the setting (Simon, 2026-12-28).

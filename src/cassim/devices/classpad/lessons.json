@@ -3315,6 +3315,103 @@
         ],
         "hint": "Fill Range with =A1*1.05 over A2:A10."
       }
+    },
+    {
+      "id": "a-first-program",
+      "title": "Write a program",
+      "topic": "Programs",
+      "course": ["methods", "specialist", "general"],
+      "problem": "Write a program that adds the squares of 1 to 5.",
+      "start": {"pages": ["program"]},
+      "steps": [
+        {
+          "say": "Choose Edit ▸ New File, put squares in Name and press OK.",
+          "do": [
+            {"menu": ["Edit", "New File"]},
+            {"fill": "name", "text": "squares"},
+            {"tap": "OK"}
+          ],
+          "why": "The Program Editor opens. The N beside the name is for Normal, a program and not a text or a function."
+        },
+        {
+          "say": "Type this program, with [EXE] at the end of each line.",
+          "do": [{"type": "0⇒s\nFor 1⇒k To 5\ns+k^2⇒s\nNext\nPrint s"}],
+          "why": "The words are in the Ctrl and I/O menus too, so you need not spell them. s holds the total so far, and the lines from For to Next run once for each k."
+        },
+        {
+          "say": "Press Save, then Program Loader.",
+          "do": [{"tap": "Save"}, {"tap": "Program Loader"}],
+          "why": "Saving checks the program. A mistake puts the cursor where it is."
+        },
+        {
+          "say": "Press Run.",
+          "do": [{"tap": "Run"}],
+          "done": {"holds": "output=55"},
+          "why": "1 + 4 + 9 + 16 + 25 = 55. What a program prints goes to the Program Output window."
+        }
+      ],
+      "challenge": {
+        "problem": "Write a program fact6 that prints 1 × 2 × 3 × 4 × 5 × 6.",
+        "check": "output=720",
+        "answer": [
+          {"menu": ["Edit", "New File"]},
+          {"fill": "name", "text": "fact6"},
+          {"tap": "OK"},
+          {"type": "1⇒p\nFor 1⇒k To 6\np*k⇒p\nNext\nPrint p"},
+          {"tap": "Save"},
+          {"tap": "Program Loader"},
+          {"tap": "Run"}
+        ],
+        "hint": "Start from 1, not 0, and multiply by k each time."
+      }
+    },
+    {
+      "id": "one-program-three-languages",
+      "title": "One program, three languages",
+      "topic": "Programs",
+      "course": ["methods", "specialist", "general"],
+      "problem": "Write a program in ClassPad Basic, see it in Python, and watch it run a line at a time.",
+      "start": {"pages": ["program"]},
+      "steps": [
+        {
+          "say": "Choose Edit ▸ New File, put cubes in Name and press OK.",
+          "do": [{"menu": ["Edit", "New File"]}, {"fill": "name", "text": "cubes"}, {"tap": "OK"}]
+        },
+        {
+          "say": "Type this program, with [EXE] at the end of each line.",
+          "do": [{"type": "0⇒s\nFor 1⇒k To 4\ns+k^3⇒s\nNext\nPrint s"}],
+          "why": "It adds the cubes of 1 to 4."
+        },
+        {
+          "say": "Choose Edit ▸ Language ▸ Python.",
+          "do": [{"menu": ["Edit", "Language", "Python"]}],
+          "done": {"holds": "language=python"},
+          "why": "This is a CASSim extra: the ClassPad has only its own language. range(1, 5) stops before 5, so k is 1, 2, 3 and 4 as before."
+        },
+        {
+          "say": "Press Save, then Program Loader, then Run.",
+          "do": [{"tap": "Save"}, {"tap": "Program Loader"}, {"tap": "Run"}],
+          "done": {"holds": "output=100"},
+          "why": "The same answer, 100, which is also (1 + 2 + 3 + 4)²."
+        },
+        {
+          "say": "Choose Run ▸ Trace Program.",
+          "do": [{"menu": ["Run", "Trace Program"]}],
+          "why": "Step goes through the lines, and the table shows k and s after each. Close goes back."
+        }
+      ],
+      "challenge": {
+        "problem": "Write any short program in a new file, and turn it into pseudocode.",
+        "check": "language=pseudocode",
+        "answer": [
+          {"menu": ["Edit", "New File"]},
+          {"fill": "name", "text": "mine"},
+          {"tap": "OK"},
+          {"type": "Print 2+3"},
+          {"menu": ["Edit", "Language", "Pseudocode"]}
+        ],
+        "hint": "Edit ▸ Language is there once a file is open."
+      }
     }
   ]
 }

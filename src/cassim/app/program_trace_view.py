@@ -18,6 +18,7 @@ from cassim.app.trace_grid import Column, TraceGrid, fit_width
 from cassim.app.trace_view import Drawn, TraceView, control_style
 from cassim.app.two_parts import SHARE, TwoParts
 from cassim.device.keys import Action
+from cassim.device.program_text import Words
 from cassim.device.program_trace import ProgramTrace
 
 NO_VALUE = "The code used these names, which had no value, so they stayed as letters"
@@ -40,7 +41,9 @@ class ProgramTraceView:
         theme: Theme,
         on_action: Callable[[Action, str], None],
         scale: Callable[[], float],
+        words: Words | None = None,
     ) -> None:
+        self.words = words  # the calculator's own language, for colour; TI-Basic if not given
         self.theme, self.on_action, self.scale = theme, on_action, scale
         self.room = (1000.0, 700.0)
         self.control = ft.Container(visible=False, expand=True, bgcolor=theme.screen)
@@ -158,7 +161,7 @@ class ProgramTraceView:
         close = ft.Button("Close", on_click=lambda _: self.on_action("trace", "close"), style=style)
         heading.append(close)
         size, room = TEXT * scale, 2.2 * TEXT * scale  # for the line numbers
-        drawn = ProgramLines()
+        drawn = ProgramLines(self.words)
         listing = trace.listing
         drawn.draw("\n".join(listing.lines), theme, size, before=room, language=listing.language)
         shown = drawn.controls if trace.listing.lines else []

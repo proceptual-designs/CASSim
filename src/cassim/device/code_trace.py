@@ -89,14 +89,14 @@ class TracedCode(Interpreter):
         if not self._shows or kind == "define" or function is not None:
             return  # `function`: a call's own row, which `function_steps` has made
         self._recorder.at_line(line)
+        for change in changes if kind == "call" else self.with_altered(changes):
+            self._recorder.changed(change.name, self.tfmt(change.new))
         if cond is not None:
             self._recorder.tested(cond[0], holds=cond[1])
             return
-        for change in changes:
-            self._recorder.changed(change.name, self.tfmt(change.new))
         if kind == "return":
             self._recorder.done("return", returned=calc)
-        elif kind in ("assign", "loop"):
-            self._recorder.done(_KINDS[kind])
+        elif kind == "loop":  # its value is in its column
+            self._recorder.done("loop")
         else:
             self._recorder.done(_KINDS.get(kind, "other"), note=calc if output is None else output)

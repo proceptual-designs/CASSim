@@ -191,7 +191,6 @@ def about_dialog(page: ft.Page) -> None:
     body = ft.Column(
         [
             ft.Text(about.SUMMARY, weight=ft.FontWeight.BOLD),
-            ft.Text(about.BUILT_ON),
             ft.Text(about.edition(), selectable=True, weight=ft.FontWeight.BOLD),
             ft.Text(about.DISCLAIMER),
             heading("Privacy"),
@@ -607,6 +606,39 @@ class Shell:
             ft.AlertDialog(
                 title=ft.Text(title),
                 content=ft.Text(message),
+                actions=[ft.TextButton("OK", on_click=lambda _: self.page.pop_dialog())],
+                on_dismiss=(lambda _: closed()) if closed is not None else None,
+            )
+        )
+
+    def cannot_translate(
+        self, message: str, page: str, closed: Callable[[], None] | None = None
+    ) -> None:
+        """A program that has no equal in the other language: why, with the help site's `page`
+        on what can be, and how to get in touch. The program itself goes nowhere."""
+
+        def link(label: str, to: str) -> ft.TextButton:
+            return ft.TextButton(label, on_click=lambda _: self.help(to))
+
+        links: list[ft.Control] = [
+            link("What can be translated", page),
+            link("Report a problem", "Reporting-a-problem.html"),
+        ]
+        self.page.show_dialog(
+            ft.AlertDialog(
+                title=ft.Text("Cannot translate this"),
+                content=ft.Column(
+                    [
+                        ft.Text(message[:1].upper() + message[1:]),
+                        ft.Text(
+                            "Your program has not changed. If you think CASSim should translate "
+                            "it, tell us."
+                        ),
+                        ft.Row(links, wrap=True, spacing=0),
+                    ],
+                    tight=True,
+                ),
+                scrollable=True,
                 actions=[ft.TextButton("OK", on_click=lambda _: self.page.pop_dialog())],
                 on_dismiss=(lambda _: closed()) if closed is not None else None,
             )

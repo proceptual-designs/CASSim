@@ -31,6 +31,59 @@ PROGRAM_WORDS: Mapping[str, str] = MappingProxyType(
 
 
 @dataclass(frozen=True)
+class ProgramForm:
+    """How a dialect writes its programs: the words of its blocks, by which the shared parser
+    reads them into the shared statements (`core.ast`). TI-Basic's is `TI_BASIC`."""
+
+    # The first word of a statement, casefolded -> the parser's method that reads it
+    statements: Mapping[str, str]
+    # The words that end a block or a condition, casefolded -> spelling, so that no product runs
+    # into them: `If x<0 Then` is not `0*Then`
+    stops: Mapping[str, str]
+    bodies: frozenset[str]  # the words a definition's block opens with
+    outside: frozenset[str] = frozenset()  # words refused in an entry with "only in a program"
+    remark: str = "©"  # starts a remark, to the end of its line
+    # Statements that only a program has, casefolded -> spelling: `print` is a name elsewhere
+    commands: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+    # Lines and remarks are read only in the text of a block. Elsewhere a line's end is a space
+    # and the remark's sign has its other meaning (the ClassPad's `'`)
+    only_in_blocks: bool = False
+    # `Return a` in a program sets the value it has for its caller, and the run goes on: a plain
+    # `Return` goes back. Such a program can be called in an expression (check 8, CR16)
+    returns_values: bool = False
+    where: str = "on a Calculator page"  # that an entry can be typed and so run a program
+    store: str = ""  # the one spelling of the store key that a program takes, if only one
+    lines_apart: bool = False  # `Then` and a remark each start a line, or come after a `:`
+    keeps_last: bool = False  # after a `For` its variable is the last value used, not the next
+    setup_stays: bool = False  # a program's settings are the document's after it
+    strict_names: bool = False  # `Prnt 3`, and `zz()` alone on a line, are errors
+    unset_is_name: bool = False  # `Local a` with no value yet is the letter a
+    undecided_lists: bool = False  # `If {1,2}` is the same error as a test on a letter
+
+
+TI_BASIC = ProgramForm(
+    statements=MappingProxyType(
+        {
+            **{"if": "_if", "for": "_for", "while": "_while", "loop": "_loop", "try": "_try"},
+            **{"return": "_return", "exit": "_jump", "cycle": "_jump", "stop": "_jump"},
+            **{"goto": "_jump", "lbl": "_jump"},
+        }
+    ),
+    stops=MappingProxyType(
+        {
+            word: spelling
+            for word, spelling in PROGRAM_WORDS.items()
+            if word.startswith(("end", "else")) or word == "then"
+        }
+    ),
+    bodies=frozenset({"func", "prgm"}),
+    outside=frozenset(
+        {"func", "prgm", "return", "if", "for", "while", "local", "goto", "lbl"},
+    ),
+)
+
+
+@dataclass(frozen=True)
 class Syntax:
     """One dialect's spellings. The patterns are compiled once, when the syntax is made."""
 
@@ -86,8 +139,11 @@ class Syntax:
     # Each entry numbers its arbitrary constants from 1 again, `constn(1)`, `const(1)` (the
     # ClassPad); otherwise they go on from the last ones the Problem showed (the Nspire)
     constants_restart: bool = False
-    # `Func…EndFunc` and `Prgm…EndPrgm` blocks and the statements in them (the Nspire)
+    # `Func…EndFunc` and `Prgm…EndPrgm` blocks and the statements in them, read as `form` says
     programs: bool = False
+    form: ProgramForm = TI_BASIC
+    # `"say \\"hi\\""`: a backslash before a quote mark or a backslash keeps it (the ClassPad)
+    string_escapes: bool = False
     # A definition may hold pseudocode or Python, `Define f(x)=Python "…"` (`core/code.py`)
     code: bool = False
     # Functions of the device's that CASSim has not built (casefolded): no name to store to either
@@ -106,6 +162,8 @@ class Syntax:
     # `x:=2`, then a is 3 (the Nspire, check 6)
     # `sin(m)` is the matrix sine, not the sine of each entry (the TI-Nspire's Reference Guide)
     functions_of_matrices: bool = False
+    # `(x<2)*a` and `(x<2)^2` stay as they are (the Nspire); the ClassPad refuses them
+    inequalities_stay: bool = False
     # `m+3` adds 3 to the diagonal of a square matrix (the TI-Nspire's Reference Guide, + and -);
     # `m.+3` adds it to every entry
     number_added_to_diagonal: bool = False

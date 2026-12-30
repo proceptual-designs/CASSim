@@ -80,7 +80,7 @@ REDIRECT = """<!doctype html>
 </body>
 </html>
 """
-HEADING = re.compile(r"<h([23])>(.*?)</h\1>", re.S)
+HEADING = re.compile(r"<h([234])>(.*?)</h\1>", re.S)
 TAG = re.compile(r"<[^>]+>")
 
 CSS = """
@@ -166,9 +166,9 @@ h2 { font-size: 1.35rem; margin: 1.8em 0 0.6em;
   border-top: 1px solid var(--line); padding-top: 1.1em; }
 h1 + h2, h1 + p + h2 { border-top: 0; padding-top: 0; }
 h3 { font-size: 1.1rem; margin: 1.5em 0 0.5em; }
-h2 .anchor, h3 .anchor { margin-left: 8px; color: var(--muted); text-decoration: none;
+h2 .anchor, h3 .anchor, h4 .anchor { margin-left: 8px; color: var(--muted); text-decoration: none;
   opacity: 0; font-weight: 400; }
-h2:hover .anchor, h3:hover .anchor, .anchor:focus { opacity: 1; }
+h2:hover .anchor, h3:hover .anchor, h4:hover .anchor, .anchor:focus { opacity: 1; }
 p, ul, ol { margin: 0 0 1em; }
 li { margin: 0.25em 0; }
 li > ul, li > ol { margin: 0.25em 0 0; }
@@ -321,7 +321,7 @@ def slug(text: str) -> str:
 
 
 def anchor_headings(body: str) -> str:
-    """Give each h2 and h3 an id and a link to itself, so a section can be linked to."""
+    """Give each heading below the title an id and a link to itself, to be linked to."""
     used: dict[str, int] = {}
 
     def replace(match: re.Match[str]) -> str:

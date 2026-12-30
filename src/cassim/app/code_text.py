@@ -10,7 +10,7 @@ from collections.abc import Callable, Iterable
 import flet as ft
 
 from cassim.app.theme import DARK, LIGHT, Theme, contrast
-from cassim.device.program_text import Part, brackets, coloured
+from cassim.device.program_text import Part, Words, brackets, coloured
 
 CODE_FONT = "CASSim Code"
 # The code's font: Roboto Mono with the arrows, operators, superscripts and shapes it lacks,
@@ -27,6 +27,12 @@ CARET = "|"  # drawn in the middle of a character's width
 FEWEST_BRACKETS = 3  # there is always room for these, so the text seldom moves across
 CARET_DELAY = 0.05  # s: the cursor after new text for a box, once the text has arrived
 READABLE = 4.5  # the least contrast of small text with what is behind it
+
+
+def keep_cursor(_: object) -> None:
+    """The `on_selection_change` of every box whose cursor the app places and that has no other.
+    There is nothing to do, but without one Flet puts the cursor back at the last place the app
+    gave it whenever the box is drawn again, in the middle of what was typed since."""
 
 
 async def caret_after_text(box: ft.TextField, at: int, still: Callable[[], bool]) -> None:
@@ -109,7 +115,8 @@ class ProgramLines:
     every language (Simon, 2026-12-29). A line that has not changed keeps its control, so little
     is sent as one types."""
 
-    def __init__(self) -> None:
+    def __init__(self, own: Words | None = None) -> None:
+        self.own = own  # the calculator's own language; TI-Basic if not given
         self.controls: list[ft.Control] = []
         self.left = 0.0  # where the text starts
         self._keys: list[tuple[object, ...]] = []
@@ -118,14 +125,14 @@ class ProgramLines:
         self, text: str, theme: Theme, size: float, *, before: float = 0.0, language: str = ""
     ) -> None:
         """`before` is room to leave at the left, for line numbers. `language` is "python" or
-        "pseudocode", or empty for TI-Basic."""
+        "pseudocode", or empty for the calculator's own."""
         lines = text.split("\n")
         words: list[tuple[tuple[str, str], ...]]
-        found = brackets(text, language)
+        found = brackets(text, language, self.own)
         if language:
             words = [tuple(line) for line in code_colours(text, language)]
         else:
-            words = [coloured(line) for line in lines]
+            words = [coloured(line, self.own) for line in lines]
         most = max((level + 1 for line in found for level, _ in line), default=0)
         self.left = before + size * BRACKET_ROOM * max(most, FEWEST_BRACKETS)
         old = dict(enumerate(zip(self._keys, self.controls, strict=True)))

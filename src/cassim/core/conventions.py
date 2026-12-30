@@ -46,6 +46,8 @@ class Conventions:
     negative_sum_out: bool = False
     # a matrix written with each row in brackets, `[[1,2][3,4]]`, not `[1,2;3,4]`
     bracketed_rows: bool = False
+    # a quote mark in a string written `\"`, as the dialect reads it (`Syntax.string_escapes`)
+    escaped_strings: bool = False
     # a logarithm over ln(10) written as the common logarithm: `log(2)` (shown `log₁₀(2)`), not
     # `ln(2)/ln(10)`
     common_log: bool = False

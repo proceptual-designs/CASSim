@@ -46,6 +46,7 @@ from cassim.devices.pseudocode.ui.app import (
     SYMBOLS_HEIGHT,
     TOOLBAR_SPAN,
     VARIABLE_COLUMN_WIDTH,
+    CallTrace,
     CodeApp,
     column_heading,
     fitted_heights,
@@ -87,6 +88,11 @@ class DummyShell:
     def notice(self, title: str, message: str, closed: Callable[[], None] | None = None) -> None:
         self.notices.append((title, message))
         self.closed = closed  # the test dismisses the dialog by calling it
+
+    def cannot_translate(
+        self, message: str, page: str, closed: Callable[[], None] | None = None
+    ) -> None:
+        self.notice(page, message, closed)
 
     def say(self, text: str) -> None:
         self.said.append(text)
@@ -313,8 +319,8 @@ def test_a_failed_translation_puts_the_switch_back_when_the_notice_closes() -> N
 
     assert app.language == "pseudocode"
     assert app.source() == TRAPEZIUM  # untouched
-    title, message = shell.notices[-1]
-    assert title == "Translation not available"
+    page, message = shell.notices[-1]
+    assert page == "Pseudocode.html#which-python-it-runs"  # its link, by the way to get in touch
     assert (
         message == "Line 1 can't be translated to Python: a function such as f(x) can't be an input"
     )
@@ -2334,6 +2340,69 @@ def test_in_python_a_console_value_reaches_a_program_waiting_for_input() -> None
     for value in ("1", "0", "-2", "-5", "2"):
         _console(app, value)
     assert str(app.console.value).endswith("2.09455")
+
+
+def _python_run(source: str) -> CodeApp:
+    app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
+    app.set_language("python")
+    app.set_source(source)
+    asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+    return app
+
+
+def test_python_is_traced_by_its_own_lines() -> None:
+    """FR-TRC-001: the trace has the program's lines and values, not its translation's."""
+    app = _python_run(
+        "# halve it\nx = 8.0\nwhile x > 1:\n    x = x / 2\n    if x == 2:\n"
+        "        print(x > 1)\n    elif x < 2:\n        print(x)\n"
+    )
+    assert app.console.value == "True\n1.0"
+    assert app.result is not None
+    assert {step.line for step in app.result.steps if step.kind == "assign"} == {2, 4}
+    assert app.condition_labels() == ("3: x > 1", "5: x == 2", "7: x < 2")
+    app.to_end(None)
+    _, _, rows = app.update_vertical_trace()
+    assert any("4.0" in cell for row in rows for cell in row)
+    app.trace_mode = "horizontal"
+    table = app.update_horizontal_trace()
+    assert table
+    assert any("x = x / 2" in row[0] for row in table)
+
+
+def test_a_call_in_python_has_its_own_window() -> None:
+    app = _python_run("def f(x):\n    y = x + 1\n    return y\n\nprint(f(2))\n")
+    assert app.result is not None
+    call = next(step.index for step in app.result.steps if step.kind == "call")
+    window = CallTrace(app, call)
+    assert [text for _, text in window.source] == ["def f(x):", "    y = x + 1", "    return y"]
+
+
+def test_input_in_python_is_text_and_input_num_a_number() -> None:
+    """FR-XLT-002 (Simon, 2026-12-30)"""
+    app = _python_run('name = input("Name? ")\nn = input_num()\nprint(name + "7", n + 1)\n')
+    assert "Type a value for name" in str(app.console.value)
+    _console(app, "7")
+    assert "Type a value for n" in str(app.console.value)
+    _console(app, "2")
+    assert str(app.console.value).endswith("77 3")
+
+
+def test_a_run_longer_than_its_trace_says_so() -> None:
+    """FR-SET-009"""
+    app = _python_run("s = 0\nfor k in range(15000):\n    s += k\nprint(s)\n")
+    assert app.console.value == (
+        "112492500\nThe trace has the first 20,000 steps; the program ran on."
+    )
+
+
+def test_python_that_cannot_run_says_why() -> None:
+    shell = DummyShell()
+    app = CodeApp(shell)  # ty: ignore[invalid-argument-type]
+    app.set_language("python")
+    app.set_source("x = [k for k in range(3)]\n")
+    asyncio.run(app.run_code(SimpleNamespace()))  # ty: ignore[invalid-argument-type]
+    assert shell.notices[-1][0] == "Cannot run this Python"
+    assert app.result is None
 
 
 def test_a_console_input_run_traces_against_its_own_code() -> None:

@@ -129,8 +129,16 @@ def test_a_phase_planes_arrows_are_longer_where_it_moves_faster() -> None:
 
     grown, same = lengths(unit=False), lengths(unit=True)
     middle, corner = 2 * 12 + 6, 0
-    assert grown[corner] == pytest.approx(0.95 * 20)
+    assert grown[corner] == pytest.approx(1.05 * 20)
     assert 0 < grown[middle] < grown[middle + 2] < grown[corner]
+    (found,) = model.vectors(
+        lambda x, y: (y, -x), VIEW, 12, Stroke("axis", 1), heads=False, unit=False
+    )
+    shares = []
+    for (ax, ay), (bx, by) in zip(found.points[::2], found.points[1::2], strict=True):
+        x, y = (ax + bx) / 40 - 6, 3 - (ay + by) / 40
+        shares.append(math.dist((ax, ay), (bx, by)) / math.hypot(x, y))
+    assert max(shares) == pytest.approx(min(shares))  # in step all the way (check 8, CO8)
     assert max(same) == pytest.approx(min(same))
 
 

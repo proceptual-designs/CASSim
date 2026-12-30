@@ -35,7 +35,7 @@ from cassim.core.results import Kept, Question, Result, VariableInfo
 from cassim.core.settings import CodeCalls, Settings, updated, variable_key
 from cassim.core.tracing import Trace, TraceStep
 from cassim.core.values import Expr
-from cassim.device.live import LiveRun, News, Said
+from cassim.device.live import LiveRun, News, Said, question_payload
 from cassim.graph.sampling import Window
 
 if TYPE_CHECKING:
@@ -291,6 +291,7 @@ class ResultPayload(TypedDict):
     asks: QuestionPayload | None
     ran: list[list[str]] | None  # `Result.ran`
     trace: NotRequired[TracePayload]  # only for an entry that was traced
+    setup: NotRequired[list[list[str]]]  # `Result.setup`, where there is any
 
 
 class TracePayload(TypedDict):
@@ -305,6 +306,8 @@ class QuestionPayload(TypedDict):
     prompt: str
     wants_answer: bool
     value: str
+    title: NotRequired[str]
+    needs_answer: NotRequired[bool]
 
 
 class Row(TypedDict):
@@ -641,7 +644,9 @@ def check_reply(raw: object) -> Reply:
     result = raw["result"]
     wanted = set(ResultPayload.__annotations__)
     if result is not None and not (
-        set(result) | {"trace"} == wanted and _is_trace(result.get("trace"))
+        set(result) | {"trace", "setup"} == wanted
+        and _is_trace(result.get("trace"))
+        and _is_setup(result.get("setup", []))
     ):
         msg = f"not a result: {result!r}"
         raise EngineError(msg)
@@ -1062,6 +1067,13 @@ def trace_payload(trace: Trace) -> TracePayload:
     return {"steps": steps, "cut": trace.cut, "unknown": list(trace.unknown)}
 
 
+def _is_setup(raw: object) -> bool:
+    return isinstance(raw, list) and all(
+        isinstance(each, list) and len(each) == 2 and all(isinstance(part, str) for part in each)  # noqa: PLR2004
+        for each in raw
+    )
+
+
 def _is_trace(raw: object) -> bool:
     """None, or steps of as many fields as `trace_from` reads."""
     if raw is None:
@@ -1085,12 +1097,36 @@ def trace_from(raw: TracePayload | None) -> Trace | None:
     return Trace(tuple(found), raw["cut"], tuple(map(str, raw.get("unknown", ()))))
 
 
-def question_payload(asks: Question) -> QuestionPayload:
-    return {"prompt": asks.prompt, "wants_answer": asks.wants_answer, "value": asks.value}
-
-
 def question_from(raw: QuestionPayload | None) -> Question | None:
-    return None if raw is None else Question(raw["prompt"], raw["wants_answer"], raw["value"])
+    if raw is None:
+        return None
+    return Question(
+        raw["prompt"],
+        raw["wants_answer"],
+        raw["value"],
+        raw.get("title", ""),
+        raw.get("needs_answer", False),
+    )
+
+
+def result_from(found: ResultPayload) -> Result:
+    """An entry's result that came from the engine; its value stays there."""
+    ran = found["ran"]
+    return Result(
+        found["text"],
+        found["latex"],
+        None,
+        found["error"],
+        found["full"],
+        tuple(found["warnings"]),
+        found["hint"],
+        found["unread"],
+        tuple(found["printed"]),
+        question_from(found["asks"]),
+        None if ran is None else tuple((name, source) for name, source in ran),
+        trace_from(found.get("trace")),
+        tuple((name, value) for name, value in found.get("setup", ())),
+    )
 
 
 def _result_payload(done: Result) -> ResultPayload:
@@ -1109,6 +1145,8 @@ def _result_payload(done: Result) -> ResultPayload:
     }
     if done.trace is not None:
         payload["trace"] = trace_payload(done.trace)
+    if done.setup:
+        payload["setup"] = [list(each) for each in done.setup]
     return payload
 
 

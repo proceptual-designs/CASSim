@@ -16,6 +16,7 @@ from cassim.device.menu import MenuItem
 from cassim.device.screen_form import OK
 from cassim.device.text_flow import Place
 from cassim.devices.nspire.document import PageKind, loads
+from cassim.devices.nspire.pages.box_links import followers
 from cassim.devices.nspire.pages.notes import (
     ARROW,
     Attributes,
@@ -23,6 +24,7 @@ from cassim.devices.nspire.pages.notes import (
     Notes,
     Words,
     attributes_from,
+    dump_notes,
 )
 from cassim.devices.nspire.pages.written import MAX_LENGTH, REPLY_BASE, written_of
 from cassim.devices.nspire.ui.app import _NOTE_KEYS
@@ -329,6 +331,79 @@ def test_a_math_box_uses_the_problems_variables_and_follows_them() -> None:
     state.run_action("next_page")
     state.prepare()  # shown again: worked out again
     assert _box(notes, 1).result == "25"
+
+
+def _changed(state: AppState, notes: Notes, index: int, text: str) -> None:
+    """Another input in a box, and Enter."""
+    notes.put(Place(index, "input", 0))
+    _keys(state, "select_all", "backspace")
+    _type(state, f"{text}\n")
+
+
+def test_the_boxes_that_use_a_changed_variable_follow_at_once() -> None:
+    """FR-NOTE-001: check 6 run 15, CH1."""
+    state, notes = _notes_page()
+    state.run_action("notes", "math_box")
+    _type(state, "a:=2\nDefine f(x)=x+a\nc+b\nb:=a+1\nc:=10*b\nf(1)\n7+1\n")
+    # the box above the ones it uses is right too, whatever the order on the page
+    notes.recalculate()
+    results = lambda: [b.result for b in notes.blocks if isinstance(b, MathBox)]  # noqa: E731
+    assert results()[2:7] == ["33", "3", "30", "3", "8"]
+    _changed(state, notes, 1, "a:=5")
+    assert results()[2:7] == ["66", "6", "60", "6", "8"]
+
+
+def test_a_box_not_entered_and_one_that_stores_the_same_name_are_left_alone() -> None:
+    state, notes = _notes_page()
+    state.run_action("notes", "math_box")
+    _type(state, "a:=2\na:=3\na+1\na+2")  # Enter is not pressed in the last
+    _changed(state, notes, 1, "a:=5")
+    assert [_box(notes, n).result for n in (3, 5, 7)] == ["3", "6", ""]
+
+
+def test_in_the_browser_the_boxes_that_follow_are_asked_for_after_the_one_changed() -> None:
+    notes, remote, engine = _remote_notes()
+    _entered(notes, "a:=2")
+    _entered(notes, "a+1")
+    _answer(remote, engine)
+    notes.take_replies()
+    notes.put(Place(1, "input", 4))
+    notes.perform(Binding("backspace"))
+    notes.perform(Binding("insert", "7"))
+    notes.perform(Binding("enter"))
+    _answer(remote, engine)
+    notes.take_replies()
+    assert _box(notes, 3).result == "8"
+
+
+def test_lines_that_use_each_other_are_each_worked_out_once() -> None:
+    assert followers("a:=1", ["b:=a+c", "c:=b", "1/", "d"], ()) == [0, 1]
+    assert followers("a+1", ["a"], ()) == []
+
+
+def test_ctrl_m_and_del_in_a_box_with_an_answer() -> None:
+    """CH5: the answer goes and typing replaces the input; CH6: Del takes the whole answer."""
+    state, notes = _notes_page()
+    _worked_out(state)
+    notes.put(Place(1, "input", 1))
+    state.run_action("notes", "math_box")
+    assert _seen(notes)[1] == "[2+3]"
+    _type(state, "9")
+    assert _seen(notes)[1] == "[9]"
+    state.run_action("enter")
+    notes.put(Place(1, "answer", 0))
+    state.run_action("delete")
+    assert _seen(notes)[1] == "[9]"
+    assert not notes.answering
+
+
+def test_enter_in_an_empty_box_opens_another_below() -> None:
+    """CH2"""
+    state, notes = _notes_page()
+    state.run_action("notes", "math_box")
+    state.run_action("enter")
+    assert _seen(notes) == ["", "[]", "\n", "[]", ""]
+    assert notes.current == 3
 
 
 def test_approximate_and_evaluate_and_replace() -> None:
@@ -715,7 +790,8 @@ def test_a_boxs_own_angle_and_digits() -> None:
     _attributes(state, angle="degree", digits="fix2")
     assert _box(notes, 1).result == "1.00"
     assert state.document.settings.angle.value == "radian"
-    _worked_out(state, "sin(90)*1.")
+    notes.put(Place(3, "input"))
+    _type(state, "sin(90)*1.\n")
     assert _box(notes, 3).result == before
     again = _reopened(state)
     assert (_box(again, 1).result, _box(again, 3).result) == ("1.00", before)
@@ -759,6 +835,9 @@ def test_a_box_hides_its_input_or_its_answer_or_is_not_worked_out() -> None:
     _attributes(state, show="none")
     assert _box(notes, 1).result == ""
     _attributes(state, show="both")
+    assert _box(notes, 1).result == ""  # it comes back with Enter (check 6 run 15, CH12)
+    notes.put(Place(1, "input", 1))
+    state.run_action("enter")
     assert _box(notes, 1).result == "5"
 
 
@@ -832,3 +911,16 @@ def test_the_hint_goes_when_the_first_line_is_left_empty() -> None:
     _type(state, "\na")
     view.refresh()
     assert "Type a note" not in _drawn(view)
+
+
+def test_a_decimal_stays_one_when_its_variable_changes() -> None:
+    """FR-NOTE-001: ctrl+Enter in a Math Box, and in the document saved."""
+    state, notes = _notes_page()
+    state.run_action("notes", "math_box")
+    _type(state, "a:=2\na/3")
+    state.run_action("approximate")
+    assert _box(notes, 3).result == "0.66666667"
+    _changed(state, notes, 1, "a:=5")
+    assert _box(notes, 3).result == "1.6666667"
+    saved = dump_notes(notes)
+    assert [b.get("approximate") for b in saved["blocks"] if b.get("math")][:2] == [None, True]

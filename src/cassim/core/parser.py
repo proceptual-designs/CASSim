@@ -41,6 +41,7 @@ from cassim.core.ast import (
     Stmt,
     Store,
     String,
+    Switch,
     Try,
     Unary,
 )
@@ -56,7 +57,7 @@ from cassim.core.errors import (
     TISyntaxError,
 )
 from cassim.core.lexer import Kind, Token, tokenize
-from cassim.core.syntax import PROGRAM_WORDS, Syntax
+from cassim.core.syntax import Syntax
 
 # A budget on how deep a tree may be, so that the parser and every later recursive walk stay well
 # inside Python's stack, including under Pyodide. Nesting costs more than one more term in a chain
@@ -66,20 +67,6 @@ MAX_DEPTH = 240
 _NESTING_COST = 3
 
 _DEFINE = "define"
-# The words of a program that end a block or a condition, so that no product runs into them:
-# `If x<0 Then` is not `0*Then`
-_STOPS = {
-    word: spelling
-    for word, spelling in PROGRAM_WORDS.items()
-    if word.startswith(("end", "else")) or word == "then"
-}
-# The statements a program alone has, by the method that reads each
-_STATEMENTS = {
-    "if": "_if", "for": "_for", "while": "_while", "loop": "_loop", "try": "_try",
-    "return": "_return", "exit": "_jump", "cycle": "_jump", "stop": "_jump", "goto": "_jump",
-    "lbl": "_jump",
-}  # fmt: skip
-_OUTSIDE = frozenset({"func", "prgm", "return", "if", "for", "while", "local", "goto", "lbl"})
 _VISIBILITY = {"libpub": "LibPub", "libpriv": "LibPriv"}
 _NEEDS_PARENS = frozenset("√∫∏∑")
 _PRIMARY_OPENERS = frozenset({"(", "{", "[", "#"})
@@ -112,6 +99,7 @@ class _Parser:
         self._commands = syntax.commands
         self._prefix_roots = syntax.prefix_roots
         self._units = syntax.units
+        self._string_escapes = syntax.string_escapes
         self._adjacent_rows = syntax.adjacent_matrix_rows
         self._listed_conditions = syntax.listed_conditions
         self._matrices = 0  # how many matrix literals the parser is inside
@@ -126,9 +114,13 @@ class _Parser:
         # True directly inside [ ] of a displayed result, where a space separates elements.
         self._in_row = False
         self._programs, self._code_read = syntax.programs, syntax.code
+        self._form = syntax.form
+        self._word_operators = syntax.word_operators
+        self._stops = syntax.form.stops
         # The letters whose brackets multiply here. A displayed result says what it means.
         self._products = frozenset() if display else syntax.product_letters - set(functions)
         self._calling = ""  # the function whose arguments are being read
+        self._loops = 0  # and how many of them a `Break` can leave
         self._blocks = 0  # how many of a program's blocks the parser is inside
         self._places: list[int] = []  # where the statements of the one being read start
 
@@ -193,9 +185,9 @@ class _Parser:
             word = token.text.casefold()
             if word == _DEFINE:
                 return self._define()
-            if self._programs and not self._blocks and word in _OUTSIDE:
+            if self._programs and not self._blocks and word in self._form.outside:
                 self._refuse_outside(token)
-            if word in self._commands:
+            if self._command_name(word):
                 return self._command()
         expr = self._expr(0)
         if self._accept(":="):
@@ -207,6 +199,11 @@ class _Parser:
             self._check_target(target, at)
             return Store(expr, target)
         return expr
+
+    def _command_name(self, word: str) -> str:
+        """How the command `word` is spelled, if it is one here: some are only in a program."""
+        inside = self._form.commands.get(word, "") if self._blocks else ""
+        return inside or self._commands.get(word, "")
 
     def _target(self) -> Expr:
         """What a value or a definition is stored to: `x(t)` is a function there."""
@@ -273,7 +270,7 @@ class _Parser:
         word = self._word()
         if self._code_read and word in LANGUAGES and (code := self._code(word)) is not None:
             return code
-        if not self._programs or word not in ("func", "prgm"):
+        if not self._programs or word not in self._form.bodies:
             return self._expr(0)
         start = self._advance().pos
         outer, self._places = self._places, []
@@ -294,6 +291,13 @@ class _Parser:
             self._advance()
         return Code(language, not program, unquoted(after.text))
 
+    def _loop_block(self, *ends: str) -> tuple[Step, ...]:
+        """A block that ClassPad Basic's `Break` leaves."""
+        self._loops += 1
+        body = self._block(*ends)
+        self._loops -= 1
+        return body
+
     def _block(self, *ends: str) -> tuple[Step, ...]:
         """The statements up to one of the words in `ends`, which is left to be read."""
         self._blocks += 1
@@ -304,12 +308,12 @@ class _Parser:
                 pass
             if self._word() in ends:
                 break
-            if self._tok.kind is Kind.EOF or self._word() in _STOPS:
-                hint = f"{_STOPS[ends[-1]]} is missing"
+            if self._tok.kind is Kind.EOF or self._word() in self._stops:
+                hint = f"{self._stops[ends[-1]]} is missing"
                 raise TISyntaxError(SYNTAX, self._tok.pos, hint=hint)
             found.append(self._program_statement())
-            if not self._at(":") and self._word() not in _STOPS:
-                hint = f"{_STOPS[ends[-1]]} is missing" if self._tok.kind is Kind.EOF else ""
+            if not self._at(":") and self._word() not in self._stops:
+                hint = f"{self._stops[ends[-1]]} is missing" if self._tok.kind is Kind.EOF else ""
                 raise TISyntaxError(SYNTAX, self._tok.pos, hint=hint or self._where())
         self._depth -= _NESTING_COST
         self._blocks -= 1
@@ -317,8 +321,24 @@ class _Parser:
 
     def _program_statement(self) -> Step:
         self._places.append(self._tok.pos)
-        method = _STATEMENTS.get(self._word())
-        return self._statement() if method is None else getattr(self, method)()
+        method = self._form.statements.get(self._word())
+        if method is not None:
+            return getattr(self, method)()
+        if self._form.strict_names and self._unknown_command():
+            name = self._advance().text
+            return Command(name, self._command_args())
+        return self._statement()
+
+    def _unknown_command(self) -> bool:
+        """`Prnt 3`: a word with a value after it and no sign between, which is no product
+        here. Running it is the error, as on the ClassPad (check 8, CR6)."""
+        word, after = self._word(), self._tokens[self._i + 1]
+        if len(word) < 2 or word == _DEFINE or self._command_name(word):  # noqa: PLR2004
+            return False
+        if after.kind is Kind.OP:
+            return after.text in ("{", "[") and after.space_before
+        joins = {*self._stops, *self._word_operators}
+        return after.kind is not Kind.EOF and after.text.casefold() not in joins
 
     def _then(self) -> Expr:
         """The condition after `ElseIf`, up to `Then`."""
@@ -334,7 +354,7 @@ class _Parser:
         if self._word() != "then":  # `If x<0:Return 1`: the next statement alone
             while self._accept(":"):
                 pass
-            if self._tok.kind is Kind.EOF or self._word() in _STOPS:
+            if self._tok.kind is Kind.EOF or self._word() in self._stops:
                 raise self._syntax_error()
             return If(((condition, (self._program_statement(),)),), short=True)
         self._advance()
@@ -366,6 +386,97 @@ class _Parser:
         assert isinstance(variable, Name)
         return For(variable, low, high, step[0] if step else None, body)
 
+    # ClassPad Basic's blocks (`Syntax.form`), where they are not TI-Basic's
+
+    def _starts_then(self) -> None:
+        """`Then`, which starts the next line."""
+        apart = self._at(":")
+        while self._accept(":"):
+            pass
+        if self._word() != "then":
+            raise TISyntaxError(SYNTAX, self._tok.pos, hint="Then is missing")
+        if self._form.lines_apart and not apart:
+            raise TISyntaxError(SYNTAX, self._tok.pos, hint="put Then on the next line")
+        self._advance()
+
+    def _if_then(self) -> If:
+        """`If c:Then:…:ElseIf c:Then:…:Else:…:IfEnd`."""
+        branches: list[tuple[Expr, tuple[Step, ...]]] = []
+        while True:
+            if branches:
+                self._places.append(self._tok.pos)
+            self._advance()
+            condition = self._expr(0)
+            self._starts_then()
+            branches.append((condition, self._block("elseif", "else", "ifend")))
+            if self._word() != "elseif":
+                break
+        otherwise = None
+        if self._advance().text.casefold() == "else":
+            otherwise = self._block("ifend")
+            self._advance()
+        return If(tuple(branches), otherwise)
+
+    def _for_to(self) -> For:
+        """`For 1⇒k To 10 Step 2:…:Next`."""
+        self._advance()
+        low = self._expr(0)
+        self._expect("→")
+        if self._tok.kind is not Kind.NAME:
+            raise self._syntax_error()
+        variable = Name(self._advance().text)
+        if self._word() != "to":
+            raise TISyntaxError(SYNTAX, self._tok.pos, hint="To is missing")
+        self._advance()
+        high, step = self._expr(0), None
+        if self._word() == "step":
+            self._advance()
+            step = self._expr(0)
+        body = self._loop_block("next")
+        self._advance()
+        return For(variable, low, high, step, body)
+
+    def _while_end(self) -> Repeat:
+        self._advance()
+        condition = self._expr(0)
+        body = self._loop_block("whileend")
+        self._advance()
+        return Repeat(condition, body)
+
+    def _do(self) -> Repeat:
+        """`Do:…:LpWhile c`: the test comes after each pass."""
+        self._advance()
+        body = self._loop_block("lpwhile")
+        self._places.append(self._advance().pos)
+        return Repeat(self._expr(0), body, after=True)
+
+    def _switch(self) -> Switch:
+        """`Switch n:Case 1:…:Break:Default:…:SwitchEnd`."""
+        self._advance()
+        subject = self._expr(0)
+        while self._accept(":"):
+            pass
+        if self._word() not in ("case", "default", "switchend"):
+            raise TISyntaxError(SYNTAX, self._tok.pos, hint="Case is missing")
+        cases: list[tuple[Expr | None, tuple[Step, ...]]] = []
+        while (word := self._word()) != "switchend":
+            self._places.append(self._advance().pos)
+            value = self._expr(0) if word == "case" else None
+            cases.append((value, self._loop_block("case", "default", "switchend")))
+        self._advance()
+        return Switch(subject, tuple(cases))
+
+    def _leaves(self) -> Jump:
+        """`Break`, `Skip` and the rest, by the names the shared runner has for them."""
+        word = self._word()
+        if word not in ("break", "skip"):
+            return self._jump()
+        if word == "break" and not self._loops:  # refused when saved (check 8, CR27)
+            hint = "Break leaves a loop or a Switch, and this is in neither"
+            raise TISyntaxError(SYNTAX, self._tok.pos, hint=hint)
+        self._advance()
+        return Jump({"break": "Exit", "skip": "Cycle"}[word])
+
     def _while(self) -> Repeat:
         self._advance()
         condition = self._expr(0)
@@ -389,7 +500,7 @@ class _Parser:
 
     def _return(self) -> Return:
         self._advance()
-        alone = self._at(":") or self._tok.kind is Kind.EOF or self._word() in _STOPS
+        alone = self._at(":") or self._tok.kind is Kind.EOF or self._word() in self._stops
         return Return(None if alone else self._expr(0))
 
     def _jump(self) -> Jump:
@@ -401,14 +512,17 @@ class _Parser:
         return Jump(word, self._advance().text)
 
     def _command(self) -> Command:
-        name = self._commands[self._advance().text.casefold()]
+        name = self._command_name(self._advance().text.casefold())
+        return Command(name, self._command_args())
+
+    def _command_args(self) -> tuple[Expr, ...]:
         args: list[Expr] = []
-        ended = self._blocks and self._word() in _STOPS
+        ended = self._blocks and self._word() in self._stops
         if self._tok.kind is not Kind.EOF and not self._at(":") and not ended:
             args.append(self._expr(0))
             while self._accept(","):
                 args.append(self._expr(0))
-        return Command(name, tuple(args))
+        return tuple(args)
 
     # Expressions
 
@@ -542,7 +656,7 @@ class _Parser:
     def _starts_factor(self, token: Token) -> bool:
         if token.kind is Kind.NUMBER:  # `x 3`, `(x)3` and, with a space, `2 3` are products
             return self._tokens[self._i - 1].kind is not Kind.NUMBER or token.space_before
-        if self._blocks and token.kind is Kind.NAME and token.text.casefold() in _STOPS:
+        if self._blocks and token.kind is Kind.NAME and token.text.casefold() in self._stops:
             return False
         if token.kind in (Kind.DMS, Kind.NAME):
             return True
@@ -564,11 +678,13 @@ class _Parser:
         if token.kind not in _LITERALS:
             raise self._syntax_error()
         self._advance()
+        if token.kind is Kind.STRING:
+            return String(token.text, self._string_escapes)
         return self._name(token) if token.kind is Kind.NAME else _LITERALS[token.kind](token.text)
 
     def _name(self, token: Token) -> Expr:
         word = token.text.casefold()
-        if word in self._commands or word == _DEFINE:
+        if self._command_name(word) or word == _DEFINE:
             raise TISyntaxError(SYNTAX, token.pos)
         call_allowed = not (self._in_row and self._tok.space_before)
         if call_allowed and not self._multiplies(token) and self._accept("("):

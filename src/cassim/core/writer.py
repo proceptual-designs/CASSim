@@ -38,21 +38,45 @@ def _atom_node(value: Str | Bool | Void | Empty | Shown, conventions: Convention
     if isinstance(value, Shown):
         return ast.Name(value.text)
     if isinstance(value, Str):
-        return ast.String(value.value)
+        return ast.String(value.value, conventions.escaped_strings)
     if isinstance(value, Bool):
         return ast.Name(conventions.true_word if value.value else conventions.false_word)
     return ast.Name(conventions.done_word)
 
 
 # What a string beside a number leaves as it was typed, `"x"+3` and `"x"<3`, with its LaTeX
-_OPERATORS = {"+": "+", "=": "=", "≠": r"\ne ", "<": "<", "≤": r"\le ", ">": ">", "≥": r"\ge "}
+_OPERATORS = {
+    "+": "+",
+    "=": "=",
+    "≠": r"\ne ",
+    "<": "<",
+    "≤": r"\le ",
+    ">": ">",
+    "≥": r"\ge ",
+}
 
 
 def _as_typed(name: str, args: tuple[ast.Expr, ...]) -> ast.Expr:
-    if name not in _OPERATORS:
+    if name not in (*_OPERATORS, "*", "^"):
         return ast.Call(name, args)
     left, right = args
-    return ast.Binary(name, left, right) if name == "+" else ast.Compare(left, ((name, right),))
+    if name in ("+", "*", "^"):  # `"x"+3`, `a*(x<2)` and `(x<2)^2`
+        return ast.Binary(name, left, right)
+    return ast.Compare(left, ((name, right),))
+
+
+def _as_typed_latex(value: Unevaluated, again: Callable[[Value], str]) -> str:
+    parts = [again(arg) for arg in value.args]
+    if value.name == "^":
+        return rf"\left({parts[0]}\right)^{{{parts[1]}}}"
+    if value.name == "*":
+        first = value.args[0]
+        if isinstance(first, Expr) and cas.is_sum(first.raw):
+            parts[0] = rf"\left({parts[0]}\right)"
+        return rf"{parts[0]}\cdot \left({parts[1]}\right)"
+    if value.name in _OPERATORS:
+        return _OPERATORS[value.name].join(parts)
+    return rf"\text{{{value.name}}}\left({','.join(parts)}\right)"
 
 
 def node(value: Value, settings: Settings, conventions: Conventions, numbers: Numbers) -> ast.Expr:
@@ -130,10 +154,7 @@ def latex(
     if isinstance(value, Str | Bool | Void | Empty | Shown):
         return _atom_latex(value, conventions)
     if isinstance(value, Unevaluated):
-        if value.name in _OPERATORS:
-            return _OPERATORS[value.name].join(again(arg) for arg in value.args)
-        arguments = ",".join(again(arg) for arg in value.args)
-        return rf"\text{{{value.name}}}\left({arguments}\right)"
+        return _as_typed_latex(value, again)
     if isinstance(value, ListValue):
         return r"\{" + ",".join(again(item) for item in value.items) + r"\}"
     rows = r"\\".join("&".join(again(cell) for cell in row) for row in value.rows)

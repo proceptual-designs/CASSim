@@ -45,6 +45,7 @@ import contextlib
 import dataclasses
 import math
 import re
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 import flet as ft
@@ -66,6 +67,7 @@ from cassim.app.cassim_menu import (
     Panel,
     fill_cassim_menu,
 )
+from cassim.app.extras import said, tag
 from cassim.app.fit import Fitted, fits
 from cassim.app.keyboard import in_case, key_name
 from cassim.app.math_canvas import MathLine, draw
@@ -138,6 +140,7 @@ from cassim.devices.classpad.ui.graph_memory import GraphMemory
 from cassim.devices.classpad.ui.graph_sheets import GraphSheets
 from cassim.devices.classpad.ui.graph_strip import GraphStrip
 from cassim.devices.classpad.ui.numsolve_view import NumSolveView
+from cassim.devices.classpad.ui.program_view import CodeField, ProgramsView
 from cassim.devices.classpad.ui.sequence_view import SequenceView
 from cassim.devices.classpad.ui.spreadsheet_view import SpreadsheetView
 from cassim.devices.classpad.ui.statistics_view import StatisticsView, computer_dialog
@@ -166,8 +169,10 @@ if TYPE_CHECKING:
 
     from cassim.app.shell import Shell
     from cassim.app.theme import Theme
+    from cassim.core.results import Question
     from cassim.core.settings import Settings
     from cassim.device.keys import Action
+    from cassim.device.program_trace import ProgramTrace
     from cassim.device.wizard import Wizard
 
 # An application with a view of its own
@@ -181,6 +186,7 @@ type OtherView = (
     | VerifyView
     | ConicsView
     | EActivityView
+    | ProgramsView
 )
 AUTOSAVE_KEY = "autosave"  # the open document, kept through a reload
 HANDHELD_WIDTH = 480  # px: the widest the Handheld view's device is drawn
@@ -191,7 +197,7 @@ DYNAMIC = "Dynamic Graph"  # the toolbar button's name, and the ◆ menu's item
 MAIN_APP, GRAPH_APP, MENU_APP, STAT_APP = "main", "graph", "menu", "statistics"
 SEQ_APP, SHEET_APP, FIN_APP = "sequence", "spreadsheet", "financial"
 NUM_APP, DIFFEQ_APP, VERIFY_APP = "numsolve", "diffeq", "verify"
-CONICS_APP, EACT_APP = "conics", "eactivity"
+CONICS_APP, EACT_APP, PROGRAM_APP = "conics", "eactivity", "program"
 CONVERT = "0.5⇄½"  # the toolbar's button that shows the selected result the other way (CT25)
 # The device's application menu, page one then page two, in its order (emulator screenshot
 # `classpad-shots/skin-app-menu.png`; user's guide pp. 12-13). Main, Statistics and Graph &
@@ -228,6 +234,7 @@ APP_LABELS = {
     DIFFEQ_APP: "DiffEq-Graph",
     CONICS_APP: "Conics",
     EACT_APP: "eActivity",
+    PROGRAM_APP: "Program",
     VERIFY_APP: "Verify",  # from Main's toolbar: not on the device's menu
 }
 GRAPH_HEIGHT = 240  # px: the graph window under the Graph Editor
@@ -296,14 +303,15 @@ class ClassPadApp:
     answer_up = False  # `show_answer`'s dialog is open
     glow = ""  # the label of the key a lesson points at
     typed_at: tuple[object, ...] = ()  # where the last key left the cursor
+    tracing: ProgramTrace | None = None  # a program's trace, in place of all the rest
     entry_offset = 0.0  # where the 2D entry's scrolling row is scrolled to, in pixels
 
     def __init__(self, shell: Shell) -> None:
         self.shell = shell
         self.page = shell.page
         self.appearance: Appearance = getattr(shell, "appearance", None) or Appearance()
-        engine = shell.engine() if hasattr(shell, "engine") else None
-        self.main_calculator = Calculator(engine or LocalEngine(CLASSPAD))
+        engine = (shell.engine() if hasattr(shell, "engine") else None) or LocalEngine(CLASSPAD)
+        self.main_calculator = Calculator(engine, set_up=self.use_settings)
         self.area = MainArea()
         self.editing: int | None = None  # the history entry the entry line is changing
         self.chosen: history_model.Chosen | None = None  # the selected entry or result (CT10)
@@ -381,6 +389,7 @@ class ClassPadApp:
         self.diffeq = DiffEqView(self)  # the Differential Equation Graph application
         self.verify = VerifyView(self)  # Verify, from Main's toolbar
         self.conics = ConicsView(self)
+        self.program = ProgramsView(self)  # the Program application
         self.eact = EActivityView(self)
 
     def _init_graph_state(self) -> None:
@@ -416,6 +425,7 @@ class ClassPadApp:
         self.box_from: tuple[float, float] | None = None
         self.box_to: tuple[float, float] | None = None
         self.sketches: list[sketch.Mark] = []  # Analysis ▸ Sketch's marks, till the graph changes
+        self.question_dialog: ft.AlertDialog | None = None  # a program's, in Computer view
         self.sketch_tool: str | None = None  # Plot or Line, waiting for taps on the graph
         self.sketch_words = ""  # Sketch ▸ Text's words, waiting for the tap that places them
         self.sketch_taps: list[tuple[float, float]] = []
@@ -607,6 +617,14 @@ class ClassPadApp:
         wide, with the keypad as a panel beside it. Handheld and Tablet: the device, drawn at
         its own proportions and scaled to the window (`skin`), with the keys under the screen
         or beside it."""
+        if self.tracing is not None:  # it has the window to itself
+            wide, high = self._page_room()
+            self.root.padding = self._padded(0)
+            self.root.content = self.program.draw_trace((wide or 1000.0, high or 700.0))
+        else:
+            self._arrange_view()
+
+    def _arrange_view(self) -> None:
         self._choose_split()
         lesson = self.tutorials
         width, height = self._room_beside_lesson()
@@ -621,7 +639,7 @@ class ClassPadApp:
         px = plan.px
         self.keys_room = skin.keyboard_room(plan, self.split)
         by_keys = self.keyboard_by_keys()
-        self.main_part.controls = [self.screen]
+        self.main_part.controls = [self.screen, self.program_output]
         self.main_part.spacing = 0
         self.screen.border_radius = 0
         self.screen.border = ft.Border.all(1, theme.chip_edge)
@@ -1048,6 +1066,7 @@ class ClassPadApp:
             self.body.content = self.main_part
         self.main_part.controls = [
             self.screen,
+            self.program_output,
             ft.Row([self.editing_label, self.stop_editing_button], spacing=8),
             ft.Row(
                 [self.entry_line, self.exe_button, self.cancel_button, self.keyboard_button],
@@ -1122,6 +1141,7 @@ class ClassPadApp:
             )
 
     def _build_buttons(self) -> None:
+        self.program_output = ft.Container(visible=False)  # what Main's programs have shown
         # The entry row's buttons never take the keyboard focus (`cassim.app.press`): the 2D
         # entry line is typed into with the page's own keys, and Enter or Space would press a
         # focused button as well as reaching the entry line
@@ -1268,6 +1288,9 @@ class ClassPadApp:
                 self._tool(t.label, self._gated_tool(t.label, t.act), icon=t.icon, text=t.text)
                 for t in view.tools()
             ]
+            for tool, control in zip(view.tools(), tools, strict=True):
+                if tool.extra:
+                    control.tooltip = tool.tip
         elif graph:
             pages = self._graph_tools()
             page = min(self.tool_page, len(pages) - 1)
@@ -1674,6 +1697,19 @@ class ClassPadApp:
                 found[name] = row.source.partition(":=")[2]
         return found
 
+    def _made(self) -> dict[str, str]:
+        """The same for functions, as their definitions, and for the deleted, as no text; not
+        those that are the Program application's files."""
+        rows = {row.name: row for row in self.main_calculator.session.variables()}
+        found: dict[str, str] = {}
+        for name in sorted(self.stored):
+            row = rows.get(variable_key(self.calculator.settings, name))
+            if row is None:
+                found[name] = ""
+            elif row.is_function and self.program.programs.holding(name) is None:
+                found[name] = row.source
+        return found
+
     async def _store_values(self, kept: dict[str, str]) -> None:
         """A document's variables that no entry makes stored again, and its bars' letters."""
         for name, text in kept.items():
@@ -2027,7 +2063,9 @@ class ClassPadApp:
         parts[NUM_APP], parts[DIFFEQ_APP] = self.num.part, self.diffeq.part
         parts[VERIFY_APP], parts[CONICS_APP] = self.verify.part, self.conics.part
         parts[EACT_APP] = self.eact.part
-        self.body.content = parts.get(name, self.main_part)
+        self.body.content = (
+            self.program.part if name == PROGRAM_APP else parts.get(name, self.main_part)
+        )
         self.refresh()
         if name == STAT_APP and not self.busy:  # Main may have changed a list
             self.page.run_task(self.stat.reload)
@@ -2051,6 +2089,7 @@ class ClassPadApp:
             VERIFY_APP: self.verify,
             CONICS_APP: self.conics,
             EACT_APP: self.eact,
+            PROGRAM_APP: self.program,
         }
         return views.get(self.app_name)
 
@@ -3990,6 +4029,7 @@ class ClassPadApp:
         elsewhere: Callable[[dict[str, str]], object] | None = None,
         lesson: bool = False,
         copies: Sequence[tuple[str, str]] = (),
+        cancelled: Callable[[], object] | None = None,
     ) -> ScreenForm:
         """Open a dialog on the screen. OK goes through `check` (and a lesson's gate); Cancel
         and Esc close it; any other button is `other`'s. `elsewhere` opens it as Computer
@@ -3998,6 +4038,8 @@ class ClassPadApp:
         def press(name: str) -> None:
             if name in (CANCEL, ESCAPE):
                 self._close_screen(form)
+                if cancelled is not None:
+                    cancelled()
                 if lesson:
                     self._dialog_closed(ok=False)
             elif name == OK:
@@ -4891,6 +4933,7 @@ class ClassPadApp:
         hint: str = "",
         buttons: tuple[str, ...] = (OK, CANCEL),
         other: Callable[[str, ScreenForm], object] | None = None,
+        cancelled: Callable[[], object] | None = None,
     ) -> ScreenForm:
         """A dialog on the device's screen, for another application (Statistics); `hint` is
         a line above its boxes; a button not OK or Cancel is `other`'s (a wizard's)."""
@@ -4902,6 +4945,7 @@ class ClassPadApp:
             buttons=buttons,
             other=other,
             lesson=self.gate is not None,
+            cancelled=cancelled,
         )
         if hint:
             form.hint = hint
@@ -4927,6 +4971,20 @@ class ClassPadApp:
             self._load_graph_2d(expression)
         self.define_graph(name, expression)
 
+    @staticmethod
+    def _choice_label(choice: menus.Choice) -> str | ft.Control:
+        """In the label, since Flet does not draw a menu button's `trailing`."""
+        if not choice.extra:
+            return choice.label
+        mark = tag(10, ft.Colors.ON_SURFACE_VARIANT)
+        return ft.Row([ft.Text(choice.label), mark], spacing=12, tight=True)
+
+    @staticmethod
+    def _choice_tip(choice: menus.Choice) -> str | None:
+        if not choice.action:
+            return "Not in Cauchy yet"
+        return said("ClassPad") if choice.extra else None
+
     def _choices(
         self, choices: tuple[menus.Choice, ...], pick: Callable[[str], None]
     ) -> list[ft.Control]:
@@ -4938,16 +4996,17 @@ class ClassPadApp:
             if choice.items:
                 controls.append(
                     ft.SubmenuButton(
-                        content=choice.label, controls=self._choices(choice.items, pick)
+                        content=self._choice_label(choice),
+                        controls=self._choices(choice.items, pick),
                     )
                 )
                 continue
             controls.append(
                 ft.MenuItemButton(
-                    content=choice.label,
+                    content=self._choice_label(choice),
                     style=_MARKED,  # SetGraph's ☑ and ☐
                     disabled=not choice.action,
-                    tooltip=None if choice.action else "Not in Cauchy yet",
+                    tooltip=self._choice_tip(choice),
                     on_click=lambda _, action=choice.action: pick(action),
                 )
             )
@@ -5015,7 +5074,13 @@ class ClassPadApp:
             return
         if self.screen_form is not None:  # a dialog on the screen takes the keys, past a lesson
             self._form_computer_key(event)
-            return
+        elif self.program.running:
+            name = self._typed_name(event.key.removeprefix("Numpad "), event)
+            self.program.key(name or "")
+        else:
+            self._page_key(event)
+
+    def _page_key(self, event: ft.KeyboardEvent) -> None:
         if (view := self._other_view()) is not None:  # its typing goes into its text fields
             view.computer_key(event.key)
             return
@@ -5172,10 +5237,10 @@ class ClassPadApp:
             self.shell.menu_action(action, HELP_PAGE)
 
     def open_settings(self) -> ft.AlertDialog:
-        """CASSim ▸ Settings…: CASSim's own settings, the spare engine (decision 0053) and
-        "Turn with the phone" (decision 0054), in that order; the ClassPad's own setup is in its
-        Settings menu (the keyboard's set-up key)."""
-        fields: list[SettingField] = []
+        """CASSim ▸ Settings…: CASSim's own settings: Pseudocode and Python in programs, the
+        spare engine (decision 0053) and "Turn with the phone" (decision 0054), in that order; the
+        ClassPad's own setup is in its Settings menu (the keyboard's set-up key)."""
+        fields: list[SettingField] = [CodeField(self.calculator.settings, self.use_settings)]
         if hasattr(self.shell, "spare_field"):
             fields.append(self.shell.spare_field())
         if hasattr(self.shell, "turn_field"):
@@ -5248,6 +5313,7 @@ class ClassPadApp:
         self._draw_graph_part()
         if (view := self._other_view()) is not None:
             view.draw()
+        self.program.draw_in_main()
         busy = self.busy
         self._style_buttons()
         self.cancel_button.visible = busy
@@ -6034,17 +6100,14 @@ class ClassPadApp:
         self.refresh()
 
     def close_topmost(self) -> bool:
-        """Back on a phone (SDD-15 section 8.5), one thing a press: the dialog on the screen
+        """Back on a phone (SDD-15 section 8.5), one thing a press: a program's trace, which has
+        the window to itself; the dialog on the screen
         (as Esc: an open list first, else Cancel), the Graph Editor's palette of line types,
         the Tutorials box over the device (to its tab), a window of Statistics, Spreadsheet
         or Sequence (results, then a graph: as Esc or its close button), a tool on Graph &
         Table's graph, then the soft keyboard. False when none is open."""
-        form = self.screen_form
-        if form is not None:
-            before = (form.listing, len(form.alert))
-            self.form_key(Binding("escape"))
-            if self.screen_form is not form or (form.listing, len(form.alert)) != before:
-                return True
+        if self._close_trace() or self._escape_form():
+            return True
         if self.type_palette_open:
             self.toggle_type_palette()
             return True
@@ -6057,6 +6120,22 @@ class ClassPadApp:
             self.close_keyboard()
             return True
         return False
+
+    def _close_trace(self) -> bool:
+        if self.tracing is None:
+            return False
+        self.tracing = None
+        self.relayout()
+        return True
+
+    def _escape_form(self) -> bool:
+        """Esc in the dialog on the screen; False when there is none, or it did nothing."""
+        form = self.screen_form
+        if form is None:
+            return False
+        before = (form.listing, len(form.alert))
+        self.form_key(Binding("escape"))
+        return self.screen_form is not form or (form.listing, len(form.alert)) != before
 
     def close_graph_tool(self) -> bool:
         """Back on Graph & Table: a Zoom Box, Sketch, Trace, G-Solve or Modify under way ends, as
@@ -6151,6 +6230,9 @@ class ClassPadApp:
         self.tutorials.frame.key(quiet=pressed.action in (kb.CAPS, kb.KEYBOARD))
         if self.screen_form is not None:  # a dialog on the screen takes the keys, past a lesson
             self._form_press(pressed)
+            return
+        if self.program.running:
+            self.program.device_key(pressed)
             return
         gate = self.gate
         if gate is not None and not gate.allow(pressed):
@@ -6729,7 +6811,8 @@ class ClassPadApp:
         self.refresh()
 
     def _default_setup(self) -> None:
-        self.use_settings(basic_format.default_settings())
+        code = self.calculator.settings.code  # CASSim's own setting, which the device has not
+        self.use_settings(replace(basic_format.default_settings(), code=code))
         self.refresh()
 
     def open_basic_format(self) -> ft.AlertDialog:
@@ -6988,19 +7071,37 @@ class ClassPadApp:
         await self._open(kept)
 
     async def _execute(self, text: str, editing: int | None) -> None:
+        # Only with a program in the document can an entry run one, and have the keys
+        heard = self.program.hear if self.program.programs.of_kind("normal") else None
+        if heard is not None:
+            self.program.begin(text, in_main=True)
+
+        def calculated(at: int) -> None:
+            """Each entry worked out again is a run of its own for the output."""
+            if heard is not None:
+                if (kept := self.area.pairs[at].kept) is not None:
+                    self.program.finish(kept.printed)
+                if at + 1 < len(self.area.pairs):
+                    self.program.begin(self.area.pairs[at + 1].entry, in_main=True)
+            self.refresh()
+
         try:
             if editing is None:
                 pair = await self.area.submit(
-                    text, self.calculator, line=self.line_input, refused=True
+                    text, self.calculator, line=self.line_input, refused=True, heard=heard
                 )
+                if pair.kept is not None:
+                    self.program.finish(pair.kept.printed)
                 if pair.error is not None:
                     # an error dialog titled ERROR!; the entry stays in the entry line, not run
                     # (check 2, G3; check 3, M5)
                     self.shell.notice(gsolve.ERROR_TITLE, pair.error)
                     if pair not in self.area.pairs:
+                        if pair.kept is not None:  # what the program did before it failed
+                            await self.programs_changed(pair.kept.changes)
                         return
             else:
-                await self.area.edit(editing, text, self.calculator, lambda _at: self.refresh())
+                await self.area.edit(editing, text, self.calculator, calculated, heard)
             await self.stat.reload()  # the entry may have changed a list: the document keeps it
             self._set_entry("", field=self.entry)
             self.editing = None
@@ -7011,13 +7112,83 @@ class ClassPadApp:
             pass  # the entry stays in the entry line, as typed
         finally:
             self.busy = False
+            self.program.end()
+            self.program.follow_main()
             self.refresh()
             if self.line_input:
                 _safe_update(self.entry)
                 with contextlib.suppress(RuntimeError, AssertionError):
                     await self.entry.focus()
 
+    def ask_question(
+        self, asks: Question, answer: Callable[[str | None], object], typed: str | None = None
+    ) -> None:
+        """A running program's dialog. Cancel answers None, which ends the program."""
+
+        def answered(values: dict[str, str]) -> str | Callable[[], object]:
+            text = values.get("answer", "")
+            if asks.needs_answer and not text.strip():
+                return "Type a value, or press Cancel to end the program"
+            return lambda: answer(text)
+
+        title = asks.title or "Program"
+        value = asks.value if typed is None else typed
+        box = (Field("answer", "Answer", value, optional=True),) if asks.wants_answer else ()
+        if self.device:
+            self.open_screen(
+                title,
+                box,
+                answered,
+                elsewhere=lambda values: self.ask_question(asks, answer, values.get("answer")),
+                hint=asks.prompt,
+                cancelled=lambda: answer(None),
+            )
+            return
+        entry = ft.TextField(label="Answer", value=value, autofocus=True)
+
+        def said(text: str | None) -> None:
+            if text is not None and asks.needs_answer and not text.strip():
+                return  # OK on an empty box does nothing (check 8, CR18)
+            self.question_dialog = None
+            self.page.pop_dialog()
+            answer(text)
+
+        entry.on_submit = lambda _: said(entry.value or "")
+        words: list[ft.Control] = [ft.Text(asks.prompt)] if asks.prompt else []
+        self.question_dialog = ft.AlertDialog(
+            modal=True,
+            title=ft.Text(title),
+            content=ft.Column([*words, *([entry] if asks.wants_answer else [])], tight=True),
+            actions=[
+                ft.TextButton("Cancel", on_click=lambda _: said(None)),
+                ft.TextButton(
+                    "OK",
+                    autofocus=not asks.wants_answer,
+                    on_click=lambda _: said(entry.value or ""),
+                ),
+            ],
+        )
+        self.page.show_dialog(self.question_dialog)
+
+    def close_question(self) -> None:
+        """The program that asked has gone."""
+        if self.question_dialog is not None:
+            self.question_dialog = None
+            self.page.pop_dialog()
+        elif self.screen_form is not None:
+            self._close_screen(self.screen_form)
+
+    async def programs_changed(self, changes: Iterable[tuple[str, str]]) -> None:
+        """A program that no entry in Main runs stored, defined or deleted these: the document
+        keeps how they end."""
+        self.stored.update(name for name, _ in changes)
+        await self.stat.reload()
+
     def cancel(self) -> None:
+        if self.program.running:
+            self.program.stop()
+            return
+
         async def stop() -> None:
             if not await self.calculator.cancel() and self.busy:
                 self.shell.notice("Cancel", "This calculation cannot be stopped here.")
@@ -7035,6 +7206,7 @@ class ClassPadApp:
             **(self.graph_strip.own or self.graph_fields()),
             memory=self.memory.kept,
             variables=self._stored_values(),
+            made=self._made(),
             statistics=self.stat.dump(),
             sequence=self.seq.dump(),
             spreadsheet=self.sheet.dump(),
@@ -7043,6 +7215,8 @@ class ClassPadApp:
             diffeq=self.diffeq.dump(),
             verify=self.verify.dump(),
             conics=self.conics.dump(),
+            programs=self.program.dump(),
+            kept=self.area.kept(),
             eactivity=self.eact.dump(),
             compact=compact,
         )  # fmt: skip
@@ -7190,15 +7364,22 @@ class ClassPadApp:
             # The graphs first: Main's entries may use y1 (as `y1(2.5)`)
             self._set_graphs(kept)
             self.memory.kept = dict(kept.memory)
-            self.stored = {*kept.variables, *(slider.name for slider in self.sliders)}
+            self.stored = {
+                *kept.variables, *kept.made, *(slider.name for slider in self.sliders)
+            }  # fmt: skip
             await self._store_values(kept.variables)  # the graphs and the entries may use them
+            await self.calculator.put_back(kept.made)
             await self._define_graphs()
             self.graph.draw()  # an opened document's graphs are drawn
             await self.stat.load(kept.statistics)  # Main's entries may use the lists
             await self.fin.load(kept.financial)
-            await self.area.replay(kept.entries, self.calculator, lambda _at: self.refresh())
+            await self.program.load(kept.programs)  # and the programs, none of which is run
+            await self.area.replay(
+                kept.entries, self.calculator, lambda _at: self.refresh(), kept.kept
+            )
             if self.stored:  # an entry may have stored to one: they end as they were saved
                 await self._store_values(kept.variables)
+                await self.calculator.put_back(kept.made)
                 await self._define_graphs()
                 self.graph.draw()
             # the lists as they were when it was saved, over what the entries made of them
@@ -7594,9 +7775,12 @@ class Tool:
     act: Callable[[], object] | None
     icon: ft.IconData | None = None
     text: str = ""
+    extra: bool = False  # CASSim's own, not on the ClassPad (SDD-15 section 9.7)
 
     @property
     def tip(self) -> str:
+        if self.extra:
+            return f"{self.label}. {said('ClassPad')}"
         return self.label if self.act else f"{self.label} (not built yet)"
 
 

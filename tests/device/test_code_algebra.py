@@ -73,15 +73,15 @@ print(turning(x**2 - 4*x, x))
         ("len([x, 1])", "2"),
         ("[x] + [1]", "[x, 1]"),
         ("det([[1, 2], [3, 4]])", "-2"),
-        ("nInt(x**2, x, 0, 3)", "9."),
-        ("nDerivative(x**2, x == 3)", "6."),
+        ("nInt(x**2, x, 0, 3)", "9.0"),
+        ("nDerivative(x**2, x == 3)", "6.0"),
         ("limit(sin(x)/x, x, 0)", "1"),
         ("solve(x**2 == 4, x)", "x=-2 or x=2"),
         ("solve([x + y == 3, x - y == 1], [x, y])", "x=2 and y=1"),
         ("zeros(x**2 - 1, x)", "[-1, 1]"),
         ("0 < x < 1", "0<x<1"),
-        ("sqrt(2) < 2", "TRUE"),
-        ("x == x", "TRUE"),
+        ("sqrt(2) < 2", "True"),
+        ("x == x", "True"),
         ("7 // 2", "3"),
         ("7 % 4", "3"),
     ],
@@ -161,3 +161,26 @@ def test_without_a_calculator_nothing_changes() -> None:
     assert run("print x").error == "x is not defined"
     assert run("print sqrt(2)").output == ["1.41421"]
     assert run("print solve(1, 2)").error == "solve is not defined"
+
+
+@pytest.mark.parametrize("dialect", ["nspire", "classpad"])
+def test_lists_and_counting_with_exact_values(dialect: str) -> None:
+    """FR-PY-001: the program's own functions, on a calculator too."""
+    source = """L = sorted([3, sqrt(2), 1])
+L.insert(0, factorial(4))
+x = L.pop()
+print(L[1:3], x, comb(5, 2), gcd(12, 18), L[-1] ** 2)
+"""
+    root = "√(2)" if dialect == "nspire" else "√2"
+    assert shown(source, dialect=dialect) == f"[1, {root}] 3 10 6 2"
+
+
+def test_letters_cannot_be_put_in_order() -> None:
+    assert "a name has no value" in (python("print(sorted([w, 1]))").error or "")
+
+
+def test_the_last_row_of_a_matrix() -> None:
+    """FR-PY-001: m[-1], as L[-1]."""
+    source = 'm = cas("[1,2;3,4]")\nprint(m[-1][0], m[0][0])'
+    assert shown(source) == "3 1"
+    assert "row -3 is outside" in (python(source.replace("-1", "-3")).error or "")

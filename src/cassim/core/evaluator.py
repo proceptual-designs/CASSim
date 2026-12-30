@@ -7,9 +7,9 @@ from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager
 from functools import reduce
 from itertools import pairwise
-from typing import Any, cast
+from typing import Any, TypeGuard, cast
 
-from cassim.core import angles, ast, builtin_names, catalog, errors, programs, units
+from cassim.core import angles, ast, builtin_names, catalog, errors, programs, tracing, units
 from cassim.core.catalog.conversions import (
     is_turned,
     polar_form,
@@ -194,7 +194,7 @@ def _arithmetic(op: str, left: Value, right: Value) -> Value:
     return Expr(cas.ARITHMETIC[op](first, second) if sides is None else sides)
 
 
-def _each_side(op: str, left: Raw, right: Raw) -> Raw | None:
+def _each_side(op: str, left: Raw, right: Raw) -> Raw | None:  # noqa: PLR0911 (a case each)
     """Arithmetic with an equation or an inequality, done to each side: `(2x+3=7)-3` is
     `2*x=4`, and two equations are taken side by side. An inequality times or over a negative
     number is turned round. None with neither a relation; an error where the result would not
@@ -209,7 +209,9 @@ def _each_side(op: str, left: Raw, right: Raw) -> Raw | None:
     whole = cas.with_sides(relation, *sides)
     if all(cas.is_equation(each) for each in (left, right) if cas.relation_sides(each)):
         return whole
-    if ours is not None and theirs is not None:
+    if ours is not None and theirs is not None:  # `(x<2)+(y<3)` is `x+y<5`
+        if op == "+" and (both := cas.added_relation(left, right, *sides)) is not None:
+            return both
         raise TIError(errors.DATA_TYPE)
     if op == "+" or (op == "-" and ours is not None):
         return whole
@@ -223,6 +225,18 @@ def _each_side(op: str, left: Raw, right: Raw) -> Raw | None:
         if size is not None and size < 0:
             return cas.turned_round(whole)
     raise TIError(errors.DATA_TYPE)
+
+
+def _left_as_typed(op: str, left: Value, right: Value) -> Value | None:
+    """`(x<2)*a` and `(x<2)^2`, which the Nspire only puts in order: `a*(x<2)` (check 6, CO1)."""
+    if op not in ("*", "^") or not (isinstance(left, Expr) and isinstance(right, Expr)):
+        return None
+    ours, theirs = cas.is_inequality(left.raw), cas.is_inequality(right.raw)
+    if op == "^":
+        return Unevaluated(op, (left, right)) if ours and not theirs else None
+    if ours == theirs or cas.real_float((right if ours else left).raw) is not None:
+        return None
+    return Unevaluated(op, (right, left) if ours else (left, right))
 
 
 def _elementwise_lists(op: str, left: ListValue, right: ListValue) -> Value:
@@ -258,11 +272,21 @@ def _leaves_of(value: Value) -> Iterator[Value]:
     elif isinstance(value, MatrixValue):
         for row in value.rows:
             yield from row
+    elif _is_kept_product(value):
+        for part in value.args:
+            yield from _leaves_of(part)
     else:
         yield value
 
 
+def _is_kept_product(value: Value) -> TypeGuard[Unevaluated]:
+    """`(x<2)*a` or `(x<2)^n`: see `_left_as_typed`."""
+    return isinstance(value, Unevaluated) and value.name in ("*", "^")
+
+
 def _tidied(value: Value) -> Value:
+    if _is_kept_product(value):
+        return value
     return map_value(lambda v: Expr(cas.tidy_substitution(raw_of(v))), value)
 
 
@@ -386,6 +410,7 @@ class Evaluator:
         self._dialect = dialect
         self._catalog = dialect.catalog
         syntax = dialect.syntax
+        self._form = syntax.form
         self._split: Syntax | None = syntax if syntax.single_letter_names else None
         self._false_condition = syntax.false_condition
         self._constant_names = dict(syntax.constant_names)
@@ -415,6 +440,7 @@ class Evaluator:
             ast.Number: self._number,
             ast.Dms: self._dms,
             ast.String: lambda node: Str(node.value),
+            tracing.Worked: lambda node: node.value,
             ast.Name: self._name,
             ast.Call: self._call,
             ast.Index: self._index,
@@ -457,6 +483,8 @@ class Evaluator:
             if name in frame:
                 return frame[name]
         if self._activation is not None and name in self._activation.unset:
+            if self._form.unset_is_name:
+                return None
             raise TIError(errors.NOT_DEFINED, hint=name)  # `Local a`, and a used before its value
         stored = self._scope.get(name)
         return None if stored is None or isinstance(stored, Function) else stored
@@ -490,7 +518,7 @@ class Evaluator:
         code = function.body if isinstance(function.body, ast.Code) else None
         called = _called(function.body) if code is None else [code.source]
         reads = any("getkey" in name.casefold() for name in called)
-        self.dialogue.run_program(statement.func, reads_keys=reads)
+        self.dialogue.run_program(statement.func, self._form.where, reads_keys=reads)
         if code is not None:
             yield from self._code_runner().steps(self, code, statement.func)
             return Void()
@@ -498,6 +526,11 @@ class Evaluator:
         with self._running(function, statement, args) as activation:
             assert activation is not None
             return (yield from programs.Runner(self, activation).steps(program))
+
+    def check_known(self, call: ast.Call) -> None:
+        """`zz()` alone on a program's line, where nothing has that name (check 8, CR24)."""
+        if self.stored(self._key(call.func)) is None and self._catalog.lookup(call.func) is None:
+            raise TIError(errors.NOT_DEFINED, hint=call.func)
 
     def _program_called(self, statement: ast.Stmt) -> Function | None:
         """The program that a statement calls: `p()` alone, and not in a function."""
@@ -633,6 +666,26 @@ class Evaluator:
     def text(self, value: Value, settings: Settings | None = None) -> str:
         return self._writer(value, settings or self._settings)
 
+    def with_values(self, node: ast.Expr) -> str:
+        """An expression with its variables' values put in, for a trace."""
+        return tracing.with_values(node, self._value_text)
+
+    def _value_text(self, node: ast.Name | ast.Index) -> str | None:
+        """What a name holds, or a list's item; None for a constant, or for an item whose place
+        a function gives, since `randInt(1,3)` worked out twice is two numbers."""
+        if isinstance(node, ast.Name) and self._constant(node.text) is not None:
+            return None
+        if isinstance(node, ast.Index) and any("(" in str(each) for each in node.subscripts):
+            return None
+        try:
+            if isinstance(node, ast.Index):
+                value = self._evaluated(node)
+            else:
+                value = self.lookup(self._key(node.text))
+        except TIError:  # Local, with no value yet
+            return None
+        return None if value is None else self.text(value)
+
     def message(self, error: TIError) -> str:
         """An error in this dialect's words, with its hint."""
         said = error.message_in(self._dialect)
@@ -749,7 +802,16 @@ class Evaluator:
             if isinstance(stored, Function):
                 waiting.extend(self._key(more) for more in _called(stored.body))
 
+    def typed(self, text: str) -> ast.Expr:
+        """An expression typed in answer to a program."""
+        return programs.expression(self, text)
+
     def _command(self, statement: ast.Command) -> Value:
+        if statement.name in self._form.commands.values():  # the dialect's, for programs only
+            run = self._catalog.lookup_command(statement.name)
+            if self._activation is None or run is None:
+                raise TIError(errors.OUTSIDE_PROGRAM, hint=statement.name)
+            return run(self, statement.args)
         if statement.name in ("Disp", "DispAt", "Text", "Request", "RequestStr", "Wait"):
             return self._talk(statement)
         if statement.name in ("Local", "ClrErr", "PassErr"):
@@ -765,6 +827,8 @@ class Evaluator:
             return Void()
         run = self._catalog.lookup_command(statement.name)
         if run is None:
+            if self._form.strict_names and self._activation is not None:
+                raise TIError(errors.SYNTAX, hint=f"{statement.name} is not a command")
             raise _unsupported(statement.name)
         return run(self, statement.args)
 
@@ -885,14 +949,15 @@ class Evaluator:
     def _unknown(self, text: str, name: str) -> Value:
         """A name with no value: a symbol, or on the ClassPad single-letter variables, `ab` as
         `a·b`."""
-        if self._syntax.programs and text.casefold() in ("exit", "cycle"):
+        if "exit" in self._form.statements and text.casefold() in ("exit", "cycle"):
             raise TIError(errors.OUTSIDE_LOOP, hint=text.capitalize())  # run 14, BT9
         if self._syntax.units and text.startswith("_"):
             meant = units.spelled_like(text)
             if meant:  # the device takes `5_Km` for `5_km`, and so `_Mg` for `_mg` (run 14, BQ7)
                 self.warn(f"{text} is not a unit CASSim knows. Did you mean {' or '.join(meant)}?")
             return Expr(cas.unit_symbol(text))  # a unit of the user's own, or a temperature's
-        if self._split is None or not self._splits(text):
+        # A program's names are whole words, as it was typed and not tapped in
+        if self._split is None or self._activation is not None or not self._splits(text):
             return Expr(cas.symbol(name))
         factors = [self._name(ast.Name(letter)) for letter in text]
         return reduce(lambda left, right: _combine("*", left, right), factors)
@@ -953,8 +1018,19 @@ class Evaluator:
 
     def _with(self, value: Value, name: str, new: Raw) -> Value:
         """`value` with `new` in place of the variable `name`."""
+        if _is_kept_product(value):
+            left, right = (self._with(part, name, new) for part in value.args)
+            return self._product(value.name, left, right)
         symbol, unit = cas.symbol(name), self._settings.angle
         return map_value(lambda v: Expr(angles.substitute(raw_of(v), symbol, new, unit)), value)
+
+    def _product(self, op: str, left: Value, right: Value) -> Value:
+        """`left*right` or `left^right`, of values that were kept as they were typed."""
+        if (kept := _left_as_typed(op, left, right)) is not None:
+            return kept
+        if op == "^" and isinstance(left, Expr) and isinstance(right, Expr):
+            return Expr(self._power(left.raw, right.raw))
+        return _combine(op, left, right)
 
     def _now(self, name: str, value: Value, using: tuple[str, ...] = ()) -> Value:
         """A stored value whose variables have since been given values, worked out again:
@@ -1048,10 +1124,18 @@ class Evaluator:
             raise TIError(errors.RECURSION)
 
     def _user_call(self, function: Function, node: ast.Call) -> Value:
-        """A function's call. A program's is a statement of its own (`statement_steps`)."""
+        """A function's call. A program's is a statement of its own (`statement_steps`), but
+        where a program can give a value it may be part of an expression."""
         args = self._arguments(node)
         body = function.body
         whole = node is self._whole
+        if isinstance(body, ast.Program) and not body.is_function and self._form.returns_values:
+            self._check_call(function, node, args)
+            reads = any("getkey" in name.casefold() for name in _called(body))
+            self.dialogue.run_program(node.func, self._form.where, reads_keys=reads)
+            with self.dialogue.inside(), self._running(function, node, args) as activation:
+                assert activation is not None
+                return programs.Runner(self, activation, inside=True).run(body)
         if isinstance(body, ast.Program | ast.Code) and not body.is_function:
             hint = f"{node.func} is a program, not a function"
             raise TIError(errors.INVALID_IN_FUNCTION, hint=hint)
@@ -1093,9 +1177,14 @@ class Evaluator:
             self._calls -= 1
             self._frames = caller
             self._activation = running
-            self._settings = settings
+            if self._activation_ends(body):
+                self._settings = settings
             if not self._calls:
                 sys.setrecursionlimit(self._python_limit)
+
+    def _activation_ends(self, body: ast.Expr | ast.Program | ast.Code) -> bool:
+        """Whether the settings go back as a call ends: not after a ClassPad program (CR25)."""
+        return not (self._form.setup_stays and isinstance(body, ast.Program))
 
     def _from_unit(self, raw: Raw, unit: Angle) -> Raw:
         """Convert an angle typed in `unit` to the document's angle mode."""
@@ -1361,7 +1450,7 @@ class Evaluator:
             self.warn(errors.POINT_OF_NUMBER)
         return None
 
-    def _binary(self, node: ast.Binary) -> Value:
+    def _binary(self, node: ast.Binary) -> Value:  # noqa: PLR0911 (an operator's kinds)
         if node.op == "|":
             return self._constrain(node)
         if node.op == "^" and (last := self._last_letter(node.left)) is not None:
@@ -1380,6 +1469,8 @@ class Evaluator:
             if isinstance(left, MatrixValue) != isinstance(right, MatrixValue):
                 self.warn(errors.ADDED_TO_DIAGONAL)  # emulator run 14, BL1
             left, right = _on_diagonal(left, right), _on_diagonal(right, left)
+        if self._syntax.inequalities_stay and (kept := _left_as_typed(op, left, right)):
+            return kept
         if op == "^" and isinstance(left, Expr) and isinstance(right, Expr):
             return Expr(self._power(left.raw, right.raw))
         if (
@@ -1477,8 +1568,8 @@ class Evaluator:
 def _called(node: object) -> list[str]:
     """The names of every function called anywhere in `node`."""
     found: list[str] = []
-    if isinstance(node, ast.Call):
-        found.append(node.func)
+    if isinstance(node, ast.Call | ast.Command):  # `GetKey k` is a command on the ClassPad
+        found.append(node.func if isinstance(node, ast.Call) else node.name)
     if isinstance(node, tuple | list):
         for item in node:
             found.extend(_called(item))

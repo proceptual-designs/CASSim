@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 import flet as ft
 import flet.canvas as cv
 
+from cassim.app.code_text import keep_cursor
 from cassim.app.scene_canvas import layer_shapes
 from cassim.core.compat.math_source import compile_many_source
 from cassim.device import engine
@@ -132,6 +133,7 @@ class SequenceView:
             on_focus=lambda _: self._focused(at, part),
             on_change=lambda _: self.host.lesson_moved(),
             on_submit=lambda _: self.exe(),
+            on_selection_change=keep_cursor,
         )
 
     # ---- a lesson open (`ui.tutorials`) --------------------------------------------------------

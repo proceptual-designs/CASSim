@@ -50,6 +50,7 @@ class ClassPadDialect:
 
     @property
     def catalog(self) -> Catalog:
+        from cassim.devices.classpad.dialect import basic  # noqa: F401, PLC0415 (registers)
         from cassim.devices.classpad.dialect.catalog import CATALOG  # noqa: PLC0415
 
         return CATALOG

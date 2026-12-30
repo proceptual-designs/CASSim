@@ -115,6 +115,10 @@ def test_arrange_keeps_the_value(typed: str, shown: str) -> None:
         ("(-2x<4)/(-2)", "x>-2"),
         ("(x<2)*3", "3*x<6"),
         ("5-(x<2)", "5-x>3"),
+        ("(x<2)+(y<3)", "x+y<5"),
+        ("(x≥2)+(y≥3)", "x+y≥5"),
+        ("√(x=4)", "√x=2"),
+        ("sin(x=2)", "sin(x)=sin(2)"),
     ],
 )
 def test_arithmetic_on_an_equation_is_done_to_each_side(typed: str, answer: str) -> None:
@@ -124,11 +128,29 @@ def test_arithmetic_on_an_equation_is_done_to_each_side(typed: str, answer: str)
     assert not Session(dialect=None).eval(typed).error
 
 
-@pytest.mark.parametrize("typed", ["(x<2)*a", "(x<2)^2", "(x<2)+(y<3)", "2/(x<1)"])
+@pytest.mark.parametrize(
+    "typed", ["(x<2)*a", "(x<2)^2", "(x<2)+(y>3)", "(x<2)-(y<3)", "√(x<4)", "2/(x<1)"]
+)
 def test_what_would_not_follow_from_an_inequality_is_refused(typed: str) -> None:
     found = worked(typed, assist=False)[0]
     assert "Internal" not in found
     assert Session(basic_format.default_settings(), dialect=CLASSPAD).eval(typed).error
+
+
+@pytest.mark.parametrize(
+    ("typed", "text", "latex"),
+    [
+        ("(x<2)*a", "a*(x<2)", r"a\cdot \left(x < 2\right)"),
+        ("(x<2)*(a+1)", "(a+1)*(x<2)", r"\left(a + 1\right)\cdot \left(x < 2\right)"),
+        ("(x<2)^2", "(x<2)^2", r"\left(x < 2\right)^{2}"),
+    ],
+)
+def test_the_nspire_leaves_an_inequality_that_nothing_follows_from(
+    typed: str, text: str, latex: str
+) -> None:
+    """FR-CAS-001: emulator check 6, run 15, CO1."""
+    found = Session().eval(typed)
+    assert (found.error, found.text, found.latex) == (None, text, latex)
 
 
 def test_an_inequality_a_step_at_a_time_is_turned_round() -> None:

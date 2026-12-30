@@ -74,6 +74,24 @@ def test_headings_are_anchors_and_pages_link_to_their_neighbours(tmp_path: Path)
     assert 'class="prev"' not in home
 
 
+def test_what_a_failed_translation_links_to_is_there(tmp_path: Path) -> None:
+    """FR-XLT-003: the message in each app opens the section on what can be translated."""
+    wiki_site.build(tmp_path)
+    source = Path(__file__).parents[2] / "src" / "cassim"
+    files = (
+        "devices/nspire/ui/app.py",
+        "devices/classpad/ui/program_view.py",
+        "devices/pseudocode/ui/app.py",
+    )
+    for name in files:
+        text = (source / name).read_text(encoding="utf-8")
+        found = re.search(r"cannot_translate\(.*?\"([\w.{}]+)#([\w-]+)\"", text, re.S)
+        assert found is not None, name
+        page = found[1].replace("{HELP_PAGE}", "Pseudocode.html")
+        assert f'id="{found[2]}"' in (tmp_path / page).read_text(encoding="utf-8"), name
+    assert (tmp_path / "Reporting-a-problem.html").exists()
+
+
 def test_a_description_is_the_first_paragraph_in_plain_text() -> None:
     text = "# Title\n\nSee [[the views|The two views]] and `ctrl+T` for **more**.\n\n## Next"
     assert wiki_site.description_of(text) == "See the views and ctrl+T for more."

@@ -225,7 +225,6 @@ end while
 @pytest.mark.parametrize(
     "source",
     [
-        "x = y = 1",
         "x: int = 1",
         "x.a = 1",
         "x[1:2] = 3",
@@ -501,7 +500,7 @@ def test_a_variable_named_like_an_imported_function_is_renamed() -> None:
 def test_only_imports_of_the_pseudocodes_own_builtins_are_dropped() -> None:
     assert python_to_pseudocode("from math import sqrt\nprint(sqrt(4))") == "print sqrt(4)\n"
     for source in (
-        "from random import choice\nprint(choice([1, 2]))",
+        "from random import shuffle\nprint(shuffle([1, 2]))",
         "from math import sqrt as root\nprint(root(4))",
         "from math import inf\nprint(inf)",
     ):

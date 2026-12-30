@@ -253,9 +253,12 @@ def test_a_page_that_cannot_be_translated_says_why_and_stays() -> None:
     assert (page.language, page.text) == ("python", AREA)
     assert "area, twice" in page.message
     state = new("steps", "Prgm", "")
+    told: list[str] = []
+    state.on_untranslated = told.append
     editor(state).show("Define steps()=\nPrgm\nTry\na:=1\nElse\nEndTry\nEndPrgm")
     state.run_action("program", "language:python")
     page = editor(state)
+    assert told == [page.message]  # and in a dialog, with links to the help pages
     assert page.message == "Line 3: not written in Python: Try has no equal in pseudocode"
     assert (page.language, page.text[: page.start].count("\n")) == ("", 2)
 
@@ -461,6 +464,57 @@ def test_the_cursor_goes_after_the_spaces_in_the_middle_of_a_program() -> None:
     assert box.selection == ft.TextSelection(base_offset=at, extent_offset=at)
     box.selection = None
     asyncio.run(typing.view._put_cursor(box, "typed since", at))
+    assert box.selection is None
+
+
+def _spaces_put_in() -> tuple[Typing, str, int]:
+    """A line started in the middle of a program has just been given its spaces."""
+    typing = Typing()
+    typing.types("if x:\ny = 1")
+    typing.view._at = len("if x:\n")
+    typing.view._typed("if x:\n\ny = 1")
+    return typing, typing.stops(), len("if x:\n  ")
+
+
+def _says(typing: Typing, start: int, end: int) -> None:
+    event: Any = SimpleNamespace(selection=SimpleNamespace(start=start, end=end))
+    typing.view._selected(event)
+
+
+def test_a_cursor_moved_as_the_spaces_came_is_left_there() -> None:
+    """Select all, or Home, at once after Enter was put back (2026-12-29)."""
+    for start, end in ((0, 15), (0, 0)):
+        typing, text, at = _spaces_put_in()
+        box = typing.view.box
+        _says(typing, start, end)
+        asyncio.run(typing.view._put_cursor(box, text, at))
+        assert box.selection is None
+        assert typing.sent[-1] == ("box_caret", f"{start},{end}")
+
+
+def test_a_slow_browser_does_not_leave_the_cursor_at_the_end() -> None:
+    """Its reports may be old, or come twice: the browser test of Enter once failed so."""
+    typing, text, at = _spaces_put_in()
+    box, where = typing.view.box, ft.TextSelection(base_offset=at, extent_offset=at)
+    _says(typing, at - 2, at - 2)  # where it was before the spaces
+    for _ in range(2):
+        box.selection = None
+        _says(typing, len(text), len(text))
+        assert box.selection == where
+        _says(typing, at, at)
+    assert typing.view._at == at
+    typing.types(text[:at] + "z" + text[at:])  # typing goes on, and the cursor with it
+    assert typing.view._cursor is None
+
+
+def test_a_cursor_already_at_the_end_is_not_placed_again() -> None:
+    """A letter typed at once came before it: `rint(k)p`."""
+    typing = Typing()
+    typing.types("if x:", "if x:\n")
+    text = typing.stops()
+    box = typing.view.box
+    _says(typing, len(text), len(text))
+    asyncio.run(typing.view._put_cursor(box, text, len(text)))
     assert box.selection is None
 
 

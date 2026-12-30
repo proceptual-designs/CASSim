@@ -17,8 +17,8 @@ Open it from the Home screen of <https://cassim.app/>, or use its own site, <htt
 
 1. Type a program in the Code pane, or choose one from **Examples** (linear, loops, bisection, GCD and LCM, a prime sieve, dice simulations, Riemann sums, Newton's method). [[Pseudocode algorithms]] explains each one beside its Python, with more algorithms and exercises.
 2. Press **Run**. Output appears below the code. If something goes wrong, the error is shown after the output so far.
-3. A program with `input` asks for each value in the Console: "Type a value for a in the box above and press Enter". Type it in the Console's box and press Enter; the program runs again from the start with every value so far. A value that looks like a number (`3`, `-1.5`, `2/3`) is a number; anything else is text, and is never run as code.
-4. **Stop** ends a program that runs too long. Loops are also limited to 1,000 passes, so a mistake cannot run forever.
+3. A program with `input` asks for each value in the Console: "Type a value for a in the box above and press Enter". Type it in the Console's box and press Enter; the program runs again from the start with every value so far. In pseudocode, a value that looks like a number (`3`, `-1.5`, `2/3`) is a number and anything else is text. In Python the program says which it wants: see "Values you type" below. What you type is never run as code.
+4. **Stop** ends a program that runs too long. Each loop is also limited to 100,000 passes, and a whole run to 300,000 passes and calls, so a mistake cannot run forever. The trace keeps the first 20,000 steps; a longer program runs on without it, and the Console says so.
 
 The **√π** button on the toolbar lists the symbols the pseudocode accepts (`←`, `≠`, `≤`, `×`, `÷`, `π`, `ⅇ`, superscript powers and more) and templates such as `√□` and `|□|`. Tap one to put it at the cursor in the Code pane, or in the Console's input box if you used that last; a template puts the cursor inside its brackets. Hover over a button to see what you can type instead, such as `<-` for `←` or `\sqrt` for `√`: the typing aid turns it into the symbol. **Vertical | Horizontal** in the Trace Table pane's title picks the trace layout; collapse the pane (the arrow at the right of its title) to run a long program without drawing its table.
 
@@ -28,28 +28,57 @@ The code is coloured as CASSim reads it: keywords, functions, numbers, text in q
 
 ## Which Python it runs
 
-CASSim runs the part of Python that matches VCE pseudocode, with its own interpreter, so a program does the same in both languages. Anything else stops with a message that names the line and, where it can, what to write instead.
+CASSim runs the part of Python that VCE maths programs use, with its own interpreter. Its trace follows the Python line by line. Anything else stops with a message that names the line and, where it can, what to write instead.
 
 | | Works | Not in CASSim |
 |---|---|---|
-| **Variables** | `x = 1`, `L[0] = 5`, `x += 1` (also `-=`, `*=`, `/=`, `//=`, `%=`, `**=`) | `a = b = 1`, `a, b = b, a` |
+| **Variables** | `x = 1`, `L[0] = 5`, `x += 1` (also `-=`, `*=`, `/=`, `//=`, `%=`, `**=`), `a = b = 1`, `a, b = b, a` | `a, b = L` |
 | **Selection** | `if`, `elif`, `else`, `pass` | `x = 1 if a > b else 0`, `match` |
 | **Loops** | `for k in range(1, 10, 2)`, `for v in L`, `while`, `while True`, `break`, `continue` | `enumerate(L)`, `else` after a loop |
 | **Functions** | `def f(x, n=2)`, `return`, recursion, a function given to a function | `f(3, n=5)`, `lambda`, `global`, `def f(x: int)`, `return 1, 2` |
-| **Operators** | `+`, `-`, `*`, `/`, `//`, `%`, `**`, `==`, `!=`, `<`, `<=`, `0 < x < 1`, `and`, `or`, `not` | `1 in L`, `x is 1` |
-| **Lists** | `[1, 2]`, `L[0]`, `M[1][0]`, `L.append(5)`, `L + [5]`, `len(L)`, `sum(L)`, `min(L)`, `max(L)` | `L[-1]`, `L[0:2]`, `[k for k in L]`, `[0] * 3`, `sorted(L)`, `L.pop()` |
-| **Text** | `"a" + "b"`, `len("abc")`, `print("x =", x)` | `f"{x}"`, `print(x, end="")`, `str(x)`, `"abc"[0]`, `"abc".upper()` |
-| **Maths** | `abs`, `round`, `sqrt`, `exp`, `log`, `log10`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `radians`, `degrees`, `floor`, `ceil`, `pi`, `e` | `log(8, 2)`, `factorial(5)` |
-| **Random** | `random()`, `randint(1, 6)`, `seed(1)` | `choice(L)` |
+| **Operators** | `+`, `-`, `*`, `/`, `//`, `%`, `**`, `==`, `!=`, `<`, `<=`, `0 < x < 1`, `and`, `or`, `not`, `1 in L`, `5 not in L` | `x is 1` |
+| **Lists** | `[1, 2]`, `L[0]`, `L[-1]`, `M[1][0]`, `L.append(5)`, `L + [5]`, `[0] * 3`, `len(L)`, `sum(L)`, `min(L)`, `max(L)`, `sorted(L)`, `sorted(L, reverse=True)`, `L.sort()`, `L.insert(0, 5)`, `L.remove(1)`, `L.pop()`, `L[0:2]`, `list(range(5))` | `[k for k in L]`, `L.reverse()`, `L.count(1)`, `L[0:2] = [5]` |
+| **Text** | `"a" + "b"`, `"ab" * 2`, `len("abc")`, `"b" in "abc"`, `str(x)`, `print("x =", x)` | `f"{x}"`, `print(x, end="")`, `"abc"[0]`, `"abc".upper()` |
+| **Maths** | `int(3.7)`, `float(2)`, `abs`, `round`, `sqrt`, `exp`, `log`, `log10`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `radians`, `degrees`, `floor`, `ceil`, `factorial(5)`, `comb(5, 2)`, `gcd(12, 18)`, `pi`, `e` | `log(8, 2)`, `perm(5, 2)` |
+| **Random** | `random()`, `randint(1, 6)`, `uniform(0, 5)`, `choice(L)`, `seed(1)` | `shuffle(L)` |
 | **Complex** | `3 + 4j`, `z.real`, `z.imag`, `z.conjugate()`, `abs(z)`, `phase(z)` | `complex("3+4j")` |
-| **Input** | `x = input()`, `x = int(input())`, `x = float(input("x = "))` | `x = 2 * float(input())` |
+| **Input** | `x = input()`, `x = int(input())`, `x = float(input("x = "))`, `x = 2 * float(input())`, `x = input_num()` | `x = eval(input())` |
 | **Imports** | `import math`, `from math import sqrt`, `from math import *`, `import random` | `import numpy` |
 | **Other** | comments, docstrings | `(1, 2)`, `{"a": 1}`, `{1, 2}`, `None`, `try`, `class` |
 
 - **You don't need to import anything.** The maths and random functions above work as they are, as in pseudocode, and so do `math.sqrt(2)` and `random.randint(1, 6)`. Python outside CASSim does need the import, so keep it in a program you will run elsewhere. **Translate** writes it for you.
 - **A list is shared, not copied**, as in Python. If a function appends to a list it was given, the caller's list changes too. Pseudocode does the same. The one exception: `L += M`, where `M` is another list, makes a new list.
 - **Angles** follow the program's Angle setting. In Degree, `sin(30)` is 0.5, and `radians` and `degrees` leave an angle as it is, so `sin(radians(30))` is 0.5 in both settings.
-- **Limits:** 1,000 passes of a loop, and functions that call themselves up to 100 deep.
+- **Values are shown as Python shows them**, such as `True` and `3.0`, where pseudocode has `TRUE` and `3.`. Long decimals are rounded to six figures.
+- **Limits:** 100,000 passes of a loop, 300,000 passes and calls in a whole run, and functions that call themselves up to 100 deep.
+
+### Values you type
+
+| Write | You get | Typing `3` gives |
+|---|---|---|
+| `x = input("x = ")` | text, as in Python | `"3"` |
+| `x = int(input("x = "))` | a whole number | `3` |
+| `x = float(input("x = "))` | a decimal | `3.0` |
+| `x = input_num("x = ")` | the number you typed: whole, decimal, a fraction such as `2/3`, or complex, such as `3+4i` or `3+4j` | `3` |
+
+`input_num` is one of the [[CASSim extras]]. Python elsewhere does not have it, so use `float(input())` in a program you will run outside CASSim.
+
+If you do arithmetic with text, the message says so: "x is text, not a number: use float(input()) or input_num()".
+
+### Changing between the languages
+
+Pseudocode has no words for some of this Python, so **Translate** writes it another way:
+
+| Python | Pseudocode |
+|---|---|
+| `a, b = b, a` | `new_a ← b`, `b ← a`, `a ← new_a`, on three lines |
+| `L[-1]` | `L[len(L)]` |
+| `L.sort()`, `L.insert(0, 5)`, `L.remove(5)`, `x = L.pop()` | `sort(L)`, `insert(L, 1, 5)`, `remove(L, 5)`, `x ← pop(L)` |
+| `x = input()`, `x = int(input())` and the others | `input x` |
+
+Going the other way, `input n` becomes `n = float(input("n = "))`, or `int(input("n = "))` if a loop counts to `n` or it picks an item of a list.
+
+If something has no equal, such as part of a list (`L[0:2]`), `list(range(5))`, `reverse=True` or `2 * float(input())` on one line, a message names the line and your program stays as it was. The message links to this page and to [[Reporting a problem]], in case you think CASSim should translate it.
 
 Python in a Noether document has a few differences: see [[Noether]], "Pages in Python or pseudocode".
 

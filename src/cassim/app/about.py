@@ -8,17 +8,12 @@ from importlib import metadata
 
 from cassim import bundle, devices, sites
 
-# The standard disclaimer (decision 0048), as the README and the help's Home page have it
 # What CASSim is, first in About and on the help site's Home page
-SUMMARY = "CASSim is a simulator of CAS and other calculators, built on Python and SymPy."
-BUILT_ON = (
-    "SymPy, the open-source Python library for symbolic mathematics, does the algebra in the "
-    "CAS apps: solving, factorising, calculus and simplifying. Pyodide runs it, and the rest of "
-    "CASSim, in your browser."
-)
+SUMMARY = "CASSim is a simulator of CAS and other calculators, built on Python, SymPy and Flet."
 
+# The standard disclaimer (decision 0048), as the README and the help's Home page have it
 DISCLAIMER = (
-    "CASSim is an independent educational simulator. It is not affiliated with, endorsed by or "
+    "CASSim is an independent educational program. It is not affiliated with, endorsed by or "
     "sponsored by Texas Instruments, Casio, Hewlett-Packard, Sharp or Abacus, and it is not an "
     "approved exam calculator: do not use it in an assessment that requires an approved device.\n"
     "TI-Nspire is a trademark of Texas Instruments; ClassPad is a trademark of Casio Computer "

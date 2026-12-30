@@ -52,7 +52,7 @@ class Compare:
     """A (possibly chained) comparison: `a < b ≤ c`."""
 
     first: Expr
-    ops: tuple[str, ...]  # = ≠ < > ≤ ≥
+    ops: tuple[str, ...]  # = ≠ < > ≤ ≥, "in" and "not in"
     rest: tuple[Expr, ...]
     line: int = 0
 
@@ -70,6 +70,7 @@ class Call:
     name: str
     args: tuple[Expr, ...]
     line: int = 0
+    builtin: bool = False  # the language's own, whatever else has the name: Python's `L.pop()`
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,6 +106,16 @@ class Assign:
 
 
 @dataclass(slots=True)
+class AssignAll:
+    """Python's `a, b = b, a`: every value is worked out before any is given. Pseudocode has no
+    such line, so Translate writes one for each."""
+
+    targets: list[Name | Index]
+    values: list[Expr]
+    line: int
+
+
+@dataclass(slots=True)
 class FuncAssign:
     """`P(x) ← expression`: defines a local function (book `newton3`)."""
 
@@ -119,6 +130,9 @@ class Input:
     target: Name | Index
     line: int
     prompt: str = field(default="", compare=False)  # Python's `input("x = ")`; pseudocode has none
+    # What is made of the text typed: "text", "int", "float" or "num" (`input_num`) in Python;
+    # pseudocode's `input` takes a number where it is one, and text where it is not.
+    read: str = field(default="", compare=False)
 
 
 @dataclass(slots=True)
@@ -216,6 +230,7 @@ class Define:
 
 type Stmt = (
     Assign
+    | AssignAll
     | FuncAssign
     | Input
     | Print
@@ -246,4 +261,5 @@ class Program:
     body: list[Stmt]
     lines: list[str]
     warnings: list[Diagnostic] = field(default_factory=list)
+    python: bool = False  # read from Python: items count from 0, and values are shown its way
     split_names: bool = False  # `ax` is a×x when undefined (syntax file: names.split_products)

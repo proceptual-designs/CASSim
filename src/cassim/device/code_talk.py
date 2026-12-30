@@ -17,8 +17,8 @@ if TYPE_CHECKING:
     from cassim.core.programs import Dialogue
 
 _ON_ITS_OWN = (
-    "a function cannot wait for a key or an answer in the middle of a calculation: "
-    "call it on a line of its own, as in x = f()"
+    "a function, or a line that also changes a list, cannot wait for a key or an answer in the "
+    "middle of a calculation: call it on a line of its own, as in x = f()"
 )
 
 

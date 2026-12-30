@@ -17,21 +17,28 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 from typing import TYPE_CHECKING
 
-from cassim.core.results import Result
+from cassim.core import errors
+from cassim.core.results import Kept, Result
+from cassim.core.settings import updated
 from cassim.device.engine import (
     Engine,
     EngineError,
+    EvalOp,
     RemoteSession,
     Reply,
     eval_op,
     graph_compile_op,
+    reopen_op,
+    result_from,
 )
+from cassim.device.live import News, Said
 from cassim.devices.classpad import sequences
+from cassim.devices.classpad.dialect import CLASSPAD
 from cassim.devices.classpad.dialect import settings as basic_format
 from cassim.devices.classpad.dialect.syntax import closed
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from cassim.core.settings import Settings
 
@@ -39,6 +46,9 @@ LIMIT = 30  # pairs kept, as on the device (SDD-16 section 4.3; check 2, G5)
 # An entry that fails is shown in an error dialog and stays in the entry line, not run, with no
 # history line (ClassPad check 2, G3, G11, K2); this one also leaves a history line (FU8)
 _GRAPH_LINE = re.compile(r"(y|r|x|xt|yt)[0-9]+")  # what a graph line defines: y1, r2, xt3
+# A program is made in the Program application only: these words are CASSim's own wrapper for one
+_WRAPPER = re.compile(r"\b(?:End)?Prgm\b", re.IGNORECASE)
+STOP_WAIT = 0.8  # seconds: Cancel is to take effect within one (FR-EVAL-006)
 IN_HISTORY_ERRORS = frozenset({"Non-Real in Calc"})
 
 
@@ -106,10 +116,16 @@ class Pair:
     error: str | None = None
     full: str = ""  # the result at full precision: what `ans` stands for after it
     line: bool = False  # typed with Line on: the history shows it as text (check 2, K8)
+    # What a program it ran left: opening the document shows this and runs nothing (NFR-SEC-002)
+    kept: Kept | None = None
 
     def show(self, result: Result) -> None:
         self.text, self.latex, self.error = result.text, result.latex, result.error
         self.full = result.full or result.text
+        self.kept = None
+        if result.ran is not None:
+            changes = result.ran
+            self.kept = Kept(result.text, self.full, result.error, result.printed, changes)
         if sequences.has_terms(self.entry) and result.error is None:
             self.text = sequences.as_terms(self.text)  # `{aₙ=2ⁿ⁻¹}`, as typed (check 3, N13)
 
@@ -125,12 +141,14 @@ class Calculator:
         settings: Settings | None = None,
         *,
         beside: Calculator | None = None,
+        set_up: Callable[[Settings], None] | None = None,
     ) -> None:
         self.engine = engine
         self._all: list[Calculator] = beside._all if beside is not None else []
         self.session = RemoteSession(len(self._all), settings or basic_format.default_settings())
         self._all.append(self)
         self._task: asyncio.Future[Reply] | None = None
+        self.set_up = set_up or self.use  # told the settings that a program has left
 
     @property
     def settings(self) -> Settings:
@@ -150,9 +168,11 @@ class Calculator:
         for each in self._all:
             each.settings = settings
 
-    async def _send(self, ops: list) -> Reply:
-        sent = [*self.session.take(), *ops]
-        self._task = asyncio.ensure_future(self.engine.run(self.session.id, sent))
+    async def _send(self, ops: list, heard: Callable[[News], None] | None = None) -> Reply:
+        """Apply `ops`; with `heard` the last, an entry, is run live (`device.live`)."""
+        sent, at = [*self.session.take(), *ops], self.session.id
+        run = self.engine.run(at, sent) if heard is None else self.engine.live(at, sent, heard)
+        self._task = asyncio.ensure_future(run)
         try:
             reply = await self._task
         finally:
@@ -160,23 +180,68 @@ class Calculator:
         self.session.accept(sent, reply)
         return reply
 
-    async def evaluate(self, entry: str, *, keep_ans: bool = False) -> Result:
+    async def evaluate(
+        self,
+        entry: str,
+        *,
+        keep_ans: bool = False,
+        heard: Callable[[News], None] | None = None,
+        traced: bool = False,
+    ) -> Result:
         """`entry`'s result. Raises `asyncio.CancelledError` if Cancel ended it. A sequence's
         terms, `aₙ₊₁`, go to the engine as calls, `a(n+1)`. With `keep_ans`, `ans` stays as
-        it was (the Statistics app's cells and lists are not Main's results)."""
-        op = eval_op(sequences.as_calls(entry), approximate=False, keep_ans=keep_ans)
+        it was (the Statistics app's cells and lists are not Main's results), and no program is
+        run. `heard` is told what a program shows and asks as it runs, and `say` answers it."""
+        if _WRAPPER.search(entry):
+            message = CLASSPAD.error_message(errors.SYNTAX)
+            return Result(message, "", None, message)
+        line, live = sequences.as_calls(entry), heard is not None
+        op = eval_op(line, approximate=False, keep_ans=keep_ans, live=live, traced=traced)
+        return await self._result(op, heard)
+
+    async def reopen(self, entry: str, kept: Kept | None = None) -> Result:
+        """`entry` of a document being opened: what a program had left is shown, not run again."""
+        return await self._result(
+            reopen_op(sequences.as_calls(entry), approximate=False, kept=kept)
+        )
+
+    async def put_back(self, changes: Mapping[str, str]) -> None:
+        """Definitions as a program left them, by name; one with no text is deleted."""
+        kept = Kept("Done", "Done", None, (), tuple(changes.items()))
+        await self._result(reopen_op("", approximate=False, kept=kept))
+
+    async def define(self, source: str) -> Result:
+        """Store the Program application's file; `source` is a definition and nothing else."""
+        return await self._result(eval_op(source, approximate=False))
+
+    def say(self, said: Said) -> None:
+        """A key, an answer or a Stop for the program that is running."""
+        self.engine.say(said)
+
+    async def stop(self) -> None:
+        """Clear on a running program: what it has done stays done. If it is in one long step it
+        cannot hear, and then the engine is ended instead."""
+        running = next((each._task for each in self._all if each._task is not None), None)
+        if running is None:
+            return
+        self.say({"kind": "stop", "text": None})
+        await asyncio.wait({running}, timeout=STOP_WAIT)
+        if not running.done():
+            await self.cancel()
+
+    async def _result(self, op: EvalOp, heard: Callable[[News], None] | None = None) -> Result:
         try:
-            reply = await self._send([op])
+            reply = await self._send([op], heard)
         except EngineError as error:
             return Result(str(error), "", None, str(error))
         found = reply["result"]
         if found is None:
             msg = "the engine sent no result"
             raise EngineError(msg)
-        return Result(
-            found["text"], found["latex"], None, found["error"], found["full"],
-            tuple(found["warnings"]), found["hint"],
-        )  # fmt: skip
+        result = result_from(found)
+        if result.setup:  # a program's SetDecimal stays (check 8, CR25)
+            self._all[0].set_up(updated(self.settings, dict(result.setup)))
+        return result
 
     async def define_graph(
         self, name: str, expression: str, variable: str = "x", second: str = ""
@@ -239,19 +304,34 @@ class MainArea:
     pairs: list[Pair] = field(default_factory=list)
 
     async def submit(
-        self, entry: str, calculator: Calculator, *, line: bool = False, refused: bool = False
+        self,
+        entry: str,
+        calculator: Calculator,
+        *,
+        line: bool = False,
+        refused: bool = False,
+        heard: Callable[[News], None] | None = None,
     ) -> Pair:
         """Calculate a new entry at the end of the history; `line` if typed with Line on. With
         `refused`, one that fails is not added (`IN_HISTORY_ERRORS` aside): the device shows
         the error and leaves the entry line as it was. The history keeps the entry with the
         brackets EXE closed (`factor(22/35` is `factor(22/35)`), so it is drawn as maths."""
         pair = Pair(closed(entry), line=line)
-        pair.show(await calculator.evaluate(entry))
+        pair.show(await calculator.evaluate(entry, heard=heard))
         if refused and pair.error is not None and pair.error not in IN_HISTORY_ERRORS:
             return pair
+        self._add(pair)
+        return pair
+
+    @property
+    def ans(self) -> str | None:
+        """The last result, bracketed so that `-2` is not taken as `ans-2`: what `ans` is."""
+        last = next((p.full for p in reversed(self.pairs) if p.error is None and p.full), None)
+        return f"({last})" if last else None
+
+    def _add(self, pair: Pair) -> None:
         self.pairs.append(pair)
         del self.pairs[:-LIMIT]
-        return pair
 
     async def edit(
         self,
@@ -259,6 +339,7 @@ class MainArea:
         entry: str,
         calculator: Calculator,
         progress: Callable[[int], None] = lambda _index: None,
+        heard: Callable[[News], None] | None = None,
     ) -> None:
         """Change entry `index` and calculate it and every entry below it again, in order;
         `progress` hears each index as its result arrives. `ans` starts as the result of the
@@ -270,7 +351,7 @@ class MainArea:
         await calculator.set_ans(f"({above[-1].full})" if above else None)
         for at in range(index, len(self.pairs)):
             pair = self.pairs[at]
-            pair.show(await calculator.evaluate(pair.entry))
+            pair.show(await calculator.evaluate(pair.entry, heard=heard))
             progress(at)
 
     async def convert(self, index: int, calculator: Calculator) -> None:
@@ -278,7 +359,7 @@ class MainArea:
         in the other Basic Format, a decimal as a fraction or a fraction as a decimal. The
         setting, the entry and `ans` stay as they were."""
         pair = self.pairs[index]
-        if pair.error is not None or not pair.full:
+        if pair.error is not None or not pair.full or pair.kept is not None:
             return
         kept = calculator.settings
         wanted = other_format(pair.text)
@@ -298,8 +379,7 @@ class MainArea:
             result = await calculator.evaluate(source)
         finally:
             calculator.settings = kept
-        last = next((p.full for p in reversed(self.pairs) if p.error is None and p.full), None)
-        await calculator.set_ans(f"({last})" if last else None)
+        await calculator.set_ans(self.ans)
         if result.error is None:
             pair.text, pair.latex = result.text, result.latex
 
@@ -308,15 +388,23 @@ class MainArea:
         entries: tuple[str, ...] | list[str],
         calculator: Calculator,
         progress: Callable[[int], None] = lambda _index: None,
+        kept: Mapping[int, Kept] | None = None,
     ) -> None:
-        """Replace the history with `entries`, each calculated in order (an opened document)."""
+        """Replace the history with `entries`, each calculated in order (an opened document),
+        but for those that ran a program: `kept` has what each of them had left."""
         self.pairs.clear()
         for at, entry in enumerate(entries):
-            await self.submit(entry, calculator)
+            pair = Pair(closed(entry))
+            pair.show(await calculator.reopen(entry, (kept or {}).get(at)))
+            self._add(pair)
             progress(at)
 
     def entries(self) -> list[str]:
         return [pair.entry for pair in self.pairs]
+
+    def kept(self) -> dict[int, Kept]:
+        """What the entries that ran a program had left, by their place in `entries`."""
+        return {at: pair.kept for at, pair in enumerate(self.pairs) if pair.kept is not None}
 
     def clear(self) -> None:
         self.pairs.clear()

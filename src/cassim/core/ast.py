@@ -110,9 +110,14 @@ class Dms(Node):
 @dataclass(frozen=True, slots=True)
 class String(Node):
     value: str
+    # a quote mark in it is written `\"`, and a backslash `\\` (`Syntax.string_escapes`)
+    escaped: bool = field(default=False, compare=False)
 
     def __str__(self) -> str:
-        return f'"{self.value}"'
+        value = self.value
+        if self.escaped:
+            value = value.replace("\\", "\\\\").replace('"', '\\"')
+        return f'"{value}"'
 
 
 @dataclass(frozen=True, slots=True)
@@ -399,15 +404,33 @@ class For(Node):
 
 @dataclass(frozen=True, slots=True)
 class Repeat(Node):
-    """`While condition…EndWhile`, or `Loop…EndLoop` with no condition."""
+    """`While condition…EndWhile`, or `Loop…EndLoop` with no condition. With `after` the test
+    follows each pass: the ClassPad's `Do…LpWhile condition`."""
 
     condition: Expr | None
     body: tuple[Step, ...]
+    after: bool = False
 
     def __str__(self) -> str:
+        if self.after:
+            return _block("Do", self.body) + f"LpWhile {self.condition}"
         if self.condition is None:
             return _block("Loop", self.body) + "EndLoop"
         return _block(f"While {self.condition}", self.body) + "EndWhile"
+
+
+@dataclass(frozen=True, slots=True)
+class Switch(Node):
+    """`Switch n:Case 1:…:Default:…:SwitchEnd` (the ClassPad): runs on from the first case with
+    the subject's value, else from the one with no value (`Default`), to a `Break`."""
+
+    subject: Expr
+    cases: tuple[tuple[Expr | None, tuple[Step, ...]], ...]
+
+    def __str__(self) -> str:
+        heads = ["Default" if value is None else f"Case {value}" for value, _ in self.cases]
+        blocks = [_block(head, body) for head, (_, body) in zip(heads, self.cases, strict=True)]
+        return f"Switch {self.subject}:{''.join(blocks)}SwitchEnd"
 
 
 @dataclass(frozen=True, slots=True)
@@ -443,7 +466,7 @@ class Jump(Node):
 
 
 type Stmt = Expr | Assign | Store | Define | Command  # an entry line's
-type Step = Stmt | If | For | Repeat | Try | Return | Jump  # a program's
+type Step = Stmt | If | For | Repeat | Switch | Try | Return | Jump  # a program's
 
 
 @dataclass(frozen=True, slots=True)

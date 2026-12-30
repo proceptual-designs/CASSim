@@ -35,7 +35,7 @@ KINDS: tuple[Kind, ...] = (
 _LITERAL_WORDS = frozenset({"true", "false"})
 _CONSTANTS = frozenset({"π", "ⅇ", "ⅈ", "∞"})
 # Python names that translate to a pseudocode keyword (`from_python`): coloured as keywords
-PYTHON_KEYWORD_NAMES = frozenset({"print", "input", "append"})
+PYTHON_KEYWORD_NAMES = frozenset({"print", "input", "input_num", "append"})
 _PYTHON_STRING_PARTS = frozenset(
     {"STRING", "FSTRING_START", "FSTRING_MIDDLE", "FSTRING_END", "TSTRING_START",
      "TSTRING_MIDDLE", "TSTRING_END"}

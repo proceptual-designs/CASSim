@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 import flet as ft
 
+from cassim.app.code_text import keep_cursor
 from cassim.device.keys import Binding
 from cassim.device.typing_box import Reset, TypingBox
 
@@ -41,6 +42,7 @@ def box(
         autocorrect=False,
         enable_suggestions=False,
         on_change=changed,
+        on_selection_change=keep_cursor,
         on_focus=lambda _: focused(True),
         on_blur=lambda _: focused(False),
     )

@@ -57,6 +57,10 @@ MATH_IMPORTS = frozenset(
     {"acos", "asin", "atan", "ceil", "cos", "exp", "floor", "log", "log10", "sin", "sqrt", "tan"}
 )
 RANDOM_IMPORTS = frozenset({"random", "randint", "seed"})
+# Of these a program often has its own, which keeps its name: `def factorial(n)`
+COUNTING_IMPORTS = frozenset({"factorial", "comb", "gcd"})
+CHOOSING_IMPORTS = frozenset({"uniform", "choice"})
+_METHODS = frozenset({"sort", "insert", "remove", "pop"})  # `sort(L)` is Python's `L.sort()`
 # The pseudocode's constants, as math names: π (or `pi`) and ⅇ (or an unassigned `e` with
 # Euler's e on). Kept apart from MATH_IMPORTS: a variable `e` is renamed only when the
 # program also needs Euler's e.
@@ -69,7 +73,7 @@ _PARTS = {"re": "real", "im": "imag"}  # attributes of a Python number
 _RESERVED = frozenset(
     set(keyword.kwlist)
     | set(dir(builtins))
-    | {"Fraction", "read_value", "radians", "degrees", "floor"}
+    | {"Fraction", "read_value", "input_num", "radians", "degrees", "floor"}
     | MATH_IMPORTS
     | RANDOM_IMPORTS
 )
@@ -80,6 +84,8 @@ _CMP = {
     ">": ast.Gt,
     "≤": ast.LtE,
     "≥": ast.GtE,
+    "in": ast.In,
+    "not in": ast.NotIn,
 }
 _BIN = {"+": ast.Add, "-": ast.Sub, "*": ast.Mult, "mod": ast.Mod, "div": ast.FloorDiv}
 
@@ -115,6 +121,8 @@ class _Translator:
     # come from cmath, and a division is a Fraction only between plain numbers.
     complex_values: bool = False
     cmath_names: set[str] = field(default_factory=set)
+    number_input: str = "float"  # what reads a number that is typed: `float(input())`
+    counts: set[str] = field(default_factory=set)  # names that are to be whole numbers
 
     def imaginary(self, expr: object) -> bool:
         """Whether an expression is ⅈ itself: the symbol, or a plain `i` never assigned."""
@@ -162,7 +170,19 @@ class _Translator:
             return ast.Call(ast.Name(name), args, [])
         return self.function_call(expr, name, args)
 
+    def imports(self, called: str, name: str) -> None:
+        """Note what `name`, Python's for the function `called`, is imported from."""
+        ours = self.built_in(called)  # not the program's own `factorial`
+        if name in CMATH_IMPORTS and (self.complex_values or name == "phase"):
+            self.cmath_names.add(name)
+        elif name in MATH_IMPORTS or (name in COUNTING_IMPORTS and ours):
+            self.math_names.add(name)
+        elif name in CHOOSING_IMPORTS and ours:
+            self.random_names.add(name)
+
     def function_call(self, expr: Call, name: str, args: list[ast.expr]) -> ast.expr:
+        if expr.name in _METHODS and args and self.built_in(expr.name):
+            return _method(expr.name, *args)
         early = expr.name in self.shadowing and id(expr) in self.early_calls
         if expr.name in self.shadowing and not early:
             raise self.fail(
@@ -178,10 +198,7 @@ class _Translator:
             name = _LOGS.get(expr.name, name)
             if expr.name == "arg":
                 name = "phase"
-        if name in CMATH_IMPORTS and (self.complex_values or name == "phase"):
-            self.cmath_names.add(name)
-        elif name in MATH_IMPORTS:
-            self.math_names.add(name)
+        self.imports(expr.name, name)
         if expr.name in _RANDOM_CALLS and expr.name not in self.defined:
             # rand() is Python's random(); randominteger is randint, both ends included.
             name = {"rand": "random", "randominteger": "randint"}.get(name, name)
@@ -381,18 +398,8 @@ class _Translator:
                     )
                 ]
             case Input():
-                # A maths class reads numbers: float(input()), with the name as the prompt
-                # (Simon, 2026-12-01). The app's own `input` also takes fractions and text.
                 target = self.target(stmt.target)
-                prompt = ast.Constant(f"{ast.unparse(target)} = ")
-                read = ast.Call(ast.Name("input"), [prompt], [])
-                return [
-                    ast.Assign(
-                        [target],
-                        ast.Call(ast.Name("float"), [read], []),
-                        type_comment=None,
-                    )
-                ]
+                return [ast.Assign([target], self.read(stmt, target), type_comment=None)]
             case Print():
                 call = ast.Call(ast.Name("print"), [self.expression(i) for i in stmt.items], [])
                 return [ast.Expr(call)]
@@ -451,6 +458,19 @@ class _Translator:
             case Define():
                 return [self.define(stmt)]
         raise self.fail(stmt.line, type(stmt).__name__)
+
+    def read(self, stmt: Input, target: ast.expr) -> ast.expr:
+        """A maths class reads numbers: float(input()), with the name as the prompt (Simon,
+        2026-12-01), and int(input()) for one that a loop or a list counts with. On a calculator's
+        page it is CASSim's own `input_num()`, which can be exact."""
+        prompt = ast.Constant(stmt.prompt or f"{ast.unparse(target)} = ")
+        if self.number_input == "input_num" and stmt.read != "text":
+            return ast.Call(ast.Name("input_num"), [prompt], [])
+        asked = ast.Call(ast.Name("input"), [prompt], [])
+        if stmt.read == "text":
+            return asked
+        counts = isinstance(stmt.target, Name) and stmt.target.name in self.counts
+        return ast.Call(ast.Name("int" if counts else self.number_input), [asked], [])
 
     def if_statement(self, stmt: If) -> ast.If:
         if not stmt.branches:
@@ -600,6 +620,14 @@ def _signed_one(expr: Expr) -> int | None:
     return None
 
 
+def _method(name: str, of: ast.expr, *given: ast.expr) -> ast.expr:
+    """`insert(L, 1, x)` as `L.insert(0, x)`: a place counts from 0."""
+    if name in ("insert", "pop") and given:
+        place = _simplify(ast.BinOp(given[0], ast.Sub(), ast.Constant(1)))
+        given = (place, *given[1:])
+    return ast.Call(ast.Attribute(of, name, ast.Load()), list(given), [])
+
+
 def _whole_number_literal(text: str) -> bool:
     try:
         int(text.replace("ᴇ", "E"))
@@ -673,6 +701,55 @@ def _children(node: object) -> list[object]:
     if is_dataclass(node) and not isinstance(node, type):
         return [getattr(node, f.name) for f in fields(node)]
     return []
+
+
+def _counts(body: list[Stmt]) -> set[str]:
+    """The names that Python needs whole numbers for: the ends of a `range`, an index, how many
+    times a list is repeated, what `factorial` and the like are given; and what those are made of.
+    """
+    found: set[str] = set()
+    own = {node.name for node in _walk(body) if isinstance(node, Define)}
+    for node in _walk(body):
+        match node:
+            case RepeatTimes(count=count):
+                found |= _whole_names(count)
+            case Index(index=index) | Call(name="insert" | "pop", args=(_, index, *_)):
+                found |= _whole_names(index)
+            case Call(name=name, args=args) if name in _OF_WHOLE_NUMBERS - own:
+                found |= _whole_names(args)
+            case Binary(op="*", left=left, right=right):
+                for held, times in ((left, right), (right, left)):
+                    if isinstance(held, ListLit | Str):
+                        found |= _whole_names(times)
+            case For(start=start, stop=stop, step=step) if all(
+                _integer_expression(each) for each in (start, stop)
+            ) and (step is None or _integer_step(step)):
+                found |= _whole_names([start, stop])
+    given = [node for node in _walk(body) if isinstance(node, Assign)]
+    more = True
+    while more:  # `m ← n`, where m is to be whole
+        before = len(found)
+        for each in given:
+            whole = isinstance(each.target, Name) and each.target.name in found
+            if whole and _integer_expression(each.value):
+                found |= _whole_names(each.value)
+        more = len(found) > before
+    return found
+
+
+_OF_WHOLE_NUMBERS = frozenset({"factorial", "comb", "gcd", "randint", "randominteger"})
+_MAKE_WHOLE = frozenset({"round", "floor", "ceil", "int", "len"})
+
+
+def _whole_names(node: object) -> set[str]:
+    """The names in an expression that is to be a whole number, but not those in `round(r × 2)`,
+    which makes one of any number."""
+    if isinstance(node, Call) and node.name in _MAKE_WHOLE:
+        return set()
+    found = {node.name} if isinstance(node, Name) else set()
+    for child in _children(node):
+        found |= _whole_names(child)
+    return found
 
 
 def _names_in(node: object, *, skip: object = None) -> set[str]:
@@ -874,13 +951,17 @@ def pseudocode_to_python(
     settings: Settings | None = None,
     syntax: Syntax = DEFAULT,
     indent: int = 4,
+    *,
+    number_input: str = "float",
 ) -> str:
     """Translate pseudocode (or its program tree) to a safe, readable Python subset, indented
-    by `indent` spaces (the app's Indent setting, as Autoformat's: Simon, 2026-12-21)."""
+    by `indent` spaces (the app's Indent setting, as Autoformat's: Simon, 2026-12-21).
+    `number_input` is what reads a number: `float`, of `input()`, or `input_num`."""
     program = parse(source, syntax) if isinstance(source, str) else source
     translator = _Translator(settings or Settings(), _renames(program))
     translator.defined = {s.name for s in program.body if isinstance(s, Define)}
     translator.bound = _bound_names(program.body)
+    translator.number_input, translator.counts = number_input, _counts(program.body)
     translator.shadowing = _variables(program.body) & BUILTINS.keys()
     if translator.shadowing:
         translator.early_calls = _early_calls(program.body, set())

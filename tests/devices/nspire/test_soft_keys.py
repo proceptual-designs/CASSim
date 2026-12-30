@@ -8,6 +8,7 @@ from typing import Any
 from tests.devices.nspire.test_splitter_drag import handheld_app
 
 from cassim.devices.nspire.pages.calculator import calculator_on
+from cassim.devices.nspire.ui import soft_keys
 from cassim.devices.nspire.ui.state import Mode
 
 
@@ -161,3 +162,10 @@ def test_keys_reach_the_calculator_when_the_box_is_not_in_use() -> None:
 
     asyncio.run(app.on_key(event))
     assert calculator_on(app.state.document.current).editor.linear() == "7"
+
+
+def test_the_hidden_box_says_where_its_cursor_is() -> None:
+    """Else Flet moves it back to its last reset at each redraw, and letters typed fast went among
+    those before them (FR-NOTE-001; found 2026-12-29)."""
+    _, sink = soft_keys.box(lambda _: None, lambda _: None)
+    assert sink.on_selection_change is not None

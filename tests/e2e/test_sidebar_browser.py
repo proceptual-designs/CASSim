@@ -202,6 +202,9 @@ def test_pages_and_problems_render_fold_and_scroll(
         if name == "Program Editor":  # it asks for the program's name first (FR-PROG-002)
             box = page.get_by_role("textbox", name="Name")
             box.click()
+            # Over a page of code, a letter typed as the dialog opens can be lost: 1 in 12 with no
+            # pause, 0 in 24 after 100 ms (measured 2026-12-30). A person is slower than that.
+            page.wait_for_timeout(300)
             app.type_text(f"area{key}")
             expect(box).to_have_value(f"area{key}")
             button(page, "OK").click()

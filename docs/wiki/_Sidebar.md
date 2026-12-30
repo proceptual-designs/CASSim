@@ -4,6 +4,7 @@
 - [[Getting started]]
 - [[Which site to use]]
 - [[What works and what does not yet]]
+- [[CASSim extras]]
 - [[Roadmap]]
 - [[Reporting a problem]]
 

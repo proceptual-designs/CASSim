@@ -21,7 +21,9 @@ if TYPE_CHECKING:
     from cassim.core.values import Value
 
 LANGUAGES = {"python": "Python", "pseudocode": "Pseudocode"}
-_QUOTED = frozenset('%"\r\n\t©@')  # what the calculator's own reader would take for something else
+_QUOTED = frozenset(
+    '%"\\\r\n\t©@'
+)  # what the calculator's own reader would take for something else
 
 
 _HOLDS_CODE = re.compile(r'= ?(?:Python|Pseudocode) (?:Prgm )?"')

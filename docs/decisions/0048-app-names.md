@@ -46,7 +46,7 @@ Short form (the README's tagline, or About if space is tight):
 
 **Disclaimer** (one text, in the README, the About dialog and the help's Home page):
 
-> CASSim is an independent educational simulator. It is not affiliated with, endorsed by or sponsored by Texas Instruments, Casio, Hewlett-Packard, Sharp or Abacus, and it is not an approved exam calculator: do not use it in an assessment that requires an approved device. TI-Nspire is a trademark of Texas Instruments; ClassPad is a trademark of Casio Computer Co., Ltd.; HP Prime is a trademark of HP. Other calculator names belong to their makers and are used only to say which calculator an app or layout follows.
+> CASSim is an independent educational program. It is not affiliated with, endorsed by or sponsored by Texas Instruments, Casio, Hewlett-Packard, Sharp or Abacus, and it is not an approved exam calculator: do not use it in an assessment that requires an approved device. TI-Nspire is a trademark of Texas Instruments; ClassPad is a trademark of Casio Computer Co., Ltd.; HP Prime is a trademark of HP. Other calculator names belong to their makers and are used only to say which calculator an app or layout follows.
 
 **Per-page line** (at the top of each app's help page, with that app's maker and mark):
 

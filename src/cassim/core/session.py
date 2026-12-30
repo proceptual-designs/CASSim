@@ -1,7 +1,7 @@
 """The engine's public API: one calculator session, as specified in docs/testing/TESTING.md."""
 
 from collections.abc import Iterable, Sequence
-from dataclasses import replace
+from dataclasses import asdict, replace
 from time import monotonic
 
 from cassim.core import ast, errors
@@ -16,7 +16,7 @@ from cassim.core.evaluator import Evaluator
 from cassim.core.live import Live, Signal, Steps, finished
 from cassim.core.parser import parse_expression
 from cassim.core.programs import MOST_TESTS, MOST_WAYS, Dialogue, Held, NeedAnswer, Undecided
-from cassim.core.results import Kept, Result, VariableInfo
+from cassim.core.results import NOT_RUN, Kept, Result, VariableInfo
 from cassim.core.scope import Function, Scope, definition
 from cassim.core.settings import (
     Ascii,
@@ -42,17 +42,13 @@ from cassim.core.values import (
     Void,
 )
 
-__all__ = ["Result", "Session", "VariableInfo"]  # the two rows are defined in `results`
-
-
-# The answer of a file's entry that calls a program and has nothing kept of what it did
-NOT_RUN = "Not run"
+__all__ = ["NOT_RUN", "Result", "Session", "VariableInfo"]  # the two rows are defined in `results`
 
 
 # Statements Assistant mode leaves as they are: a definition, a command, or part of a program
 _NOT_SHOWN = (
     ast.Define | ast.Command | ast.Program | ast.If | ast.For | ast.Repeat | ast.Try
-    | ast.Return | ast.Jump | ast.Store | ast.Assign
+    | ast.Switch | ast.Return | ast.Jump | ast.Store | ast.Assign
 )  # fmt: skip
 
 
@@ -100,16 +96,25 @@ class Session:
         """
         recorder = Recorder() if traced else None
         dialogue, start = Dialogue(answers, runs=True, recorder=recorder), self.scope.revision
-        before, random = self.scope.snapshot(), random_state()
+        before, random, setup = self.scope.snapshot(), random_state(), self._settings
         try:
             done = self._evaluate(line, approximate=approximate, remember=True, dialogue=dialogue)
         except NeedAnswer as asked:
+            self._settings = setup
             self.scope.restore(before)
             restore_random(random)
             return Result("", "", None, None, asks=asked.question)
         if recorder is not None:
             done = replace(done, trace=recorder.trace())
+        done = replace(done, setup=self._setup_since(setup))
         return replace(done, ran=self._changes(start)) if dialogue.ran else done
+
+    def _setup_since(self, before: Settings) -> tuple[tuple[str, str], ...]:
+        """For `Result.setup`."""
+        if self._settings is before:
+            return ()
+        then, now = asdict(before), asdict(self._settings)
+        return tuple((name, str(now[name])) for name in now if now[name] != then[name])
 
     def live(
         self, line: str, live: Live, *, approximate: bool = False, traced: bool = False
@@ -119,11 +124,13 @@ class Session:
         and what it had done by then stays done, as on the calculator."""
         recorder = Recorder() if traced else None
         dialogue, start = Dialogue(runs=True, recorder=recorder, live=live), self.scope.revision
+        setup = self._settings
         done = yield from self._evaluating(
             line, approximate=approximate, remember=True, dialogue=dialogue
         )
         if recorder is not None:
             done = replace(done, trace=recorder.trace())
+        done = replace(done, setup=self._setup_since(setup))
         return replace(done, ran=self._changes(start)) if dialogue.ran else done
 
     def _changes(self, start: int) -> tuple[tuple[str, str], ...]:
@@ -146,7 +153,7 @@ class Session:
         if kept is not None:
             for name, source in kept.changes:
                 self._put_back(name, source)
-            if kept.error is None and kept.text != "Done":
+            if kept.error is None and kept.text.casefold() != "done":
                 ans = self._evaluate(kept.full, approximate=False, remember=False)
                 if ans.value is not None and not isinstance(ans.value, Void):
                     self._ans, self._ans_shown = parts_of(ans.value), None
@@ -257,6 +264,15 @@ class Session:
             )
         )
 
+    def _worked(self, evaluator: Evaluator, tree: ast.Line) -> Steps[Value | None]:
+        """The entry's value. The settings a program changes may be the document's from then on,
+        after an error or a Stop too."""
+        try:
+            return (yield from evaluator.steps(tree))
+        finally:
+            if self.dialect.syntax.form.setup_stays:
+                self._settings = evaluator.settings
+
     def _evaluating(
         self,
         line: str,
@@ -286,7 +302,7 @@ class Session:
                 dialogue=dialogue,
             )
             with cas.arbitrary_constants(counters):
-                value = yield from evaluator.steps(tree)
+                value = yield from self._worked(evaluator, tree)
             if value is None:
                 return Result("", "", None, None)
             if approximate:

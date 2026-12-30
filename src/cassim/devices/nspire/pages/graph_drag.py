@@ -482,10 +482,14 @@ def follow(graphs: Graphs, name: str, shift: float) -> None:
     there is none there now, it is not drawn until there is."""
     from dataclasses import replace  # noqa: PLC0415
 
+    from cassim.devices.nspire.pages import graph_analyze  # noqa: PLC0415
+
     if not shift:
         return
     for number, item in enumerate(graphs.objects):
         if item.names == (name,):
+            if graph_analyze.is_free(graphs, item):  # a slope's free point stays where it was put
+                continue
             bounds = tuple(bound + shift for bound in item.bounds)
             graphs.objects[number] = replace(item, bounds=bounds)
 

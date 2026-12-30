@@ -165,14 +165,15 @@ class SessionAlgebra:
     def number(self, value: object) -> float | None:
         return cas.real_float(value.raw) if isinstance(value, Expr) else None
 
-    def item(self, value: object, index: int) -> object:
+    def item(self, value: object, index: int, *, from_end: bool = False) -> object:
         if not isinstance(value, MatrixValue):
             raise PseudocodeRuntimeError("only lists and matrices can be indexed")
         if not 1 <= index <= len(value.rows):
             raise PseudocodeRuntimeError(
-                f"row {index} is outside the matrix (it has {len(value.rows)} rows)"
+                f"row {-index if from_end else index} is outside the matrix "
+                f"(it has {len(value.rows)} rows)"
             )
-        return [self.given(cell) for cell in value.rows[index - 1]]
+        return [self.given(cell) for cell in value.rows[-index if from_end else index - 1]]
 
     def _worked(self, node: ast.Expr, values: dict[str, Value] | None = None) -> object:
         session = self._session

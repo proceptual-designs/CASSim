@@ -306,6 +306,24 @@ def test_a_dialog_confirms_last() -> None:
     assert not sorted(CANCEL_LAST_LEFT - found), "fixed: delete from CANCEL_LAST_LEFT"
 
 
+def test_a_box_whose_cursor_is_placed_says_when_it_moves() -> None:
+    """Flet puts a box's cursor back at the `selection` it was last given each time it draws the
+    box, unless the box has an `on_selection_change` (`code_text.keep_cursor`): letters typed
+    since came out in the wrong order (Simon, 2026-12-29)."""
+    lacking = []
+    for path in SRC.rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        if (
+            "selection=ft.TextSelection(" in text
+            or "caret_after_text(" in text
+            or (".selection = ft.TextSelection(" in text)
+        ):
+            boxes = text.count("ft.TextField(")
+            if boxes and "on_selection_change=" not in text:
+                lacking.append(path.relative_to(SRC).as_posix())
+    assert lacking == []
+
+
 def test_colours_come_from_the_theme() -> None:
     """SDD-15 section 7.2: a new literal colour fails; use a token from `app/theme.py`."""
     found = literal_colours()

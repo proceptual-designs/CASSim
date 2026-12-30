@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Literal, TypedDict
 from cassim.core.live import SLICE, Interrupted, Live, Pause
 
 if TYPE_CHECKING:
+    from cassim.core.results import Question
     from cassim.device.engine import EngineCore, QuestionPayload, Reply
 
 NEWS_EVERY = 0.1  # seconds between the lines sent while a program runs on: each is a redraw
@@ -41,6 +42,20 @@ class Update(TypedDict):
     reply: Reply | None  # the end of the run
     news: News | None
     wait: float | None  # seconds until the next `advance`; None is until something is said
+
+
+def question_payload(asks: Question) -> QuestionPayload:
+    """`title` only where the program gives one."""
+    said: QuestionPayload = {
+        "prompt": asks.prompt,
+        "wants_answer": asks.wants_answer,
+        "value": asks.value,
+    }
+    if asks.title:
+        said["title"] = asks.title
+    if asks.needs_answer:
+        said["needs_answer"] = True
+    return said
 
 
 class LiveRun:
@@ -115,13 +130,7 @@ class LiveRun:
         return {
             "start": start,
             "lines": live.printed[start:],
-            "asks": None
-            if question is None
-            else {
-                "prompt": question.prompt,
-                "wants_answer": question.wants_answer,
-                "value": question.value,
-            },
+            "asks": None if question is None else question_payload(question),
             "reads_keys": live.reads_keys,
             "waits": pause.for_key,
         }

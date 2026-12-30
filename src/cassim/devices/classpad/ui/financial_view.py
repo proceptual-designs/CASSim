@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 
 import flet as ft
 
+from cassim.app.code_text import keep_cursor
 from cassim.device.wizard import Field
 from cassim.devices.classpad import financial as model
 from cassim.devices.classpad import gsolve
@@ -257,6 +258,7 @@ class FinancialView:
                 on_focus=lambda _, name=box.name: self._focused(name),
                 on_change=lambda event, name=box.name: self._typed(name, event.control.value),
                 on_submit=lambda _: self.exe(),
+                on_selection_change=keep_cursor,
             )
             self.boxes[box.name] = field
         self.boxes_for = page
