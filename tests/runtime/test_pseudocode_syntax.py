@@ -397,7 +397,9 @@ def test_strict_turns_the_inner_end_warning_into_an_error() -> None:
 
 
 def settings_for(case: dict[str, Any]) -> Settings:
-    return Settings(display="full", **case.get("settings", {}))
+    # A loop with no end is stopped sooner than usual: this is about how a program is read
+    most = 1_000 if case.get("expect", {}).get("halt") else Settings().max_iterations
+    return Settings(display="full", max_iterations=most, **case.get("settings", {}))
 
 
 @pytest.mark.parametrize("preset", ["vcaa", "author"])

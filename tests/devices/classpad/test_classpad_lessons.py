@@ -62,6 +62,38 @@ def run_of(app: ClassPadApp) -> LessonRun:
     return run
 
 
+# The lessons whose keys in line input are not those of 2D input (measured by what glows,
+# 2026-12-30). Each lesson is played in 2D; the others are played in line input as well only by
+# the slow tests (`tools.local_ci --thorough`).
+OTHER_KEYS_IN_LINE = {
+    "modulus-argument-and-polar-form",
+    "a-locus-in-the-complex-plane",
+    "stationary-points-and-their-nature",
+    "trig-equations-on-an-interval",
+    "matrices-and-simultaneous-equations",
+    "angle-between-two-lines-in-space",
+    "distance-from-a-point-to-a-plane",
+    "find-an-antiderivative",
+}
+IN_EACH_INPUT = pytest.mark.parametrize(
+    ("lesson", "line"),
+    [
+        pytest.param(
+            lesson,
+            line,
+            id=f"{lesson.id}-{'line' if line else '2d'}",
+            marks=[pytest.mark.slow] if line and lesson.id not in OTHER_KEYS_IN_LINE else [],
+        )
+        for lesson in C.LESSONS
+        for line in (False, True)
+    ],
+)
+
+
+def test_the_lessons_with_other_keys_are_lessons() -> None:
+    assert {lesson.id for lesson in C.LESSONS} >= OTHER_KEYS_IN_LINE
+
+
 def do(app: ClassPadApp, act: L.Act) -> None:
     run_of(app).perform(act)
     page: Any = app.page
@@ -69,8 +101,7 @@ def do(app: ClassPadApp, act: L.Act) -> None:
     app.refresh()
 
 
-@pytest.mark.parametrize("line", [False, True], ids=["2d", "line"])
-@pytest.mark.parametrize("lesson", C.LESSONS, ids=lambda lesson: lesson.id)
+@IN_EACH_INPUT
 def test_every_lessons_route_runs_and_gives_what_it_says(lesson: L.Lesson, line: bool) -> None:
     """The lessons are true in both input modes: each step finishes on its route, and each
     stated screen is the engine's own answer."""
@@ -871,8 +902,7 @@ def _guided(app: ClassPadApp) -> str:
     return "the lesson does not end"
 
 
-@pytest.mark.parametrize("line", [False, True], ids=["2d", "line"])
-@pytest.mark.parametrize("lesson", C.LESSONS, ids=lambda lesson: lesson.id)
+@IN_EACH_INPUT
 def test_every_typing_step_can_be_done_by_the_keys_that_glow(lesson: L.Lesson, line: bool) -> None:
     """FR-TUT-003: Guide me's glow is a route for every character a lesson types, as Noether's
     is: a key on another keyboard (ⅈ and ∞ on Math2, | on Math3, letters on Var) glows its tab

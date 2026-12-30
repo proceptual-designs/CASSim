@@ -13,6 +13,7 @@ pass, since the tree is the same.
     uv run python -m tools.local_ci --full          # every check, whatever changed
     uv run python -m tools.local_ci python          # one group (CI runs one group a job)
     uv run python -m tools.local_ci --full-e2e      # the whole browser suite, not CI's list
+    uv run python -m tools.local_ci --thorough      # everything there is: before a stable release
     uv run python -m tools.local_ci --status        # has HEAD's tree passed, and how?
     uv run python -m tools.local_ci --again         # rerun a tree that has passed already
 
@@ -256,7 +257,7 @@ def scoped_steps(scope: Scope) -> tuple[tuple[tuple[str, ...], ...], tuple[tuple
     with no coverage (a part of the tests cannot meet the floors), and its browser tests."""
     python = (
         *PYTHON_STEPS[:QUICK_STEPS],
-        ("uv", "run", "pytest", "-m", "not e2e and not slow", *scope.tests),
+        ("uv", "run", "pytest", *python_workers(), "-m", "not e2e and not slow", *scope.tests),
     )
     browser = (("uv", "run", "pytest", "-m", "e2e", *browser_workers(), *scope.browser),)
     return python, browser if scope.browser else ()
@@ -280,6 +281,34 @@ def browser_workers() -> tuple[str, ...]:
     else:
         count = 2
     return ("-n", str(count), "--dist", "loadfile") if count > 1 else ()
+
+
+def python_workers() -> tuple[str, ...]:
+    """Run the other tests side by side: on GitHub Actions one worker a processor (four; the job
+    took 27 minutes on one, 2026-12-30), and here four with room for them, else two, as the
+    emulators and a browser may be open. `CASSIM_TEST_WORKERS` overrides it."""
+    chosen = os.environ.get("CASSIM_TEST_WORKERS", "")
+    cores = os.cpu_count() or 1
+    if chosen.isdigit():
+        count = int(chosen)
+    elif os.environ.get("GITHUB_ACTIONS"):
+        count = cores
+    else:
+        free = free_memory()
+        roomy = free is None or free >= ROOM_FOR_FOUR
+        count = min(4 if roomy else 2, max(cores // 2, 1))
+    return ("-n", str(count)) if count > 1 else ()
+
+
+def python_steps(*, thorough: bool = False) -> tuple[tuple[str, ...], ...]:
+    """`PYTHON_STEPS` with its workers; `thorough` adds the tests marked slow, without coverage
+    and two at a time, as a long simulation keeps a long trace in memory."""
+    pytest = ("uv", "run", "pytest")
+    steps = tuple(
+        (*pytest, *python_workers(), *step[3:]) if step[:3] == pytest else step
+        for step in PYTHON_STEPS
+    )
+    return (*steps, (*pytest, "-n", "2", "-m", "slow")) if thorough else steps
 
 
 def browser_steps(*, full: bool) -> tuple[tuple[str, ...], ...]:
@@ -348,14 +377,17 @@ def _run(steps: tuple[tuple[str, ...], ...]) -> bool:
     return True
 
 
-def run_groups(groups: tuple[str, ...], *, full_e2e: bool, scope: str = "ci") -> bool:
+def run_groups(
+    groups: tuple[str, ...], *, full_e2e: bool, scope: str = "ci", thorough: bool = False
+) -> bool:
     for group in groups:
         if group == "browser" and scope == "none":
             continue
         if group == "browser" and not os.environ.get("CI"):
             wait_for_memory()  # the browser suite is the heaviest part: start it with room
         full = full_e2e or scope == "full"
-        steps = PYTHON_STEPS if group == "python" else browser_steps(full=full)
+        python = group == "python"
+        steps = python_steps(thorough=thorough) if python else browser_steps(full=full)
         if not _run(steps):
             return False
     return True
@@ -366,6 +398,7 @@ def run_groups(groups: tuple[str, ...], *, full_e2e: bool, scope: str = "ci") ->
 # run waits for this much free memory first, as it waits for the lock, and starts anyway after
 # `MEMORY_WAIT_LIMIT` rather than never.
 MIN_FREE_MEMORY = 4 * 2**30
+ROOM_FOR_FOUR = 6 * 2**30  # free memory for four workers of the other tests
 MEMORY_POLL = 30.0
 MEMORY_WAIT_LIMIT = 30 * 60.0
 
@@ -613,6 +646,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("groups", nargs="*", choices=GROUPS, help="default: both")
     parser.add_argument("--full-e2e", action="store_true", help="run the whole browser suite")
     parser.add_argument(
+        "--thorough",
+        action="store_true",
+        help="every check, the tests marked slow and the whole browser suite",
+    )
+    parser.add_argument(
         "--full", action="store_true", help="every check, even when a scoped run would do"
     )
     parser.add_argument(
@@ -639,15 +677,16 @@ def main(argv: list[str] | None = None) -> int:
         return _status()
 
     groups = tuple(args.groups) or GROUPS
-    if not (args.again or args.groups or args.full_e2e) and _already_passed(full=args.full):
+    whole_browser = args.full_e2e or args.thorough
+    if not (args.again or args.groups or whole_browser) and _already_passed(full=args.full):
         return 0
-    narrow, scope = (None, "ci") if args.groups or args.full_e2e else _plan(full=args.full)
+    narrow, scope = (None, "ci") if args.groups or whole_browser else _plan(full=args.full)
     with machine_lock(lock_file()):
         head, clean_before = _git("rev-parse", "HEAD"), _clean()
         passed = (
             _run_scoped(narrow)
             if narrow is not None
-            else run_groups(groups, full_e2e=args.full_e2e, scope=scope)
+            else run_groups(groups, full_e2e=whole_browser, scope=scope, thorough=args.thorough)
         )
         if not passed:
             return 1

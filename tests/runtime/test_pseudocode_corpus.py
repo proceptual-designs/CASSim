@@ -16,8 +16,9 @@ from cassim.runtime.pseudocode import PRESETS, RunResult, Settings, run
 
 CASES = pseudo_cases.CASES
 ALL = pytest.mark.parametrize("case", pseudo_cases.params(run=True))
-# Corpus replay is about the language, not the run limits (those have their own tests).
-LIMITS = {"max_iterations": 10**8, "max_work": 10**9, "max_events": 10**9}
+# Corpus replay is about the language, not the run limits (those have their own tests). The trace
+# keeps its limit: every step of a million passes ran this computer out of memory (2026-12-30).
+LIMITS = {"max_iterations": 10**8, "max_work": 10**9}
 
 
 def settings_for(case: dict[str, Any], extra: dict[str, Any] | None = None) -> Settings:
