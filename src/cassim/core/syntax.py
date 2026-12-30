@@ -162,6 +162,8 @@ class Syntax:
     # `x:=2`, then a is 3 (the Nspire, check 6)
     # `sin(m)` is the matrix sine, not the sine of each entry (the TI-Nspire's Reference Guide)
     functions_of_matrices: bool = False
+    # `(x<2)*a` and `(x<2)^2` stay as they are (the Nspire); the ClassPad refuses them
+    inequalities_stay: bool = False
     # `m+3` adds 3 to the diagonal of a square matrix (the TI-Nspire's Reference Guide, + and -);
     # `m.+3` adds it to every entry
     number_added_to_diagonal: bool = False

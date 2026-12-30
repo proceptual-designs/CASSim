@@ -274,9 +274,9 @@ def solution(
 
 _LENGTH = 0.7  # a field arrow's length, as a share of the space between them
 _HEAD = 0.3  # its head's, as a share of the arrow
-_LONGEST = 0.95  # by speed, the length of the fastest, as a share of the space
-_SHORTEST = 0.15  # and of the slowest, so that its way still shows
-_FASTEST = 0.9  # the share of the arrows no faster than the longest one is drawn for
+_LONGEST = 1.05  # by speed, the length of the fastest, as a share of the space (check 8, CO8)
+_USUAL = 0.9  # the share of the arrows that are not among the fastest
+_RUNAWAY = 3.0  # beside `x'=1/x`'s pole: how many times the usual ones' speed is drawn longer
 _BEYOND = 1.0  # how many windows past the edge a curve is still drawn
 
 
@@ -291,7 +291,7 @@ def vectors(  # noqa: PLR0913 (the field, the graph, and how its arrows look)
 ) -> list[Segments]:
     """The field: `steps` arrows (or plain lines) across and as far apart down, each centred on
     its place; none where the direction is undefined or zero. All are one length on the screen,
-    or without `unit` longer the faster the point there moves (check 7, BF1)."""
+    or without `unit` in step with how fast the point there moves (check 7, BF1; check 8, CO8)."""
     window, width, height = viewport.window, viewport.width, viewport.height
     space = width / steps
     x_scale = width / (window.x_max - window.x_min)
@@ -310,10 +310,11 @@ def vectors(  # noqa: PLR0913 (the field, the graph, and how its arrows look)
                 continue
             found_at.append(((px, py), (across / length, down / length), math.hypot(*found)))
     speeds = sorted(speed for _, _, speed in found_at)
-    fast = speeds[int(_FASTEST * (len(speeds) - 1))] if speeds else 1.0
+    usual = speeds[int(_USUAL * (len(speeds) - 1))] if speeds else 1.0
+    fast = min(speeds[-1], _RUNAWAY * usual) if speeds else 1.0
     points: list[Point] = []
     for (px, py), (ux, uy), speed in found_at:
-        share = _LENGTH if unit else _LONGEST * min(max(speed / fast, _SHORTEST), 1.0)
+        share = _LENGTH if unit else _LONGEST * min(speed / fast, 1.0)
         half = share * space / 2
         tip = (px + ux * half, py + uy * half)
         points += [(px - ux * half, py - uy * half), tip]

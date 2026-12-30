@@ -194,7 +194,7 @@ def _arithmetic(op: str, left: Value, right: Value) -> Value:
     return Expr(cas.ARITHMETIC[op](first, second) if sides is None else sides)
 
 
-def _each_side(op: str, left: Raw, right: Raw) -> Raw | None:
+def _each_side(op: str, left: Raw, right: Raw) -> Raw | None:  # noqa: PLR0911 (a case each)
     """Arithmetic with an equation or an inequality, done to each side: `(2x+3=7)-3` is
     `2*x=4`, and two equations are taken side by side. An inequality times or over a negative
     number is turned round. None with neither a relation; an error where the result would not
@@ -209,7 +209,9 @@ def _each_side(op: str, left: Raw, right: Raw) -> Raw | None:
     whole = cas.with_sides(relation, *sides)
     if all(cas.is_equation(each) for each in (left, right) if cas.relation_sides(each)):
         return whole
-    if ours is not None and theirs is not None:
+    if ours is not None and theirs is not None:  # `(x<2)+(y<3)` is `x+y<5`
+        if op == "+" and (both := cas.added_relation(left, right, *sides)) is not None:
+            return both
         raise TIError(errors.DATA_TYPE)
     if op == "+" or (op == "-" and ours is not None):
         return whole
@@ -223,6 +225,18 @@ def _each_side(op: str, left: Raw, right: Raw) -> Raw | None:
         if size is not None and size < 0:
             return cas.turned_round(whole)
     raise TIError(errors.DATA_TYPE)
+
+
+def _left_as_typed(op: str, left: Value, right: Value) -> Value | None:
+    """`(x<2)*a` and `(x<2)^2`, which the Nspire only puts in order: `a*(x<2)` (check 6, CO1)."""
+    if op not in ("*", "^") or not (isinstance(left, Expr) and isinstance(right, Expr)):
+        return None
+    ours, theirs = cas.is_inequality(left.raw), cas.is_inequality(right.raw)
+    if op == "^":
+        return Unevaluated(op, (left, right)) if ours and not theirs else None
+    if ours == theirs or cas.real_float((right if ours else left).raw) is not None:
+        return None
+    return Unevaluated(op, (right, left) if ours else (left, right))
 
 
 def _elementwise_lists(op: str, left: ListValue, right: ListValue) -> Value:
@@ -1415,7 +1429,7 @@ class Evaluator:
             self.warn(errors.POINT_OF_NUMBER)
         return None
 
-    def _binary(self, node: ast.Binary) -> Value:
+    def _binary(self, node: ast.Binary) -> Value:  # noqa: PLR0911 (an operator's kinds)
         if node.op == "|":
             return self._constrain(node)
         if node.op == "^" and (last := self._last_letter(node.left)) is not None:
@@ -1434,6 +1448,8 @@ class Evaluator:
             if isinstance(left, MatrixValue) != isinstance(right, MatrixValue):
                 self.warn(errors.ADDED_TO_DIAGONAL)  # emulator run 14, BL1
             left, right = _on_diagonal(left, right), _on_diagonal(right, left)
+        if self._syntax.inequalities_stay and (kept := _left_as_typed(op, left, right)):
+            return kept
         if op == "^" and isinstance(left, Expr) and isinstance(right, Expr):
             return Expr(self._power(left.raw, right.raw))
         if (

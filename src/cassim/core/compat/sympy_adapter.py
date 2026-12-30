@@ -4496,6 +4496,22 @@ def is_equation(raw: Raw) -> bool:
     return isinstance(raw, sp.Eq)
 
 
+def is_inequality(raw: Raw) -> bool:
+    return isinstance(raw, sp.StrictLessThan | sp.LessThan | sp.StrictGreaterThan | sp.GreaterThan)
+
+
+def added_relation(first: Raw, second: Raw, left: Raw, right: Raw) -> Raw | None:
+    """What follows of `left` and `right`, the sums of the sides of two inequalities the same way
+    round: strict if either is. None where nothing follows."""
+    up = (sp.StrictLessThan, sp.LessThan, sp.Eq)
+    down = (sp.StrictGreaterThan, sp.GreaterThan, sp.Eq)
+    for strict, loose, equal in (up, down):
+        if all(isinstance(each, strict | loose | equal) for each in (first, second)):
+            either = isinstance(first, strict) or isinstance(second, strict)
+            return (strict if either else loose)(left, right, evaluate=False)
+    return None
+
+
 def turned_round(relation: Raw) -> Raw:
     """An inequality with its sign the other way and its sides where they are: `<` for `>`."""
     return relation.reversedsign.func(relation.lhs, relation.rhs, evaluate=False)

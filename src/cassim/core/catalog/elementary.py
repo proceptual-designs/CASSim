@@ -64,6 +64,12 @@ def _unary(name: str) -> Callable[[Host, list[Value]], Value]:
 
         def one(value: Value) -> Value:
             raw = raw_of(value)
+            if cas.is_equation(raw):  # `√(x=4)` is `√(x)=2`, on both (check 6, CO3)
+                return Expr(
+                    cas.on_each_side(lambda side: _compute(name, side, settings.angle), raw)
+                )
+            if cas.relation_sides(raw) is not None:  # it need not follow of an inequality
+                raise TIError(errors.DATA_TYPE)
             result = _compute(name, raw, settings.angle)
             _note_non_real(host, raw, result)
             if _kept_as_typed(name, raw, result, settings.angle):

@@ -4,7 +4,8 @@ As the emulator showed it (`docs/testing/emulator-notes-results.md`; check 6 run
 ctrl+M puts a Math Box in the line at the cursor, and Enter in it shows `2+3 ▶ 5`, both sides as
 2D maths. A new empty box opens on the line below, unless text follows. Esc takes an empty box and
 its line away. The arrows go into a box, through its input and its answer, and out again. Changing
-the input takes the answer away, as does Backspace just after it.
+the input takes the answer away, as does Backspace just after it, or Del in it. The other boxes
+that use a variable follow at once when Enter in a box changes it (`box_links.py`).
 
 The page is a list of blocks: words, box, words, ..., box, words. There are always words (perhaps
 none) before, between and after the boxes, so the cursor has a place there, and new lines are in the
@@ -445,8 +446,14 @@ class Notes(WrittenPage):
 
     def insert_math_box(self) -> None:
         """ctrl+M: a new empty Math Box at the cursor, which it then has; words that were selected
-        go in it. From another box, it goes on a line below."""
+        go in it. In a box with an answer, that goes and the input is selected, so that typing
+        replaces it (CH5); from another box, the new one goes on a line below."""
         self._remember("box")
+        inside = self.box
+        if inside is not None and inside.output:
+            self._back_into(inside)
+            inside.entry.editor.select_all()
+            return
         box = self._box()
         if self.in_box:
             self._let_go()
@@ -545,7 +552,20 @@ class Notes(WrittenPage):
         if not replace:
             self._go_on()
         self._answer(box, approximate=approximate, wakes=True)
+        self._follow(box)
         return True
+
+    def _follow(self, changed: MathBox) -> None:
+        """The other boxes that use what this one stored, worked out again at once (CH1)."""
+        boxes = [b for b in self.blocks if isinstance(b, MathBox) and b is not changed]
+        boxes = [box for box in boxes if box.settled and box.entered]
+        if self.session is None or not boxes or not changed.typed:
+            return
+        from cassim.devices.nspire.pages.box_links import followers  # noqa: PLC0415
+
+        lines = [box.typed for box in boxes]
+        for number in followers(changed.typed, lines, self.session.variables()):
+            self._answer(boxes[number])
 
     def _answer(self, box: MathBox, *, approximate: bool = False, wakes: bool = False) -> None:
         """Have a box worked out, if Enter has been pressed in it and it is to be. `wakes`: it has
@@ -560,6 +580,8 @@ class Notes(WrittenPage):
         if box is None:
             return
         self._remember("attributes")
+        if box.attributes.show == "none":  # an answer comes back with Enter only (CH12)
+            box.drop_answer()
         box.attributes = attributes_from(values)
         self._let_go()
         self.answering = False
@@ -728,6 +750,8 @@ class Notes(WrittenPage):
         moves = action in _STEPS or action in _WORD_MOVES or action in _ENDS
         moves = moves or action in ("tab", "shift_tab", "select_all", "select_cells", "copy")
         moves = moves or action in ("select_to_start", "select_to_end")
+        if self.answering and action == "delete":  # it takes the whole answer (CH6)
+            action = "backspace"
         if self.answering and action not in ("backspace", "clear"):
             return True  # an answer is not typed in
         if not moves:
