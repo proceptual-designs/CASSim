@@ -4595,7 +4595,8 @@ class ClassPadApp:
 
     def _draw_hard_keys(self) -> None:
         """The hard keys, drawn again only when one of them would look different."""
-        look = (self.theme, self.plan, self.view, self.shift, self.glow)
+        # `view` is ahead of `device` and `plan` while a trace has the window (`_arrange`)
+        look = (self.theme, self.plan, self.device, self.view, self.shift, self.glow)
         keyboard = (bool(self.keyboard_panel.visible), self.keyboard_state(), self._keyboard_tip())
         self.kept_keys.get("hard", (look, keyboard), self._draw_hard_keys_now)
 

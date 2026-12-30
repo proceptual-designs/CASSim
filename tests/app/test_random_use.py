@@ -31,13 +31,17 @@ from cassim.app.kept import Kept
 from cassim.app.shell import BrowserOffers
 from cassim.app.theme import THEME_NAMES, themed
 from cassim.devices.classpad import keyboards as kb
+from cassim.devices.classpad import programs as model
 from cassim.devices.classpad.ui.app import APP_LABELS, ClassPadApp
 from cassim.devices.classpad.ui.tutorials import find_key
 from cassim.devices.nspire.ui import app as nspire
 from cassim.devices.nspire.ui.state import Mode
+from cassim.devices.scientific.keylog import MAX_KEYS
 
 VIEWS = ("computer", "tablet", "handheld")
 STEPS = 40
+COMPARED = 5  # steps between two comparisons of what is kept with a fresh drawing
+SIZES = ((1366, 768), (500, 900), (390, 800), (1000, 700), (1200, 800))  # windows, in pixels
 SEEDS = [
     *range(4),
     *(pytest.param(seed, marks=pytest.mark.slow) for seed in range(4, 60)),
@@ -94,7 +98,33 @@ def tasks_of(app: ClassPadApp) -> None:
     page.run_tasks()
 
 
-def use_cauchy(app: ClassPadApp, chance: random.Random) -> object:
+def resize_cauchy(app: ClassPadApp, size: tuple[int, int]) -> None:
+    page: Any = app.page
+    page.width, page.height = size
+    app._resized()
+
+
+def trace_cauchy(app: ClassPadApp) -> None:
+    """Open a program's trace, which has the window to itself, or close the one open."""
+    if app.tracing is not None:
+        app.program._on_trace("trace", "close")
+        return
+    app.show_app("program")
+    asyncio.run(app.program.keep(model.File("p", text="For 1⇒k To 2\nPrint k\nNext")))
+    app.program.run(traced=True)
+
+
+def drawn_afresh(app: ClassPadApp) -> None:
+    """What Cauchy keeps between redraws is what it draws with nothing kept, on the page or not."""
+    app.refresh()
+    parts = (app.history, app.icon_row, app.hard_row, app.keypad, app.keyboard_panel)
+    kept = [shown_by(part) for part in parts]
+    app.kept_pairs, app.kept_keys = Kept(), Kept()
+    app.refresh()
+    assert kept == [shown_by(part) for part in parts]
+
+
+def use_cauchy(app: ClassPadApp, chance: random.Random) -> object:  # noqa: PLR0911 (one a use)
     """One thing a person may do in Cauchy; what it was."""
     kind = chance.random()
     if kind < 0.12:
@@ -110,8 +140,18 @@ def use_cauchy(app: ClassPadApp, chance: random.Random) -> object:
         app.show_keyboard(name := chance.choice(kb.NAMES))
         return name
     if kind < 0.3:
-        app.apply_theme(Appearance(theme_name=(name := chance.choice(list(THEME_NAMES)))))
-        return name
+        name, size = chance.choice(list(THEME_NAMES)), chance.choice((0.8, 1.0, 1.5))
+        app.apply_theme(Appearance(theme_name=name, text_size=size))
+        return name, size
+    if kind < 0.36:
+        resize_cauchy(app, size := chance.choice(SIZES))
+        return size
+    if kind < 0.4:
+        trace_cauchy(app)
+        return "trace"
+    if kind < 0.42:
+        app.toggle_keypad()
+        return "keypad"
     board = [] if app.keyboard_name == kb.CATALOG else kb.keyboard(app.keyboard_name).rows
     keys = [k for row in (*board, *kb.KEYPAD.rows, kb.HARD_KEYS) for k in row if k.enabled]
     app.press(key := chance.choice(keys))
@@ -124,15 +164,14 @@ def test_cauchy_used_at_random(seed: int) -> None:
     app, client = cauchy(line=chance.random() < 0.5)
     done: list[object] = []
     try:
-        for _ in range(STEPS):
+        for step in range(STEPS):
             done.append(use_cauchy(app, chance))
             tasks_of(app)
+            if step % COMPARED == 0:
+                drawn_afresh(app)
         app.refresh()
         client.check(app.root)
-        kept = shown_by(app.root)
-        app.kept_pairs, app.kept_keys = Kept(), Kept()
-        app.refresh()
-        assert kept == shown_by(app.root)
+        drawn_afresh(app)
     except Exception as error:
         error.add_note(f"after {done}")
         raise
@@ -275,6 +314,60 @@ def test_scientifics_key_press_history_sends_only_the_new_key() -> None:
     for _ in range(80):
         app.on_key("1")
     assert client.bytes_of(lambda: app.on_key("1")) < few + 2_000  # 40,000 more before
+
+
+def test_a_full_key_press_history_still_sends_only_the_new_key() -> None:
+    """The oldest line goes with nearly every calculation then; the others are kept."""
+    app, _, _ = scientific.started()
+    app.set_view("computer")
+    app.keylog_open = True
+    for _ in range(MAX_KEYS // 4 + 3):
+        app.keylog.press("1", "1")
+        app.keylog.press("+", "Plus")
+        app.keylog.press("2", "2")
+        app.keylog.press("=", "Equals", ends_line=True)
+    app.refresh()
+    before = app.log_lines.controls
+    app.on_key("1")
+    after = app.log_lines.controls
+    assert len(after) == len(before)  # the oldest went, a new one started
+    assert all(old is new for old, new in zip(before[1:], after[:-1], strict=True))
+    app.clear_keylog()
+    app.on_key("1")
+    assert len(app.log_lines.controls) == 1
+
+
+def test_the_key_press_historys_hint_follows_the_text_size() -> None:
+    app, _, _ = scientific.started()
+    app.set_view("computer")
+    app.keylog_open = True
+    app.refresh()
+    hint = app.log_lines.controls[0]
+    app.apply_theme(Appearance(text_size=1.5))
+    app.refresh()
+    larger = app.log_lines.controls[0]
+    assert isinstance(hint, ft.Text)
+    assert isinstance(larger, ft.Text)
+    assert (hint.size, larger.size) == (13, 19.5)
+
+
+def test_a_window_resized_during_a_trace_has_the_devices_own_keys_after_it() -> None:
+    """The view changes at once and the device's drawing only when the trace is closed, so the
+    keys of Computer view were kept for the Handheld (review, 2026-12-31)."""
+    app = classpad.started(line=False)
+    app.set_view("computer", chosen=True)  # so a wide window does not pick another
+    resize_cauchy(app, (1366, 768))  # the size it comes back to: the same plan
+    app.refresh()
+    trace_cauchy(app)
+    tasks_of(app)
+    assert app.tracing is not None
+    resize_cauchy(app, (500, 900))
+    app.refresh()
+    assert (app.view, app.device) == ("handheld", False)
+    resize_cauchy(app, (1366, 768))
+    trace_cauchy(app)
+    assert app.device
+    drawn_afresh(app)
 
 
 def test_the_theme_is_worked_out_once() -> None:

@@ -63,8 +63,9 @@ def run_of(app: ClassPadApp) -> LessonRun:
 
 
 # The lessons whose keys in line input are those of 2D input (measured by what glows, 2026-12-30).
-# Each lesson is played in 2D; these are played in line input as well only by the slow tests
-# (`tools.local_ci --thorough`). A new lesson is not here, so it is played in both every day.
+# Each lesson's route runs in 2D; these run in line input as well only in the slow tests
+# (`tools.local_ci --thorough`). A new lesson is not here, so it runs in both every day, and every
+# lesson is typed by its glowing keys in both every day.
 SAME_KEYS_IN_LINE = {
     "a-circle-from-its-equation",
     "a-confidence-interval-for-a-proportion",
@@ -957,7 +958,8 @@ def _guided(app: ClassPadApp) -> str:
     return "the lesson does not end"
 
 
-@IN_EACH_INPUT
+@pytest.mark.parametrize("line", [False, True], ids=["2d", "line"])
+@pytest.mark.parametrize("lesson", C.LESSONS, ids=lambda lesson: lesson.id)
 def test_every_typing_step_can_be_done_by_the_keys_that_glow(lesson: L.Lesson, line: bool) -> None:
     """FR-TUT-003: Guide me's glow is a route for every character a lesson types, as Noether's
     is: a key on another keyboard (ⅈ and ∞ on Math2, | on Math3, letters on Var) glows its tab

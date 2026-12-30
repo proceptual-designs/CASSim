@@ -4,7 +4,7 @@ translation is run beside the program it is from, and they are to give the same.
 
 from __future__ import annotations
 
-from time import perf_counter
+from time import process_time
 from typing import TYPE_CHECKING
 
 import pytest
@@ -183,13 +183,13 @@ def test_what_cannot_be_said_is_refused_with_its_line(
 def test_a_line_of_many_strings_is_read_at_once() -> None:
     """The review of batch 2026-12-29: each string made it ten times slower."""
     shown = ",".join(f'" solution {n} is ",a' for n in range(40))
-    began = perf_counter()
+    began = process_time()
     text = to(
         f'Define f()=\nPrgm\nDisp {shown},"© is a letter" © and this a remark\nEndPrgm',
         "",
         "python",
     )
-    assert perf_counter() - began < 5
+    assert process_time() - began < 5
     assert "© is a letter" in text
     assert text.startswith("# and this a remark\n") or text.startswith("#  and this a remark\n")
 
