@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 
 from cassim.core import errors
 from cassim.core.results import Kept, Result
+from cassim.core.settings import updated
 from cassim.device.engine import (
     Engine,
     EngineError,
@@ -140,12 +141,14 @@ class Calculator:
         settings: Settings | None = None,
         *,
         beside: Calculator | None = None,
+        set_up: Callable[[Settings], None] | None = None,
     ) -> None:
         self.engine = engine
         self._all: list[Calculator] = beside._all if beside is not None else []
         self.session = RemoteSession(len(self._all), settings or basic_format.default_settings())
         self._all.append(self)
         self._task: asyncio.Future[Reply] | None = None
+        self.set_up = set_up or self.use  # told the settings that a program has left
 
     @property
     def settings(self) -> Settings:
@@ -235,7 +238,10 @@ class Calculator:
         if found is None:
             msg = "the engine sent no result"
             raise EngineError(msg)
-        return result_from(found)
+        result = result_from(found)
+        if result.setup:  # a program's SetDecimal stays (check 8, CR25)
+            self._all[0].set_up(updated(self.settings, dict(result.setup)))
+        return result
 
     async def define_graph(
         self, name: str, expression: str, variable: str = "x", second: str = ""

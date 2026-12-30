@@ -18,6 +18,7 @@ import flet as ft
 
 from cassim.app.program_trace_view import ProgramTraceView
 from cassim.app.program_view import ProgramView
+from cassim.core import errors
 from cassim.core.code import LANGUAGES
 from cassim.core.results import Question, Result
 from cassim.core.settings import CodeCalls, Settings
@@ -413,7 +414,11 @@ class ProgramsView(BoxView):
 
     async def keep(self, file: model.File) -> bool:
         """Check a file and store it; False, with the cursor at the mistake, if it will not do."""
-        editor = self.programs.editor
+        editor, tidied = self.programs.editor, file.tidied()
+        if tidied != file:
+            if editor is not None and editor.now == file:
+                editor.show(tidied.text, editor.start)
+            file = tidied
         mistake = file.mistake()
         if mistake is not None:
             if editor is not None:
@@ -429,6 +434,8 @@ class ProgramsView(BoxView):
         self.programs.keep(file)
         if editor is not None:
             editor.file, editor.message = file, "Saved"
+        if (warning := file.warning()) is not None:
+            self.host.shell.notice("Saved, with a warning", warning)
         self.host.refresh()
         return True
 
@@ -530,7 +537,8 @@ class ProgramsView(BoxView):
         self.host.refresh()
 
     def answer(self, text: str | None) -> None:
-        """What was typed in a program's dialog; None for Cancel, which ends the program."""
+        """What was typed in a program's dialog; None for Cancel, which ends the program with
+        the error Break."""
         self.question = None
         self.calculator.say({"kind": "answer", "text": text})
 
@@ -571,6 +579,8 @@ class ProgramsView(BoxView):
         """An error's dialog; its OK opens the editor at the line (UG p. 195)."""
         steps = () if result.trace is None else result.trace.steps
         place = next((step for step in reversed(steps) if step.kind == "error"), None)
+        if result.error == CLASSPAD.error_message(errors.BREAK):
+            place = None  # the person ended it: there is no line to put right
         file = None if place is None else self.programs.holding(place.function)
         said = f"{result.error}: {result.hint}" if result.hint else str(result.error)
         line = 0

@@ -459,6 +459,8 @@ class Evaluator:
             if name in frame:
                 return frame[name]
         if self._activation is not None and name in self._activation.unset:
+            if self._form.unset_is_name:
+                return None
             raise TIError(errors.NOT_DEFINED, hint=name)  # `Local a`, and a used before its value
         stored = self._scope.get(name)
         return None if stored is None or isinstance(stored, Function) else stored
@@ -492,7 +494,7 @@ class Evaluator:
         code = function.body if isinstance(function.body, ast.Code) else None
         called = _called(function.body) if code is None else [code.source]
         reads = any("getkey" in name.casefold() for name in called)
-        self.dialogue.run_program(statement.func, reads_keys=reads)
+        self.dialogue.run_program(statement.func, self._form.where, reads_keys=reads)
         if code is not None:
             yield from self._code_runner().steps(self, code, statement.func)
             return Void()
@@ -500,6 +502,11 @@ class Evaluator:
         with self._running(function, statement, args) as activation:
             assert activation is not None
             return (yield from programs.Runner(self, activation).steps(program))
+
+    def check_known(self, call: ast.Call) -> None:
+        """`zz()` alone on a program's line, where nothing has that name (check 8, CR24)."""
+        if self.stored(self._key(call.func)) is None and self._catalog.lookup(call.func) is None:
+            raise TIError(errors.NOT_DEFINED, hint=call.func)
 
     def _program_called(self, statement: ast.Stmt) -> Function | None:
         """The program that a statement calls: `p()` alone, and not in a function."""
@@ -796,6 +803,8 @@ class Evaluator:
             return Void()
         run = self._catalog.lookup_command(statement.name)
         if run is None:
+            if self._form.strict_names and self._activation is not None:
+                raise TIError(errors.SYNTAX, hint=f"{statement.name} is not a command")
             raise _unsupported(statement.name)
         return run(self, statement.args)
 
@@ -1080,10 +1089,18 @@ class Evaluator:
             raise TIError(errors.RECURSION)
 
     def _user_call(self, function: Function, node: ast.Call) -> Value:
-        """A function's call. A program's is a statement of its own (`statement_steps`)."""
+        """A function's call. A program's is a statement of its own (`statement_steps`), but
+        where a program can give a value it may be part of an expression."""
         args = self._arguments(node)
         body = function.body
         whole = node is self._whole
+        if isinstance(body, ast.Program) and not body.is_function and self._form.returns_values:
+            self._check_call(function, node, args)
+            reads = any("getkey" in name.casefold() for name in _called(body))
+            self.dialogue.run_program(node.func, self._form.where, reads_keys=reads)
+            with self.dialogue.inside(), self._running(function, node, args) as activation:
+                assert activation is not None
+                return programs.Runner(self, activation, inside=True).run(body)
         if isinstance(body, ast.Program | ast.Code) and not body.is_function:
             hint = f"{node.func} is a program, not a function"
             raise TIError(errors.INVALID_IN_FUNCTION, hint=hint)
@@ -1125,9 +1142,14 @@ class Evaluator:
             self._calls -= 1
             self._frames = caller
             self._activation = running
-            self._settings = settings
+            if self._activation_ends(body):
+                self._settings = settings
             if not self._calls:
                 sys.setrecursionlimit(self._python_limit)
+
+    def _activation_ends(self, body: ast.Expr | ast.Program | ast.Code) -> bool:
+        """Whether the settings go back as a call ends: not after a ClassPad program (CR25)."""
+        return not (self._form.setup_stays and isinstance(body, ast.Program))
 
     def _from_unit(self, raw: Raw, unit: Angle) -> Raw:
         """Convert an angle typed in `unit` to the document's angle mode."""

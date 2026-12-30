@@ -64,8 +64,9 @@ Default
 Return 30
 SwitchEnd"""
 ODDS = "0⇒s\nFor 1⇒k To n Step 2\nIf k=3\nThen\nSkip\nIfEnd\ns+k⇒s\nNext\nReturn s"
+EARLY = "If n<5\nThen\nReturn 1\nReturn\nIfEnd\n2*n⇒m\nReturn m"
 LEAVES = "0⇒s\nDo\ns+1⇒s\nIf s=3\nThen\nBreak\nIfEnd\nLpWhile s<5\nPrint s"
-ALWAYS = "0⇒s\nWhile 1=1\ns+1⇒s\nIf s>6 Then\nBreak\nIfEnd\nWhileEnd\nPrint s"
+ALWAYS = "0⇒s\nWhile 1=1\ns+1⇒s\nIf s>6\nThen\nBreak\nIfEnd\nWhileEnd\nPrint s"
 
 
 @pytest.mark.parametrize(
@@ -75,10 +76,12 @@ ALWAYS = "0⇒s\nWhile 1=1\ns+1⇒s\nIf s>6 Then\nBreak\nIfEnd\nWhileEnd\nPrint 
         (model.File("p", text="0⇒s\nDo\ns+1⇒s\nLpWhile s<5\nPrint s"), "p()"),
         (model.File("p", text=ALWAYS), "p()"),
         (model.File("p", given="A", text=SWITCH), "p(3)"),
-        (model.File("p", text='Input A,"Side"\nPrint A^2 \' squared'), "p()"),
+        (model.File("p", text='Input A,"Side"\n\' squared\nPrint A^2'), "p()"),
         (model.File("p", text="{1,2}⇒l\naugment(l,{7})⇒l\nPrint l[3]\nPrint dim(l)"), "p()"),
         (model.File("p", text="Define g(x)=x^2+1\nPrint g(3)\nPrint log(2,8)"), "p()"),
         (model.File("p", given="n", text=ODDS), "p(7)"),
+        (model.File("p", given="n", text=EARLY), "p(3)"),
+        (model.File("p", given="n", text=EARLY), "p(7)"),
         (model.File("p", model.FUNCTION, "x", "x^2+√(x)"), "p(9)"),
     ],
 )
@@ -98,6 +101,24 @@ def test_python_becomes_classpad_basic() -> None:
     assert basic == model.File("fact", model.NORMAL, "n", FACT_BASIC)
     assert not notes
     assert shown_by(basic, "fact(5)")[0] == "120"
+
+
+def test_a_return_that_is_not_last_has_a_plain_one_under_it() -> None:
+    """Check 8, CR16: a value alone does not go back."""
+    python = "def first(L):\n  for v in L:\n    if v > 2:\n      return v\n  return 0\n"
+    basic, _ = put(model.File("first", text=python, language="python"), "")
+    assert "Return v\nReturn\nIfEnd" in basic.text
+    assert basic.text.endswith("Next\nReturn 0")
+    assert basic.warning() is None
+    assert shown_by(basic, "first({1,2,3,4})")[0] == "3"
+    both = "def f(x):\n  if x > 0:\n    return 1\n  else:\n    return 2\n"
+    basic, _ = put(model.File("f", text=both, language="python"), "")
+    assert basic.text == "If x>0\nThen\nReturn 1\nElse\nReturn 2\nIfEnd"
+
+
+def test_a_return_that_runs_on_is_not_a_return_in_python() -> None:
+    mistake = refused(model.File("p", text="Return 5\nPrint 9"), "python")
+    assert "still run" in mistake.said
 
 
 def test_a_function_of_one_line_is_a_function_file() -> None:
@@ -131,7 +152,7 @@ def test_what_is_not_quite_the_same_is_said() -> None:
     [
         (model.File("p", text="1⇒A\nGoto a\nLbl a"), "python", "Goto a has no equal", 2),
         (model.File("p", text="Print 1\nGetKey k"), "pseudocode", "GetKey", 2),
-        (model.File("p", text="If A=1\nThen\nBreak\nIfEnd"), "python", "outside a loop", 3),
+        (model.File("p", text="If A=1\nThen\nBreak\nIfEnd"), "python", "neither", 3),
         (model.File("p", text="Switch A\nCase 1\nPrint 1\nCase 2\nPrint 2\nSwitchEnd"), "python",
          "runs on", 0),
         (model.File("p", text="verylongname = 3\n", language="python"), "", "8 letters", 1),

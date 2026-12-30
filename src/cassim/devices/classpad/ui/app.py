@@ -310,8 +310,8 @@ class ClassPadApp:
         self.shell = shell
         self.page = shell.page
         self.appearance: Appearance = getattr(shell, "appearance", None) or Appearance()
-        engine = shell.engine() if hasattr(shell, "engine") else None
-        self.main_calculator = Calculator(engine or LocalEngine(CLASSPAD))
+        engine = (shell.engine() if hasattr(shell, "engine") else None) or LocalEngine(CLASSPAD)
+        self.main_calculator = Calculator(engine, set_up=self.use_settings)
         self.area = MainArea()
         self.editing: int | None = None  # the history entry the entry line is changing
         self.chosen: history_model.Chosen | None = None  # the selected entry or result (CT10)
@@ -7124,6 +7124,13 @@ class ClassPadApp:
         self, asks: Question, answer: Callable[[str | None], object], typed: str | None = None
     ) -> None:
         """A running program's dialog. Cancel answers None, which ends the program."""
+
+        def answered(values: dict[str, str]) -> str | Callable[[], object]:
+            text = values.get("answer", "")
+            if asks.needs_answer and not text.strip():
+                return "Type a value, or press Cancel to end the program"
+            return lambda: answer(text)
+
         title = asks.title or "Program"
         value = asks.value if typed is None else typed
         box = (Field("answer", "Answer", value, optional=True),) if asks.wants_answer else ()
@@ -7131,7 +7138,7 @@ class ClassPadApp:
             self.open_screen(
                 title,
                 box,
-                lambda values: lambda: answer(values.get("answer", "")),
+                answered,
                 elsewhere=lambda values: self.ask_question(asks, answer, values.get("answer")),
                 hint=asks.prompt,
                 cancelled=lambda: answer(None),
@@ -7140,6 +7147,8 @@ class ClassPadApp:
         entry = ft.TextField(label="Answer", value=value, autofocus=True)
 
         def said(text: str | None) -> None:
+            if text is not None and asks.needs_answer and not text.strip():
+                return  # OK on an empty box does nothing (check 8, CR18)
             self.question_dialog = None
             self.page.pop_dialog()
             answer(text)

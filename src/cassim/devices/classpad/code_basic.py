@@ -12,11 +12,13 @@ from cassim.core import ast
 from cassim.device.code_from_basic import Reader, opposite, steps_of
 from cassim.device.code_to_basic import Writer
 from cassim.device.code_translate import Basic
-from cassim.devices.classpad.programs import LONGEST_NAME, WORDS
+from cassim.devices.classpad.programs import LONGEST_NAME, WORDS, final
 from cassim.runtime.pseudocode import tree
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Callable, Iterator, Sequence
+
+    from cassim.core.dialect import Dialect
 
 # What has no equal in code and changes nothing a program works out, or only how it is shown
 _LEFT_OUT = frozenset({
@@ -34,7 +36,16 @@ class ClassPadReader(Reader):
     def __init__(self, function: ast.Call, body: ast.Expr | ast.Program, text: str) -> None:
         super().__init__(function, body, text)
         steps = body.body if isinstance(body, ast.Program) else ()
-        self.loose = {id(step) for step in _outside_loops(steps)}
+        self.final = final(steps)
+
+    def block(self, steps: Sequence[ast.Step]) -> list[tree.Stmt]:
+        """A plain `Return` after one with a value is part of it: together they go back."""
+        kept = [
+            step
+            for at, step in enumerate(steps)
+            if step != ast.Return() or not at or id(steps[at - 1]) not in self.final
+        ]
+        return super().block(kept)
 
     @staticmethod
     def key(name: str) -> str:
@@ -62,8 +73,8 @@ class ClassPadReader(Reader):
         match step:
             case ast.Repeat(condition=condition, body=body, after=False) if condition == _ALWAYS:
                 return [tree.While(tree.Name("true", line), self.block(body), line)]
-            case ast.Jump(word="Exit") if id(step) in self.loose:
-                raise self.fail("a Break outside a loop has no equal in pseudocode")
+            case ast.Return(value=value) if value is not None and id(step) not in self.final:
+                raise self.fail("the lines after this Return still run: put Return under it")
             case ast.Switch(subject=subject, cases=cases):
                 return self.switch(subject, cases, line)
             case ast.Define(target=target, body=body) if not isinstance(
@@ -155,6 +166,17 @@ def _outside_loops(steps: Sequence[ast.Step]) -> Iterator[ast.Step]:
             yield from _outside_loops(step.otherwise or ())
 
 
+def _last_returns(body: Sequence[tree.Stmt]) -> set[int]:
+    """The `id` of each return at the end of the program, which needs nothing after it."""
+    match body[-1] if body else None:
+        case tree.Return() as last:
+            return {id(last)}
+        case tree.If(branches=branches, orelse=orelse):
+            blocks = [*(inside for _, inside, _ in branches), orelse or []]
+            return {each for block in blocks for each in _last_returns(block)}
+    return set()
+
+
 class ClassPadWriter(Writer):
     LANGUAGE = "ClassPad Basic"
     REMARK = "'"
@@ -168,6 +190,22 @@ class ClassPadWriter(Writer):
         **Writer.calls, "floor": "intg", "re": "re", "im": "im", "arg": "arg", "rand": "rand",
         "randint": "rand", "randominteger": "rand",
     })  # fmt: skip
+
+    def __init__(
+        self,
+        is_command: Callable[[str], bool],
+        params: Sequence[str],
+        body: Sequence[tree.Stmt],
+        dialect: Dialect,
+    ) -> None:
+        super().__init__(is_command, params, body, dialect)
+        self.last = _last_returns(body)
+
+    def statement(self, stmt: tree.Stmt, until: tree.Expr | None) -> None:
+        """A value to return is set by one `Return`, and another goes back with it."""
+        super().statement(stmt, until)
+        if isinstance(stmt, tree.Return) and id(stmt) not in self.last:
+            self.add(ast.Return())
 
     @staticmethod
     def key(name: str) -> str:
@@ -200,7 +238,7 @@ class ClassPadWriter(Writer):
         raise self.fail(f"seed({value}) has no equal in {self.LANGUAGE} here")
 
     def test(self, word: str, test: ast.Expr) -> None:
-        self.lines += [f"{word} {test}", "Then"] if word == "If" else [f"{word} {test} Then"]
+        self.lines += [f"{word} {test}", "Then"]
 
     def for_loop(self, variable: str, ends: list[ast.Expr], body: list[tree.Stmt]) -> None:
         low, high, *step = ends

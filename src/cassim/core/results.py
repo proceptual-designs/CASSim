@@ -19,6 +19,7 @@ class Question:
     wants_answer: bool = True
     value: str = ""  # what its box starts with: the variable's present value (run 14, BT7)
     title: str = ""  # its dialog's, where the program gives one (the ClassPad)
+    needs_answer: bool = False  # OK does nothing while its box is empty
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +40,7 @@ class Result:
     # each ("" for one deleted). None: it ran none.
     ran: tuple[tuple[str, str], ...] | None = None
     trace: Trace | None = None  # the statements run, when they were asked for (FR-PROG-003)
+    setup: tuple[tuple[str, str], ...] = ()  # the document's settings that a program changed
 
     @property
     def explained(self) -> str | None:

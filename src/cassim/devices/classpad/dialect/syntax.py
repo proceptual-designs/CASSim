@@ -52,7 +52,14 @@ PROGRAM = ProgramForm(
     commands=MappingProxyType({name.casefold(): name for name in (*_IN_PROGRAMS.split(), *LATER)}),
     only_in_blocks=True,
     returns_values=True,
-    break_leaves_if=True,
+    where="from Main",
+    store="⇒",
+    lines_apart=True,
+    keeps_last=True,
+    setup_stays=True,
+    strict_names=True,
+    unset_is_name=True,
+    undecided_lists=True,
 )
 _ONE_CHAR_NAMES = frozenset("π∞ⅈⅇ√∫∏∑")
 

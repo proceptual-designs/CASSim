@@ -53,6 +53,8 @@ def question_payload(asks: Question) -> QuestionPayload:
     }
     if asks.title:
         said["title"] = asks.title
+    if asks.needs_answer:
+        said["needs_answer"] = True
     return said
 
 

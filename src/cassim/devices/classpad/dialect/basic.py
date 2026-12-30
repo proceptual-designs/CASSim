@@ -4,7 +4,8 @@ guide 12-4). `syntax.PROGRAM` names them and the shared parser reads them; the s
 
 What a program shows, asks and reads goes through the entry's `Dialogue`, as a TI-Basic
 program's does, so a live run, Stop and the trace need nothing here. Cancel on any dialog ends
-the program. `[TBC]` marks what the guide does not settle: Cowork's rows CR1 to CR27.
+the program with the error Break. Checked on the ClassPad (check 8, rows CR1 to CR31); `[TBC]`
+marks what is not.
 """
 
 from __future__ import annotations
@@ -16,9 +17,9 @@ from cassim.core import ast, errors
 from cassim.core.catalog.registry import CommandRun, Host, command, lazy
 from cassim.core.compat import sympy_adapter as cas
 from cassim.core.errors import TIError
-from cassim.core.programs import Stopped, shown
+from cassim.core.programs import shown
 from cassim.core.results import Question
-from cassim.core.values import Expr, Str, Value, Void
+from cassim.core.values import Bool, Expr, MatrixValue, Str, Value, Void
 from cassim.devices.classpad.dialect.catalog import CATALOG
 from cassim.devices.classpad.dialect.syntax import CLEARS, LATER
 
@@ -67,7 +68,7 @@ def _whole(evaluator: Evaluator, node: ast.Expr) -> int:
 def _ask(evaluator: Evaluator, question: Question) -> str:
     answer = evaluator.dialogue.ask(question)
     if answer is None:
-        raise Stopped
+        raise TIError(errors.BREAK)
     return answer
 
 
@@ -76,8 +77,22 @@ def _ask(evaluator: Evaluator, question: Question) -> str:
 
 @_command("Print", 1, 2)
 def print_line(evaluator: Evaluator, args: _Args) -> None:
-    """`Print expression[, color]`: one line. The color is not drawn yet."""
-    evaluator.dialogue.show(shown(evaluator, args[:1]))
+    """`Print expression[, color]`: one line. The color is not drawn yet. An equation is printed
+    as one though it is true, and a matrix has commas between its rows (check 8, CR7)."""
+    match args[0]:
+        case ast.Compare(first=first, rest=rest) if all(sign == "=" for sign, _ in rest):
+            found = evaluator.evaluated(args[0])
+            if isinstance(found, Bool):
+                sides = [shown(evaluator, (side,)) for side in (first, *(each for _, each in rest))]
+                evaluator.dialogue.show("=".join(sides))
+                return
+        case _:
+            found = evaluator.evaluated(args[0])
+    if isinstance(found, Str):
+        evaluator.dialogue.show(found.value)
+        return
+    text = evaluator.text(found)
+    evaluator.dialogue.show(text.replace("][", "],[") if isinstance(found, MatrixValue) else text)
 
 
 @_command("PrintNatural", 1, 2)
@@ -107,10 +122,13 @@ def show_output(_evaluator: Evaluator, _: _Args) -> None:
 # ---- input --------------------------------------------------------------------------------------
 
 
-def _question(evaluator: Evaluator, name: str, args: _Args) -> Question:
+def _question(
+    evaluator: Evaluator, name: str, args: _Args, *, needs_answer: bool = True
+) -> Question:
     """`name?` is asked where the program gives no words of its own."""
     prompt = shown(evaluator, args[:1]) if args else f"{name}?"
-    return Question(prompt, title=shown(evaluator, args[1:2]))
+    title = shown(evaluator, args[1:2])
+    return Question(prompt, title=title, needs_answer=needs_answer)
 
 
 @_command("Input", 1, 3)
@@ -127,7 +145,7 @@ def input_string(evaluator: Evaluator, args: _Args) -> None:
     target = args[0]
     if not isinstance(target, ast.Name):
         raise TIError(errors.VARIABLE_NAME_NEEDED)
-    answer = _ask(evaluator, _question(evaluator, target.text, args[1:]))
+    answer = _ask(evaluator, _question(evaluator, target.text, args[1:], needs_answer=False))
     evaluator.store(target, Str(answer))
 
 
@@ -165,7 +183,7 @@ def wait(evaluator: Evaluator, args: _Args) -> None:
     evaluator.dialogue.sleep(length.real)
 
 
-# ---- the setup, until the program ends [TBC: CR25] ----------------------------------------------
+# ---- the setup, which stays as a program leaves it (check 8, CR25) ------------------------------
 
 _SETUP = {
     "SetStandard": ("calc", "auto"),

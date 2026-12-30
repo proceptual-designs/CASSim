@@ -13,7 +13,8 @@ change them; a program can. `activation` is what one call has of its own.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from time import monotonic
 from typing import TYPE_CHECKING, cast
@@ -29,7 +30,7 @@ from cassim.core.results import Question
 from cassim.core.scope import Function
 from cassim.core.tracing import Recorder, equation
 from cassim.core.valueops import raw_of
-from cassim.core.values import Bool, Expr, Str, Value, Void
+from cassim.core.values import Bool, Expr, ListValue, MatrixValue, Str, Value, Void
 
 if TYPE_CHECKING:
     from cassim.core.compat.sympy_adapter import Raw
@@ -108,15 +109,20 @@ _KINDS: dict[type, str] = {
 class Runner:
     """Runs one call of a function or program."""
 
-    def __init__(self, evaluator: Evaluator, activation: Activation) -> None:
+    def __init__(
+        self, evaluator: Evaluator, activation: Activation, *, inside: bool = False
+    ) -> None:
+        """`inside`: it is part of an expression, so the statement it is in runs as one."""
         self._evaluator = evaluator
         self._activation = activation
         self._last: Value | None = None  # the last value worked out: what a Func gives
-        self._loops = self._switches = self._ifs = 0
+        self._given: Value | None = None  # what a program's `Return a` has set
+        self._loops = self._switches = 0
         self._form = evaluator.syntax.form
         self._recorder = evaluator.dialogue.recorder
         # A function is part of the statement that calls it, so only a program pauses
-        self._live = None if activation.is_function else evaluator.dialogue.live
+        alone = not activation.is_function and not inside
+        self._live = evaluator.dialogue.live if alone else None
         self._caught: list[TIError] = []  # the errors of the Try blocks being handled
 
     def run(self, program: ast.Program) -> Value:
@@ -146,7 +152,7 @@ class Runner:
         if not self._activation.is_function:
             if recorder is not None:
                 recorder.ended("the program ends")
-            return Void() if left is None or left.value is None else left.value
+            return Void() if self._given is None else self._given
         value = left.value if left is not None else self._last
         if value is None or isinstance(value, Void):
             raise TIError(errors.NO_VALUE_RETURNED)
@@ -190,7 +196,9 @@ class Runner:
             raise
         kind = _KINDS.get(type(statement), "other")
         if kind == "return":
-            value = "" if left is None or left.value is None else self._evaluator.text(left.value)
+            given = self._given if left is None else left.value
+            plain = given is None or cast("ast.Return", statement).value is None
+            value = "" if plain or given is None else self._evaluator.text(given)
             recorder.done(kind, returned=equation(working, value))
         elif kind == "other" and not (isinstance(statement, ast.Jump) and statement.word == "Lbl"):
             last = self._last
@@ -249,6 +257,8 @@ class Runner:
             case ast.Command(name="ClrErr" | "PassErr" as name):
                 self._after_error(passes=name == "PassErr")
             case _:
+                if self._form.strict_names and isinstance(statement, ast.Call):
+                    self._evaluator.check_known(statement)
                 self._last = yield from self._evaluator.statement_steps(statement)
         return left
 
@@ -280,7 +290,9 @@ class Runner:
         return holds
 
     def _holds(self, condition: ast.Expr) -> bool:
-        holds = decided(self._evaluator.dialogue, self._evaluator.condition(condition))
+        found = self._evaluator.condition(condition)
+        listed = self._form.undecided_lists and isinstance(found, ListValue | MatrixValue)
+        holds = None if listed else decided(self._evaluator.dialogue, found)
         if holds is None:
             raise TIError(errors.UNDECIDED_TEST, hint=str(condition))
         return holds
@@ -291,13 +303,7 @@ class Runner:
             if (yield from self._test(statement, condition, branch)):
                 chosen = body
                 break
-        self._ifs += 1
-        try:
-            left = yield from self._block(chosen)
-        finally:
-            self._ifs -= 1
-        ends = left is not None and left.word == "Exit" and not self._loops + self._switches
-        return None if ends else left
+        return (yield from self._block(chosen))
 
     def _switch(self, statement: ast.Switch) -> Steps[Left | None]:
         """From the case that has the subject's value, or `Default`, through those after it."""
@@ -363,8 +369,16 @@ class Runner:
             yield from self._breathe()
             if self._recorder is not None:
                 self._recorder.reach(statement)
-            now = evaluator.number(statement.variable)  # the block may have changed it
-            evaluator.assign_value(statement.variable, Expr(now + step))
+            after = evaluator.number(statement.variable) + step  # the block may have changed it
+            if self._form.keeps_last:
+                more = cas.truth(cas.relation("≤" if rising else "≥", after, high))
+                if more is None:
+                    raise TIError(errors.UNDECIDED_TEST)
+                if not more:
+                    if self._recorder is not None:
+                        self._recorder.done("loop", note="the loop ends")
+                    return None
+            evaluator.assign_value(statement.variable, Expr(after))
 
     def _breathe(self) -> Steps[None]:
         """A pass of a loop is a step, even with nothing in it, so an empty one can be stopped."""
@@ -402,12 +416,15 @@ class Runner:
         finally:
             del self._caught[before:]
 
-    def _return(self, statement: ast.Return) -> Left:
+    def _return(self, statement: ast.Return) -> Left | None:
         if statement.value is None:
             if self._activation.is_function:
                 raise TIError(errors.NO_VALUE_RETURNED)
             return Left("Return")
-        if not self._activation.is_function and not self._form.returns_values:
+        if self._form.returns_values and not self._activation.is_function:
+            self._given = self._evaluator.evaluated(statement.value)
+            return None  # the run goes on
+        if not self._activation.is_function:
             raise TIError(errors.INVALID_IN_FUNCTION, hint="a program's Return has no value")
         return Left("Return", self._evaluator.evaluated(statement.value))
 
@@ -416,7 +433,7 @@ class Runner:
             return None
         places = self._loops
         if statement.word == "Exit":
-            places += self._switches + (self._ifs if self._form.break_leaves_if else 0)
+            places += self._switches
         if statement.word in ("Exit", "Cycle") and not places:
             own = {"Exit": "Break", "Cycle": "Skip"} if self._form.returns_values else {}
             raise TIError(errors.OUTSIDE_LOOP, hint=own.get(statement.word, statement.word))
@@ -477,6 +494,7 @@ class Dialogue:
     ) -> None:
         self.live = live
         self._until = until
+        self._inside = 0  # programs being run as part of an expression
         self._sleep = 0.0  # what a `Wait` just run asks for
         self.runs, self._opening = runs, opening  # `runs`: an entry someone has typed
         self.recorder = recorder  # takes down each statement of a traced entry
@@ -496,16 +514,26 @@ class Dialogue:
             raise Held(name)
         self.ran = self.ran or self.runs
 
-    def run_program(self, name: str, *, reads_keys: bool = False) -> None:
-        """A program is about to run: refuse it where it may not."""
+    def run_program(self, name: str, where: str, *, reads_keys: bool = False) -> None:
+        """A program is about to run: refuse it where it may not, saying `where` it can be."""
         if self._opening:
             raise Held(name)
         if not self.runs:
-            raise TIError(errors.INVALID_IN_FUNCTION, hint=f"run {name} on a Calculator page")
+            raise TIError(errors.INVALID_IN_FUNCTION, hint=f"run {name} {where}")
         self.ran = True
         if self.live is not None:
             self.live.running = True
             self.live.reads_keys |= reads_keys
+
+    @contextmanager
+    def inside(self) -> Generator[None]:
+        """A program is run as part of an expression. A live statement is run again when an
+        answer comes, which would do all that the program had done a second time."""
+        self._inside += 1
+        try:
+            yield
+        finally:
+            self._inside -= 1
 
     def show(self, line: str) -> None:
         self.show_at(len(self.printed), line)
@@ -576,6 +604,8 @@ class Dialogue:
 
     def ask(self, question: Question) -> str | None:
         if self.live is not None:
+            if self._inside:
+                raise TIError(errors.CANNOT_ASK, hint="call the program on a line of its own")
             return self.live.answer(question)
         if self._answers is None:
             raise TIError(errors.CANNOT_ASK)

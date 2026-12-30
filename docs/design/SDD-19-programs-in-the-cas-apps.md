@@ -149,11 +149,14 @@ Each app gets its own calculator's language first, then the same extras. From th
 - **Drawing commands** (`DrawGraph`, `PIXON`) come after text output, if wanted.
 - **Not checked:** all of this is from the guides. The ClassPad's rows are CR1 to CR27; HP PPL needs rows of its own.
 
-**As built in Cauchy (2026-12-29), from the user's guide and provisional until rows CR1 to CR27 are run.**
+**As built in Cauchy (2026-12-29), from the user's guide, and put right on 2026-12-30 from the emulator (check 8, rows CR1 to CR31).**
 
 - *The language* is `classpad/dialect/syntax.py` (`ProgramForm`: the blocks) and `basic.py` (the commands), run by the shared runner. A program is stored as `Define name(a,b)=Prgm…EndPrgm`, a wrapper that is CASSim's own and never shown; Main refuses the words, so an entry cannot use them.
 - *The application* is `programs.py` (the files, editor and output, no Flet), `program_menus.py` and `ui/program_view.py`. A run is live and always recorded, so that an error opens the editor at its line; Trace shows the same record.
-- *Guesses:* a `Set…` lasts until the program ends (CR25); `Break` in an `If` outside a loop leaves the `If` (CR27); words are read in either case (CR3); Main goes past a `Pause` by itself (guide p. 93); Cancel on any dialog ends the program.
+- *As the emulator has it* (`ProgramForm`'s fields): `Return a` sets the program's value and the run goes on, so it is an ending only as the last thing run or with a plain `Return` under it (`programs.final`); a program can be called in an expression; after a `For` the variable is the last value used; a `Set…` stays, so `Result.setup` tells the page (CR25); `Break` leaves loops and `Switch` only; `Prnt 3` and `zz()` are errors as they run; `Local u` with no value is the letter.
+- *A program called in an expression* runs as part of its statement, so it cannot ask for a value there in a live run: the statement would be run again from its start with the answer.
+- *Refused when saved, with what to write:* `Then` on the `If`'s line, `→` for the store key, and a remark after a statement (the ClassPad refuses the last only as it runs). `=>` is written as `⇒` by Save, since a computer has no key for it.
+- *Not checked:* Main goes past a `Pause` by itself (guide p. 93); rows CS1 to CS4, with whether a program can call itself (it is Circular Reference here).
 - *Pseudocode and Python* are files too (`File.language`). Such a file stores each of its functions, and its own lines as a program, as a page of Noether's does. A name that another file defines is refused. A key is read by name there and by code in ClassPad Basic.
 - *The translator* is `classpad/code_basic.py`: a `Reader` and a `Writer` made from TI-Basic's. Capitals are told apart. A program that returns a value is a function in code. `Switch` is an `if` chain, refused where a case runs on into the next. `Do … LpWhile` is `repeat … until`. A program with arguments that stores variables without `Local` is translated with a note, not refused as TI-Basic's is, since the guide's own examples do it. Setup commands, `ClrText`, `Pause`, `Wait` and `DelVar` are left out with a note. `GetKey` is refused both ways, as is text joined with `+` (`StrJoin`).
 - *The setting* is `code`, in CASSim ▸ Settings and saved with the document.
