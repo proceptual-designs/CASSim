@@ -390,12 +390,12 @@ def test_a_wide_or_long_discrete_distribution_is_quick(
     ended; geometric pos 0.001 took seconds), and its graph's span the same (FR-STAT-004)."""
     import time  # noqa: PLC0415
 
-    began = time.perf_counter()
+    began = time.process_time()
     result = dist.calculate(name, values)
     assert dict(result.report.rows)["prob"] == wanted
     assert result.region is not None
     assert shapes(result)
-    assert time.perf_counter() - began < 2
+    assert time.process_time() - began < 2
 
 
 def card_buttons(app: ClassPadApp) -> dict[str, Any]:

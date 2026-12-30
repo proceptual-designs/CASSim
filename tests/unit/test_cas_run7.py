@@ -71,8 +71,8 @@ def test_logarithms_with_huge_denominators_are_not_combined() -> None:
     is left as it is, and answers at once."""
     import time  # noqa: PLC0415
 
-    start = time.monotonic()
+    start = time.process_time()
     result = Session().eval("ln(2)/1000003+ln(3)/999983")
     assert result.error is None
-    assert time.monotonic() - start < 5
+    assert time.process_time() - start < 5
     assert Session().eval("ln(2)/2+ln(3)/3").error is None

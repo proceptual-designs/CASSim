@@ -288,7 +288,7 @@ class Followed:
 class ScientificApp:
     """The mounted CASSim Scientific app."""
 
-    keylog_drawn: tuple[int, object] | None = None  # what the key press history shows now
+    keylog_drawn: tuple[object, ...] | None = None  # what the key press history shows now
 
     reported: tuple[object, ...] = ()  # what the page last reported (`on_bridge`)
     steady: SteadyResize | None = None  # the page's resize handler (`start`)
@@ -1317,7 +1317,7 @@ class ScientificApp:
             self.keylog_drawn = None
             return
         skin, theme = self.skin, self.theme
-        drawn = (self.keylog.version, theme)
+        drawn = (self.keylog.version, theme, self.ts(1))  # the hint is at the text size
         if drawn == self.keylog_drawn:
             return  # refresh runs at every key: rebuild the keycaps only when they change
         self.keylog_drawn = drawn
@@ -1373,10 +1373,10 @@ class ScientificApp:
             return box
 
         # Each keycap is kept while it is the same key: a press adds one to its line
-        lines = [line for line in self.keylog.lines if line]
-        places = {at: len(line) for at, line in enumerate(lines)}
-        self.kept_log.keep_only({(at, n) for at in places for n in range(places[at])} | set(places))
-        self.log_lines.controls = [drawn_line(at, line) for at, line in enumerate(lines)] or [
+        lines = self.keylog.numbered()
+        caps = {(at, n) for at, line in lines.items() for n in range(len(line))}
+        self.kept_log.keep_only(caps | set(lines))
+        self.log_lines.controls = [drawn_line(at, line) for at, line in lines.items()] or [
             ft.Text("Keys you press appear here.", size=self.ts(13), color=skin.badge_sub)
         ]
         _safe_update(self.keylog_pane.container)
