@@ -132,6 +132,7 @@ Built 2026-12-26; how is in SDD-09 section 7.
 - `Goto`, `Try`, drawing and a `Switch` that runs on are refused, with the line. The message (`Shell.cannot_translate`) links to the help page and to Reporting a problem. It never sends or copies the program.
 - Maths that only the CAS has stays as `cas("…")`.
 - `[0] * n` is `seq(0,k,1,n)`, since `*` works on each item of a calculator's list.
+- `sort(L)` is `SortA L`, `comb` is `nCr` and `factorial(n)` is `n!`. The other list functions, `uniform` and `choice` are refused.
 
 ## Part 5. Cauchy and Pascal
 

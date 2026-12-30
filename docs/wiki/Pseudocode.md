@@ -37,10 +37,10 @@ CASSim runs the part of Python that VCE maths programs use, with its own interpr
 | **Loops** | `for k in range(1, 10, 2)`, `for v in L`, `while`, `while True`, `break`, `continue` | `enumerate(L)`, `else` after a loop |
 | **Functions** | `def f(x, n=2)`, `return`, recursion, a function given to a function | `f(3, n=5)`, `lambda`, `global`, `def f(x: int)`, `return 1, 2` |
 | **Operators** | `+`, `-`, `*`, `/`, `//`, `%`, `**`, `==`, `!=`, `<`, `<=`, `0 < x < 1`, `and`, `or`, `not`, `1 in L`, `5 not in L` | `x is 1` |
-| **Lists** | `[1, 2]`, `L[0]`, `L[-1]`, `M[1][0]`, `L.append(5)`, `L + [5]`, `[0] * 3`, `len(L)`, `sum(L)`, `min(L)`, `max(L)` | `L[0:2]`, `[k for k in L]`, `sorted(L)`, `L.pop()` |
+| **Lists** | `[1, 2]`, `L[0]`, `L[-1]`, `M[1][0]`, `L.append(5)`, `L + [5]`, `[0] * 3`, `len(L)`, `sum(L)`, `min(L)`, `max(L)`, `sorted(L)`, `sorted(L, reverse=True)`, `L.sort()`, `L.insert(0, 5)`, `L.remove(1)`, `L.pop()`, `L[0:2]`, `list(range(5))` | `[k for k in L]`, `L.reverse()`, `L.count(1)`, `L[0:2] = [5]` |
 | **Text** | `"a" + "b"`, `"ab" * 2`, `len("abc")`, `"b" in "abc"`, `str(x)`, `print("x =", x)` | `f"{x}"`, `print(x, end="")`, `"abc"[0]`, `"abc".upper()` |
-| **Maths** | `int(3.7)`, `float(2)`, `abs`, `round`, `sqrt`, `exp`, `log`, `log10`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `radians`, `degrees`, `floor`, `ceil`, `pi`, `e` | `log(8, 2)`, `factorial(5)` |
-| **Random** | `random()`, `randint(1, 6)`, `seed(1)` | `choice(L)` |
+| **Maths** | `int(3.7)`, `float(2)`, `abs`, `round`, `sqrt`, `exp`, `log`, `log10`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `radians`, `degrees`, `floor`, `ceil`, `factorial(5)`, `comb(5, 2)`, `gcd(12, 18)`, `pi`, `e` | `log(8, 2)`, `perm(5, 2)` |
+| **Random** | `random()`, `randint(1, 6)`, `uniform(0, 5)`, `choice(L)`, `seed(1)` | `shuffle(L)` |
 | **Complex** | `3 + 4j`, `z.real`, `z.imag`, `z.conjugate()`, `abs(z)`, `phase(z)` | `complex("3+4j")` |
 | **Input** | `x = input()`, `x = int(input())`, `x = float(input("x = "))`, `x = 2 * float(input())`, `x = input_num()` | `x = eval(input())` |
 | **Imports** | `import math`, `from math import sqrt`, `from math import *`, `import random` | `import numpy` |
@@ -73,11 +73,12 @@ Pseudocode has no words for some of this Python, so **Translate** writes it anot
 |---|---|
 | `a, b = b, a` | `new_a ← b`, `b ← a`, `a ← new_a`, on three lines |
 | `L[-1]` | `L[len(L)]` |
+| `L.sort()`, `L.insert(0, 5)`, `L.remove(5)`, `x = L.pop()` | `sort(L)`, `insert(L, 1, 5)`, `remove(L, 5)`, `x ← pop(L)` |
 | `x = input()`, `x = int(input())` and the others | `input x` |
 
 Going the other way, `input n` becomes `n = float(input("n = "))`, or `int(input("n = "))` if a loop counts to `n` or it picks an item of a list.
 
-If something has no equal, such as `2 * float(input())` on one line, a message names the line and your program stays as it was. The message links to this page and to [[Reporting a problem]], in case you think CASSim should translate it.
+If something has no equal, such as part of a list (`L[0:2]`), `list(range(5))`, `reverse=True` or `2 * float(input())` on one line, a message names the line and your program stays as it was. The message links to this page and to [[Reporting a problem]], in case you think CASSim should translate it.
 
 Python in a Noether document has a few differences: see [[Noether]], "Pages in Python or pseudocode".
 

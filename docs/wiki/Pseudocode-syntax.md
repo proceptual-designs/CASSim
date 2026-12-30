@@ -96,7 +96,9 @@ Superscripts: a run of superscript digits is a power (`x²`, `10⁻⁶`). A run 
 | Imaginary unit | `ⅈ`, `@i`, and a plain `i` unless your program gives `i` its own value |
 | Infinity | `∞`, `inf` |
 | Functions | `sqrt`, `√`, `abs`, `exp`, `ln` or `loge`, `log10`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `floor`, `ceil`, `round`, `min`, `max`, `sum`, `len`, `radians`, `degrees`; for complex numbers `re`, `im`, `conj`, `arg` |
-| Random numbers | `rand()` (between 0 and 1), `randint(a, b)` or `randominteger(a, b)` (both ends included), `seed(n)` to repeat the same numbers |
+| Random numbers | `rand()` (between 0 and 1), `randint(a, b)` or `randominteger(a, b)` (both ends included), `uniform(a, b)` (a decimal between them), `choice(L)` (an item of a list), `seed(n)` to repeat the same numbers |
+| Counting | `factorial(n)`, `comb(n, r)` (ways to choose r from n), `gcd(a, b)` |
+| Lists | `sorted(L)` gives a new list in order. These change the list itself: `sort(L)`, `insert(L, 2, x)` (x becomes item 2), `remove(L, x)` (the first x), `pop(L)` (takes the last item off and gives it) and `pop(L, 1)` (the first) |
 
 Angles are in radians unless the toolbar says Degree.
 

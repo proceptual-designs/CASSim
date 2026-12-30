@@ -17,6 +17,7 @@ The **CASSim** and **Doc** menus at the top of the window, the **Tutorials**, th
 | **Pseudocode and Python for the Calculator** | Functions you write in either language can be used in entries, graphs and cells, and can work with algebra | Python has pages of its own. A Calculator page can't use what you write there, and there is no pseudocode |
 | **Language** | Rewrites a program in TI-Basic, pseudocode or Python | None |
 | **`input_num()`** in Python | Asks for a number: whole, decimal, fraction, exact (`√(2)`) or complex | Its Python has only `input()`, which gives text: write `float(input())` |
+| **`factorial`**, **`comb`** and **`gcd`** in Python | Count arrangements and choices, and find a common factor | Not in its Python's `math` |
 | **Indent** | Sets how far blocks of pseudocode and Python go in | - |
 | **Import file…**, **Export file…** and **Copy share link** | Moves a document between devices as a file or a link ([[Documents and sharing]]) | Documents are sent by cable or with TI's software, as `.tns` files, which CASSim can't open |
 | **Move page earlier**, **Move page later**, **Move problem earlier** and **Move problem later** | Changes the order of pages and Problems from the menu | Done in the page sorter |

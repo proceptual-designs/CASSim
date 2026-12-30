@@ -149,7 +149,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-PROG-003 | Could | `tests/app/test_back.py`, `tests/device/test_code_functions.py`, `tests/devices/classpad/test_classpad_basic.py` and 4 more |
 | FR-PROG-004 | Could | `tests/device/test_live_code.py`, `tests/device/test_live_programs.py`, `tests/devices/classpad/test_classpad_basic.py` and 5 more |
 | FR-PROG-005 | Could | `tests/devices/classpad/test_classpad_basic.py`, `tests/devices/classpad/test_classpad_check8.py`, `tests/devices/classpad/test_classpad_code.py` and 3 more |
-| FR-PY-001 | Could | `tests/device/test_code_functions.py`, `tests/device/test_code_other_calculators.py`, `tests/devices/nspire/test_code_pages.py` and 1 more |
+| FR-PY-001 | Could | `tests/device/test_code_algebra.py`, `tests/device/test_code_functions.py`, `tests/device/test_code_other_calculators.py` and 3 more |
 | FR-DEV-001 | Must | `tests/app/test_keyboard.py`, `tests/device/test_calculator.py`, `tests/device/test_editor.py` and 9 more |
 | FR-DEV-002 | Must | `tests/app/test_flet_diff.py`, `tests/devices/classpad/test_classpad_client.py`, `tests/devices/nspire/test_computer_columns.py` and 1 more |
 | FR-DEV-003 | Should | `tests/app/test_fold.py`, `tests/app/test_orientation.py`, `tests/app/test_screen_form_drawing.py` and 9 more |

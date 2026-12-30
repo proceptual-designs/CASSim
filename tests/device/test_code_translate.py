@@ -262,6 +262,9 @@ def test_what_a_program_asks_for_is_asked_for_in_the_other_language() -> None:
         ("x = int(2.5)\nprint(x)", "iPart(2.5)"),
         ("x = str(5)\nprint(x)", "string(5)"),
         ("a = 1\nb = 2\na, b = b, a\nprint(a, b)", "new_a:=b"),
+        ("L = [2, 1]\nL.sort()\nprint(L)", "SortA L"),
+        ("x = comb(5, 2)\nprint(x)", "nCr(5,2)"),
+        ("n = 4\nx = factorial(n)\nprint(x)", "n!"),
     ],
 )
 def test_the_new_python_in_ti_basic(python: str, basic: str) -> None:
@@ -274,6 +277,8 @@ def test_the_new_python_in_ti_basic(python: str, basic: str) -> None:
         ("L = [1]\nif 1 in L:\n    print(1)", "in, as a test"),
         ("L = [1, 2] * 2\nprint(L)", "only a list of one item"),
         ("x = 2 * float(input())\nprint(x)", "input"),
+        ("L = [1, 2]\nx = L.pop()\nprint(x)", "pop has no equal"),
+        ("x = choice([1, 2])\nprint(x)", "choice has no equal"),
     ],
 )
 def test_python_with_no_equal_in_ti_basic_says_so(python: str, said: str) -> None:

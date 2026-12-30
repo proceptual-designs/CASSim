@@ -17,7 +17,7 @@ from difflib import get_close_matches
 from fractions import Fraction
 from typing import TypeGuard
 
-from cassim.runtime.pseudocode import arith, exact_complex
+from cassim.runtime.pseudocode import arith, exact_complex, list_functions
 from cassim.runtime.pseudocode.algebra import (
     Algebra,
     Expression,
@@ -29,6 +29,7 @@ from cassim.runtime.pseudocode.errors import (
     PseudocodeRuntimeError,
     RunLimitError,
 )
+from cassim.runtime.pseudocode.list_functions import arity as _arity
 from cassim.runtime.pseudocode.settings import Settings
 from cassim.runtime.pseudocode.steps import Change, RunResult, Step
 from cassim.runtime.pseudocode.talk import Steps, Talk, finished
@@ -260,6 +261,7 @@ class Interpreter:
         self.max_loop_depth = 0
         self.functions: list[str] = []
         self.user_calls = 0
+        self.altered: list[Change] = []  # lists changed by a call in the line being run
         self.memo: dict[int, object] = {}
         self.rng = random.Random(self.settings.seed)
         self.cancelled = cancelled
@@ -403,6 +405,10 @@ class Interpreter:
             self.trace = self.traced_all = False  # the run goes on without it
             return
         loop = (self.loops[-1][0], self.loops[-1][1]) if self.loops else None
+        if self.altered and kind != "call":
+            named = {change.name for change in changes}
+            also = {c.name: c for c in reversed(self.altered) if c.name not in named}
+            changes, self.altered = (*changes, *also.values()), []
         changes = tuple(replace(c, old=_snapshot(c.old), new=_snapshot(c.new)) for c in changes)
         if function is None:
             function = self.functions[-1] if self.functions else ""
@@ -559,7 +565,10 @@ class Interpreter:
 
     def called_alone(self, s: ExprStmt, before: int) -> None:
         """A call that is a statement: the program's own functions have made their row."""
-        if self.user_calls == before:
+        if self.altered and isinstance(s.expr, Call):
+            given = ", ".join(self.render(arg) for arg in s.expr.args[1:])
+            self.record(s.line, "assign", calc=f"{s.expr.name} {given}".strip())
+        elif self.user_calls == before:
             self.record(s.line, "call", calc=self.render(s.expr))
 
     def leave_pass(self, s: Break | Continue) -> None:
@@ -1090,14 +1099,13 @@ class Interpreter:
             found = self.calculators_call(e)
             if found is not _MISSING:
                 return found
-        if target is _MISSING:
-            target = BUILTINS.get(e.name) or BUILTINS.get(e.name.lower()) or _MISSING
+            target = self.own_function(e.name)
         if isinstance(target, UserFunc):
             return self.call_user(target, e)
         if isinstance(target, ExprFunc):
             return self.call_expr(target, [self.eval(a) for a in e.args], e.line)
         if isinstance(target, Builtin):
-            return self.call_builtin(target, [self.eval(a) for a in e.args])
+            return self.built_in_value(target, e)
         if isinstance(target, GivenFunc):
             return self.call_given(target, [self.eval(a) for a in e.args], e.line)
         # A defined number followed by brackets is a product: `x(a+b)`, `a(x)`.
@@ -1113,6 +1121,24 @@ class Interpreter:
         if len(e.args) != 1:
             raise PseudocodeRuntimeError(f"{e.name} is not a function", e.line)
         return arith.mul(value, self.eval(e.args[0]))
+
+    def own_function(self, name: str) -> object:
+        """The language's function of this name, or `_MISSING`."""
+        found = BUILTINS.get(name) or BUILTINS.get(name.lower())
+        if found is None and self.program.python:
+            found = _PYTHON_ONLY.get(name)
+        return found or _MISSING
+
+    def built_in_value(self, f: Builtin, e: Call) -> object:
+        """After `pop(L)` and the like, the row of the line it is in shows the list's new value."""
+        args = [self.eval(a) for a in e.args]
+        first = e.args[0] if e.args else None
+        if f.name not in list_functions.IN_PLACE or not (self.trace and isinstance(first, Name)):
+            return self.call_builtin(f, args)
+        before = _snapshot(args[0])
+        value = self.call_builtin(f, args)
+        self.altered.append(Change(first.name, before, args[0]))
+        return value
 
     def call_expr(self, f: ExprFunc, args: list[object], line: int) -> object:
         if len(args) != len(f.params):
@@ -1391,13 +1417,6 @@ class Interpreter:
 
 
 # ---------------------------------------------------------------------------------------- built-ins
-
-
-def _arity(name: str, args: list[object], low: int, high: int | None = None) -> None:
-    high = low if high is None else high
-    if not low <= len(args) <= high:
-        want = str(low) if low == high else f"{low} to {high}"
-        raise PseudocodeRuntimeError(f"{name} takes {want} argument(s), got {len(args)}")
 
 
 def _real(name: str, v: object) -> float:
@@ -1682,18 +1701,27 @@ def _builtins() -> dict[str, Builtin]:
         "rand": _rand, "randint": _randint, "randominteger": _randint, "seed": _seed,
         "int": _to_int, "float": _to_float, "str": _to_str,
         "complex": _complex, "re": _re, "im": _im, "conj": _conj, "arg": _arg,
+        **list_functions.FUNCTIONS,
     }  # fmt: skip
     return {name: Builtin(name, fn) for name, fn in table.items()}
 
 
 CONVERSIONS = frozenset({"int", "float", "str"})  # the program's own, on a calculator too
 BUILTINS: dict[str, Builtin] = _builtins()
+_PYTHON_ONLY = {name: Builtin(name, fn) for name, fn in list_functions.PYTHON_ONLY.items()}
 # Exact on a calculator's page unless given a decimal
 _EXACT = frozenset(BUILTINS) - {
     *("round", "min", "max", "sum", "len", "rand", "randint", "randominteger", "seed", "complex"),
     *CONVERSIONS,
+    *(list_functions.FUNCTIONS.keys() - {"gcd"}),  # a calculator has a gcd, of lists too
 }
-_LISTS_ONLY = frozenset({"len", "rand", "randint", "randominteger", "seed"})
+_LISTS_ONLY = frozenset(
+    {
+        *("len", "rand", "randint", "randominteger", "seed"),
+        *(list_functions.FUNCTIONS.keys() - {"gcd"}),
+        *list_functions.PYTHON_ONLY,
+    }
+)
 
 
 def is_library(program: Program) -> bool:

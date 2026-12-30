@@ -57,6 +57,10 @@ MATH_IMPORTS = frozenset(
     {"acos", "asin", "atan", "ceil", "cos", "exp", "floor", "log", "log10", "sin", "sqrt", "tan"}
 )
 RANDOM_IMPORTS = frozenset({"random", "randint", "seed"})
+# Of these a program often has its own, which keeps its name: `def factorial(n)`
+COUNTING_IMPORTS = frozenset({"factorial", "comb", "gcd"})
+CHOOSING_IMPORTS = frozenset({"uniform", "choice"})
+_METHODS = frozenset({"sort", "insert", "remove", "pop"})  # `sort(L)` is Python's `L.sort()`
 # The pseudocode's constants, as math names: π (or `pi`) and ⅇ (or an unassigned `e` with
 # Euler's e on). Kept apart from MATH_IMPORTS: a variable `e` is renamed only when the
 # program also needs Euler's e.
@@ -166,7 +170,19 @@ class _Translator:
             return ast.Call(ast.Name(name), args, [])
         return self.function_call(expr, name, args)
 
+    def imports(self, called: str, name: str) -> None:
+        """Note what `name`, Python's for the function `called`, is imported from."""
+        ours = self.built_in(called)  # not the program's own `factorial`
+        if name in CMATH_IMPORTS and (self.complex_values or name == "phase"):
+            self.cmath_names.add(name)
+        elif name in MATH_IMPORTS or (name in COUNTING_IMPORTS and ours):
+            self.math_names.add(name)
+        elif name in CHOOSING_IMPORTS and ours:
+            self.random_names.add(name)
+
     def function_call(self, expr: Call, name: str, args: list[ast.expr]) -> ast.expr:
+        if expr.name in _METHODS and args and self.built_in(expr.name):
+            return _method(expr.name, *args)
         early = expr.name in self.shadowing and id(expr) in self.early_calls
         if expr.name in self.shadowing and not early:
             raise self.fail(
@@ -182,10 +198,7 @@ class _Translator:
             name = _LOGS.get(expr.name, name)
             if expr.name == "arg":
                 name = "phase"
-        if name in CMATH_IMPORTS and (self.complex_values or name == "phase"):
-            self.cmath_names.add(name)
-        elif name in MATH_IMPORTS:
-            self.math_names.add(name)
+        self.imports(expr.name, name)
         if expr.name in _RANDOM_CALLS and expr.name not in self.defined:
             # rand() is Python's random(); randominteger is randint, both ends included.
             name = {"rand": "random", "randominteger": "randint"}.get(name, name)
@@ -607,6 +620,14 @@ def _signed_one(expr: Expr) -> int | None:
     return None
 
 
+def _method(name: str, of: ast.expr, *given: ast.expr) -> ast.expr:
+    """`insert(L, 1, x)` as `L.insert(0, x)`: a place counts from 0."""
+    if name in ("insert", "pop") and given:
+        place = _simplify(ast.BinOp(given[0], ast.Sub(), ast.Constant(1)))
+        given = (place, *given[1:])
+    return ast.Call(ast.Attribute(of, name, ast.Load()), list(given), [])
+
+
 def _whole_number_literal(text: str) -> bool:
     try:
         int(text.replace("ᴇ", "E"))
@@ -689,7 +710,7 @@ def _counts(body: list[Stmt]) -> set[str]:
         match node:
             case RepeatTimes(count=count):
                 found |= _names_in(count)
-            case Index(index=index):
+            case Index(index=index) | Call(name="insert" | "pop", args=(_, index, *_)):
                 found |= _names_in(index)
             case For(start=start, stop=stop, step=step) if all(
                 _integer_expression(each) for each in (start, stop)

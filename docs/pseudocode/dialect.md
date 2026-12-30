@@ -93,6 +93,8 @@ Every spelling in this section and in section 4 is the default of the user's syn
 
 **Python's own input** (Simon, 2026-12-30): Python now runs as it is written, so `input()` is text there, `int(input())` and `float(input())` are numbers, and `input_num()`, a CASSim extra, takes any number the pseudocode's `input` does. `input n` becomes `int(input(…))` where a loop counts to `n` or it is an index. In Noether and Cauchy it becomes `input_num(…)`, so that an exact value stays exact.
 
+**List functions** (`runtime/pseudocode/list_functions.py`, 2026-12-30): `sort(L)`, `insert(L, i, x)`, `remove(L, x)` and `pop(L)` or `pop(L, i)` are Python's methods with the list first, and change the list itself, as `append` does; `i` counts from 1. An insert past the end is an error, where Python puts the item at the end. `sorted(L)` gives a new list. Slices, `list(range(n))` and `reverse=True` have no pseudocode form: Python runs them and Translate refuses them.
+
 `for` ranges are inclusive at both ends ("from 1 to 3" gives 1, 2, 3). `case of` is not used in VCE Maths and is not supported. The "post-condition" `repeat ... until c` stops when `c` becomes **true**.
 
 ## 5 Block structure and error tolerance

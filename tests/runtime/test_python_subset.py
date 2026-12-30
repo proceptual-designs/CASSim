@@ -98,6 +98,18 @@ SAME_AS_PYTHON = {
     "from the end of a list": "L = [4, 5, 6]\nL[-1] = 7\nprint(L[-1], L[-2], L[len(L) - 1])",
     "a list of zeros": "n = 3\nL = [0] * n\nL[1] = 5\nprint(len(L), L[0], L[1], 2 * [1, 2])",
     "repeated text": 'print("ab" * 3)',
+    "sort": "L = [3, 1, 2]\nM = L\nL.sort()\nprint(M[0], M[1], M[2])",
+    "sorted": 'L = [3, 1.5, 2]\nprint(sorted(L), L)\nprint(sorted(["b", "a"])[0])',
+    "insert and remove": "L = [5, 6, 5]\nL.insert(0, 4)\nL.insert(2, 9)\nL.remove(5)\nprint(L)",
+    "insert at a variable": "L = [5, 6]\nk = 1\nL.insert(k, 4)\nL.insert(len(L), 7)\nprint(L)",
+    "pop": "L = [4, 5, 6, 7]\na = L.pop()\nb = L.pop(0)\nL.pop(-1)\nprint(a, b, L)",
+    "pop in a loop": "L = [1, 2, 3]\nwhile len(L) > 0:\n    print(L.pop())",
+    "counting": "print(factorial(5), comb(5, 2), comb(2, 5), gcd(12, 18))\nprint(math.comb(4, 2))",
+    "a factorial of your own": (
+        "def factorial(n):|    f = 1|    for k in range(2, n + 1):|        f *= k|    return f|"
+        "print(factorial(4))"
+    ).replace("|", chr(10)),
+    "a median": ("L = [7, 1, 5, 3]\nL.sort()\nn = len(L)\nprint((L[n // 2 - 1] + L[n // 2]) / 2)"),
     "whole numbers": 'print(int(3.7), int(-3.7), int("12") + 1)',
     "decimals": 'print(float(2), float("1.5") * 2, float("1e3"))',
     "text of a number": 'n = 5\nprint(str(n) + "a")',
@@ -225,12 +237,85 @@ def test_values_given_together_are_one_row_of_the_trace() -> None:
         ("x = L[-1]", "x ← L[len(L)]\n"),
         ("if 1 not in L:\n    x = 2", "if 1 not in L then\n  x ← 2\nend if\n"),
         ("x = input()", "input x\n"),
+        ("L.sort()", "sort(L)\n"),
+        ("L.insert(0, x)", "insert(L, 1, x)\n"),
+        ("x = L.pop(k)", "x ← pop(L, k + 1)\n"),
         ("x = input_num()", "input x\n"),
     ],
 )
 def test_the_new_python_as_pseudocode(python: str, pseudocode: str) -> None:
     """FR-XLT-004"""
     assert python_to_pseudocode(python) == pseudocode
+
+
+# Python only: a part of a list, a list of a range, and the largest first
+ONLY_PYTHON = [
+    "L = [1, 2, 3, 4]\nprint(L[1:3], L[:2], L[2:], L[-2:], L[::-1], L[::2], L[5:])",
+    "L = [1, 2]\nM = L[:]\nM.append(3)\nN = list(L)\nN.append(4)\nprint(L, M, N)",
+    "print(list(range(5)), list(range(2, 9, 3)), list(range(3, 0, -1)), list(range(0)))",
+    "print(sum(range(1, 11)), len(range(4)), max(range(3)), list())",
+    "L = [2, 3, 1]\nprint(sorted(L, reverse=True))\nL.sort(reverse=True)\nprint(L)",
+]
+
+
+@pytest.mark.parametrize("source", ONLY_PYTHON)
+def test_parts_and_ranges_are_pythons(source: str) -> None:
+    """FR-PY-001"""
+    assert _run(python_to_program(source)) == _python(source)
+    with pytest.raises(TranslationError):
+        python_to_pseudocode(source)
+
+
+def test_random_choices() -> None:
+    source = "L = [2, 4, 6]\nx = choice(L)\ny = random.uniform(1, 2)\nz = choice('HT')\n"
+    said = "print(x in L, 1 <= y <= 2, z in 'HT')"
+    assert _run(python_to_program(source + said)) == ["True True True"]
+    back = pseudocode_to_python(python_to_pseudocode(source))
+    assert "from random import choice, uniform" in back
+    assert _run(python_to_program(back + said)) == ["True True True"]
+
+
+@pytest.mark.parametrize(
+    ("source", "said"),
+    [
+        ("L = []\nL.pop()", "the list is empty"),
+        ("L = [1]\nL.pop(3)", "outside the list"),
+        ("L = [1]\nL.remove(5)", "not in the list"),
+        ('L = [1, "a"]\nL.sort()', "cannot compare"),
+        ("x = 5\nx.sort()", "sort needs a list"),
+        ("print(factorial(-1))", "factorial takes 0 to 1,000"),
+        ("print(factorial(2.5))", "whole numbers"),
+        ("print(comb(100000, 5))", "comb takes 0 to 10,000"),
+        ("print(choice([]))", "something in it"),
+        ("L = list(range(10**9))", "longer than 100,000"),
+        ("L = [1]\nprint(L[::0])", "cannot be 0"),
+        ("x = 5\nprint(x[1:2])", "only a list"),
+    ],
+)
+def test_a_slip_with_a_list_is_explained(source: str, said: str) -> None:
+    assert said in (Interpreter(python_to_program(source), Settings()).run().error or "")
+
+
+def test_a_line_that_changes_a_list_shows_it_in_the_trace() -> None:
+    """FR-TRC-001: `x = L.pop()` changes both, and `L.sort()` the list, on one row each."""
+    source = "L = [3, 1, 2]\nL.sort()\nx = L.pop()\nL.insert(0, 9)"
+    steps = Interpreter(python_to_program(source), Settings()).run().steps
+    assert [(s.line, {c.name: c.new for c in s.changes}) for s in steps[:-1]] == [
+        (1, {"L": [3, 1, 2]}),
+        (2, {"L": [1, 2, 3]}),
+        (3, {"x": 3, "L": [1, 2]}),
+        (4, {"L": [9, 1, 2]}),
+    ]
+    assert steps[1].changes[0].old == [3, 1, 2]
+    assert (steps[1].calc, steps[3].calc) == ("sort", "insert 0, 9")
+
+
+def test_in_pseudocode_a_place_counts_from_one() -> None:
+    """FR-XLT-004"""
+    done = run("L ← [5, 6]\ninsert(L, 1, 4)\nx ← pop(L, 2)\nsort(L)\nprint L, x")
+    assert done.output == ["[4, 6] 5"]
+    assert "outside" in (run("L ← [5]\nx ← pop(L, 0)").error or "")
+    assert "cannot insert at 4" in (run("L ← [5]\ninsert(L, 4, 1)").error or "")
 
 
 @pytest.mark.parametrize("source", ["x = 2 * float(input())", "a = 1\nL = [a + 1] * 3"])
@@ -290,13 +375,17 @@ def test_an_import_of_the_basics_is_fine_too(line: str) -> None:
         ("x = None", "None"),
         ("x = 1 if 2 > 1 else 0", "if and else inside a line: use an if block"),
         ("x = 1\nif x is 1:\n    print(1)", "is: use =="),
-        ("L = [1]\nprint(L[0:1])", "a slice"),
-        ("L = [1]\nL.pop()", ".pop()"),
+        ("L = [1]\nL[0:1] = [2]", "a slice"),
+        ("L = [1]\nL.reverse()", ".reverse()"),
+        ("L = [1]\nL.pop(1, 2)", ".pop()"),
+        ("L = [1]\nprint(sorted(L, key=abs))", "an argument given by name"),
+        ("print(range(5))", "range outside a for loop"),
+        ("def comb(a):\n    return math.comb(a, 1)", "the module's comb"),
         ("L = [1]\nL[randint(0, 0)] += 1", "a function call in the brackets"),
         ("f = lambda x: x", "lambda: define the function with def"),
         ("import numpy", "import numpy"),
-        ("from math import factorial", "from math import factorial"),
-        ("print(math.factorial(3))", "math.factorial"),
+        ("from math import perm", "from math import perm"),
+        ("print(math.perm(3))", "math.perm"),
         ("print(1, end='')", "end= in print"),
         ("x = 0\nwhile x > 1:\n    x = 2\nelse:\n    print(1)", "else after a while loop"),
         ("def f(x):\n    global y\n    y = x", "global: return the new value"),
@@ -391,7 +480,7 @@ def _tried(text: str) -> str:
     if text in IN_FULL:
         return IN_FULL[text]
     statement = "=" in re.sub(r"[(\[].*[)\]]|==", "", text) or text.startswith(("import", "from"))
-    statement = statement or text in ("L.append(5)", "seed(1)")
+    statement = statement or text.startswith(("L.append", "L.sort", "L.insert", "L.remove", "seed"))
     return text if statement or text.startswith("print") else f"print({text})"
 
 

@@ -6,7 +6,13 @@ import re
 from cassim.runtime.pseudocode import comments
 from cassim.runtime.pseudocode.printer import print_program
 from cassim.runtime.pseudocode.syntax import DEFAULT, Syntax
-from cassim.runtime.pseudocode.to_python import CMATH_IMPORTS, MATH_IMPORTS, RANDOM_IMPORTS
+from cassim.runtime.pseudocode.to_python import (
+    CHOOSING_IMPORTS,
+    CMATH_IMPORTS,
+    COUNTING_IMPORTS,
+    MATH_IMPORTS,
+    RANDOM_IMPORTS,
+)
 from cassim.runtime.pseudocode.translation_error import TranslationError
 from cassim.runtime.pseudocode.tree import (
     Append,
@@ -48,12 +54,16 @@ _RENAME = re.compile(
 
 
 _ALLOWED_IMPORTS = {
-    "math": MATH_IMPORTS | {"radians", "degrees"} | {"pi", "e"},
+    "math": MATH_IMPORTS | COUNTING_IMPORTS | {"radians", "degrees"} | {"pi", "e"},
     "cmath": CMATH_IMPORTS | {"pi", "e"},
-    "random": RANDOM_IMPORTS,
+    "random": RANDOM_IMPORTS | CHOOSING_IMPORTS,
 }
 
 
+# A list's own functions, and how many values each takes
+_METHODS = {"sort": (0, 0), "pop": (0, 1), "insert": (2, 2), "remove": (1, 1)}
+_OF_RANGE = frozenset({"list", "sorted", "sum", "len", "min", "max", "choice"})  # of range(...)
+_IN_A_LOOP = "start with an empty list and append in a loop"
 # Python's names for the pseudocode's functions: the natural log, and the argument of a
 # complex number; a number's `.real` and `.imag`.
 _FUNCTIONS = {"log": "ln", "phase": "arg"}
@@ -254,7 +264,7 @@ class _Translator:
             return Call(_PARTS[node.attr], (self.expression(node.value),), node.lineno)
         if isinstance(node, ast.Subscript):
             if isinstance(node.slice, ast.Slice):
-                raise self.fail(node, "part of a list (a slice)", "use a loop")
+                return self.part(node, node.slice)
             return Index(
                 self.expression(node.value),
                 self.python_index(node.slice, node.value),
@@ -263,6 +273,66 @@ class _Translator:
         if isinstance(node, ast.List):
             return ListLit(tuple(self.expression(item) for item in node.elts), node.lineno)
         raise self.fail(node, type(node).__name__)
+
+    def part(self, node: ast.Subscript, ends: ast.Slice) -> Expr:
+        """`L[1:4]`, which only Python has."""
+        if self.written:
+            raise self.fail(node, "part of a list (a slice)", "use a loop")
+        given = (ends.lower, ends.upper, ends.step)
+        places = (Str("", node.lineno) if end is None else self.expression(end) for end in given)
+        return Call("slice", (self.expression(node.value), *places), node.lineno)
+
+    def of_a_list(self, node: ast.Call) -> Expr | None:
+        """`L.sort()` as sort(L), `sorted(L)`, and `list(range(5))`; None for any other call."""
+        line = node.lineno
+        if isinstance(node.func, ast.Attribute) and node.func.attr in _METHODS:
+            if self.of_module(node.func) is not None:
+                return None
+            name, of = node.func.attr, node.func.value
+            fewest, most = _METHODS[name]
+            if not fewest <= len(node.args) <= most:
+                return None
+            if name in ("pop", "insert") and node.args:
+                place, *rest = node.args
+                given = (self.python_index(place, of), *map(self.expression, rest))
+            else:
+                given = tuple(map(self.expression, node.args))
+            return Call(name, (self.expression(of), *given, *self.reverse(node, name)), line)
+        if not isinstance(node.func, ast.Name) or node.func.id in self.defined | self.bound:
+            return None
+        name = node.func.id
+        if name == "range":
+            raise self.fail(node, "range outside a for loop", "write list(range(...))")
+        if name not in _OF_RANGE:
+            return None
+        if self.written and name == "list":
+            raise self.fail(node, "list()", _IN_A_LOOP)
+        given = tuple(self.numbers(arg) or self.expression(arg) for arg in node.args)
+        return Call(name, (*given, *self.reverse(node, name)), line)
+
+    def numbers(self, node: ast.expr) -> Expr | None:
+        """`range(...)` where a list goes."""
+        if not (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "range"
+            and "range" not in self.defined | self.bound
+        ):
+            return None
+        if self.written:
+            raise self.fail(node, "a list made with range", _IN_A_LOOP)
+        return Call("range", tuple(self.expression(arg) for arg in node.args), node.lineno)
+
+    def reverse(self, node: ast.Call, name: str) -> tuple[Expr, ...]:
+        """`reverse=True`, the one value given by name."""
+        if not node.keywords:
+            return ()
+        (first, *more) = node.keywords
+        if name not in ("sort", "sorted") or more or first.arg != "reverse":
+            self.check_in_order(node)
+        if self.written:
+            raise self.fail(node, "reverse=", "sort it, then go through it from the end")
+        return (self.expression(first.value),)
 
     def python_index(self, node: ast.expr, of: ast.expr) -> Expr:
         if not self.written:
@@ -287,12 +357,9 @@ class _Translator:
         return _fold(Binary("+", self.expression(node), Num("1", node.lineno), node.lineno))
 
     def call(self, node: ast.Call) -> Expr:  # noqa: PLR0911
-        if node.keywords:
-            if isinstance(node.func, ast.Name) and node.func.id == "print":
-                raise self.fail(node, f"{node.keywords[0].arg or '**'}= in print")
-            raise self.fail(
-                node, "an argument given by name", "give the values in order, without names"
-            )
+        if (found := self.of_a_list(node)) is not None:
+            return found
+        self.check_in_order(node)
         member = self.of_module(node.func)
         if member is None and isinstance(node.func, ast.Name):
             name = node.func.id
@@ -333,11 +400,24 @@ class _Translator:
             node.lineno,
         )
 
+    def check_in_order(self, node: ast.Call) -> None:
+        if not node.keywords:
+            return
+        if isinstance(node.func, ast.Name) and node.func.id == "print":
+            raise self.fail(node, f"{node.keywords[0].arg or '**'}= in print")
+        raise self.fail(
+            node, "an argument given by name", "give the values in order, without names"
+        )
+
     def module_call(self, node: ast.Call, name: str) -> Expr:
         """A call of one of math's, cmath's or random's functions, by its name there."""
         args = tuple(self.expression(a) for a in node.args)
         if name in {"radians", "degrees"} and self.degree and len(args) == 1:
             return args[0]
+        if name in COUNTING_IMPORTS | CHOOSING_IMPORTS and name in self.defined | self.bound:
+            raise self.fail(
+                node, f"the module's {name} beside your own {name}", "give yours another name"
+            )
         return Call({"random": "rand"}.get(name, _FUNCTIONS.get(name, name)), args, node.lineno)
 
     def changed_in_place(self, node: ast.AugAssign) -> list[Stmt]:

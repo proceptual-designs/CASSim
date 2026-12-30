@@ -25,7 +25,7 @@ _CALLS = {
     "ln": "ln", "loge": "ln", "sqrt": "√", "asin": "sin⁻¹", "acos": "cos⁻¹", "atan": "tan⁻¹",
     "ceil": "ceiling", "len": "dim", "length": "dim", "re": "real", "im": "imag", "arg": "angle",
     "randint": "randInt", "randominteger": "randInt", "rand": "rand", "getkey": "getKey",
-    "int": "iPart", "float": "approx", "str": "string",
+    "int": "iPart", "float": "approx", "str": "string", "comb": "nCr",
 }  # fmt: skip
 _OPS = {"+": "+", "-": "-", "*": "*", "÷": "/", "/": "/", "^": "^", "and": "and", "or": "or"}
 _LISTS, _TEXTS = "augment", "&"
@@ -397,6 +397,8 @@ class Writer:
         match plain(expr):
             case tree.Call(name=name, args=(value,)) if name == "seed":
                 self.seed(self.expr(value))
+            case tree.Call(name="sort", args=(tree.Name() as items,)):
+                self.add(ast.Command("SortA", (self.expr(items),)))
             case found:
                 self.add(self.expr(found))
 
@@ -478,7 +480,7 @@ class Writer:
         """Text as the number it says."""
         return ast.Call("expr", (value,))
 
-    def call(self, name: str, args: tuple[tree.Expr, ...]) -> ast.Expr:  # noqa: PLR0911
+    def call(self, name: str, args: tuple[tree.Expr, ...]) -> ast.Expr:  # noqa: PLR0911, PLR0912
         if name == "cas" and len(args) == 1 and isinstance(args[0], tree.Str):
             return self.quoted(args[0].value)
         given = tuple(map(self.expr, args))
@@ -507,7 +509,12 @@ class Writer:
                 for each in more:
                     found = ast.Call(key, (found, each))
                 return found
-            case "seed" | "radians" | "degrees" | "input", _:
+            case "factorial", (value,):
+                return ast.Postfix("!", value)
+            case (
+                "seed" | "radians" | "degrees" | "input"
+                | "sorted" | "sort" | "insert" | "remove" | "pop" | "uniform" | "choice"
+            ), _:  # fmt: skip
                 raise self.fail(f"{name} has no equal in {self.LANGUAGE} here")
         return ast.Call(self.calls.get(key, name), given)
 

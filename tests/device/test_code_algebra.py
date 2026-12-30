@@ -161,3 +161,19 @@ def test_without_a_calculator_nothing_changes() -> None:
     assert run("print x").error == "x is not defined"
     assert run("print sqrt(2)").output == ["1.41421"]
     assert run("print solve(1, 2)").error == "solve is not defined"
+
+
+@pytest.mark.parametrize("dialect", ["nspire", "classpad"])
+def test_lists_and_counting_with_exact_values(dialect: str) -> None:
+    """FR-PY-001: the program's own functions, on a calculator too."""
+    source = """L = sorted([3, sqrt(2), 1])
+L.insert(0, factorial(4))
+x = L.pop()
+print(L[1:3], x, comb(5, 2), gcd(12, 18), L[-1] ** 2)
+"""
+    root = "√(2)" if dialect == "nspire" else "√2"
+    assert shown(source, dialect=dialect) == f"[1, {root}] 3 10 6 2"
+
+
+def test_letters_cannot_be_put_in_order() -> None:
+    assert "a name has no value" in (python("print(sorted([w, 1]))").error or "")
