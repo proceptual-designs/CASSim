@@ -49,6 +49,16 @@ each at a time): the whole suite takes about 17 minutes rather than about 40 (20
 site is built once and shared by the workers. GitHub Actions and machines with fewer than four
 cores keep one worker; `CASSIM_E2E_WORKERS=1` (or another number) overrides it.
 
+The other tests run side by side too (2026-12-30): one worker a processor on GitHub, and here
+four, or two when less than 6 GB of memory is free; `CASSIM_TEST_WORKERS` overrides it.
+
+**The thorough run** is for now and then, and before each stable release:
+`uv run python -m tools.local_ci --thorough`. It is every check, the whole browser suite, and the
+tests marked `slow`, which everyday runs and GitHub leave out: simulations of 10^5 to 10^6 passes
+(everyday runs have a copy of each with 2,000), and Cauchy's lessons played in line input as well
+as 2D, for the lessons whose keys are the same in both (`OTHER_KEYS_IN_LINE` has the rest). Mark a
+test `slow` only when a quicker one, run every day, covers the same behaviour.
+
 `tools.local_ci` holds the one list of browser tests CI runs; CI calls it for each job. The
 pre-push hook (`uv run pre-commit install`) refuses a push whose tree has not passed. Only one
 run goes at a time on the machine, from any worktree or clone: a second run waits on the lock

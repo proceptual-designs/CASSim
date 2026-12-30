@@ -65,12 +65,12 @@ def quick(case: dict[str, Any]) -> dict[str, Any]:
 
 
 def params(*, run: bool) -> list[Any]:
-    """pytest params for every case. With `run`, slow cases are marked (and run quickly as
-    well) and unbuilt ones xfail."""
+    """pytest params for every case. Slow cases are marked, and run quickly as well. With `run`,
+    unbuilt ones xfail."""
     out = []
     for case in CASES:
         marks = []
-        if run and case["id"] in SLOW:
+        if case["id"] in SLOW:
             marks.append(pytest.mark.slow)
             out.append(pytest.param(quick(case), id=f"{case['id']}-quick"))
         if run and case["id"] in NOT_YET:
