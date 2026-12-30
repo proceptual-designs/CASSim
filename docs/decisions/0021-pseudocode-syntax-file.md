@@ -123,7 +123,7 @@ numbers, for comparing) and `PrintError`.
 here) is replayed with `seed.yaml` (`tests/runtime/pseudo_cases.py`). 76 of 77 print the recorded output, including
 the five seeded simulations, which match CPython's `random` exactly. Run limits are raised for corpus replay
 (except the two cases that expect a limit halt). Three simulations of 10^5 to 10^6 passes are marked `slow`
-(20 to 100 s each; `pytest -m slow`; CI runs them).
+(20 to 100 s each; `pytest -m slow`; `tools.local_ci --thorough` runs them, CI does not).
 
 Fixed from it: `angle mod 2π` took only the `2` (factors with no space between them now form one product on the
 right of `mod`/`div`); printed booleans are `TRUE`/`FALSE` and strings inside a printed list are in single quotes

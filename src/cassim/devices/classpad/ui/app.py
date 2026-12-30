@@ -69,6 +69,7 @@ from cassim.app.cassim_menu import (
 )
 from cassim.app.extras import said, tag
 from cassim.app.fit import Fitted, fits
+from cassim.app.kept import Kept
 from cassim.app.keyboard import in_case, key_name
 from cassim.app.math_canvas import MathLine, draw
 from cassim.app.orientation import SettingField, cassim_settings_dialog
@@ -561,8 +562,11 @@ class ClassPadApp:
         )
         # The skin's keys (Handheld and Tablet; a panel in Computer view): the icon panel under
         # the screen, the hard keys, and the keypad (digest section 2.1)
-        self.icon_row = ft.Row(spacing=4, run_spacing=4, wrap=True)
-        self.hard_row = ft.Row(spacing=4, run_spacing=4, wrap=True)
+        self.icon_row, self.hard_row = (
+            ft.Row(spacing=4, run_spacing=4, wrap=True) for _ in range(2)
+        )
+        # As last drawn: the history's rows by number, and the keypad and the soft keyboard
+        self.kept_pairs, self.kept_keys = Kept[ft.Control](), Kept[None]()
         self.keypad = ft.Column(spacing=4, tight=True)
         # Graph & Table's menus on the device's menu bar (the ⚙ menu is shared)
         self.zoom_menu = ft.SubmenuButton(content="Zoom", controls=self._zoom_items())
@@ -1195,7 +1199,8 @@ class ClassPadApp:
         if self.device:
             box.height = None
         keyboard = self.keyboard_type()
-        for field in (entry, *(row[1] for row in getattr(self, "graph_rows", {}).values())):
+        lines = [row[1] for row in getattr(self, "graph_rows", {}).values()]
+        for field in (entry, *lines, *getattr(self, "graph_rows2", {}).values()):
             field.keyboard_type = keyboard
         if self.device:
             entry.border = ft.NoInputBorder()
@@ -2321,12 +2326,14 @@ class ClassPadApp:
             # it would vanish in a dark theme, so it takes the panel's text colour
             on_panel = not self.device and colour == "curve5"
             label.color = theme.panel_text if on_panel else colours[colour]
-            label.size, field.text_size = size, size
+            label.size = size
             label.width = px(30) if self.device else 34
             self._draw_second_row(function, label)
-            field.border = ft.NoInputBorder() if self.device else None
-            field.content_padding = ft.Padding.all(0) if self.device else None
-            field.color = field.cursor_color = theme.screen_text if self.device else None
+            for box in (field, self.graph_rows2[function.name]):  # a parametric line has both
+                box.text_size = size
+                box.border = ft.NoInputBorder() if self.device else None
+                box.content_padding = ft.Padding.all(0) if self.device else None
+                box.color = box.cursor_color = theme.screen_text if self.device else None
             self._draw_graph_line(function.name)
             self._draw_style(function, colours)
         self.sheets.draw()
@@ -4587,6 +4594,12 @@ class ClassPadApp:
         return ft.Row(controls, wrap=True)
 
     def _draw_hard_keys(self) -> None:
+        """The hard keys, drawn again only when one of them would look different."""
+        look = (self.theme, self.plan, self.view, self.shift, self.glow)
+        keyboard = (bool(self.keyboard_panel.visible), self.keyboard_state(), self._keyboard_tip())
+        self.kept_keys.get("hard", (look, keyboard), self._draw_hard_keys_now)
+
+    def _draw_hard_keys_now(self) -> None:
         if self.device:
             self._draw_device_keys()
             return
@@ -5294,7 +5307,8 @@ class ClassPadApp:
                 if self.device
                 else ft.Padding.symmetric(horizontal=8, vertical=3)
             )
-        rows = [self._pair_row(index, pair) for index, pair in enumerate(self.area.pairs)]
+        rows = [self._kept_row(index, pair) for index, pair in enumerate(self.area.pairs)]
+        self.kept_pairs.keep_only(set(range(len(rows))))
         self.tutorials.draw()
         self.glow = self.tutorials.glowing()
         for item in _STATUS_ITEMS:  # a lesson's word to tap glows as its keys do
@@ -5328,6 +5342,18 @@ class ClassPadApp:
         self._draw_screen_form()  # a lesson's ring on it follows the step
         _safe_update(self.root)
         self._autosave()
+
+    def _kept_row(self, index: int, pair: Pair) -> ft.Control:
+        """A history pair's row, as it is unless something it shows has changed."""
+        if self.device and index == self.editing:
+            return self._pair_row(index, pair)  # it holds the entry line
+        chosen = self._chosen()
+        marked = (index == self.editing, chosen[1] if chosen and chosen[0] == index else None)
+        scale = self.plan if self.device else self.cs(1)
+        shown = (pair.entry, pair.text, pair.error, pair.line)
+        return self.kept_pairs.get(
+            index, (shown, marked, self.theme, scale), lambda: self._pair_row(index, pair)
+        )
 
     def _pair_row(self, index: int, pair: Pair) -> ft.Control:
         theme = self.theme
@@ -5476,7 +5502,16 @@ class ClassPadApp:
     def _draw_keyboard(self) -> None:
         """The soft keyboard: its tabs down the left, its keys beside them. On the device's
         screen the tabs are Math1 to abc, with a last tab for the second page (Catalog, Advance
-        and Number)."""
+        and Number). Drawn again only when a key or a tab would look different; the Catalog's
+        list changes in ways of its own, so it always is."""
+        if self.keyboard_name == kb.CATALOG:
+            self.kept_keys.get("soft", object(), self._draw_keyboard_now)
+            return
+        look = (self.theme, self.plan, self.device, self.glow)
+        keys = (self.keyboard_name, self.capitals, self.line_input)
+        self.kept_keys.get("soft", (look, keys), self._draw_keyboard_now)
+
+    def _draw_keyboard_now(self) -> None:
         theme, px = self.theme, self.plan.px
         page_two = self.keyboard_name not in kb.NAMES[: kb.PAGE_ONE]
         names: tuple[str, ...] = kb.NAMES

@@ -267,7 +267,7 @@ def test_a_thorough_run_adds_the_slow_tests_and_the_whole_browser_suite(
     monkeypatch.setenv("CASSIM_TEST_WORKERS", "1")
     assert local_ci.run_groups(local_ci.GROUPS, full_e2e=True, thorough=True)
     assert ran[: len(local_ci.PYTHON_STEPS)] == list(local_ci.PYTHON_STEPS)
-    assert ran[len(local_ci.PYTHON_STEPS)][-2:] == ("-m", "slow")
+    assert ran[len(local_ci.PYTHON_STEPS)] == ("uv", "run", "pytest", "-m", "slow")  # one worker
     assert ran[-1][-1] == "tests/e2e"
     assert local_ci.python_steps() == local_ci.PYTHON_STEPS
 
