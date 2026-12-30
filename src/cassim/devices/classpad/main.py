@@ -202,6 +202,11 @@ class Calculator:
             reopen_op(sequences.as_calls(entry), approximate=False, kept=kept)
         )
 
+    async def put_back(self, changes: Mapping[str, str]) -> None:
+        """Definitions as a program left them, by name; one with no text is deleted."""
+        kept = Kept("Done", "Done", None, (), tuple(changes.items()))
+        await self._result(reopen_op("", approximate=False, kept=kept))
+
     async def define(self, source: str) -> Result:
         """Store the Program application's file; `source` is a definition and nothing else."""
         return await self._result(eval_op(source, approximate=False))
@@ -312,6 +317,12 @@ class MainArea:
         self._add(pair)
         return pair
 
+    @property
+    def ans(self) -> str | None:
+        """The last result, bracketed so that `-2` is not taken as `ans-2`: what `ans` is."""
+        last = next((p.full for p in reversed(self.pairs) if p.error is None and p.full), None)
+        return f"({last})" if last else None
+
     def _add(self, pair: Pair) -> None:
         self.pairs.append(pair)
         del self.pairs[:-LIMIT]
@@ -362,8 +373,7 @@ class MainArea:
             result = await calculator.evaluate(source)
         finally:
             calculator.settings = kept
-        last = next((p.full for p in reversed(self.pairs) if p.error is None and p.full), None)
-        await calculator.set_ans(f"({last})" if last else None)
+        await calculator.set_ans(self.ans)
         if result.error is None:
             pair.text, pair.latex = result.text, result.latex
 

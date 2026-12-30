@@ -18,6 +18,8 @@ from cassim.core import ast
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Sequence
 
+    from cassim.core.values import Value
+
 MOST_TRACED = 5_000  # steps kept; the run goes on past them, and `Trace.cut` says so
 _LONGEST = 200  # characters of one value: a long list is cut short in the table
 _LONGEST_PUT_IN = 40  # characters of a value put in place of its name in the working shown
@@ -99,10 +101,12 @@ _OWN_LETTER = frozenset(_OWNERS.split())
 
 
 @dataclass(frozen=True, slots=True)
-class _Value(ast.Node):
-    """A variable's value, as text, where its name was."""
+class Worked(ast.Node):
+    """Something worked out already, as text, where it was: a variable's value for a trace, or
+    with its `value` what a `Switch` compares, which is worked out once."""
 
     text: str
+    value: Value | None = None
 
     @property
     def prec(self) -> int:
@@ -132,9 +136,11 @@ def _put_in(node: object, value_of: ValueOf, own: frozenset[str]) -> object:
     if fixed or (isinstance(node, ast.Unary) and node.op == "#"):
         return node
     match node:
+        case Worked():
+            return node
         case ast.Name(text):
             value = None if text.casefold() in own else value_of(node)
-            return node if value is None or len(value) > _LONGEST_PUT_IN else _Value(value)
+            return node if value is None or len(value) > _LONGEST_PUT_IN else Worked(value)
         case ast.Index(base=ast.Name()):
             return _item(node, value_of, own)
         case ast.Call(func, args) if func.casefold() in _OWN_LETTER and len(args) > 1:
@@ -151,7 +157,7 @@ def _item(node: ast.Index, value_of: ValueOf, own: frozenset[str]) -> object:
     """A list's item, or `l[2]` when it is not to be shown: not `{1,4,9}[2]`."""
     value = None if own.intersection(_all_names(node)) else value_of(node)
     if value is not None and len(value) <= _LONGEST_PUT_IN:
-        return _Value(value)
+        return Worked(value)
     return replace(node, subscripts=_put_in(node.subscripts, value_of, own))
 
 

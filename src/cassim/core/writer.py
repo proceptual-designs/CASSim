@@ -38,7 +38,7 @@ def _atom_node(value: Str | Bool | Void | Empty | Shown, conventions: Convention
     if isinstance(value, Shown):
         return ast.Name(value.text)
     if isinstance(value, Str):
-        return ast.String(value.value)
+        return ast.String(value.value, conventions.escaped_strings)
     if isinstance(value, Bool):
         return ast.Name(conventions.true_word if value.value else conventions.false_word)
     return ast.Name(conventions.done_word)

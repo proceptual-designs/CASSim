@@ -159,12 +159,8 @@ def tokenize(src: str, syntax: Syntax | None = None) -> list[Token]:
     while i < len(src):
         if lines and src[i] == "\n":  # a program's lines (FR-PROG-001)
             tokens.append(Token(Kind.OP, ":", i, space))
-        # a remark, to the end of its line; where its sign has another use, only after a space
-        if (
-            lines
-            and src[i] == form.remark
-            and (not form.only_in_blocks or space or not tokens or tokens[-1].text == ":")
-        ):
+        # a remark, to the end of its line; the `'` of `y'` or of `5°3'` is read with its token
+        if lines and src[i] == form.remark:
             i = end if (end := src.find("\n", i)) >= 0 else len(src)
             continue
         if src[i].isspace():

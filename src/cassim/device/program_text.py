@@ -21,10 +21,12 @@ _GOES_ON = frozenset({"else", "elseif", "elif", "except", "finally"})
 _WORD = re.compile(r"[^\W\d]\w*")
 _TOKEN = r"""(?P<comment>REMARK.*)
     |(?P<string>"INSIDE*"?)
-    |(?P<number>\d+\.?\d*(?:ᴇ-?\d+)?|\.\d+)
-    |(?P<word>[^\W\d][\w.]*)
+    |(?P<number>DEGREES\d+\.?\d*(?:ᴇ-?\d+)?|\.\d+)
+    |(?P<word>[^\W\d][\w.]*PRIMES)
     |(?P<operator>:=|[-+*/×÷^=≠<>≤≥→⇒&|:])
     |(?P<plain>\s+|.)"""
+
+_DEGREES = r"""\d+\.?\d*°\d+\.?\d*'(?:\d+\.?\d*")?|"""
 
 type Part = Literal["first", "middle", "last"]
 type Run = tuple[str, str]  # some text and its kind, one of the Code view's (`theme.code_*`)
@@ -45,6 +47,9 @@ class Words:
     def token(self) -> re.Pattern[str]:
         inside = r'(?:\\.|[^"])' if self.escapes else '[^"]'
         text = _TOKEN.replace("REMARK", re.escape(self.remark)).replace("INSIDE", inside)
+        prime = self.remark == "'"  # which `y'` and `5°3'20"` have too
+        text = text.replace("PRIMES", "'*" if prime else "")
+        text = text.replace("DEGREES", _DEGREES if prime else "")
         return re.compile(text, re.VERBOSE)
 
     def code(self, line: str) -> str:

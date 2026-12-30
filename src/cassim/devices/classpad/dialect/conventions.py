@@ -7,6 +7,7 @@ from types import MappingProxyType
 from cassim.core.conventions import Conventions
 
 CONVENTIONS = Conventions(
+    escaped_strings=True,
     constants=MappingProxyType(
         {"pi": "π", "e": "ⅇ", "i": "ⅈ", "infinity": "∞", "undefined": "Undefined"}
     ),

@@ -14,6 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from cassim.core.results import NOT_RUN
 from cassim.devices.classpad.dialect.syntax import closed
 from cassim.devices.classpad.main import IN_HISTORY_ERRORS, Calculator, Pair
 
@@ -133,10 +134,13 @@ class Page:
         calculator: Calculator,
         progress: Callable[[], None] = lambda: None,
         end: int | None = None,
+        *,
+        opening: bool = False,
     ) -> tuple[Row, str] | None:
         """The calculations from row `first` down to `end`, in order, each with the result above
         it as `ans`. A row that is changed meanwhile, or has gone, is left without a result, and
-        so is one with an error: the first of those is given back, with its error."""
+        so is one with an error: the first of those is given back, with its error. While a
+        document is `opening`, a row that would run a program or code is left `Not run`."""
         rows = list(self.rows)[:end]
         failure: tuple[Row, str] | None = None
         above = [r.result for r in rows[:first] if r.kind == CALC and r.result is not None]
@@ -151,14 +155,17 @@ class Page:
             # Bracketed, so a result such as `-2` is not taken as `ans-2` (as in `MainArea.edit`)
             await calculator.set_ans(f"({ans})" if ans else None)
             pair = Pair(closed(entry))
-            pair.show(await calculator.evaluate(entry))
+            work = calculator.reopen if opening else calculator.evaluate
+            pair.show(await work(entry))
             if row.text == entry and row.kind == CALC:
                 if pair.error is None or pair.error in IN_HISTORY_ERRORS:
                     row.result = pair
                 else:
                     row.failed = True
                     failure = failure or (row, pair.error)
-            if pair.error is None and pair.full:
+            if pair.text == NOT_RUN:
+                ans = None
+            elif pair.error is None and pair.full:
                 ans = pair.full
             progress()
         return failure

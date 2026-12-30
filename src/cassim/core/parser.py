@@ -99,6 +99,7 @@ class _Parser:
         self._commands = syntax.commands
         self._prefix_roots = syntax.prefix_roots
         self._units = syntax.units
+        self._string_escapes = syntax.string_escapes
         self._adjacent_rows = syntax.adjacent_matrix_rows
         self._listed_conditions = syntax.listed_conditions
         self._matrices = 0  # how many matrix literals the parser is inside
@@ -643,6 +644,8 @@ class _Parser:
         if token.kind not in _LITERALS:
             raise self._syntax_error()
         self._advance()
+        if token.kind is Kind.STRING:
+            return String(token.text, self._string_escapes)
         return self._name(token) if token.kind is Kind.NAME else _LITERALS[token.kind](token.text)
 
     def _name(self, token: Token) -> Expr:

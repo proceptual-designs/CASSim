@@ -80,6 +80,7 @@ class Saved:
     programs: dict[str, Any] = field(default_factory=dict)  # the Program application's files
     # What the entries that ran a program had left, by their place: opening runs none of them
     kept: dict[int, Kept] = field(default_factory=dict)
+    made: dict[str, str] = field(default_factory=dict)  # functions a program defined; deletions
 
     @property
     def labels(self) -> bool:
@@ -133,6 +134,7 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     sheet_names: Iterable[tuple[int, str]] = (),
     memory: Mapping[str, Iterable[Graph]] | None = None,
     variables: dict[str, str] | None = None,
+    made: dict[str, str] | None = None,
     statistics: dict[str, Any] | None = None,
     sequence: dict[str, Any] | None = None,
     spreadsheet: dict[str, Any] | None = None,
@@ -188,6 +190,7 @@ def dumps(  # noqa: PLR0913  (each part of the document)
     document["graph_table"] = graph_table
     applications = {
         "variables": variables,  # stored by an application, not by an entry
+        "made": made,  # functions a program defined, and names it deleted (no text)
         "statistics": statistics,  # its lists, columns and Cal formulas
         "sequence": sequence,  # its lines, type and Table Input
         "spreadsheet": spreadsheet,  # its cells
@@ -279,6 +282,7 @@ def loads(text: str) -> Saved:
         _memory(part),
         _statistics(data.get("programs")),
         _kept(main),
+        _made(data.get("made")),
     )
 
 
@@ -308,6 +312,12 @@ def _variables(part: object) -> dict[str, str]:
         for name, text in items
         if isinstance(text, str) and text.strip() and name.isidentifier()
     }
+
+
+def _made(part: object) -> dict[str, str]:
+    """What a program defined, by name, or deleted; what is not that is left out."""
+    items = part.items() if isinstance(part, dict) else ()
+    return {name: text for name, text in items if isinstance(text, str) and name.isidentifier()}
 
 
 def _theta(part: object) -> tuple[float, float, float] | None:

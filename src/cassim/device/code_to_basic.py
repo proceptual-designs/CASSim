@@ -147,6 +147,7 @@ class Writer:
     REMARK = "©"
     FUNC, PRGM = "Func", "Prgm"  # the bodies of a function and a program
     LONGEST = 16  # letters in a name
+    escapes = False  # a string can have a quote mark, as `\"`
     DEFINES = False  # a program can define a function of one line
     END_IF, END_WHILE, END_FOR = "EndIf", "EndWhile", "EndFor"
     BREAK, CONTINUE = "Exit", "Cycle"
@@ -402,9 +403,10 @@ class Writer:
                 return ast.Number(text.replace("E", "ᴇ").removesuffix(".0") + "."
                                   if text.endswith(".0") else text.replace("E", "ᴇ"))  # fmt: skip
             case tree.Str(value=value):
-                if '"' in value or "\n" in value:
-                    raise self.fail("text with a quote mark or a new line in it")
-                return ast.String(value)
+                if "\n" in value or ('"' in value and not self.escapes):
+                    quote = "" if self.escapes else "a quote mark or "
+                    raise self.fail(f"text with {quote}a new line in it")
+                return ast.String(value, self.escapes)
             case tree.Constant(name=name):
                 return ast.Name(_CONSTANTS.get(name, name))
             case tree.Name(name=name):

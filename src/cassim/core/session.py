@@ -16,7 +16,7 @@ from cassim.core.evaluator import Evaluator
 from cassim.core.live import Live, Signal, Steps, finished
 from cassim.core.parser import parse_expression
 from cassim.core.programs import MOST_TESTS, MOST_WAYS, Dialogue, Held, NeedAnswer, Undecided
-from cassim.core.results import Kept, Result, VariableInfo
+from cassim.core.results import NOT_RUN, Kept, Result, VariableInfo
 from cassim.core.scope import Function, Scope, definition
 from cassim.core.settings import (
     Ascii,
@@ -42,11 +42,7 @@ from cassim.core.values import (
     Void,
 )
 
-__all__ = ["Result", "Session", "VariableInfo"]  # the two rows are defined in `results`
-
-
-# The answer of a file's entry that calls a program and has nothing kept of what it did
-NOT_RUN = "Not run"
+__all__ = ["NOT_RUN", "Result", "Session", "VariableInfo"]  # the two rows are defined in `results`
 
 
 # Statements Assistant mode leaves as they are: a definition, a command, or part of a program

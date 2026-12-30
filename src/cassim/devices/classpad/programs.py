@@ -480,9 +480,10 @@ def _file(raw: object) -> File | None:
     match raw:
         case {"name": str(name), "kind": str(kind), "given": str(given), "text": str(text)}:
             language = raw.get("language", "") if isinstance(raw, dict) else ""
-            known = language == "" or language in LANGUAGES
-            if kind in LETTERS and known and name_problem(name) is None:
-                return File(name, kind, given[:LONGEST], text[:LONGEST], str(language))
+            if not isinstance(language, str) or (language and language not in LANGUAGES):
+                return None
+            if kind in LETTERS and name_problem(name) is None:
+                return File(name, kind, given[:LONGEST], text[:LONGEST], language)
     return None
 
 

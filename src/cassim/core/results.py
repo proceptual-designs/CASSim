@@ -48,6 +48,9 @@ class Result:
         return f"{self.error}: {self.hint}"
 
 
+NOT_RUN = "Not run"  # an entry of an opened file whose program or code was not run
+
+
 @dataclass(frozen=True, slots=True)
 class Kept:
     """What an entry that ran a program left, as saved with it: opening the file shows this and

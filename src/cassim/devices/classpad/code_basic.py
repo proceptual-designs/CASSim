@@ -160,6 +160,7 @@ class ClassPadWriter(Writer):
     REMARK = "'"
     FUNC = PRGM = "Prgm"  # one kind: a program can return a value
     LONGEST = LONGEST_NAME
+    escapes = True
     DEFINES = True
     END_IF, END_WHILE, END_FOR = "IfEnd", "WhileEnd", "Next"
     BREAK, CONTINUE = "Break", "Skip"
@@ -185,7 +186,9 @@ class ClassPadWriter(Writer):
         said = prompt.strip()
         if said.rstrip("?").strip() == place.text:
             said = ""  # what is asked with no words given
-        self.add(ast.Command("Input", (place, ast.String(said)) if said else (place,)))
+        self.add(
+            ast.Command("Input", (place, ast.String(said, self.escapes)) if said else (place,))
+        )
 
     def show(self, items: tuple[ast.Expr, ...]) -> None:
         if len(items) > 1:
