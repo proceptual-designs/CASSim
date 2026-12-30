@@ -262,6 +262,7 @@ class Interpreter:
         self.functions: list[str] = []
         self.user_calls = 0
         self.altered: list[Change] = []  # lists changed by a call in the line being run
+        self.in_place = 0  # how many calls have changed a list
         self.memo: dict[int, object] = {}
         self.rng = random.Random(self.settings.seed)
         self.cancelled = cancelled
@@ -311,7 +312,8 @@ class Interpreter:
         for step in self.steps:
             for change in step.changes:
                 change_counts[change.name] = change_counts.get(change.name, 0) + 1
-        constants = tuple(name for name in variables if change_counts.get(name, 0) == 1)
+        # What changed after the last recorded step is not known
+        constants = tuple(n for n in variables if self.traced_all and change_counts.get(n, 0) == 1)
         return RunResult(
             self.output, self.steps, self.program.warnings, halt, error, error_line, variables,
             self.loop_entries, self.max_loop_depth, self.body_runs, constants, functions,
@@ -335,7 +337,7 @@ class Interpreter:
                     self.exec_define(stmt, record=False)
             plain = is_library(self.program)
             for stmt in body:
-                if isinstance(stmt, FuncAssign) or (plain and isinstance(stmt, Assign)):
+                if isinstance(stmt, FuncAssign) or (plain and isinstance(stmt, Assign | AssignAll)):
                     self.exec(stmt)
             held = self.globals.vars
             functions = {n: v for n, v in held.items() if isinstance(v, UserFunc | ExprFunc)}
@@ -375,11 +377,14 @@ class Interpreter:
         return local
 
     def spent(self, line: int) -> None:
-        """A pass of a loop or a call is begun: with a calculator, there is a limit to them all."""
+        """A pass of a loop or a call is begun: there is a limit to them all."""
+        if self.cancelled is not None and self.cancelled():
+            raise _Cancelled
         self.work += 1
-        if self.algebra is not None and self.work > _MOST_WORK:
+        most = self.settings.max_work if self.algebra is None else _MOST_WORK
+        if self.work > most:
             raise RunLimitError(
-                f"stopped after {_MOST_WORK:,} loop passes and calls: does it ever end?",
+                f"stopped after {most:,} loop passes and calls: does it ever end?",
                 line,
                 "iterations",
             )
@@ -405,10 +410,8 @@ class Interpreter:
             self.trace = self.traced_all = False  # the run goes on without it
             return
         loop = (self.loops[-1][0], self.loops[-1][1]) if self.loops else None
-        if self.altered and kind != "call":
-            named = {change.name for change in changes}
-            also = {c.name: c for c in reversed(self.altered) if c.name not in named}
-            changes, self.altered = (*changes, *also.values()), []
+        if kind != "call":
+            changes = self.with_altered(changes)
         changes = tuple(replace(c, old=_snapshot(c.old), new=_snapshot(c.new)) for c in changes)
         if function is None:
             function = self.functions[-1] if self.functions else ""
@@ -417,6 +420,13 @@ class Interpreter:
                 len(self.steps), line, kind, self.depth, changes, cond, calc, output, loop, function
             )
         )
+
+    def with_altered(self, changes: tuple[Change, ...]) -> tuple[Change, ...]:
+        """And the lists that calls in this line have changed, which are then told."""
+        named = {change.name for change in changes}
+        also = {c.name: c for c in reversed(self.altered) if c.name not in named}
+        self.altered = []
+        return (*changes, *also.values())
 
     def body_steps(self, body: list[Stmt]) -> Steps[None]:
         """One pass through a loop body. It may pause even with nothing in it, so that an empty
@@ -439,12 +449,13 @@ class Interpreter:
 
     def worked[T](self, work: Callable[[], T]) -> Steps[T]:
         """A part of a statement, which may need a key or an answer that has not come. It is then
-        done again when it has, so none of the program's functions may have been called in it: what
-        they did would be done twice."""
+        done again when it has, so none of the program's functions may have been called in it, and
+        no list changed: what they did would be done twice."""
         if not self.pausing or self.talk is None:
             return work()
-        calls = self.user_calls
-        return (yield from self.talk.worked(work, lambda: self.user_calls == calls))
+        done = self.user_calls, self.in_place
+        same = lambda: (self.user_calls, self.in_place) == done  # noqa: E731
+        return (yield from self.talk.worked(work, same))
 
     def block_steps(self, body: list[Stmt]) -> Steps[None]:
         for stmt in body:
@@ -506,7 +517,7 @@ class Interpreter:
     def value_steps(self, e: Expr) -> Steps[object]:
         """An expression's value. A call of one of the program's functions that is all of it is
         run a statement at a time, so that the function can wait."""
-        target = self.scope.get(e.name) if isinstance(e, Call) else None
+        target = self.scope.get(e.name) if isinstance(e, Call) and not e.builtin else None
         if not isinstance(e, Call) or not isinstance(target, UserFunc):
             return (yield from self.worked(lambda: self.eval(e)))
         local, shown = yield from self.worked(lambda: self.given_to(target, e))
@@ -819,7 +830,8 @@ class Interpreter:
             raise PseudocodeRuntimeError("for each needs a list", s.line)
         self.enter_loop(s.line)
         try:
-            for item in list(seq):
+            # Python's loop goes by place in the list as it is, so `L.remove(x)` skips an item
+            for item in seq if self.settings.python else list(seq):
                 self.next_pass(s.line)
                 change = self.set_var(s.var, item)
                 self.record(s.line, "loop", changes=(change,), calc=f"{s.var} = {self.tfmt(item)}")
@@ -872,6 +884,8 @@ class Interpreter:
     def eval_index(self, e: Index) -> object:
         target, index = self.eval(e.target), self.eval(e.index)
         if isinstance(target, Expression) and isinstance(index, int):  # a matrix's row
+            if self.settings.python and index < 0:
+                return target.algebra.item(target.value, -index, from_end=True)
             return target.algebra.item(target.value, index - self.settings.index_base + 1)
         seq, i = self.list_slot(target, index)
         return seq[i]
@@ -942,6 +956,8 @@ class Interpreter:
 
     def text_with(self, e: Binary, left: object, right: object) -> None:
         """Python's arithmetic with text on one side of it."""
+        if e.op == "*" and any(type(side) is int for side in (left, right)):
+            return  # "0" * 3 is "000"
         self.text_as_number(e.left, left, right)
         self.text_as_number(e.right, right, left)
         if e.op == "+" and isinstance(left, str) != isinstance(right, str):
@@ -1094,7 +1110,7 @@ class Interpreter:
     # ------------------------------------------------------------------ calls
 
     def eval_call(self, e: Call) -> object:
-        target = self.scope.get(e.name)
+        target = self.own_function(e.name) if e.builtin else self.scope.get(e.name)
         if target is _MISSING:
             found = self.calculators_call(e)
             if found is not _MISSING:
@@ -1133,7 +1149,10 @@ class Interpreter:
         """After `pop(L)` and the like, the row of the line it is in shows the list's new value."""
         args = [self.eval(a) for a in e.args]
         first = e.args[0] if e.args else None
-        if f.name not in list_functions.IN_PLACE or not (self.trace and isinstance(first, Name)):
+        if f.name not in list_functions.IN_PLACE:
+            return self.call_builtin(f, args)
+        self.in_place += 1
+        if not (self.trace and isinstance(first, Name)):
             return self.call_builtin(f, args)
         before = _snapshot(args[0])
         value = self.call_builtin(f, args)
@@ -1732,13 +1751,14 @@ def is_library(program: Program) -> bool:
     return bool(named) and all(
         isinstance(stmt, Define | FuncAssign)
         or (isinstance(stmt, Assign) and not _calls(stmt.value, named))
+        or (isinstance(stmt, AssignAll) and not _calls(stmt.values, named))
         for stmt in body
     )
 
 
 def _calls(part: object, named: set[str]) -> bool:
     """Whether an expression calls any of the functions `named`."""
-    if isinstance(part, Call) and part.name in named:
+    if isinstance(part, Call) and part.name in named and not part.builtin:
         return True
     if isinstance(part, tuple | list):
         return any(_calls(each, named) for each in part)

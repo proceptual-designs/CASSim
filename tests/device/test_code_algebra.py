@@ -177,3 +177,10 @@ print(L[1:3], x, comb(5, 2), gcd(12, 18), L[-1] ** 2)
 
 def test_letters_cannot_be_put_in_order() -> None:
     assert "a name has no value" in (python("print(sorted([w, 1]))").error or "")
+
+
+def test_the_last_row_of_a_matrix() -> None:
+    """FR-PY-001: m[-1], as L[-1]."""
+    source = 'm = cas("[1,2;3,4]")\nprint(m[-1][0], m[0][0])'
+    assert shown(source) == "3 1"
+    assert "row -3 is outside" in (python(source.replace("-1", "-3")).error or "")

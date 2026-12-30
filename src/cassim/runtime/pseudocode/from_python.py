@@ -63,6 +63,7 @@ _ALLOWED_IMPORTS = {
 # A list's own functions, and how many values each takes
 _METHODS = {"sort": (0, 0), "pop": (0, 1), "insert": (2, 2), "remove": (1, 1)}
 _OF_RANGE = frozenset({"list", "sorted", "sum", "len", "min", "max", "choice"})  # of range(...)
+_RENAME_YOURS = "give yours another name"
 _IN_A_LOOP = "start with an empty list and append in a loop"
 # Python's names for the pseudocode's functions: the natural log, and the argument of a
 # complex number; a number's `.real` and `.imag`.
@@ -112,6 +113,9 @@ _WORDS: dict[str, tuple[str, str]] = {
     "Try": ("try", ""),
     "TryStar": ("try", ""),
 }
+
+
+_ELSE = re.compile(r"\s*else\b")
 
 
 def _named_modules(module: ast.Module, bound: set[str]) -> dict[str, str]:
@@ -172,6 +176,7 @@ class _Translator:
         self.taken: set[str] = set()  # every name in the program, and those made for it
         # The module's or the current function's body, to see where else a name is used.
         self.scopes: list[list[ast.stmt]] = []
+        self.lines: list[str] = []  # the Python, for the `else:` that its tree does not place
 
     def fail(self, node: ast.AST | None, construct: str, detail: str = "") -> TranslationError:
         line = getattr(node, "lineno", 0) or 1
@@ -280,7 +285,7 @@ class _Translator:
             raise self.fail(node, "part of a list (a slice)", "use a loop")
         given = (ends.lower, ends.upper, ends.step)
         places = (Str("", node.lineno) if end is None else self.expression(end) for end in given)
-        return Call("slice", (self.expression(node.value), *places), node.lineno)
+        return Call("slice", (self.expression(node.value), *places), node.lineno, builtin=True)
 
     def of_a_list(self, node: ast.Call) -> Expr | None:
         """`L.sort()` as sort(L), `sorted(L)`, and `list(range(5))`; None for any other call."""
@@ -292,12 +297,15 @@ class _Translator:
             fewest, most = _METHODS[name]
             if not fewest <= len(node.args) <= most:
                 return None
+            if self.written and name in self.defined | self.bound:
+                raise self.fail(node, f"a list's {name} beside your own {name}", _RENAME_YOURS)
             if name in ("pop", "insert") and node.args:
                 place, *rest = node.args
                 given = (self.python_index(place, of), *map(self.expression, rest))
             else:
                 given = tuple(map(self.expression, node.args))
-            return Call(name, (self.expression(of), *given, *self.reverse(node, name)), line)
+            given = (self.expression(of), *given, *self.reverse(node, name))
+            return Call(name, given, line, builtin=not self.written)
         if not isinstance(node.func, ast.Name) or node.func.id in self.defined | self.bound:
             return None
         name = node.func.id
@@ -308,7 +316,8 @@ class _Translator:
         if self.written and name == "list":
             raise self.fail(node, "list()", _IN_A_LOOP)
         given = tuple(self.numbers(arg) or self.expression(arg) for arg in node.args)
-        return Call(name, (*given, *self.reverse(node, name)), line)
+        own = name == "list"  # the others may be a calculator's too
+        return Call(name, (*given, *self.reverse(node, name)), line, builtin=own)
 
     def numbers(self, node: ast.expr) -> Expr | None:
         """`range(...)` where a list goes."""
@@ -321,7 +330,8 @@ class _Translator:
             return None
         if self.written:
             raise self.fail(node, "a list made with range", _IN_A_LOOP)
-        return Call("range", tuple(self.expression(arg) for arg in node.args), node.lineno)
+        ends = tuple(self.expression(arg) for arg in node.args)
+        return Call("range", ends, node.lineno, builtin=True)
 
     def reverse(self, node: ast.Call, name: str) -> tuple[Expr, ...]:
         """`reverse=True`, the one value given by name."""
@@ -415,9 +425,7 @@ class _Translator:
         if name in {"radians", "degrees"} and self.degree and len(args) == 1:
             return args[0]
         if name in COUNTING_IMPORTS | CHOOSING_IMPORTS and name in self.defined | self.bound:
-            raise self.fail(
-                node, f"the module's {name} beside your own {name}", "give yours another name"
-            )
+            raise self.fail(node, f"the module's {name} beside your own {name}", _RENAME_YOURS)
         return Call({"random": "rand"}.get(name, _FUNCTIONS.get(name, name)), args, node.lineno)
 
     def changed_in_place(self, node: ast.AugAssign) -> list[Stmt]:
@@ -595,7 +603,9 @@ class _Translator:
             target = targets[number]
             called = any(isinstance(n, ast.Call) for each in later for n in ast.walk(each))
             changed = {n.id for n in ast.walk(target) if isinstance(n, ast.Name)}
-            if changed & read or (called and not isinstance(target, ast.Name)):
+            # A function called later may read what this gives a value to
+            seen = not isinstance(target, ast.Name) or target.id in self.inside
+            if changed & read or (called and seen):
                 return self.kept_first(places, values, line)
             out.append(Assign(place, values[number], line))
         return out
@@ -633,16 +643,24 @@ class _Translator:
             (self.expression(node.test), self.statements(node.body), node.lineno)
         ]
         orelse: list[Stmt] | None = None
-        rest = node.orelse
+        rest, last = node.orelse, node.body[-1]
         while len(rest) == 1 and isinstance(rest[0], ast.If):
             nested = rest[0]
             branches.append(
                 (self.expression(nested.test), self.statements(nested.body), nested.lineno)
             )
-            rest = nested.orelse
+            rest, last = nested.orelse, nested.body[-1]
         if rest:
             orelse = self.statements(rest)
-        return If(branches, orelse, node.lineno)
+        return If(branches, orelse, node.lineno, self.else_line(last, rest[0]) if rest else 0)
+
+    def else_line(self, before: ast.stmt, after: ast.stmt) -> int:
+        """Where the `else:` between these two is."""
+        ends = before.end_lineno or before.lineno
+        for number in range(after.lineno, ends, -1):
+            if _ELSE.match(self.lines[number - 1]):
+                return number
+        return after.lineno
 
     def repeat_until(self, node: ast.While) -> RepeatUntil | None:
         """`while True` that ends with `if …: break`; any other stays `while true`."""
@@ -1103,6 +1121,7 @@ def _python_program(
         raise TranslationError(line, "syntax", error.msg) from error
     translator = _Translator(renames, degree=degree)
     translator.prompts, translator.written = prompts, written
+    translator.lines = source.splitlines()
     translator.taken = {n.id for n in ast.walk(module) if isinstance(n, ast.Name)}
     translator.constants = _imported_constants(header)
     translator.defined = {n.name for n in ast.walk(module) if isinstance(n, ast.FunctionDef)}

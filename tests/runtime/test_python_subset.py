@@ -526,3 +526,50 @@ def test_a_number_with_a_power_of_ten_is_not_eulers_number() -> None:
         assert text.strip() == f"print {wanted}"
         assert float(run(text).output[0].replace("ᴇ", "e")) == float(source)
         assert float(source) == float(re.findall(r"print\((.*)\)", pseudocode_to_python(text))[0])
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "def pop(s):\n    return s.pop()\nprint(pop([1, 2]))",
+        "def insert(L, x):\n    L.insert(0, x)\nM = [2]\ninsert(M, 1)\nprint(M[0], M[1])",
+        "def sort(L):\n    M = L[:]\n    M.sort()\n    return M\nprint(sort([2, 1])[0])",
+        "def slice(a):\n    return 9\nprint([1, 2, 3][1:][0], slice(1))",
+        'x = "7"\nprint("0" * (3 - len(x)) + x)\nprint(3 * "4")',
+        "L = [1, 2, 3]\nfor x in L:\n    L.remove(x)\nprint(len(L), L[0])",
+        "L = [1, 2]\nfor x in L:\n    if x < 5:\n        L.append(x + 2)\nprint(len(L), L[-1])",
+    ],
+)
+def test_it_runs_as_in_python(source: str) -> None:
+    """FR-PY-001, FR-XLT-004: found by the review of 2026-12-30."""
+    assert _run(python_to_program(source)) == _python(source)
+
+
+def test_a_method_beside_a_function_of_its_name_is_not_translated() -> None:
+    """FR-XLT-003: in pseudocode both would be `pop(…)`."""
+    with pytest.raises(TranslationError, match="a list's pop beside your own pop"):
+        python_to_pseudocode("def pop(s):\n    return s.pop()\nprint(pop([1, 2]))")
+
+
+def test_values_given_together_when_a_function_reads_one_of_them() -> None:
+    """FR-XLT-004"""
+    source = "a = 5\ndef f():\n    return a\na, b = 1, f()\nprint(a, b)"
+    assert run(python_to_pseudocode(source)).output == _python(source) == ["1 5"]
+
+
+@pytest.mark.parametrize(
+    ("pseudocode", "typed", "wanted"),
+    [
+        ("input n\nL ← [0] × n\nprint len(L)", "2", "2"),
+        ("input n\nm ← n + 1\nprint factorial(m)", "3", "24"),
+        ("input n\nprint gcd(n, 12)", "8", "4"),
+        ("input r\nL ← [1, 2, 3]\nprint L[round(r × 2)]", "0.5", "1"),
+    ],
+)
+def test_what_is_read_is_whole_only_where_python_needs_it(
+    pseudocode: str, typed: str, wanted: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FR-XLT-004: `int(input())` or `float(input())`, run by Python itself."""
+    assert run(pseudocode, inputs=[typed]).output == [wanted]
+    monkeypatch.setattr("builtins.input", lambda _="": typed)
+    assert _python(pseudocode_to_python(pseudocode)) == [wanted]

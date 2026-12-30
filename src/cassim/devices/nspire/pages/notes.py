@@ -103,6 +103,7 @@ class MathBox:
     replacing: bool = False  # Evaluate & Replace is waiting for the engine's answer
     entered: str | None = None  # the input when Enter was last pressed in it
     typed: str = ""  # and as it was typed: 1/2, where the stacked fraction is ((1)/(2))
+    approximate: bool = False  # it was ctrl+Enter: a decimal, each time it is worked out
     attributes: Attributes = Attributes()
     shown: Editor = field(default_factory=Editor)  # the answer's maths, with a cursor to copy by
 
@@ -546,12 +547,12 @@ class Notes(WrittenPage):
             editor.selected, editor.cell_sel = False, None
             box.drop_answer()
             box.entered, box.typed = box.text, typed
-            box.replacing = replace
+            box.replacing, box.approximate = replace, approximate
         elif replace:
             return True  # nothing to replace
         if not replace:
             self._go_on()
-        self._answer(box, approximate=approximate, wakes=True)
+        self._answer(box, wakes=True)
         self._follow(box)
         return True
 
@@ -567,12 +568,12 @@ class Notes(WrittenPage):
         for number in followers(changed.typed, lines, self.session.variables()):
             self._answer(boxes[number])
 
-    def _answer(self, box: MathBox, *, approximate: bool = False, wakes: bool = False) -> None:
+    def _answer(self, box: MathBox, *, wakes: bool = False) -> None:
         """Have a box worked out, if Enter has been pressed in it and it is to be. `wakes`: it has
         been pressed now, so functions in pseudocode and Python may run."""
         if box.settled and box.entered and box.attributes.show != "none":
-            own = box.attributes.settings
-            self._work_out(box.id, box.typed, approximate=approximate, settings=own, wakes=wakes)
+            own, decimal = box.attributes.settings, box.approximate
+            self._work_out(box.id, box.typed, approximate=decimal, settings=own, wakes=wakes)
 
     def set_attributes(self, values: object) -> None:
         """Math box attributes' OK, for the box with the cursor."""
@@ -785,7 +786,9 @@ def dump_notes(notes: Notes) -> dict[str, Any]:
             continue
         changed = {"changed": True} if block.text.strip() and not block.settled else {}
         own = block.attributes.changed()
-        held = {"attributes": own} if own else {}
+        held: dict[str, Any] = {"attributes": own} if own else {}
+        if block.approximate and block.settled:
+            held["approximate"] = True
         blocks.append({"text": block.line, "math": True, **changed, **held})
     return {"text": notes.text, "blocks": blocks, "inline": True}
 
@@ -814,6 +817,7 @@ def _saved_blocks(notes: Notes, data: dict[str, Any]) -> list[Block]:
             continue
         box = notes._box(text)
         box.attributes = attributes_from(item.get("attributes"))
+        box.approximate = item.get("approximate") is True
         if item.get("changed") is not True:
             box.entered, box.typed = box.text, text
         blocks += [box, Words()]

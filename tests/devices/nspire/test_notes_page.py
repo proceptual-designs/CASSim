@@ -24,6 +24,7 @@ from cassim.devices.nspire.pages.notes import (
     Notes,
     Words,
     attributes_from,
+    dump_notes,
 )
 from cassim.devices.nspire.pages.written import MAX_LENGTH, REPLY_BASE, written_of
 from cassim.devices.nspire.ui.app import _NOTE_KEYS
@@ -910,3 +911,16 @@ def test_the_hint_goes_when_the_first_line_is_left_empty() -> None:
     _type(state, "\na")
     view.refresh()
     assert "Type a note" not in _drawn(view)
+
+
+def test_a_decimal_stays_one_when_its_variable_changes() -> None:
+    """FR-NOTE-001: ctrl+Enter in a Math Box, and in the document saved."""
+    state, notes = _notes_page()
+    state.run_action("notes", "math_box")
+    _type(state, "a:=2\na/3")
+    state.run_action("approximate")
+    assert _box(notes, 3).result == "0.66666667"
+    _changed(state, notes, 1, "a:=5")
+    assert _box(notes, 3).result == "1.6666667"
+    saved = dump_notes(notes)
+    assert [b.get("approximate") for b in saved["blocks"] if b.get("math")][:2] == [None, True]

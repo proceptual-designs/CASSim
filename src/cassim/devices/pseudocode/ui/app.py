@@ -1886,10 +1886,7 @@ class CodeApp:
             self.trace_source = source  # the trace's rows and call windows read this run's code
             self.horizontal_full = None
             self.cursor = len([step for step in result.steps if step.kind != "halt"])
-            output = "\n".join(result.output)
-            if result.error:
-                output = "\n".join(part for part in (output, console_error(result.error)) if part)
-            self.console.value = self.console_entry(previous, text, output)
+            self.console.value = self.console_entry(previous, text, self.said(result))
             _safe_update(self.console)
             self.scroll_console_end()
             self.choices = trace.vertical_choices(result, self.settings())

@@ -70,6 +70,7 @@ class Call:
     name: str
     args: tuple[Expr, ...]
     line: int = 0
+    builtin: bool = False  # the language's own, whatever else has the name: Python's `L.pop()`
 
 
 @dataclass(frozen=True, slots=True)

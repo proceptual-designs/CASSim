@@ -204,3 +204,29 @@ def test_a_word_typed_is_not_what_the_problem_has_under_that_name() -> None:
     watch.core.apply(0, [eval_op("a:=5", approximate=False)])
     watch.start("p()")
     assert ended(watch.say(("answer", "a")))["printed"] == ["True a"]
+
+
+def test_a_line_that_changes_a_list_cannot_wait_after_it() -> None:
+    """FR-RUN-011: done again when the answer came, it changed the list twice."""
+    watch = watched("L = [1, 2, 3]\nx = L.pop() + input_num('a')\n")
+    error = ended(watch.start("p()"))["error"]
+    assert "a line of its own" in error
+    watch = watched("L = [1, 2, 3]\nx = input_num('a') + L.pop()\n")
+    watch.start("p()")
+    assert ended(watch.say(("answer", "10")))["error"] is None
+    assert (watch.value("x"), watch.value("L")) == ("13", "{1,2}")
+
+
+def test_the_trace_shows_a_list_that_a_call_changes() -> None:
+    """FR-PROG-003: and no second row for a later call."""
+    source = "def f():\n    return 1\nL = [3, 1, 2]\nL.sort()\nx = L.pop()\nf()\n"
+    watch = watched(source)
+    op = eval_op("p()", approximate=False, traced=True)
+    result = watch.core.apply(0, [op])["result"]
+    assert result is not None
+    trace = trace_from(result["trace"])
+    assert trace is not None
+    steps = trace.steps
+    changed = [dict(step.changes).get("L") for step in steps if dict(step.changes).get("L")]
+    assert changed == ["[3, 1, 2]", "[1, 2, 3]", "[1, 2]"]
+    assert not [step for step in steps if step.kind == "set" and step.note == "f"]

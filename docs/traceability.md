@@ -98,7 +98,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-EVAL-006 | Must | `tests/app/test_spare_engine.py`, `tests/device/test_engine.py`, `tests/device/test_live_programs.py` and 1 more |
 | FR-SCOPE-001 | Must | `tests/unit/test_scope.py` |
 | FR-SCOPE-002 | Must | `tests/device/test_document.py` |
-| FR-CAT-001 | Must | `tests/devices/classpad/test_classpad_main.py`, `tests/devices/classpad/test_classpad_matrices.py`, `tests/devices/nspire/test_calculator_factor.py` and 13 more |
+| FR-CAT-001 | Must | `tests/devices/classpad/test_classpad_main.py`, `tests/devices/classpad/test_classpad_matrices.py`, `tests/devices/nspire/test_calculator_factor.py` and 14 more |
 | FR-CAT-002 | Should | `tests/devices/nspire/test_sheet_colours.py`, `tests/unit/test_batch_review_2.py`, `tests/unit/test_catalog_tabs.py` and 9 more |
 | FR-CAT-003 | Could | `tests/unit/test_batch_review_2.py`, `tests/unit/test_unit_system.py`, `tests/unit/test_units.py` |
 | FR-CAT-004 | Should | `tests/devices/nspire/test_calculator_menus.py`, `tests/devices/nspire/test_menus.py`, `tests/unit/test_catalog_tabs.py` |
@@ -146,7 +146,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-NOTE-001 | Should | `tests/devices/nspire/test_code_pages_review.py`, `tests/devices/nspire/test_notes_page.py`, `tests/devices/nspire/test_soft_keys.py` and 3 more |
 | FR-PROG-001 | Could | `tests/devices/nspire/test_multiline_entry.py`, `tests/devices/nspire/test_opening_programs.py`, `tests/devices/nspire/test_programs_page.py` and 3 more |
 | FR-PROG-002 | Could | `tests/device/test_code_translate.py`, `tests/device/test_program_text.py`, `tests/devices/nspire/test_code_pages.py` and 7 more |
-| FR-PROG-003 | Could | `tests/app/test_back.py`, `tests/device/test_code_functions.py`, `tests/devices/classpad/test_classpad_basic.py` and 4 more |
+| FR-PROG-003 | Could | `tests/app/test_back.py`, `tests/device/test_code_functions.py`, `tests/device/test_live_code.py` and 5 more |
 | FR-PROG-004 | Could | `tests/device/test_live_code.py`, `tests/device/test_live_programs.py`, `tests/devices/classpad/test_classpad_basic.py` and 5 more |
 | FR-PROG-005 | Could | `tests/devices/classpad/test_classpad_basic.py`, `tests/devices/classpad/test_classpad_check8.py`, `tests/devices/classpad/test_classpad_code.py` and 3 more |
 | FR-PY-001 | Could | `tests/device/test_code_algebra.py`, `tests/device/test_code_functions.py`, `tests/device/test_code_other_calculators.py` and 3 more |
