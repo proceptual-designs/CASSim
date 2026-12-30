@@ -234,15 +234,15 @@ class ProgramPage(TextPage):
         else:
             self.session.preview(line)
 
-    def translate(self, target: str) -> None:
-        """The page in another of the three languages, or why it cannot be. What it stored stays
-        stored until it is stored again."""
+    def translate(self, target: str) -> str:
+        """The page in another of the three languages; or why it cannot be, which is returned.
+        What it stored stays stored until it is stored again."""
         if target == self.language or target not in ("", *LANGUAGES):
-            return
+            return ""
         if not self.text.strip() and target:
             self.language, self.message = target, ""
             self.show("")
-            return
+            return ""
         from cassim.device.code_text import CodeMistake  # noqa: PLC0415
         from cassim.device.code_translate import TI_BASIC, translated  # noqa: PLC0415
 
@@ -263,10 +263,11 @@ class ProgramPage(TextPage):
                 self.go_to_line(mistake.line)
             at = f"Line {mistake.line}: " if mistake.line else ""
             self.message = f"{at}not written in {TI_BASIC.language(target)}: {mistake.said}"
-            return
+            return self.message
         self.language, self.mistaken = target, False
         self.show(text, 0)
         self.message = "; ".join([f"{TI_BASIC.language(target)}. Ctrl+B stores it", *notes])
+        return ""
 
     def find(self, wanted: str) -> None:
         """Select the next `wanted` after the cursor, going round to the top. Capitals are not

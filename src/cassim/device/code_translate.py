@@ -11,7 +11,7 @@ from cassim.core import ast
 from cassim.core.errors import TISyntaxError
 from cassim.device.code_from_basic import Reader, to_pseudocode
 from cassim.device.code_text import CodeMistake, read_code
-from cassim.device.code_to_basic import Writer, to_basic
+from cassim.device.code_to_basic import Writer, to_basic, walk
 from cassim.runtime.pseudocode import (
     TRANSLATION_MARKER,
     comments,
@@ -68,13 +68,15 @@ def translated(  # noqa: PLR0913 (a page, the two languages and the calculator's
     try:
         told = [] if notes is None else notes
         middle, program = _as_pseudocode(text, start, name, dialect, told, basic)
+        parsed = parse(middle)
         if program is not None:
-            at = _line_finder(parse(middle), program)
+            at = _line_finder(parsed, program)
+            _keep_reads(parsed, program)
         if target == "":
             try:
                 written = to_basic(
                     name,
-                    parse(middle),
+                    parsed,
                     dialect=dialect,
                     is_command=is_command,
                     kind=basic.writer,
@@ -85,8 +87,11 @@ def translated(  # noqa: PLR0913 (a page, the two languages and the calculator's
             dialect.parse(written)  # it is to read back, or is not offered
             return written
         if target == "pseudocode":
+            if names := _asked_as_text(parsed):
+                told.append(f"{names}: input takes a number where one is typed, and else text")
             return format_pseudocode(middle, indent).text
-        whole = pseudocode_to_python(middle, indent=indent)
+        _ask_in_one_line(parsed.body)
+        whole = pseudocode_to_python(parsed, indent=indent, number_input="input_num")
         code = whole.partition(TRANSLATION_MARKER)[2].strip("\n") + "\n"
         try:
             read_code("python", code)
@@ -104,6 +109,43 @@ def translated(  # noqa: PLR0913 (a page, the two languages and the calculator's
     except (PrintError, RecursionError) as error:
         raise CodeMistake(0, str(error) or "that is nested too deeply") from None
     return code
+
+
+def _inputs(program: tree.Program) -> list[tree.Input]:
+    return [node for node in walk(program.body) if isinstance(node, tree.Input)]
+
+
+def _keep_reads(written: tree.Program, source: tree.Program) -> None:
+    """Whether each `input` is for text or a number, which pseudocode has no words for."""
+    for ours, theirs in zip(_inputs(written), _inputs(source), strict=False):
+        ours.read = theirs.read
+
+
+def _ask_in_one_line(body: list[tree.Stmt]) -> None:
+    """`print "Radius?"` and `input r` as one `r = input_num("Radius?")`, whose words are in the
+    box that asks."""
+    for number in range(len(body) - 1, -1, -1):
+        stmt = body[number]
+        match stmt:
+            case tree.If(branches=branches, orelse=orelse):
+                for _, inside, _ in branches:
+                    _ask_in_one_line(inside)
+                _ask_in_one_line(orelse or [])
+            case tree.Input() if number and not stmt.prompt:
+                match body[number - 1]:
+                    case tree.Print(items=[tree.Str(value=asked)]) if asked.strip():
+                        stmt.prompt = asked
+                        del body[number - 1]
+            case _:
+                inside = getattr(stmt, "body", None)
+                if isinstance(inside, list):  # that of `f(x) = …` is an expression
+                    _ask_in_one_line(inside)
+
+
+def _asked_as_text(program: tree.Program) -> str:
+    """The variables given text that is typed."""
+    asked = [each.target for each in _inputs(program) if each.read == "text"]
+    return ", ".join(dict.fromkeys(each.name for each in asked if isinstance(each, tree.Name)))
 
 
 def _line_finder(written: tree.Program, source: tree.Program) -> Callable[[int], int]:

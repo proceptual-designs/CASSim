@@ -66,9 +66,15 @@ FUNCTIONS = {
 }
 
 
-def to(text: str, start: str, target: str, name: str = "f") -> str:
+def to(text: str, start: str, target: str, name: str = "f", notes: list[str] | None = None) -> str:
     return translated(
-        text, start, target, name=name, dialect=default_dialect(), is_command=is_function_name
+        text,
+        start,
+        target,
+        name=name,
+        dialect=default_dialect(),
+        is_command=is_function_name,
+        notes=notes,
     )
 
 
@@ -234,7 +240,49 @@ def test_a_counter_takes_no_name_that_the_program_reads() -> None:
     assert "For i1," in to('repeat 2 times\n  print cas("i!")\nend repeat', "pseudocode", "")
 
 
+def test_what_a_program_asks_for_is_asked_for_in_the_other_language() -> None:
+    """FR-RUN-011: `Request` is for a number and `RequestStr` for text (Simon, 2026-12-30)."""
+    basic = 'Define f()=\nPrgm\nRequest "r?",r\nRequestStr "n?",n\nDisp r,n\nEndPrgm'
+    python = to(basic, "", "python")
+    assert "r = input_num('r?')" in python
+    assert "n = input('n?')" in python
+    assert "print('r?')" not in python
+    back = to(python, "python", "")
+    assert 'Request "r?",r' in back
+    assert 'RequestStr "n?",n' in back
+    notes: list[str] = []
+    assert "input n" in to(basic, "", "pseudocode", notes=notes)
+    assert any(note.startswith("n: input takes a number") for note in notes)
+
+
+@pytest.mark.parametrize(
+    ("python", "basic"),
+    [
+        ("L = [0] * 4\nprint(L)", "seq(0,k,1,4)"),
+        ("x = int(2.5)\nprint(x)", "iPart(2.5)"),
+        ("x = str(5)\nprint(x)", "string(5)"),
+        ("a = 1\nb = 2\na, b = b, a\nprint(a, b)", "new_a:=b"),
+    ],
+)
+def test_the_new_python_in_ti_basic(python: str, basic: str) -> None:
+    assert basic in to(python, "python", "")
+
+
+@pytest.mark.parametrize(
+    ("python", "said"),
+    [
+        ("L = [1]\nif 1 in L:\n    print(1)", "in, as a test"),
+        ("L = [1, 2] * 2\nprint(L)", "only a list of one item"),
+        ("x = 2 * float(input())\nprint(x)", "input"),
+    ],
+)
+def test_python_with_no_equal_in_ti_basic_says_so(python: str, said: str) -> None:
+    """FR-XLT-003"""
+    with pytest.raises(CodeMistake, match=said):
+        to(python, "python", "")
+
+
 def test_the_words_of_pythons_input_are_kept() -> None:
-    python = 'r = float(input("Radius in cm"))\nprint(r)\n'
+    python = 'r = input_num("Radius in cm")\nprint(r)\n'
     assert 'Request "Radius in cm",r' in to(python, "python", "")
     assert to(python, "python", "pseudocode") == 'print "Radius in cm"\ninput r\nprint r\n'

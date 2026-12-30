@@ -25,6 +25,7 @@ _CALLS = {
     "ln": "ln", "loge": "ln", "sqrt": "√", "asin": "sin⁻¹", "acos": "cos⁻¹", "atan": "tan⁻¹",
     "ceil": "ceiling", "len": "dim", "length": "dim", "re": "real", "im": "imag", "arg": "angle",
     "randint": "randInt", "randominteger": "randInt", "rand": "rand", "getkey": "getKey",
+    "int": "iPart", "float": "approx", "str": "string",
 }  # fmt: skip
 _OPS = {"+": "+", "-": "-", "*": "*", "÷": "/", "/": "/", "^": "^", "and": "and", "or": "or"}
 _LISTS, _TEXTS = "augment", "&"
@@ -177,8 +178,9 @@ class Writer:
             match stmt:
                 case tree.Assign(target=tree.Name(name=name), value=value):
                     pass
-                case tree.Input(target=tree.Name(name=name)):
-                    pass
+                case tree.Input(target=tree.Name(name=name), read=read):
+                    if read == "text":
+                        self.kinds[name] = _TEXTS
                 case tree.For(var=name) | tree.ForEach(var=name):
                     pass
                 case tree.FuncAssign(name=name):
@@ -235,8 +237,10 @@ class Writer:
                 return _TEXTS
             case tree.Name(name=name):
                 return self.kinds.get(name, "")
-            case tree.Binary(op="+", left=left, right=right):
+            case tree.Binary(op="+" | "*", left=left, right=right):
                 return self.kind(left) or self.kind(right)
+            case tree.Call(name="str"):
+                return _TEXTS
         return ""
 
     # ---- the calculator's own way of writing each ---------------------------------------------
@@ -251,8 +255,9 @@ class Writer:
     def define(self, head: ast.Call, body: ast.Expr) -> None:
         self.add(ast.Assign(head, body))
 
-    def ask(self, place: ast.Name, prompt: str) -> None:
-        self.add(ast.Command("Request", (ast.String(prompt.strip() or f"{place}?"), place)))
+    def ask(self, place: ast.Name, prompt: str, *, text: bool) -> None:
+        word = "RequestStr" if text else "Request"
+        self.add(ast.Command(word, (ast.String(prompt.strip() or f"{place}?"), place)))
 
     def show(self, items: tuple[ast.Expr, ...]) -> None:
         self.add(ast.Command("Disp", items or (ast.String(""),)))
@@ -327,11 +332,11 @@ class Writer:
             case tree.FuncAssign(name=name, params=params, body=body):
                 head = ast.Call(name, tuple(map(ast.Name, params)))
                 self.define(head, self.expr(body))
-            case tree.Input(target=target, prompt=prompt):
+            case tree.Input(target=target, prompt=prompt, read=read):
                 place = self.expr(target)
                 if not isinstance(place, ast.Name):
                     raise self.fail("a value asked for is stored in a variable first")
-                self.ask(place, prompt)
+                self.ask(place, prompt, text=read == "text")
             case tree.Print(items=items):
                 self.show(tuple(map(self.expr, items)))
             case tree.Append(value=value, target=target):
@@ -422,6 +427,8 @@ class Writer:
                 return ast.Unary(op, inside)
             case tree.Binary(op=op, left=left, right=right):
                 return self.binary(op, left, right)
+            case tree.Compare(ops=ops) if {"in", "not in"} & set(ops):
+                raise self.fail("in, as a test: look through the list with a for loop")
             case tree.Compare(first=first, ops=ops, rest=rest):
                 others = tuple(zip(ops, map(self.expr, rest), strict=True))
                 return ast.Compare(self.expr(first), others)
@@ -444,6 +451,8 @@ class Writer:
         return ast.Matrix(tuple(tuple(map(self.expr, row)) for row in rows))
 
     def binary(self, op: str, left: tree.Expr, right: tree.Expr) -> ast.Expr:
+        if op == "*" and (self.kind(left) or self.kind(right)):
+            return self.repeated(left, right)
         sides = self.expr(left), self.expr(right)
         if op == "div":
             return ast.Call(self.calls.get("floor", "floor"), (ast.Binary("/", *sides),))
@@ -453,6 +462,21 @@ class Writer:
         if kind == _LISTS:  # `+` joins two lists in code, and adds their items on the calculator
             return ast.Call("augment", sides)
         return self.joined(*sides) if kind == _TEXTS else ast.Binary(_OPS[op], *sides)
+
+    def repeated(self, left: tree.Expr, right: tree.Expr) -> ast.Expr:
+        """`[0] * n`: `*` works on each item of a list on the calculator."""
+        held, times = (left, right) if self.kind(left) else (right, left)
+        match plain(held):
+            case tree.ListLit(items=(item,)) if self.kind(item) != _LISTS:
+                taken = {*self.spelled, *self.read}
+                at = next(name for name in ("k", "j", "k1", "k2", "k3") if name not in taken)
+                ends = (ast.Name(at), ast.Number("1"), self.expr(times))
+                return ast.Call("seq", (self.expr(item), *ends))
+        raise self.fail("a list or text repeated with *: only a list of one item can be")
+
+    def as_number(self, value: ast.Expr) -> ast.Expr:
+        """Text as the number it says."""
+        return ast.Call("expr", (value,))
 
     def call(self, name: str, args: tuple[tree.Expr, ...]) -> ast.Expr:  # noqa: PLR0911
         if name == "cas" and len(args) == 1 and isinstance(args[0], tree.Str):
@@ -467,6 +491,8 @@ class Writer:
         key = name.casefold()
         if (own := self.own_call(key, given)) is not None:
             return own
+        if key in ("int", "float") and len(args) == 1 and self.kind(args[0]) == _TEXTS:
+            return self.as_number(given[0])
         match key, given:
             case "log10", (value,):
                 return ast.Call("log", (value, ast.Number("10")))

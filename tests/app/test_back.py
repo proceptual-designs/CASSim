@@ -812,6 +812,27 @@ def test_the_share_link_in_the_address_is_the_route_the_apps_read() -> None:
     assert shell.link("doc=xyz") == "http://site/#/doc=xyz"
 
 
+def test_what_cannot_be_translated_says_why_and_where_to_go() -> None:
+    """FR-XLT-003: links to what can be, and to how to get in touch (Simon, 2026-12-30)."""
+    shown: list[ft.AlertDialog] = []
+    page = SimpleNamespace(route="/", url="", services=[], show_dialog=shown.append)
+    shell = Shell(cast("ft.Page", page))
+    opened: list[str] = []
+    shell.help = opened.append  # ty: ignore[invalid-assignment]
+    shell.cannot_translate("line 3: Try has no equal", "Noether.html#change-the-language")
+    column = shown[0].content
+    assert isinstance(column, ft.Column)
+    first, _, links = column.controls
+    assert isinstance(first, ft.Text)
+    assert first.value == "Line 3: Try has no equal"
+    assert isinstance(links, ft.Row)
+    for link in links.controls:
+        assert isinstance(link, ft.TextButton)
+        assert link.on_click is not None
+        link.on_click(None)  # ty: ignore[invalid-argument-type, too-many-positional-arguments]
+    assert opened == ["Noether.html#change-the-language", "Reporting-a-problem.html"]
+
+
 # ---- what the apps close ------------------------------------------------------------------------
 
 

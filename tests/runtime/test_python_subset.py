@@ -86,6 +86,21 @@ SAME_AS_PYTHON = {
         "def grow(L):\n    L.append(9)\n    L[0] = 5\nA = [1]\ngrow(A)\nprint(len(A), A[0], A[1])"
     ),
     "two names for one list": "A = [1]\nB = A\nB.append(2)\nprint(len(A))",
+    "swap two variables": "a = 1\nb = 2\na, b = b, a\nprint(a, b)",
+    "two at once in a loop": "a, b = 0, 1\nfor k in range(9):\n    a, b = b, a + b\nprint(a, b)",
+    "three at once": "a, b, c = 1, 2, 3\na, b, c = c, a, b\nprint(a, b, c)",
+    "swap two items": "L = [1, 2, 3]\nL[0], L[2] = L[2], L[0]\nprint(L[0], L[1], L[2])",
+    "an index given in the same line": "i = 0\nL = [5, 6]\ni, L[i] = 1, 9\nprint(i, L[0], L[1])",
+    "one value for two": "a = b = 3\na += 1\nprint(a, b)",
+    "one list for two": "A = B = [1]\nB.append(2)\nprint(len(A))",
+    "in a list": "L = [1, 2]\nif 1 in L and 5 not in L:\n    print(1)\nprint(not 2 in L)",
+    "in text": 's = "abc"\nprint("bc" in s, "x" in s)',
+    "from the end of a list": "L = [4, 5, 6]\nL[-1] = 7\nprint(L[-1], L[-2], L[len(L) - 1])",
+    "a list of zeros": "n = 3\nL = [0] * n\nL[1] = 5\nprint(len(L), L[0], L[1], 2 * [1, 2])",
+    "repeated text": 'print("ab" * 3)',
+    "whole numbers": 'print(int(3.7), int(-3.7), int("12") + 1)',
+    "decimals": 'print(float(2), float("1.5") * 2, float("1e3"))',
+    "text of a number": 'n = 5\nprint(str(n) + "a")',
 }
 
 
@@ -115,6 +130,130 @@ def test_it_gives_what_python_gives(source: str) -> None:
     assert _numbers(_python(pseudocode_to_python(pseudocode))) == expected, pseudocode
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "True", "1 > 2", "3.0", "6 / 2", "0.0", "-2.5", "1e20", "1.5e-7", "1234567.0", "100000.0",
+        "2 ** 0.5 > 1", "[1, 2.0, 'a', True]", "3 + 4j", "2j", "1 - 1j", "'a'",
+        "str(2.0)", "float(3)", "sqrt(9)", "7 // 2", "[[1, 2], [3.0]]", "0.0001", "0.00001", "1e16",
+    ],
+)  # fmt: skip
+def test_values_are_printed_as_python_prints_them(text: str) -> None:
+    """FR-XLT-004: `True` and `3.0`, where pseudocode has TRUE and 3."""
+    source = f"print({text})"
+    assert _run(python_to_program(source)) == _python(source)
+
+
+def test_the_significant_figures_setting_still_holds_in_python() -> None:
+    program = python_to_program("print(1 / 3, 200 / 3, 2e7 / 3)")
+    assert _run(program) == ["0.333333 66.6667 6666666.7"]
+
+
+def _typed(source: str, *inputs: str) -> list[str]:
+    result = Interpreter(python_to_program(source), Settings(), inputs, trace=False).run()
+    assert result.error is None, result.error
+    return result.output
+
+
+@pytest.mark.parametrize(
+    ("asked", "typed", "shown"),
+    [
+        ("input()", "3", "3 True"),
+        ('input("n? ")', "ab", "ab True"),
+        ("float(input())", "3", "3.0 False"),
+        ('int(input("n? "))', " 3 ", "3 False"),
+        ("2 * float(input())", "1.5", "3.0 False"),
+        ("input_num()", "3", "3 False"),
+        ("input_num()", "2.5", "2.5 False"),
+        ('input_num("z? ")', "3+4j", "(3+4j) False"),
+        ("input_num()", "3+4i", "(3+4j) False"),
+        ("input_num() + 1", "1/2", "1.5 False"),
+    ],
+)
+def test_what_is_typed(asked: str, typed: str, shown: str) -> None:
+    """FR-XLT-002: `input()` gives text, as Python's does (Simon, 2026-12-30), and `input_num()`,
+    CASSim's own, a number."""
+    source = f"def text(v):\n    return v == str(v)\nx = {asked}\nprint(x, text(x))"
+    assert _typed(source, typed) == [shown]
+
+
+def test_several_values_in_one_line_are_asked_for_in_order() -> None:
+    assert _typed("print(int(input()) - int(input()))", "9", "2") == ["7"]
+    assert _typed('for k in range(2):\n    print(input("next"))', "a", "b") == ["a", "b"]
+
+
+def test_a_function_of_the_programs_own_called_input_num_is_used() -> None:
+    assert _typed("def input_num():\n    return 8\nx = input_num()\nprint(x)") == ["8"]
+
+
+@pytest.mark.parametrize(
+    ("source", "typed", "said"),
+    [
+        ("x = input()\nprint(x * 2.5)", "3", "x is text, not a number: use float(input())"),
+        ("x = input()\nprint(x + 1)", "3", "x is text, not a number: use float(input())"),
+        ("x = input()\nprint(x > 1)", "3", "or input_num()"),
+        ('print("a" + 1)', "", "use str(), or a comma in print"),
+        ("x = int(input())", "2.5", "int needs a whole number, not 2.5"),
+        ("x = float(input())", "abc", "float needs a number, not abc"),
+        ("x = float(input())", "1/2", "input_num() takes that"),
+        ("x = input_num()", "abc", "input_num needs a number, not abc"),
+        ("L = [1]\nprint(L[-2])", "", ""),
+    ],
+)
+def test_a_slip_with_text_and_numbers_is_explained(source: str, typed: str, said: str) -> None:
+    result = Interpreter(python_to_program(source), Settings(), [typed]).run()
+    assert result.halt == "error"
+    assert said in (result.error or "")
+
+
+def test_values_given_together_are_one_row_of_the_trace() -> None:
+    """FR-TRC-001: one line of the program is one step."""
+    result = Interpreter(python_to_program("a, b = 1, 2\na, b = b, a"), Settings()).run()
+    rows = [step for step in result.steps if step.kind == "assign"]
+    assert [[(c.name, c.new) for c in row.changes] for row in rows] == [
+        [("a", 1), ("b", 2)],
+        [("a", 2), ("b", 1)],
+    ]
+
+
+@pytest.mark.parametrize(
+    ("python", "pseudocode"),
+    [
+        ("a, b = 1, 2", "a ← 1\nb ← 2\n"),
+        ("a, b = b, a", "new_a ← b\nb ← a\na ← new_a\n"),
+        ("a = b = 1", "a ← 1\nb ← 1\n"),
+        ("x = L[-1]", "x ← L[len(L)]\n"),
+        ("if 1 not in L:\n    x = 2", "if 1 not in L then\n  x ← 2\nend if\n"),
+        ("x = input()", "input x\n"),
+        ("x = input_num()", "input x\n"),
+    ],
+)
+def test_the_new_python_as_pseudocode(python: str, pseudocode: str) -> None:
+    """FR-XLT-004"""
+    assert python_to_pseudocode(python) == pseudocode
+
+
+@pytest.mark.parametrize("source", ["x = 2 * float(input())", "a = 1\nL = [a + 1] * 3"])
+def test_what_runs_but_has_no_pseudocode_says_so(source: str) -> None:
+    python_to_program(source)
+    with pytest.raises(TranslationError):
+        python_to_pseudocode(source)
+
+
+def test_a_number_that_a_loop_counts_to_is_read_whole() -> None:
+    """FR-XLT-001: `range(float(input()))` is an error in Python."""
+    source = "input n\ninput a\nfor k from 1 to n\n  a ← a / 2\nend for\n"
+    python = pseudocode_to_python(source)
+    assert "n = int(input('n = '))" in python
+    assert "a = float(input('a = '))" in python
+
+
+def test_more_than_a_thousand_passes_run() -> None:
+    """FR-SET-009"""
+    source = "s = 0\nfor k in range(5000):\n    s += k\nprint(s)"
+    assert _run(python_to_program(source)) == ["12497500"]
+
+
 NEEDS_NO_IMPORT = [
     "sqrt(4)", "sin(0)", "cos(0)", "tan(0)", "asin(0)", "acos(1)", "atan(0)", "exp(0)", "log(1)",
     "log10(100)", "floor(2.5)", "ceil(2.5)", "pi", "e", "radians(180)", "degrees(1)",
@@ -137,7 +276,7 @@ def test_the_common_functions_need_no_import(text: str) -> None:
     ],
 )  # fmt: skip
 def test_an_import_of_the_basics_is_fine_too(line: str) -> None:
-    assert _run(python_to_program(f"{line}\nprint(sqrt(9))")) == ["3"]
+    assert _run(python_to_program(f"{line}\nprint(sqrt(9))")) == ["3.0"]
 
 
 @pytest.mark.parametrize(
@@ -145,18 +284,15 @@ def test_an_import_of_the_basics_is_fine_too(line: str) -> None:
     [
         ('x = 1\nprint(f"{x}")', "an f-string: separate what to print with commas"),
         ("x = [k for k in range(3)]", "a list made in one line"),
-        ("a, b = 1, 2", "giving several variables values at once"),
-        ("a = b = 1", "two = in one line"),
+        ("L = [1, 2]\na, b = L", "giving several variables values from one thing"),
+        ("(a, b) = c = 1, 2", "a second = after several variables"),
         ("x = (1, 2)", "a tuple: make a list"),
         ("x = None", "None"),
         ("x = 1 if 2 > 1 else 0", "if and else inside a line: use an if block"),
-        ("L = [1]\nif 1 in L:\n    print(1)", "in, as a test"),
         ("x = 1\nif x is 1:\n    print(1)", "is: use =="),
-        ("L = [1]\nprint(L[-1])", "the last item is L[len(L) - 1]"),
         ("L = [1]\nprint(L[0:1])", "a slice"),
         ("L = [1]\nL.pop()", ".pop()"),
         ("L = [1]\nL[randint(0, 0)] += 1", "a function call in the brackets"),
-        ("x = 2 * float(input())", "input inside a calculation"),
         ("f = lambda x: x", "lambda: define the function with def"),
         ("import numpy", "import numpy"),
         ("from math import factorial", "from math import factorial"),
@@ -178,7 +314,7 @@ def test_degree_mode_leaves_an_angle_in_degrees_alone() -> None:
     """FR-XLT-001: the angle functions take degrees there, so `radians` has nothing to do."""
     source = "print(round(sin(radians(30)), 4), round(degrees(atan(1)), 4))"
     degree = Settings(angle="degree")
-    assert _run(python_to_program(source), degree) == ["0.5 45."]
+    assert _run(python_to_program(source), degree) == ["0.5 45.0"]
     pseudocode = python_to_pseudocode("y = sin(radians(x))", degree=True)
     assert pseudocode == "y ← sin(x)\n"
     assert "y = sin(radians(x))" in pseudocode_to_python(pseudocode, degree)

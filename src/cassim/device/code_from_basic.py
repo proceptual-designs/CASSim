@@ -25,12 +25,12 @@ _CONSTANTS = {"pi": "π", "π": "π", "ⅇ": "ⅇ", "ⅈ": "ⅈ"}
 _CALLS = {
     "sin⁻¹": "asin", "cos⁻¹": "acos", "tan⁻¹": "atan", "arcsin": "asin", "arccos": "acos",
     "arctan": "atan", "ceiling": "ceil", "real": "re", "imag": "im", "angle": "arg",
-    "randint": "randint", "getkey": "getKey",
+    "randint": "randint", "getkey": "getKey", "int": "floor", "ipart": "int", "string": "str",
 }  # fmt: skip
 # Commands whose arguments are not all worked out first: the calculator is given the text
 _AS_TEXT = frozenset({"seq", "sumseq", "piecewise", "when", "ifn", "∑", "∏", "∫", "randint"})
 # Commands that give their variables a value or make them the program's own
-_GIVE = frozenset({"local", "request", "input", "inputstr", "getkey"})
+_GIVE = frozenset({"local", "request", "requeststr", "input", "inputstr", "getkey"})
 _OPPOSITE = {"=": "≠", "≠": "=", "<": "≥", "≥": "<", ">": "≤", "≤": ">"}
 _BINARY = {"+": "+", "-": "-", "*": "*", "/": "÷", "^": "^", "&": "+", "and": "and", "or": "or"}
 _RANDINT_ARGS = 2
@@ -324,9 +324,15 @@ class Reader:
                 return []
             case "disp", args if args:
                 return [tree.Print([self.expr(arg) for arg in args], line)]
-            case "request", (ast.String(value=asked), ast.Name() as name, *_):
+            case "request" | "requeststr" as word, (
+                ast.String(value=asked),
+                ast.Name() as name,
+                *_,
+            ):
                 said: list[tree.Stmt] = [tree.Print([tree.Str(asked)], line)]
-                return [*(said if asked.strip() else []), tree.Input(self.variable(name), line)]
+                read = "text" if word == "requeststr" else "num"
+                asks = tree.Input(self.variable(name), line, read=read)
+                return [*(said if asked.strip() else []), asks]
             case "return", (value,):
                 return [tree.Return(self.expr(value), line)]
         raise self.fail(f"{step.name} has no equal in pseudocode")

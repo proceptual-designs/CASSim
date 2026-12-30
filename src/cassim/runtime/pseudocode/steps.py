@@ -51,6 +51,7 @@ class RunResult:
     constants: tuple[str, ...] = ()
     functions: dict[str, str] = field(default_factory=dict)
     symbols: tuple[str, ...] = ()  # the names used with no value, in a run with algebra
+    traced_all: bool = True  # False: the trace has only the run's first steps (FR-SET-009)
 
     @property
     def horizontal_eligible(self) -> bool:

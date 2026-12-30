@@ -30,7 +30,7 @@ _ALWAYS = ast.Compare(ast.Number("1"), (("=", ast.Number("1")),))  # `While 1=1`
 
 
 class ClassPadReader(Reader):
-    calls = MappingProxyType({**Reader.calls, "ceil": "ceil"})
+    calls = MappingProxyType({**Reader.calls, "ceil": "ceil", "int": "int"})
     words = WORDS
 
     def __init__(self, function: ast.Call, body: ast.Expr | ast.Program, text: str) -> None:
@@ -98,11 +98,14 @@ class ClassPadReader(Reader):
                 if word != "print":
                     self.note(f"{name} is a plain print here")
                 return [tree.Print([self.expr(value)], line)]
-            case "input", (ast.Name() as target, ast.String(value=asked), *_) if asked.strip():
-                said = tree.Print([tree.Str(asked)], line)
-                return [said, tree.Input(self.variable(target), line)]
-            case "input", (ast.Name() as target,):
-                return [tree.Input(self.variable(target), line)]
+            case "input" | "inputstr" as word, (ast.Name() as target, *rest):
+                read = "text" if word == "inputstr" else "num"
+                asks = tree.Input(self.variable(target), line, read=read)
+                match rest:
+                    case []:
+                        return [asks]
+                    case [ast.String(value=asked), *_] if asked.strip():
+                        return [tree.Print([tree.Str(asked)], line), asks]
         return None
 
     def note(self, said: str) -> None:
@@ -188,7 +191,7 @@ class ClassPadWriter(Writer):
     BREAK, CONTINUE = "Break", "Skip"
     calls = MappingProxyType({
         **Writer.calls, "floor": "intg", "re": "re", "im": "im", "arg": "arg", "rand": "rand",
-        "randint": "rand", "randominteger": "rand",
+        "randint": "rand", "randominteger": "rand", "int": "int",
     })  # fmt: skip
 
     def __init__(
@@ -220,13 +223,12 @@ class ClassPadWriter(Writer):
     def define(self, head: ast.Call, body: ast.Expr) -> None:
         self.add(f"Define {head}={body}")
 
-    def ask(self, place: ast.Name, prompt: str) -> None:
+    def ask(self, place: ast.Name, prompt: str, *, text: bool) -> None:
         said = prompt.strip()
         if said.rstrip("?").strip() == place.text:
             said = ""  # what is asked with no words given
-        self.add(
-            ast.Command("Input", (place, ast.String(said, self.escapes)) if said else (place,))
-        )
+        word = "InputStr" if text else "Input"
+        self.add(ast.Command(word, (place, ast.String(said, self.escapes)) if said else (place,)))
 
     def show(self, items: tuple[ast.Expr, ...]) -> None:
         if len(items) > 1:
@@ -257,6 +259,9 @@ class ClassPadWriter(Writer):
     def joined(self, left: ast.Expr, right: ast.Expr) -> ast.Expr:
         raise self.fail("text joined with +: a ClassPad program does that with StrJoin")
 
+    def as_number(self, value: ast.Expr) -> ast.Expr:
+        raise self.fail("text made a number: a ClassPad program does that with StrToExp")
+
     def list_of(self, items: list[tree.Expr]) -> ast.Expr:
         found = super().list_of(items)
         return ast.Matrix(found.rows, bracketed=True) if isinstance(found, ast.Matrix) else found
@@ -267,6 +272,8 @@ class ClassPadWriter(Writer):
                 return ast.Call("log", (ast.Number("10"), *args))
             case "ceil", (value,):
                 return ast.Unary("-", ast.Call("intg", (ast.Unary("-", value),)))
+            case "str", _:
+                raise self.fail("str(): a ClassPad program does that with ExpToStr")
             case "getkey", _:
                 raise self.fail("getKey() gives a key's name, and GetKey its code")
         return None

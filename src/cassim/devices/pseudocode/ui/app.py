@@ -106,8 +106,10 @@ from cassim.runtime.pseudocode import (
     arith,
     parse,
     pseudocode_to_python,
+    python_to_program,
     python_to_pseudocode,
     run,
+    run_python,
     trace,
 )
 from cassim.runtime.pseudocode.autoformat import (
@@ -123,8 +125,11 @@ from cassim.runtime.pseudocode.settings import AngleMode, DomainMode, NumberMode
 if TYPE_CHECKING:
     from cassim.app.shell import Shell
     from cassim.doc.library import Current
+    from cassim.runtime.pseudocode.steps import RunResult
+    from cassim.runtime.pseudocode.tree import Program
 
 
+TRACE_IS_PART = f"The trace has the first {Settings().max_events:,} steps; the program ran on."
 HELP_PAGE = "Pseudocode.html"  # this app's page on the help site
 # The typing aid converts once typing has paused this long (seconds). Converting on every
 # key sent the whole text back from Python, overwriting keys typed in the meantime.
@@ -168,6 +173,16 @@ DOC_LABELS = (
 SPAN_CACHE_LIMIT = 2000  # coloured lines kept for reuse before the cache starts again
 # Before the samples are measured: character width as a fraction of the font size.
 CHAR_EM = {"monospace": 0.6, "formatted": 0.5}
+
+
+def condition_text(source: str) -> str:
+    """The test in a line of either language, such as `x > 1` in `elif x > 1:`; or the line."""
+    source = source.strip()
+    for prefix in ("while ", "if ", "elif ", "repeat until ", "until "):
+        if source.lower().startswith(prefix):
+            test = source[len(prefix) :].strip().removesuffix(":")
+            return test.removesuffix(" do").removesuffix(" then")
+    return source
 
 
 def console_error(error: str) -> str:
@@ -1169,7 +1184,21 @@ class CodeApp:
             number=self.number_mode,
             angle=self.angle_mode,
             complex_domain=self.domain_mode == "complex",
+            python=self.language == "python",
         )
+
+    def run_source(
+        self, source: str, inputs: tuple[str, ...] = (), cancelled: Callable[[], bool] | None = None
+    ) -> RunResult:
+        """The program run by CASSim's own interpreter, in the language showing, so its trace
+        has that language's lines."""
+        runs = run_python if self.language == "python" else run
+        return runs(source, self.settings(), inputs, trace=True, cancelled=cancelled)
+
+    def traced_program(self) -> Program:
+        """The program that the trace is of."""
+        read = python_to_program if self.language == "python" else parse
+        return read(self.trace_source)
 
     def source(self) -> str:
         if self.cm is not None:
@@ -1372,8 +1401,8 @@ class CodeApp:
                 )
             )
         except (PseudocodeError, SyntaxError, TranslationError) as error:
-            self.shell.notice(
-                "Translation not available", str(error), closed=lambda: self.undo_switch(target)
+            self.shell.cannot_translate(
+                str(error), f"{HELP_PAGE}#which-python-it-runs", lambda: self.undo_switch(target)
             )
             return
         self.language = target
@@ -1848,11 +1877,10 @@ class CodeApp:
             return
         if program is not None:
             # The program reads input: the value is its next one, and the run starts again
-            # with every value given so far (in Python, through the pseudocode it is traced as).
+            # with every value given so far.
             source = program
             self.console_inputs.append(text)
-            inputs = tuple(self.console_inputs)
-            result = run(source, self.settings(), inputs, trace=True)
+            result = self.run_source(source, tuple(self.console_inputs))
             self.result = result
             self.trace_source = source  # the trace's rows and call windows read this run's code
             self.horizontal_full = None
@@ -1883,16 +1911,18 @@ class CodeApp:
             self.scroll_console_end()
 
     def console_program(self, source: str) -> str | None:
-        """The pseudocode to run with a Console value as input, or None when the program reads
-        no input (then the Console evaluates the line by itself)."""
-        if "input " not in source.lower() and "input(" not in source.lower():
-            return None
+        """The program to run with a Console value as input, or None when it reads no input (then
+        the Console evaluates the line by itself)."""
         if self.language != "python":
-            return source
+            said = source.lower()
+            return source if "input " in said or "input(" in said else None
+        if "input(" not in source and "input_num(" not in source:
+            return None
         try:
-            return python_to_pseudocode(self.python_translation_source(), indent=self.indent_width)
+            python_to_program(source)
         except SyntaxError, TranslationError:
             return None
+        return source
 
     @staticmethod
     def console_entry(previous: str, entered: str, output: str) -> str:
@@ -1977,11 +2007,11 @@ class CodeApp:
                 _safe_update(self.run_button)
 
     def submit_python_console(self, text: str) -> str:
-        """A Python Console line, run as Run runs a program: translated to pseudocode and run by
-        CASSim's own interpreter, never executed as Python, so it cannot reach the page, the
-        network, storage or the computer (SDD-15 section 9.5). Statements are kept and run again
-        before the next line, with the session's own random seed, so `x = 6` then `x + 1` gives
-        7; a bare expression is printed."""
+        """A Python Console line, run as Run runs a program: by CASSim's own interpreter,
+        never executed as Python, so it cannot reach the page, the network, storage or the
+        computer (SDD-15 section 9.5). Statements are kept and run again before the next line, with
+        the session's own random seed, so `x = 6` then `x + 1` gives 7; a bare expression is
+        printed."""
         stripped = text.strip()
         try:
             parsed = ast.parse(stripped, mode="exec")
@@ -2001,12 +2031,11 @@ class CodeApp:
         settings = replace(self.settings(), seed=self.python_console_seed)
         earlier = self.python_console_lines
         try:
-            before = python_to_pseudocode("\n".join(earlier) + "\n") if earlier else ""
-            now = python_to_pseudocode("\n".join([*earlier, line]) + "\n")
+            before = run_python("\n".join(earlier) + "\n", settings) if earlier else None
+            result = run_python("\n".join([*earlier, line]) + "\n", settings)
         except (SyntaxError, TranslationError) as error:
             return f"Error: {error}"
-        shown = len(run(before, settings).output) if before else 0
-        result = run(now, settings)
+        shown = len(before.output) if before else 0
         output = list(result.output[shown:])
         if result.error:
             return "\n".join([*output, console_error(result.error)])
@@ -2700,13 +2729,10 @@ window.CASSimTypingAids = function(editor, change) {
     async def _run_code(self) -> None:
         source = self.source()
         try:
-            trace_source = (
-                python_to_pseudocode(self.python_translation_source(), indent=self.indent_width)
-                if self.language == "python"
-                else source
-            )
+            if self.language == "python":
+                python_to_program(source)
         except (SyntaxError, TranslationError) as error:
-            self.shell.notice("Cannot trace Python", str(error))
+            self.shell.notice("Cannot run this Python", str(error))
             return
         self.running = True
         self.cancelled = False
@@ -2719,12 +2745,7 @@ window.CASSimTypingAids = function(editor, change) {
         _safe_update(self.busy)
         await asyncio.sleep(0.02)  # let the page show it before the run holds Python up
         try:
-            result = run(
-                trace_source,
-                self.settings(),
-                trace=True,
-                cancelled=lambda: self.cancelled,
-            )
+            result = self.run_source(source, cancelled=lambda: self.cancelled)
         finally:  # Run can always be pressed again, even after a fault in the run itself
             self.running = False
             self.busy.visible = False
@@ -2737,7 +2758,7 @@ window.CASSimTypingAids = function(editor, change) {
         self.dirty = self.source() != source
         self.run_button.content = "Run *" if self.dirty else "Run"
         self.current_source = self.source()
-        self.trace_source = trace_source
+        self.trace_source = source
         self.result = result
         self.horizontal_full = None
         self.open_on_step = True  # the first step after a run shows a folded trace
@@ -2748,11 +2769,7 @@ window.CASSimTypingAids = function(editor, change) {
             self.condition_selection_values(),
         )
         self.cursor = 0
-        self.console.value = "\n".join(result.output)
-        if result.error:
-            self.console.value = "\n".join(
-                part for part in (self.console.value, console_error(result.error)) if part
-            )
+        self.console.value = self.said(result)
         self.build_variables()
         self.update_trace()
         _safe_update(self.run_button)
@@ -2763,6 +2780,14 @@ window.CASSimTypingAids = function(editor, change) {
             self.console_pane.set_collapsed(False)
             _safe_update(self.console_pane.container)
             self.position_codemirror()
+
+    @staticmethod
+    def said(result: RunResult) -> str:
+        """What the Console has after a run: what it printed, and how it ended."""
+        parts = ["\n".join(result.output), console_error(result.error) if result.error else ""]
+        if not result.traced_all:
+            parts.append(TRACE_IS_PART)
+        return "\n".join(part for part in parts if part)
 
     def stop_code(self, _: ft.Event[ft.Button]) -> None:
         self.cancelled = True
@@ -3220,15 +3245,7 @@ window.CASSimTypingAids = function(editor, change) {
             line = step.line
             if not 1 <= line <= len(source_lines):
                 continue
-            source = source_lines[line - 1].strip()
-            expression = source
-            for prefix in ("while ", "if ", "repeat until ", "until "):
-                if source.lower().startswith(prefix):
-                    expression = (
-                        source[len(prefix) :].strip().removesuffix(" do").removesuffix(" then")
-                    )
-                    break
-            found.setdefault((line, expression), None)
+            found.setdefault((line, condition_text(source_lines[line - 1])), None)
         return tuple(f"{line}: {expression}" for line, expression in found)
 
     def condition_selection_values(self) -> tuple[str, ...]:
@@ -3339,11 +3356,7 @@ window.CASSimTypingAids = function(editor, change) {
         source_lines = self.trace_source.splitlines()
         if not 1 <= line <= len(source_lines):
             return ""
-        source = source_lines[line - 1].strip()
-        for prefix in ("while ", "if ", "repeat until ", "until "):
-            if source.lower().startswith(prefix):
-                return source[len(prefix) :].strip().removesuffix(" do").removesuffix(" then")
-        return source
+        return condition_text(source_lines[line - 1])
 
     def update_vertical_trace(
         self,
@@ -3431,7 +3444,7 @@ window.CASSimTypingAids = function(editor, change) {
             return []
         table = trace.horizontal(
             self.result,
-            parse(self.trace_source),
+            self.traced_program(),
             self.settings(),
             cursor=self.cursor,
             compact=self.compact_trace,
@@ -3442,7 +3455,7 @@ window.CASSimTypingAids = function(editor, change) {
         if self.horizontal_full is None or self.horizontal_full[0] is not self.result:
             whole = trace.horizontal(
                 self.result,
-                parse(self.trace_source),
+                self.traced_program(),
                 self.settings(),
                 compact=self.compact_trace,
             )
@@ -3701,7 +3714,7 @@ class CallTrace:
         self.app, self.call = app, call
         self.result = app.result
         self.settings = app.settings()
-        self.program = parse(app.trace_source)
+        self.program = app.traced_program()
         self.function = self.result.steps[call].function
         self.whole = trace.call_table(self.result, self.settings, call)
         self.direct = trace.call_steps(self.result, call)

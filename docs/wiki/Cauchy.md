@@ -223,12 +223,27 @@ Print s
 **CASSim extras**, which the ClassPad does not have:
 
 - **Trace**, the button beside Run (or **Run ▸ Trace Program**), runs a program, then shows it one line at a time with a table of its variables. The **Result** column shows the working with values in place of names, such as `s = 5+3^2 = 14`.
-- **Edit ▸ Language** puts the program in **pseudocode** or **Python**, or back in ClassPad Basic. Nothing is saved until you press Save. If something is left out, such as `SetDecimal`, a message says so. If a line cannot be put in the other language, such as a `Goto`, the program stays as it was and the message names the line.
+- **Edit ▸ Language** puts the program in **pseudocode** or **Python**, or back in ClassPad Basic. Nothing is saved until you press Save. If something is left out, such as `SetDecimal`, a message says so. If a line cannot be put in the other language, such as a `Goto`, the program stays as it was and the message names the line. More below.
 - **Language** in New File starts a file in pseudocode or Python. Its functions work in Main, and their arguments are in the text, not in a box. Several can share a file. With nothing in Parameter, Run runs the lines outside the functions. With values, it calls the function named as the file.
+- In these two languages, `input_num()` (or `input x` in pseudocode) asks for a number, which stays exact, as `Input` does, and `input()` gives text, as `InputStr` does.
 - In these two languages, `getKey()` gives a key's name, such as `up`. `GetKey` in ClassPad Basic gives its code, 28.
 - To practise with only what the ClassPad has, turn off **Pseudocode and Python in programs** in **CASSim ▸ Settings…**. The choice is saved with the document.
 
 [[Pseudocode & Python|Pseudocode]] lists the Python that CASSim runs.
+
+### Change the language
+
+**Edit ▸ Language** matches what VCE programs use:
+
+| ClassPad Basic | Python | Pseudocode |
+|---|---|---|
+| `Input r,"Radius?"` | `r = input_num("Radius?")` | `print "Radius?"`, then `input r` |
+| `InputStr n,"Name?"` | `n = input("Name?")` | `print "Name?"`, then `input n` |
+| `If`, `For`, `While`, `Do` | `if`, `for`, `while`, `while True` | `if`, `for`, `while`, `repeat` |
+| `SetDecimal`, `Pause`, `ClrText`, colours | left out, and a message says so | the same |
+| `Goto`, a `Switch` that runs on, drawing | no equal | no equal |
+
+Where there is no equal, the message links to this page and to [[Reporting a problem]].
 
 ## Tutorials
 

@@ -112,8 +112,32 @@ def sub(a: object, b: object) -> object:
 def mul(a: object, b: object) -> object:
     if (algebra := algebra_of(a, b)) is not None:
         return algebra.combine("*", a, b)
+    if isinstance(a, list | str) or isinstance(b, list | str):
+        return _repeated(a, b)
     x, y = _numbers("×", a, b)
     return _combine(x, y, exact_complex.mul, operator.mul)
+
+
+_LONGEST = 1_000_000  # items or letters made by repeating
+
+
+def _repeated(a: object, b: object) -> object:
+    """`[0] × 5` is a list of five, and `"-" × 20` a line, as in Python."""
+    held, times = (a, b) if isinstance(a, list | str) else (b, a)
+    if not isinstance(held, list | str) or not isinstance(times, int) or isinstance(times, bool):
+        raise PseudocodeRuntimeError(f"cannot apply × to {type_name(a)} and {type_name(b)}")
+    if len(held) * times > _LONGEST:
+        raise PseudocodeRuntimeError(f"that is longer than {_LONGEST:,}")
+    return held * times
+
+
+def contains(value: object, held: object) -> bool:
+    """`value in held`: an item of a list, or part of a piece of text."""
+    if isinstance(held, list):
+        return any(_equal(value, item) for item in held)
+    if isinstance(held, str) and isinstance(value, str):
+        return value in held
+    raise PseudocodeRuntimeError(f"in needs a list, not {type_name(held)}")
 
 
 def div(a: object, b: object, settings: Settings) -> object:
@@ -200,6 +224,8 @@ _ORDER: dict[str, Callable[[Real, Real], bool]] = {
 def compare(op: str, a: object, b: object) -> bool | Expression:
     """Whether the comparison holds; or, with a letter that has no value, the equation or
     inequality itself, which a calculator's command such as `solve` can take."""
+    if op in ("in", "not in"):
+        return contains(a, b) == (op == "in")
     if (algebra := algebra_of(a, b)) is not None:
         return algebra.compare(op, a, b)
     if op == "=":
@@ -275,6 +301,39 @@ def format_float(x: float, display: int | str) -> str:
     return s + "."  # a whole real keeps its point, so 5. differs from the integer 5
 
 
+_MOST_PLAIN = 1e16  # Python writes a decimal of this size or more with a power of ten
+_LEAST_PLAIN = 1e-4  # and one smaller than this
+
+
+def _python_float(x: float, display: int | str) -> str:
+    """`3.0`, `0.333333`, `1e+20`: as Python writes it, to `display` figures. The whole-number
+    part is never rounded."""
+    if display == "full" or not math.isfinite(x):
+        return repr(x)
+    size = abs(x)
+    if size and not _LEAST_PLAIN <= size < _MOST_PLAIN:
+        return f"{x:.{display}g}"
+    digits = int(display) - 1 - (math.floor(math.log10(size)) if size else 0)
+    text = f"{x:.{max(digits, 1)}f}".rstrip("0")
+    return f"{text}0" if text.endswith(".") else text
+
+
+def _python_complex(z: Complex, display: int | str) -> str:
+    """`(3+4j)`, `2j`."""
+
+    def part(x: Real) -> str:
+        if isinstance(x, float):
+            return _python_float(x, display).removesuffix(".0")
+        return str(x)
+
+    re, im = (z.re, z.im) if isinstance(z, Gaussian) else (z.real, z.imag)
+    if isinstance(re, float) and isinstance(im, float) and display != "full":
+        re = 0.0 if abs(re) < abs(im) * _NEGLIGIBLE else re
+        im = 0.0 if abs(im) < abs(re) * _NEGLIGIBLE else im
+    sign = "" if part(im).startswith("-") else "+"
+    return f"({part(re)}{sign}{part(im)}j)" if re else f"{part(im)}j"
+
+
 # A decimal part this many times smaller than the other is rounding error, as in ⅇ^(ⅈπ), which is
 # -1 + 1.2ᴇ-16ⅈ in decimals: it is left out of what is shown, and kept in the value.
 _NEGLIGIBLE = 1e-14
@@ -311,12 +370,15 @@ def format_value(v: object, settings: Settings, *, minus: str = "-") -> str:
 
 def _format_value(v: object, settings: Settings, minus: str) -> str:
     if isinstance(v, bool):
-        return "TRUE" if v else "FALSE"
+        return str(v) if settings.python else str(v).upper()
     if isinstance(v, str):
         return v
     if isinstance(v, list):  # as Python shows a list: strings in single quotes
         items = (
-            f"'{x}'" if isinstance(x, str) else format_value(x, settings, minus=minus) for x in v
+            (repr(x) if settings.python else f"'{x}'")
+            if isinstance(x, str)
+            else format_value(x, settings, minus=minus)
+            for x in v
         )
         return "[" + ", ".join(items) + "]"
     if isinstance(v, int):
@@ -324,9 +386,11 @@ def _format_value(v: object, settings: Settings, minus: str) -> str:
     elif isinstance(v, Fraction):
         text = f"{v.numerator}/{v.denominator}"
     elif isinstance(v, float):
-        text = format_float(v, settings.display)
+        show = _python_float if settings.python else format_float
+        text = show(v, settings.display)
     elif is_complex(v):
-        text = _format_complex(v, settings.display)
+        show_complex = _python_complex if settings.python else _format_complex
+        text = show_complex(v, settings.display)
     elif isinstance(v, Expression):
         text = v.text
     else:

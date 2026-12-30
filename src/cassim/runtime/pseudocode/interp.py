@@ -35,6 +35,7 @@ from cassim.runtime.pseudocode.talk import Steps, Talk, finished
 from cassim.runtime.pseudocode.tree import (
     Append,
     Assign,
+    AssignAll,
     Binary,
     Break,
     Call,
@@ -73,6 +74,10 @@ _FRACTION = re.compile(r"([+-]?\d+)\s*/\s*(\d+)")
 # `1+2i`, `-ⅈ`, `1/2-0.5ⅈ`: an optional real part, then the imaginary one. A lone `i` is text.
 _PART = r"(?:\d+\s*/\s*\d+|(?:\d+\.?\d*|\.\d+)(?:[Eeᴇ][+-]?\d+)?)"
 _COMPLEX = re.compile(rf"([+-]?{_PART}(?=\s*[+-]))?\s*([+-]?)\s*({_PART})?\s*[iⅈ]")
+_ARITHMETIC: dict[str, Callable[[object, object], object]] = {
+    "+": arith.add, "-": arith.sub, "*": arith.mul, "div": arith.floordiv, "mod": arith.mod,
+}  # fmt: skip
+_PYTHON_I = re.compile(r"(?<=[\d.])\s*[jJ]\b")  # `3+4j`: Python's ⅈ
 _ONE_PIECE = re.compile(r"[\w.√]+(\([^()]*\))?")  # an expression that needs no brackets: x, √(2)
 _MULTIPLY = {"*": "×", "/": "/", "÷": "÷", "+": " + ", "-": " − ", "^": "^", "div": " div ",
              "mod": " mod ", "and": " and ", "or": " or "}  # fmt: skip
@@ -237,9 +242,12 @@ class Interpreter:
         talk: Talk | None = None,
     ) -> None:
         self.program = program
-        self.settings = settings or Settings()
+        settings = settings or Settings()
+        base = 0 if program.python else settings.index_base
+        self.settings = replace(settings, python=program.python, index_base=base)
         self.inputs = iter(inputs)
         self.trace = trace
+        self.traced_all = True
         self.globals = Scope()
         self.scope = self.globals
         self.output: list[str] = []
@@ -281,8 +289,7 @@ class Interpreter:
         except _Return:
             pass
         except RunLimitError as e:
-            halt = "event_cap" if e.limit == "events" else "step_limit"
-            error, error_line = e.message, e.line
+            halt, error, error_line = "step_limit", e.message, e.line
         except PseudocodeError as e:
             halt, error, error_line = "error", e.message, e.line
         except RecursionError:
@@ -306,7 +313,7 @@ class Interpreter:
         return RunResult(
             self.output, self.steps, self.program.warnings, halt, error, error_line, variables,
             self.loop_entries, self.max_loop_depth, self.body_runs, constants, functions,
-            tuple(self.symbols),
+            tuple(self.symbols), self.traced_all,
         )  # fmt: skip
 
     def variables(self) -> dict[str, object]:
@@ -393,9 +400,8 @@ class Interpreter:
         if self.cancelled is not None and self.cancelled():
             raise _Cancelled
         if len(self.steps) >= self.settings.max_events:
-            raise RunLimitError(
-                f"stopped: the trace is limited to {self.settings.max_events} steps", line, "events"
-            )
+            self.trace = self.traced_all = False  # the run goes on without it
+            return
         loop = (self.loops[-1][0], self.loops[-1][1]) if self.loops else None
         changes = tuple(replace(c, old=_snapshot(c.old), new=_snapshot(c.new)) for c in changes)
         if function is None:
@@ -506,6 +512,8 @@ class Interpreter:
         match s:
             case Assign():
                 self.exec_assign(s, self.eval(s.value))
+            case AssignAll():
+                self.exec_assign_all(s)
             case FuncAssign():
                 self.scope.vars[s.name] = ExprFunc(s.name, s.params, s.body, self.scope)
                 self.record(
@@ -580,6 +588,20 @@ class Interpreter:
         return Change(name, None if old is _MISSING else old, value, old is not _MISSING)
 
     def exec_assign(self, s: Assign, value: object) -> None:
+        change, calc = self.assigned(s, value)
+        self.record(s.line, "assign", changes=(change,), calc=calc)
+
+    def exec_assign_all(self, s: AssignAll) -> None:
+        values = [self.eval(value) for value in s.values]
+        done = [
+            self.assigned(Assign(target, value, s.line), given)
+            for target, value, given in zip(s.targets, s.values, values, strict=True)
+        ]
+        changes = tuple(change for change, _ in done)
+        self.record(s.line, "assign", changes=changes, calc="; ".join(calc for _, calc in done))
+
+    def assigned(self, s: Assign, value: object) -> tuple[Change, str]:
+        """The value given to its variable or item, and how a trace says so."""
         if value is None:
             raise PseudocodeRuntimeError("that function returned no value")
         shown, result = self.render(s.value), self.tfmt(value)
@@ -593,18 +615,16 @@ class Interpreter:
             label = f"{self.render(s.target.target)}[{self.render(s.target.index)}]"
             name = s.target.target.name if isinstance(s.target.target, Name) else label
             change = Change(name, old, seq)
-        calc = f"{label} = {result}" if shown == result else f"{label} = {shown} = {result}"
-        self.record(s.line, "assign", changes=(change,), calc=calc)
+        return change, f"{label} = {result}" if shown == result else f"{label} = {shown} = {result}"
 
-    def answer(self, s: Input) -> str:
-        """What is typed for an `input`."""
+    def answer(self, prompt: str, name: str) -> str:
+        """What is typed for an `input`, whose value is for `name`."""
         text = next(self.inputs, None)
         if text is not None:
             return text
-        name = self.input_name(s.target)
         if self.talk is None:
             raise PseudocodeRuntimeError(f"{WAITING_FOR_INPUT}{name}")
-        text = self.talk.ask(s.prompt or name)
+        text = self.talk.ask(prompt or name)
         if text is None:
             raise PseudocodeRuntimeError(f"stopped: no value was given for {name}")
         return text
@@ -630,12 +650,40 @@ class Interpreter:
         real = isinstance(read, Expression) and self.algebra.number(read.value) is not None
         return read if real or arith.is_number(read) else value
 
+    def number_typed(self, text: str) -> object:
+        """`input_num()`: a whole number, a decimal, a fraction or a complex number, with Python's
+        `j` or the calculator's `i`; and whatever else a calculator reads as a number."""
+        value = self.typed(_PYTHON_I.sub("i", text))
+        algebra = self.algebra
+        if arith.is_number(value) or (
+            algebra is not None
+            and isinstance(value, Expression)
+            and (algebra.number(value.value) is not None)
+        ):
+            return value
+        raise PseudocodeRuntimeError(f"input_num needs a number, not {text.strip() or 'nothing'}")
+
+    def made_of(self, text: str, read: str) -> object:
+        """What was typed, as the kind of value the program asked for (`Input.read`)."""
+        if read == "text":
+            return text
+        if read in CONVERSIONS:
+            return BUILTINS[read].fn(self, [text])
+        return self.number_typed(text) if read == "num" else self.typed(text)
+
+    def python_input(self, e: Call) -> object:
+        """`input("…")` or `input_num("…")` anywhere in a calculation."""
+        _arity(e.name, list(e.args), 0, 1)
+        prompt = self.fmt(self.eval(e.args[0])) if e.args else ""
+        text = self.answer(prompt, prompt.strip(" :=?") or "input")
+        return self.made_of(text, "text" if e.name == "input" else "num")
+
     @staticmethod
     def _in_problem(algebra: Algebra, word: str) -> bool:
         return algebra.value_of(word) is not None or algebra.kind(word) == "function"
 
     def exec_input(self, s: Input) -> None:
-        value = self.typed(self.answer(s))
+        value = self.made_of(self.answer(s.prompt, self.input_name(s.target)), s.read)
         if isinstance(s.target, Name):
             change = self.set_var(s.target.name, value)
         else:
@@ -695,11 +743,11 @@ class Interpreter:
         self.loops[-1][1] += 1
         self.iterations += 1
         self.spent(line)
-        # per loop run, not across loops; a program that is watched can be stopped by hand
-        if self.loops[-1][1] > self.settings.max_iterations and not self.pausing:
+        # per loop run, not across loops; a calculator's program that is watched has no limit
+        watched = self.pausing and self.algebra is not None
+        if self.loops[-1][1] > self.settings.max_iterations and not watched:
             raise RunLimitError(
-                f"stopped after {self.settings.max_iterations} loop passes "
-                "(the loop limit; change it in the settings)",
+                f"stopped after {self.settings.max_iterations:,} loop passes: does it ever end?",
                 line,
                 "iterations",
             )
@@ -825,6 +873,8 @@ class Interpreter:
         if not isinstance(index, int) or isinstance(index, bool):
             raise PseudocodeRuntimeError("a list index must be a whole number")
         i = index - self.settings.index_base
+        if i < 0 and self.settings.python:
+            i += len(seq)  # L[-1] is the last item
         if not 0 <= i < len(seq):
             raise PseudocodeRuntimeError(
                 f"index {index} is outside the list (it has {len(seq)} items)"
@@ -871,18 +921,40 @@ class Interpreter:
             case ListLit():
                 return [self.eval(x) for x in e.items]
 
+    def text_as_number(self, e: Expr, value: object, other: object) -> None:
+        """In Python `input()` gives text, so the usual slip is to work with it as a number."""
+        if not isinstance(value, str) or isinstance(other, str | list):
+            return
+        if arith.is_number(infer_input(value, self.settings)):
+            name = e.name if isinstance(e, Name) else f"'{value}'"
+            raise PseudocodeRuntimeError(
+                f"{name} is text, not a number: use float(input()) or input_num()"
+            )
+
+    def text_with(self, e: Binary, left: object, right: object) -> None:
+        """Python's arithmetic with text on one side of it."""
+        self.text_as_number(e.left, left, right)
+        self.text_as_number(e.right, right, left)
+        if e.op == "+" and isinstance(left, str) != isinstance(right, str):
+            raise PseudocodeRuntimeError(
+                "text and a number cannot be added: use str(), or a comma in print"
+            )
+
     def eval_compare(self, e: Compare) -> object:
         """True or false; or, where a link of it cannot be settled, those links together."""
-        left = self.eval(e.first)
+        left_expr, left = e.first, self.eval(e.first)
         open_: object = True
         for op, right_expr in zip(e.ops, e.rest, strict=True):
             right = self.eval(right_expr)
+            if self.settings.python and op in "<>≤≥":
+                self.text_as_number(left_expr, left, right)
+                self.text_as_number(right_expr, right, left)
             found = arith.compare(op, left, right)
             if found is False:
                 return False
             if isinstance(found, Expression):
                 open_ = found if open_ is True else found.algebra.combine("and", open_, found)
-            left = right
+            left_expr, left = right_expr, right
         return open_
 
     def eval_logic(self, e: Binary) -> object:
@@ -897,7 +969,7 @@ class Interpreter:
             return algebra.combine(e.op, left, right)
         return arith.truthy(right)
 
-    def eval_binary(self, e: Binary) -> object:  # noqa: PLR0911
+    def eval_binary(self, e: Binary) -> object:
         op = e.op
         if op in ("and", "or"):
             return self.eval_logic(e)
@@ -910,23 +982,17 @@ class Interpreter:
                 return arith.mul(head, arith.power(parts[-1], self.eval(e.right), self.settings))
         left = self.eval(e.left)
         right = self.eval(e.right)
-        match op:
-            case "+":
-                return arith.add(left, right)
-            case "-":
-                return arith.sub(left, right)
-            case "*":
-                return arith.mul(left, right)
-            case "/" | "÷":
-                return arith.div(left, right, self.settings)
-            case "div":
-                return arith.floordiv(left, right)
-            case "mod":
-                return arith.mod(left, right)
-            case _:
-                if self.algebra is not None and isinstance(right, Fraction):
-                    return self.algebra.combine("^", left, right)  # 2^(1/2) is √2
-                return arith.power(left, right, self.settings)
+        if self.settings.python:
+            self.text_with(e, left, right)
+        elif op == "*" and _groups_with_brackets(e):
+            raise PseudocodeRuntimeError("[ ] makes a list: use ( ) to group")
+        if (worked := _ARITHMETIC.get(op)) is not None:
+            return worked(left, right)
+        if op in ("/", "÷"):
+            return arith.div(left, right, self.settings)
+        if self.algebra is not None and isinstance(right, Fraction):
+            return self.algebra.combine("^", left, right)  # 2^(1/2) is √2
+        return arith.power(left, right, self.settings)
 
     def split_name(self, name: str) -> list[object] | None:
         """`ax` as a product of the variables a and x, when `ax` itself is not defined."""
@@ -1020,7 +1086,7 @@ class Interpreter:
 
     def eval_call(self, e: Call) -> object:
         target = self.scope.get(e.name)
-        if target is _MISSING and self.algebra is not None:
+        if target is _MISSING:
             found = self.calculators_call(e)
             if found is not _MISSING:
                 return found
@@ -1081,8 +1147,12 @@ class Interpreter:
         """One of the language's own functions. With algebra, `sqrt(2)` and `sin(x)` are the
         calculator's, which keeps them exact; a decimal is worked out here, as it always is."""
         if self.algebra is None:
-            return f.fn(self, args)
-        if f.name in ("radians", "degrees"):
+            value = f.fn(self, args)
+            decimal = self.settings.python and self.settings.number == "approx"
+            if decimal and f.name == "sqrt" and isinstance(value, int):
+                return float(value)  # Python's sqrt(9) is 3.0
+            return value
+        if f.name in ("radians", "degrees") or f.name in CONVERSIONS:
             return f.fn(self, args)
         algebraic = any(holds_expression(arg) for arg in args)
         if f.name == "complex" and len(args) == 2:  # noqa: PLR2004
@@ -1094,8 +1164,12 @@ class Interpreter:
 
     def calculators_call(self, e: Call) -> object:
         """A call of the Problem's own function, of one of the calculator's commands, or of
-        `cas("…")`, which the calculator reads; or `_MISSING` for the language's own."""
-        assert self.algebra is not None
+        `cas("…")`, which the calculator reads; or `_MISSING` for the language's own. Python's
+        `input()` is here too."""
+        if self.program.python and e.name in ("input", "input_num"):
+            return self.python_input(e)
+        if self.algebra is None:
+            return _MISSING
         kind = self.algebra.kind(e.name)
         ours = e.name in BUILTINS or e.name.lower() in BUILTINS
         if kind == "function" or (kind and not ours):
@@ -1459,6 +1533,45 @@ def _round(_: Interpreter, args: list[object]) -> object:
     return arith.round_half_up(arith.real_value("round", x), digits)
 
 
+def _groups_with_brackets(e: Binary) -> bool:
+    """`[1+2] × 3`: the brackets of a textbook, not a list to repeat as `[0] × 3` is."""
+    return any(
+        isinstance(side, ListLit) and len(side.items) == 1 and isinstance(side.items[0], Binary)
+        for side in (e.left, e.right)
+    )
+
+
+def _to_int(it: Interpreter, args: list[object]) -> object:
+    """Python's `int()`: a number is cut off at the point, and text is a whole number."""
+    _arity("int", args, 1)
+    x = args[0]
+    if isinstance(x, str):
+        if not _INT.fullmatch(x.strip()):
+            raise PseudocodeRuntimeError(f"int needs a whole number, not {x.strip() or 'nothing'}")
+        return int(x)
+    return int(x) if isinstance(x, bool) else math.trunc(arith.real_value("int", x))
+
+
+def _to_float(it: Interpreter, args: list[object]) -> object:
+    """Python's `float()`: always a decimal."""
+    _arity("float", args, 1)
+    x = args[0]
+    if isinstance(x, str):
+        said = x.strip().replace("ᴇ", "e")
+        if not _DECIMAL.fullmatch(said):
+            also = ": input_num() takes that" if infer_input(x, it.settings) != x else ""
+            raise PseudocodeRuntimeError(f"float needs a number, not {said or 'nothing'}{also}")
+        return float(said)
+    return float(x) if isinstance(x, bool) else float(arith.real_value("float", x))
+
+
+def _to_str(it: Interpreter, args: list[object]) -> object:
+    _arity("str", args, 1)
+    if _is_function(args[0]) or args[0] is None:
+        raise PseudocodeRuntimeError("str needs a value")
+    return it.fmt(args[0])
+
+
 def _items(name: str, args: list[object]) -> list[object]:
     first = args[0] if len(args) == 1 else None
     items = list(first) if isinstance(first, list) else list(args)
@@ -1567,15 +1680,18 @@ def _builtins() -> dict[str, Builtin]:
         "floor": _floor_like("floor", math.floor), "ceil": _floor_like("ceil", math.ceil),
         "round": _round, "min": _min, "max": _max, "sum": _sum, "len": _len,
         "rand": _rand, "randint": _randint, "randominteger": _randint, "seed": _seed,
+        "int": _to_int, "float": _to_float, "str": _to_str,
         "complex": _complex, "re": _re, "im": _im, "conj": _conj, "arg": _arg,
     }  # fmt: skip
     return {name: Builtin(name, fn) for name, fn in table.items()}
 
 
+CONVERSIONS = frozenset({"int", "float", "str"})  # the program's own, on a calculator too
 BUILTINS: dict[str, Builtin] = _builtins()
 # Exact on a calculator's page unless given a decimal
 _EXACT = frozenset(BUILTINS) - {
     *("round", "min", "max", "sum", "len", "rand", "randint", "randominteger", "seed", "complex"),
+    *CONVERSIONS,
 }
 _LISTS_ONLY = frozenset({"len", "rand", "randint", "randominteger", "seed"})
 

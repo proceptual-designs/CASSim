@@ -222,6 +222,9 @@ class FakeShell:
         if closed is not None:  # one the app closes itself (`dialog_ok`)
             self.page.show_dialog(ft.AlertDialog(on_dismiss=lambda _: closed()))
 
+    def cannot_translate(self, message: str, page: str) -> None:
+        self.notices.append((page, message))
+
     def copy(self, text: str) -> None:
         self.clipboard = text
 

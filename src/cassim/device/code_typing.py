@@ -36,7 +36,7 @@ BLOCKS = {
         ("For each number", f"for k in range({MARK}):\n\t"),
         ("While", f"while {MARK}:\n\t"),
         ("Print", f"print({MARK})"),
-        ("Input", f"{MARK} = float(input())"),
+        ("Input", f"{MARK} = input_num()"),
         ("Wait for a key", f"{MARK} = getKey(1)"),
         ("Return", f"return {MARK}"),
     ),

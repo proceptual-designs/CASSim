@@ -225,7 +225,6 @@ end while
 @pytest.mark.parametrize(
     "source",
     [
-        "x = y = 1",
         "x: int = 1",
         "x.a = 1",
         "x[1:2] = 3",

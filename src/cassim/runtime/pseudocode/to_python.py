@@ -69,7 +69,7 @@ _PARTS = {"re": "real", "im": "imag"}  # attributes of a Python number
 _RESERVED = frozenset(
     set(keyword.kwlist)
     | set(dir(builtins))
-    | {"Fraction", "read_value", "radians", "degrees", "floor"}
+    | {"Fraction", "read_value", "input_num", "radians", "degrees", "floor"}
     | MATH_IMPORTS
     | RANDOM_IMPORTS
 )
@@ -80,6 +80,8 @@ _CMP = {
     ">": ast.Gt,
     "≤": ast.LtE,
     "≥": ast.GtE,
+    "in": ast.In,
+    "not in": ast.NotIn,
 }
 _BIN = {"+": ast.Add, "-": ast.Sub, "*": ast.Mult, "mod": ast.Mod, "div": ast.FloorDiv}
 
@@ -115,6 +117,8 @@ class _Translator:
     # come from cmath, and a division is a Fraction only between plain numbers.
     complex_values: bool = False
     cmath_names: set[str] = field(default_factory=set)
+    number_input: str = "float"  # what reads a number that is typed: `float(input())`
+    counts: set[str] = field(default_factory=set)  # names that are to be whole numbers
 
     def imaginary(self, expr: object) -> bool:
         """Whether an expression is ⅈ itself: the symbol, or a plain `i` never assigned."""
@@ -381,18 +385,8 @@ class _Translator:
                     )
                 ]
             case Input():
-                # A maths class reads numbers: float(input()), with the name as the prompt
-                # (Simon, 2026-12-01). The app's own `input` also takes fractions and text.
                 target = self.target(stmt.target)
-                prompt = ast.Constant(f"{ast.unparse(target)} = ")
-                read = ast.Call(ast.Name("input"), [prompt], [])
-                return [
-                    ast.Assign(
-                        [target],
-                        ast.Call(ast.Name("float"), [read], []),
-                        type_comment=None,
-                    )
-                ]
+                return [ast.Assign([target], self.read(stmt, target), type_comment=None)]
             case Print():
                 call = ast.Call(ast.Name("print"), [self.expression(i) for i in stmt.items], [])
                 return [ast.Expr(call)]
@@ -451,6 +445,19 @@ class _Translator:
             case Define():
                 return [self.define(stmt)]
         raise self.fail(stmt.line, type(stmt).__name__)
+
+    def read(self, stmt: Input, target: ast.expr) -> ast.expr:
+        """A maths class reads numbers: float(input()), with the name as the prompt (Simon,
+        2026-12-01), and int(input()) for one that a loop or a list counts with. On a calculator's
+        page it is CASSim's own `input_num()`, which can be exact."""
+        prompt = ast.Constant(stmt.prompt or f"{ast.unparse(target)} = ")
+        if self.number_input == "input_num" and stmt.read != "text":
+            return ast.Call(ast.Name("input_num"), [prompt], [])
+        asked = ast.Call(ast.Name("input"), [prompt], [])
+        if stmt.read == "text":
+            return asked
+        counts = isinstance(stmt.target, Name) and stmt.target.name in self.counts
+        return ast.Call(ast.Name("int" if counts else self.number_input), [asked], [])
 
     def if_statement(self, stmt: If) -> ast.If:
         if not stmt.branches:
@@ -675,6 +682,22 @@ def _children(node: object) -> list[object]:
     return []
 
 
+def _counts(body: list[Stmt]) -> set[str]:
+    """The names that Python needs whole numbers for: the ends of a `range`, and an index."""
+    found: set[str] = set()
+    for node in _walk(body):
+        match node:
+            case RepeatTimes(count=count):
+                found |= _names_in(count)
+            case Index(index=index):
+                found |= _names_in(index)
+            case For(start=start, stop=stop, step=step) if all(
+                _integer_expression(each) for each in (start, stop)
+            ) and (step is None or _integer_step(step)):
+                found |= _names_in([start, stop])
+    return found
+
+
 def _names_in(node: object, *, skip: object = None) -> set[str]:
     """Every name used in a statement or expression tree, leaving out the subtree `skip`."""
     if node is skip:
@@ -874,13 +897,17 @@ def pseudocode_to_python(
     settings: Settings | None = None,
     syntax: Syntax = DEFAULT,
     indent: int = 4,
+    *,
+    number_input: str = "float",
 ) -> str:
     """Translate pseudocode (or its program tree) to a safe, readable Python subset, indented
-    by `indent` spaces (the app's Indent setting, as Autoformat's: Simon, 2026-12-21)."""
+    by `indent` spaces (the app's Indent setting, as Autoformat's: Simon, 2026-12-21).
+    `number_input` is what reads a number: `float`, of `input()`, or `input_num`."""
     program = parse(source, syntax) if isinstance(source, str) else source
     translator = _Translator(settings or Settings(), _renames(program))
     translator.defined = {s.name for s in program.body if isinstance(s, Define)}
     translator.bound = _bound_names(program.body)
+    translator.number_input, translator.counts = number_input, _counts(program.body)
     translator.shadowing = _variables(program.body) & BUILTINS.keys()
     if translator.shadowing:
         translator.early_calls = _early_calls(program.body, set())

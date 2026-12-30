@@ -11,6 +11,7 @@ from cassim.runtime.pseudocode.translation_error import TranslationError
 from cassim.runtime.pseudocode.tree import (
     Append,
     Assign,
+    AssignAll,
     Binary,
     Break,
     Call,
@@ -61,6 +62,7 @@ _CONSTANTS = {"pi": "π", "e": "ⅇ"}  # math's constants as the pseudocode writ
 
 # What a student calls each thing that is not in CASSim's Python, and what to write instead: by
 # the names of Python's syntax tree, which mean nothing to them.
+_FIRST = "work it out first, in a variable of its own"
 _ON_ITS_OWN = "give each variable its value on a line of its own"
 _COMPREHENSION = ("a list made in one line", "start with an empty list and append in a loop")
 _WORDS: dict[str, tuple[str, str]] = {
@@ -80,8 +82,6 @@ _WORDS: dict[str, tuple[str, str]] = {
     "NoneType": ("None", ""),
     "bytes": ("b before text", ""),
     "ellipsis": ("...", "use pass for a block with nothing in it"),
-    "In": ("in, as a test", "look through the list with a for loop"),
-    "NotIn": ("not in", "look through the list with a for loop"),
     "Is": ("is", "use =="),
     "IsNot": ("is not", "use !="),
     "MatMult": ("@", ""),
@@ -144,6 +144,9 @@ class _Translator:
         self.modules: dict[str, str] = {}  # what the program calls math, cmath and random
         self.defined: set[str] = set()  # the program's own functions, by their Python names
         self.inside: set[str] = set()  # every name used in the program's functions
+        # The tree is to be written as pseudocode, whose lists count from 1 and which has no words
+        # for some of what runs; else it is to be run, and is the Python as it stands.
+        self.written = False
         self.prompts = False  # the words of `input("Radius")` are printed first
         # Comments to write before a statement: its line -> placeholder numbers.
         self.comments_before: dict[int, list[int]] = {}
@@ -156,6 +159,7 @@ class _Translator:
         # binds the name itself (`bound`): then it is a variable.
         self.constants: dict[str, str] = {}
         self.bound: set[str] = set()
+        self.taken: set[str] = set()  # every name in the program, and those made for it
         # The module's or the current function's body, to see where else a name is used.
         self.scopes: list[list[ast.stmt]] = []
 
@@ -207,6 +211,8 @@ class _Translator:
         if isinstance(node, ast.BinOp):
             supported = (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv, ast.Mod, ast.Pow)
             if isinstance(node.op, supported):
+                if self.written and isinstance(node.op, ast.Mult):
+                    self.check_repeated(node)
                 left = self.expression(node.left)
                 right = self.expression(node.right)
                 made = Binary(_binary_op(node.op, self, node), left, right, node.lineno)
@@ -251,18 +257,26 @@ class _Translator:
                 raise self.fail(node, "part of a list (a slice)", "use a loop")
             return Index(
                 self.expression(node.value),
-                self.python_index(node.slice),
+                self.python_index(node.slice, node.value),
                 node.lineno,
             )
         if isinstance(node, ast.List):
             return ListLit(tuple(self.expression(item) for item in node.elts), node.lineno)
         raise self.fail(node, type(node).__name__)
 
-    def python_index(self, node: ast.expr) -> Expr:
-        if _constant_sign(node) == -1:
-            raise self.fail(
-                node, "counting back from the end of a list", "the last item is L[len(L) - 1]"
-            )
+    def python_index(self, node: ast.expr, of: ast.expr) -> Expr:
+        if not self.written:
+            return self.expression(node)
+        if _constant_sign(node) == -1:  # L[-1] is L[len(L)], counting from 1
+            if not isinstance(of, ast.Name):
+                raise self.fail(
+                    node,
+                    "counting back from the end of a list with no name",
+                    "give the list a name first",
+                )
+            length = Call("len", (self.expression(of),), node.lineno)
+            one = Num("1", node.lineno)
+            return _fold(Binary("+", Binary("+", length, self.expression(node)), one, node.lineno))
         if (
             isinstance(node, ast.BinOp)
             and isinstance(node.op, ast.Sub)
@@ -288,7 +302,8 @@ class _Translator:
             return self.module_call(node, member[1])
         if (
             isinstance(node.func, ast.Name)
-            and node.func.id == "input"
+            and self.written
+            and node.func.id in _ASKS
             and node.func.id not in self.defined | self.bound
         ):
             raise self.fail(
@@ -339,6 +354,15 @@ class _Translator:
         worked = ast.copy_location(ast.BinOp(node.target, node.op, node.value), node)
         return [Assign(self.assignment_target(node.target), self.expression(worked), node.lineno)]
 
+    def check_repeated(self, node: ast.BinOp) -> None:
+        """`[a + 1] * 3`: pseudocode takes such brackets for a slip, as a textbook groups with
+        them."""
+        for side in (node.left, node.right):
+            if isinstance(side, ast.List) and len(side.elts) == 1:
+                (item,) = side.elts
+                if isinstance(item, ast.BinOp):
+                    raise self.fail(node, "a list of one calculation, repeated", _FIRST)
+
     def _check_items(self, node: ast.AugAssign, items: list[ast.expr]) -> None:
         """Python works all the items out before it adds any; here they go in one by one. That is
         the same unless a later one depends on the list, or the list is found by a call."""
@@ -360,11 +384,15 @@ class _Translator:
         if isinstance(node, ast.Name):
             return Name(self.name(node.id), node.lineno)
         if isinstance(node, ast.Subscript) and not isinstance(node.slice, ast.Slice):
-            return Index(self.expression(node.value), self.python_index(node.slice), node.lineno)
+            return Index(
+                self.expression(node.value), self.python_index(node.slice, node.value), node.lineno
+            )
         if isinstance(node, ast.Subscript):
             raise self.fail(node, "part of a list (a slice)", "use a loop")
         if isinstance(node, ast.Tuple | ast.List):
-            raise self.fail(node, "giving several variables values at once", _ON_ITS_OWN)
+            raise self.fail(
+                node, "giving several variables the items of one thing", "use L[0], L[1] and so on"
+            )
         raise self.fail(node, "giving a value to this")
 
     def statements(self, body: list[ast.stmt]) -> list[Stmt]:
@@ -381,22 +409,7 @@ class _Translator:
 
     def statement(self, node: ast.stmt) -> list[Stmt]:  # noqa: PLR0911, PLR0912
         if isinstance(node, ast.Assign):
-            if len(node.targets) != 1:
-                raise self.fail(node, "two = in one line", _ON_ITS_OWN)
-            value = node.value
-            if _is_input(value):
-                target = self.assignment_target(node.targets[0])
-                asked = _prompt(value)
-                if self.prompts and asked.strip():
-                    return [Print([Str(asked)], node.lineno), Input(target, node.lineno)]
-                return [Input(target, node.lineno, asked)]
-            return [
-                Assign(
-                    self.assignment_target(node.targets[0]),
-                    self.expression(value),
-                    node.lineno,
-                )
-            ]
+            return self.given(node)
         if isinstance(node, ast.AnnAssign):
             raise self.fail(node, "a type after a colon", "leave the type out")
         if isinstance(node, ast.AugAssign):
@@ -457,6 +470,79 @@ class _Translator:
             raise self.fail(node, _refused_import(node), _IMPORTS_SAID)
         raise self.fail(node, type(node).__name__)
 
+    def given(self, node: ast.Assign) -> list[Stmt]:
+        """`x = 1`, `a = b = 1` and `a, b = b, a`."""
+        (first, *others), value = node.targets, node.value
+        if isinstance(first, ast.Tuple | ast.List):
+            if others:
+                raise self.fail(node, "a second = after several variables", _ON_ITS_OWN)
+            return self.given_together(node, first.elts)
+        out = self.given_one(first, value)
+        source = first
+        for target in others:  # in Python's order, and all of them the same list
+            shared = value if isinstance(value, ast.Constant) else source
+            out.append(Assign(self.assignment_target(target), self.expression(shared), node.lineno))
+            source = target if isinstance(target, ast.Name) else source
+        return out
+
+    def given_one(self, target: ast.expr, value: ast.expr) -> list[Stmt]:
+        line = target.lineno
+        read = _input_read(value, loosely=self.written)
+        named = {part.id for part in ast.walk(value) if isinstance(part, ast.Name)}
+        if not read or named & (self.defined | self.bound):
+            return [Assign(self.assignment_target(target), self.expression(value), line)]
+        place, asked = self.assignment_target(target), _prompt(value)
+        if self.prompts and asked.strip():
+            return [Print([Str(asked)], line), Input(place, line, read=read)]
+        return [Input(place, line, asked, read)]
+
+    def given_together(self, node: ast.Assign, targets: list[ast.expr]) -> list[Stmt]:
+        value = node.value
+        if not isinstance(value, ast.Tuple | ast.List) or len(value.elts) != len(targets):
+            raise self.fail(
+                node, "giving several variables values from one thing", "use L[0], L[1] and so on"
+            )
+        line = node.lineno
+        places = [self.assignment_target(target) for target in targets]
+        values = [self.expression(each) for each in value.elts]
+        if not self.written:
+            return [AssignAll(places, values, line)]
+        # One line each, so a value that a line above changes is kept first
+        out: list[Stmt] = []
+        for number, place in enumerate(places):
+            later = [*value.elts[number + 1 :], *targets[number + 1 :]]
+            read = {n.id for each in later for n in ast.walk(each) if isinstance(n, ast.Name)}
+            target = targets[number]
+            called = any(isinstance(n, ast.Call) for each in later for n in ast.walk(each))
+            changed = {n.id for n in ast.walk(target) if isinstance(n, ast.Name)}
+            if changed & read or (called and not isinstance(target, ast.Name)):
+                return self.kept_first(places, values, line)
+            out.append(Assign(place, values[number], line))
+        return out
+
+    def kept_first(self, places: list[Name | Index], values: list[Expr], line: int) -> list[Stmt]:
+        """`a, b = b, a` as `new_a ← b`, `b ← a` and `a ← new_a`. The last value needs no keeping
+        where it is given straight away, which it is unless its place depends on the others."""
+        out: list[Stmt] = []
+        given: list[Expr] = []
+        names = {place.name for place in places if isinstance(place, Name)}
+        last = places[-1] if len(names) == len(places) else None
+        for number, (place, value) in enumerate(zip(places, values, strict=True), 1):
+            if place is last:
+                out.append(Assign(place, value, line))
+                break
+            if isinstance(value, Num | Str):
+                given.append(value)
+                continue
+            name = f"new_{place.name}" if isinstance(place, Name) else f"new_{number}"
+            while name in self.taken:
+                name += "_"
+            self.taken.add(name)
+            out.append(Assign(Name(name, line), value, line))
+            given.append(Name(name, line))
+        kept = zip(places, given, strict=last is None)
+        return [*out, *(Assign(place, value, line) for place, value in kept)]
+
     def print_statement(self, node: ast.expr) -> list[Stmt]:
         if not isinstance(node, ast.Call):
             raise self.fail(node, "print here")
@@ -514,7 +600,8 @@ class _Translator:
         assert isinstance(call, ast.Call)
         outside = _python_names(self.scopes[-1] if self.scopes else [], skip=node)
         return (
-            len(call.args) in {1, 2}
+            self.written
+            and len(call.args) in {1, 2}
             and var not in self.unshifted
             and _python_indexes_with(node.body, var)
             and not _python_sets(node.body, var)
@@ -844,6 +931,8 @@ def _comparison_op(op: ast.cmpop, translator: _Translator, node: ast.expr) -> st
         (ast.LtE, "≤"),
         (ast.Gt, ">"),
         (ast.GtE, "≥"),
+        (ast.In, "in"),
+        (ast.NotIn, "not in"),
     )
     for kind, name in names:
         if isinstance(op, kind):
@@ -871,19 +960,25 @@ def _generated_dynamic_stop(stop: ast.expr, step: ast.expr) -> bool:
     )
 
 
-def _is_input(node: ast.expr) -> bool:
-    if not isinstance(node, ast.Call) or node.keywords:
-        return False
-    if isinstance(node.func, ast.Name):
-        if node.func.id == "read_value":
-            return not node.args
-        if node.func.id in {"input", "int", "float"} and len(node.args) <= 1:
-            if node.func.id == "input":  # with or without a prompt
-                return not node.args or (
-                    isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)
-                )
-            return bool(node.args) and _is_input(node.args[0])
-    return False
+_ASKS = frozenset({"input", "input_num"})
+
+
+def _input_read(node: ast.expr, *, loosely: bool) -> str:
+    """What `x = float(input("…"))` makes of what is typed (`Input.read`), or "" where the value
+    is anything else. `loosely`: also for `int(float(input()))`, which pseudocode just reads."""
+    if not isinstance(node, ast.Call) or node.keywords or not isinstance(node.func, ast.Name):
+        return ""
+    name, args = node.func.id, node.args
+    if name == "read_value":
+        return "" if args else "num"
+    if name in _ASKS:  # with or without a prompt
+        said = [arg.value for arg in args if isinstance(arg, ast.Constant)]
+        plain = len(args) <= 1 and len(said) == len(args) and all(isinstance(s, str) for s in said)
+        return ("text" if name == "input" else "num") if plain else ""
+    if name not in ("int", "float") or len(args) != 1:
+        return ""
+    inner = _input_read(args[0], loosely=loosely)
+    return name if inner == "text" or (inner and loosely) else ""
 
 
 def _prompt(node: ast.expr) -> str:
@@ -899,10 +994,10 @@ def python_to_program(source: str) -> Program:
 
 
 def _python_program(
-    source: str, *, keep_comments: bool = False, degree: bool = False, prompts: bool = False
+    source: str, *, written: bool = False, degree: bool = False, prompts: bool = False
 ) -> tuple[Program, list[str | None], list[int]]:
-    """The tree, and with `keep_comments` the comment placeholders written into it (see
-    `comments`): never when the tree is run, only when it is printed as text."""
+    """The tree: to be run or, with `written`, to be printed as pseudocode, with the comment
+    placeholders in it (see `comments`)."""
     lines = source.splitlines()
     renames: dict[str, str] = {}
     original_lines = lines
@@ -927,7 +1022,8 @@ def _python_program(
         line = error.lineno or 1
         raise TranslationError(line, "syntax", error.msg) from error
     translator = _Translator(renames, degree=degree)
-    translator.prompts = prompts
+    translator.prompts, translator.written = prompts, written
+    translator.taken = {n.id for n in ast.walk(module) if isinstance(n, ast.Name)}
     translator.constants = _imported_constants(header)
     translator.defined = {n.name for n in ast.walk(module) if isinstance(n, ast.FunctionDef)}
     translator.inside = {
@@ -942,14 +1038,14 @@ def _python_program(
     renames.update(_shadowing_renames(module, translator.bound, renames, translator.modules))
     texts: list[str | None] = []
     trailing: list[int] = []
-    if keep_comments:
+    if written:
         lines = [node.lineno for node in ast.walk(module) if isinstance(node, ast.stmt)]
         translator.comments_before, texts, trailing = comments.anchor(
             comments.python_comments(source), lines
         )
         translator.comment_texts = texts
     body = translator.scoped(module.body)
-    return Program(body, source.splitlines()), texts, trailing
+    return Program(body, source.splitlines(), python=not written), texts, trailing
 
 
 def python_to_pseudocode(
@@ -971,9 +1067,7 @@ def pseudocode_and_tree(
 ) -> tuple[str, Program]:
     """`python_to_pseudocode`, with the tree it is printed from, whose lines are the Python's.
     With `prompts`, the words of `input("Radius")` are printed first: `input` there has none."""
-    program, texts, trailing = _python_program(
-        source, keep_comments=True, degree=degree, prompts=prompts
-    )
+    program, texts, trailing = _python_program(source, written=True, degree=degree, prompts=prompts)
     # `//` is the pseudocode's own comment (Simon, 2026-12-20); `#` only where `//` is refused
     marker = "//" if syntax.comments.get("//", "no") != "no" else "#"
     text = comments.restore(print_program(program, syntax, indent), texts, trailing, marker)

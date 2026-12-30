@@ -194,12 +194,12 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-PSE-008 | Could | `corpus/pseudocode/batch3.yaml`, `tests/runtime/pseudo_cases.py`, `tests/runtime/test_pseudocode_printer.py` |
 | FR-PSE-011 | Should | `tests/runtime/test_pseudocode_complex.py` |
 | FR-XLT-001 | Should | `tests/runtime/test_pseudocode_translation.py`, `tests/runtime/test_python_subset.py` |
-| FR-XLT-002 | Should | `tests/device/test_code_translate.py`, `tests/devices/classpad/test_classpad_code.py`, `tests/devices/nspire/test_code_pages.py` and 1 more |
-| FR-XLT-003 | Should | `tests/device/test_code_translate.py`, `tests/devices/classpad/test_classpad_code.py`, `tests/runtime/test_pseudocode_translation.py` and 1 more |
+| FR-XLT-002 | Should | `tests/app/test_pseudocode_view.py`, `tests/device/test_code_translate.py`, `tests/devices/classpad/test_classpad_code.py` and 2 more |
+| FR-XLT-003 | Should | `tests/app/test_back.py`, `tests/device/test_code_translate.py`, `tests/devices/classpad/test_classpad_code.py` and 3 more |
 | FR-XLT-004 | Should | `tests/runtime/test_pseudocode_translation.py`, `tests/runtime/test_python_subset.py` |
 | FR-XLT-005 | Should | `tests/runtime/test_pseudocode_translation.py` |
 | FR-XLT-006 | Should | `tests/runtime/test_pseudocode_translation.py` |
-| FR-TRC-001 | Should | `tests/app/test_pseudocode_view.py`, `tests/e2e/test_pseudocode_workspace_browser.py`, `tests/runtime/test_pseudocode.py` and 1 more |
+| FR-TRC-001 | Should | `tests/app/test_pseudocode_view.py`, `tests/e2e/test_pseudocode_workspace_browser.py`, `tests/runtime/test_pseudocode.py` and 2 more |
 | FR-TRC-002 | Should | `tests/app/test_pseudocode_view.py`, `tests/e2e/test_pseudocode_workspace_browser.py`, `tests/runtime/test_pseudocode.py` |
 | FR-TRC-003 | Should | `tests/app/test_pseudocode_view.py`, `tests/runtime/test_pseudocode.py`, `tests/runtime/test_pseudocode_corpus.py` |
 | FR-TRC-004 | Should | `tests/runtime/test_pseudocode.py` |
@@ -210,7 +210,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-SET-003 | Could | `tests/app/test_pseudocode_view.py`, `tests/devices/pseudocode/test_file_header.py`, `tests/runtime/test_pseudocode_complex.py` |
 | FR-SET-006 | Should | `tests/runtime/test_pseudocode.py` |
 | FR-SET-008 | Should | `tests/runtime/test_pseudocode.py` |
-| FR-SET-009 | Should | `tests/runtime/test_pseudocode.py` |
+| FR-SET-009 | Should | `tests/app/test_pseudocode_view.py`, `tests/runtime/test_pseudocode.py`, `tests/runtime/test_python_subset.py` |
 | FR-SYN-001 | Should | `tests/runtime/test_pseudocode_syntax.py` |
 | FR-SYN-002 | Should | `tests/runtime/test_pseudocode_syntax.py` |
 | FR-SYN-003 | Should | `tests/runtime/test_pseudocode_syntax.py` |

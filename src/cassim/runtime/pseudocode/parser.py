@@ -623,12 +623,24 @@ class Parser:
         first = self.parse_add()
         ops: list[str] = []
         rest: list[Expr] = []
-        while self.at_op(*_COMPARE):
-            ops.append(self.take().text)
+        while self.at_op(*_COMPARE) or (member := self.membership()):
+            if self.at_op(*_COMPARE):
+                ops.append(self.take().text)
+            else:
+                self.i += len(member.split())
+                ops.append(member)
             rest.append(self.parse_add())
         if not ops:
             return first
         return Compare(first, tuple(ops), tuple(rest), getattr(first, "line", 0))
+
+    def membership(self) -> str:
+        """`in` or `not in` next: whether something is in a list."""
+        if self.at_word("in"):
+            return "in"
+        after = self.t[self.i + 1] if self.i + 1 < len(self.t) else None
+        found = after is not None and after.kind == "NAME" and self.kw(after.text) == "in"
+        return "not in" if found and self.at_logic("not") else ""
 
     def parse_add(self) -> Expr:
         left = self.parse_mul()

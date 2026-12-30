@@ -16,6 +16,7 @@ The **CASSim** and **Doc** menus at the top of the window, the **Tutorials**, th
 | **Trace…** | Shows what a function or program did, one line at a time, with a table of its variables ([[Noether]]) | No trace: you add `Disp` lines to see what is happening |
 | **Pseudocode and Python for the Calculator** | Functions you write in either language can be used in entries, graphs and cells, and can work with algebra | Python has pages of its own. A Calculator page can't use what you write there, and there is no pseudocode |
 | **Language** | Rewrites a program in TI-Basic, pseudocode or Python | None |
+| **`input_num()`** in Python | Asks for a number: whole, decimal, fraction, exact (`√(2)`) or complex | Its Python has only `input()`, which gives text: write `float(input())` |
 | **Indent** | Sets how far blocks of pseudocode and Python go in | - |
 | **Import file…**, **Export file…** and **Copy share link** | Moves a document between devices as a file or a link ([[Documents and sharing]]) | Documents are sent by cable or with TI's software, as `.tns` files, which CASSim can't open |
 | **Move page earlier**, **Move page later**, **Move problem earlier** and **Move problem later** | Changes the order of pages and Problems from the menu | Done in the page sorter |
@@ -31,6 +32,7 @@ To practise with only what the calculator has, choose **Off** for **Pseudocode a
 | **Import CSV…** and **Export CSV…** in Spreadsheet | Reads and writes CSV files | - |
 | **Trace Program** in Program | Runs a program, then shows what it did, one line at a time, with a table of its variables ([[Cauchy]]) | No trace: you add `Print` lines to see what is happening |
 | **Language** in Program | Rewrites a program in ClassPad Basic, pseudocode or Python, or starts a new file in one ([[Cauchy]]) | Only ClassPad Basic |
+| **`input_num()`** in Python | Asks for a number, as `Input` does | `Input` in ClassPad Basic |
 | **Indent** in Program | Sets how far blocks of pseudocode and Python go in | - |
 
 To practise with only what the calculator has, turn off **Pseudocode and Python in programs** in **CASSim ▸ Settings…**. Trace Program still works on ClassPad Basic.

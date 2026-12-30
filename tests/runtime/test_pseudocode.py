@@ -390,10 +390,10 @@ def test_loop_limit_stops_with_a_steppable_trace() -> None:
 
 
 def test_default_run_limits() -> None:
-    """FR-SET-009: 1,000 passes per loop, 20,000 recorded steps, recursion depth 100."""
+    """FR-SET-009: 100,000 passes per loop, 20,000 recorded steps, recursion depth 100."""
     s = Settings()
-    assert (s.max_iterations, s.max_events, s.max_depth) == (1_000, 20_000, 100)
-    assert failure("x ← 0\nwhile true\n  x ← x + 1\nend while").variables["x"] == 1_000
+    assert (s.max_iterations, s.max_events, s.max_depth) == (100_000, 20_000, 100)
+    assert failure("x ← 0\nwhile true\n  x ← x + 1\nend while").variables["x"] == 100_000
 
 
 def test_loop_limit_is_per_loop_not_across_loops() -> None:
@@ -407,9 +407,13 @@ def test_recursion_limit() -> None:
     assert "20 deep" in (result.error or "")
 
 
-def test_event_cap_is_reported_not_silent() -> None:
-    result = failure("for i from 1 to 100\n  x ← i\nend for", max_events=10)
-    assert result.halt == "event_cap"
+def test_a_long_run_goes_on_without_its_trace_and_says_so() -> None:
+    """FR-SET-009: the trace has the first steps only, and the answer is still right."""
+    result = run("for i from 1 to 100\n  x ← i\nend for\nprint x", Settings(max_events=10))
+    assert (result.halt, result.error, result.output) == ("finished", None, ["100"])
+    assert not result.traced_all
+    assert len(result.steps) == 11  # and where it ended
+    assert run("print 1").traced_all
 
 
 def test_cancelled_run_keeps_a_steppable_trace() -> None:
