@@ -23,7 +23,7 @@ Type an entry and press **EXE** (or Enter). Each entry and its result stay in th
 - **Action and Interactive.** Action puts a command at the caret. Interactive works on the selected part of the entry (or at the caret), asks for anything else the command needs, and calculates.
 - **Basic Format.** The status bar shows the settings, for example `Alg Standard Real Rad`. Tap a word to change it, or use **⚙ ▸ Basic Format**. Standard gives exact answers (a typed decimal is read as a fraction) and Decimal gives decimals; Real or Complex chooses the number system; Rad, Deg or Gra is the angle unit.
 - **Assist.** Tap **Alg** in the status bar for the Assistant mode, which shows algebra a step at a time. An entry stays as you typed it: `2x+3=7`, then `ans-3`, gives `2·x+3-3=7-3`, and `simplify(ans)` gives `2·x=4`. A command such as `diff`, `factor` or `solve` is still worked out. **Action ▸ Assistant** has `arrange`, which puts terms in order without collecting them, and `replace`, which puts stored values in place of their letters. Tap **Assist** to go back.
-- **Arithmetic on an equation** is done to both sides: `(2x+3=7)-3` gives `2·x=4`. An inequality multiplied or divided by a negative number is turned round.
+- **Arithmetic on an equation** is done to both sides: `(2x+3=7)-3` gives `2·x=4`. A function goes to both sides too: `√(x=4)` gives `√(x)=2`. An inequality multiplied or divided by a negative number is turned round, and two inequalities the same way round can be added: `(x<2)+(y<3)` gives `x+y<5`.
 
 Some commands are spelt as the ClassPad spells them, not as the TI-Nspire does: `diff(` for a derivative, `∫(` for an integral, `approx(` for a decimal, and in the distributions the standard deviation comes before the mean (`normCDf(-1,1,1,0)`).
 
@@ -147,7 +147,7 @@ Open it from **Menu ▸ DiffEq-Graph** (Differential Equation Graph). It draws s
 - **Graphs** draws functions over the field, such as your own solution, to compare with the curve.
 - On the graph, drag to move the window. **Analysis ▸ Modify**, then a tap, adds a start point; **Select** drags one, and its curve follows; **Trace** reads points with the arrow keys.
 - **Zoom** has Box (drag a rectangle), Zoom In and Out, Original (the window you last set in View Window), Square, Previous and Quick Initialize (the first window).
-- On a phase plane an arrow is longer where the point moves faster. **Edit ▸ Unit Vectors** makes them all one length, and **Edit ▸ Arrows** changes between arrows and plain lines.
+- On a phase plane an arrow is longer where the point moves faster, in step with its speed. **Edit ▸ Unit Vectors** makes them all one length, and **Edit ▸ Arrows** changes between arrows and plain lines.
 - **View Window** sets the window, the field (arrows, lines or none), how many arrows there are, and which way the curves run.
 - A curve stops where the solution does, such as at an asymptote. The curves are worked out numerically, so a traced value is approximate.
 

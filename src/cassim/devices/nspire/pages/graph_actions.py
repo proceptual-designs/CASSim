@@ -285,10 +285,12 @@ def move_point(graphs: Graphs, index: int, x: float, y: float) -> None:
     if not 0 <= index < len(graphs.objects):
         return
     item = graphs.objects[index]
-    if item.kind == graph_analyze.FREE:
+    if graph_analyze.is_free(graphs, item):
         width, height = graphs.viewport_size
         place = _graph_point(graphs, max(0.0, min(x, width)), max(0.0, min(y, height)))
-        graphs.objects[index] = _label_with_it(graphs, item, replace(item, bounds=place))
+        moved = replace(item, bounds=place)
+        if graph_analyze.result(graphs, moved) is not None:  # a slope, where its graph has one
+            graphs.objects[index] = _label_with_it(graphs, item, moved)
         return
     if len(item.bounds) != 1:
         return
@@ -355,7 +357,8 @@ def _point_near(graphs: Graphs, x: float, y: float) -> int | None:
 
 def _redefined(graphs: Graphs, item: AnalysisObject, x: float, y: float) -> AnalysisObject | None:
     """`item` on the graph at screen point (x, y), or where two cross there; on neither, a free
-    point there (emulator run 14, R14-BZ1). None for a slope, which needs a graph."""
+    point there (emulator run 14, R14-BZ1). A slope stays its graph's, at the free point's x
+    (check 6 run 15, CJ5)."""
     from cassim.devices.nspire.pages import graph_analyze, graph_pick  # noqa: PLC0415
 
     reach = replace(graph_pick.MOUSE, curve=NEAR_PIXELS)
@@ -364,9 +367,12 @@ def _redefined(graphs: Graphs, item: AnalysisObject, x: float, y: float) -> Anal
     names = [graphs.functions[int(target.which)].name for target in near]
     kept = graph_analyze.AnalysisObject
     if not names:
-        if item.kind == "dydx":
-            return None
-        return kept(graph_analyze.FREE, (), _graph_point(graphs, x, y), item.label)
+        place = _graph_point(graphs, x, y)
+        if item.kind != "dydx":
+            return kept(graph_analyze.FREE, (), place, item.label)
+        moved = replace(item, bounds=place, place=None)
+        free = graph_analyze.is_free(graphs, moved)
+        return moved if free and graph_analyze.result(graphs, moved) is not None else None
     if item.kind != "dydx":  # a slope belongs to one graph
         for pair in combinations(names, 2):
             crossing = _crossing(graphs, pair, x)

@@ -30,9 +30,12 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, fields, is_dataclass
 from typing import TYPE_CHECKING, Any
 
+from cassim.core import ast
+from cassim.core.dialect import default_dialect
+from cassim.core.errors import TISyntaxError
 from cassim.core.settings import Calc
 from cassim.device.menu import MenuItem
 from cassim.devices.nspire.pages import graph_tools
@@ -175,6 +178,8 @@ class Result:
     line: conics.Line | None = None  # a conic's line, `point` being where its label goes
     chord: tuple[conics.Point, conics.Point] | None = None  # a conic's latus rectum
     centre: conics.Point | None = None  # of a conic whose numbers are written exactly
+    pointed: tuple[bool, bool] = (False, False)  # a centre's x, y: a whole one is written `-2.`
+    beside: tuple[float, float] | None = None  # where the label goes, if not at `point`
 
 
 NEEDS_TWO = "Needs two graphs on the page"
@@ -224,7 +229,8 @@ def _conic_result(graphs: Graphs, item: AnalysisObject) -> Result | None:
     if answer.line is not None:
         return Result(_line_label_at(graphs, answer.line), line=answer.line, centre=centre)
     if answer.point is not None:
-        return Result(answer.point, centre=centre)
+        pointed = _pointed(entry) if item.kind == "conic_center" else (False, False)
+        return Result(answer.point, centre=centre, pointed=pointed)
     return Result(shape.centre, answer.value, answer.name, centre=centre)
 
 
@@ -254,6 +260,38 @@ def _exactly(graphs: Graphs, entry: FunctionEntry) -> bool:
     return not approximate and "." not in text and not names
 
 
+def _pointed(entry: FunctionEntry) -> tuple[bool, bool]:
+    """Whether the terms a centre's x and y are worked out from were typed with a decimal point:
+    `x²+y²+9.·x+4.·y=-20` has its centre at `(-4.5,-2.)`, but `(x+4.5)²+(y-2)²=9` at `(-4.5,2)`
+    (check 6 run 15, CJ2)."""
+    try:
+        statements = default_dialect().parse(entry.expression).statements
+    except TISyntaxError:
+        return False, False
+    terms = [term for statement in statements for term in _terms(statement)]
+    found = [set(ast.names_used(term)) for term in terms if _has_point(term)]
+    return any("x" in names for names in found), any("y" in names for names in found)
+
+
+def _terms(node: object) -> list[object]:
+    """What is added or taken away on each side of an equation."""
+    if isinstance(node, ast.Compare):
+        return [term for side in (node.first, *(s for _, s in node.rest)) for term in _terms(side)]
+    if isinstance(node, ast.Binary) and node.op in ("+", "-"):
+        return [*_terms(node.left), *_terms(node.right)]
+    return [node]
+
+
+def _has_point(node: object) -> bool:
+    if isinstance(node, ast.Number):
+        return "." in node.text
+    if isinstance(node, tuple):
+        return any(_has_point(item) for item in node)
+    if is_dataclass(node):
+        return any(_has_point(getattr(node, item.name)) for item in fields(node))
+    return False
+
+
 def _number(value: float, outcome: Result, axis: int, digits: str) -> str:
     """A number of a conic's label, exact if it can be; `axis`: 0 an x, 1 a y, 2 neither."""
     if outcome.centre is not None:
@@ -271,6 +309,16 @@ def _object_label(outcome: Result, digits: str) -> str:
     if outcome.value is not None:
         return f"{outcome.name}={_number(outcome.value, outcome, 2, digits)}"
     assert outcome.point is not None
+    if any(outcome.pointed):
+        x, y = (
+            f"{text}." if pointed and text.lstrip("-−").isdigit() else text
+            for text, pointed in zip(
+                (coordinate_text(value, digits) for value in outcome.point),
+                outcome.pointed,
+                strict=True,
+            )
+        )
+        return f"({x},{y})"
     if outcome.centre is None:
         return _point_label(outcome.point, digits)
     x, y = (_number(value, outcome, axis, digits) for axis, value in enumerate(outcome.point))
@@ -394,6 +442,18 @@ def _at_bound(
     return point
 
 
+def is_free(graphs: Graphs, item: AnalysisObject) -> bool:
+    """Whether a kept point goes anywhere: one on no graph, or a slope's that was put on empty
+    space. (On a curve that is no function a slope has a y too, to say which part it is on.)"""
+    if item.kind == FREE:
+        return True
+    return (
+        item.kind == "dydx"
+        and len(item.bounds) > 1
+        and _function(graphs, item.names[0]) is not None
+    )
+
+
 def result(graphs: Graphs, item: AnalysisObject) -> Result | None:
     """The object's result from the functions as they are now, or None if there is none."""
     if item.kind in _FEATURE:
@@ -423,7 +483,11 @@ def result(graphs: Graphs, item: AnalysisObject) -> Result | None:
             return Result(points[item.kind]())
         if item.kind in values:
             return Result(value=values[item.kind]())
-        return Result((lower, first(lower)), derivative(first, lower))  # dy/dx
+        x = item.bounds[0]
+        on_graph = x, first(x)
+        # of a free one the point is off the graph, and the slope still on it (CJ5)
+        point = (x, item.bounds[1]) if is_free(graphs, item) else on_graph
+        return Result(point, derivative(first, x), beside=on_graph)
     except ArithmeticError, ValueError, TypeError:
         return None
 
@@ -808,8 +872,11 @@ def point_labels(
             corner = window.to_screen(*item.place, width, height)
         else:
             dx, dy = item.label or POINT_LABEL_OFFSET
+            if outcome.beside is not None:
+                x, y = window.to_screen(*outcome.beside, width, height)
             corner = (x + dx, y + dy)
-        found.append((index, (x, y), corner, text))
+        point = window.to_screen(*outcome.point, width, height)
+        found.append((index, point, corner, text))
     return found
 
 

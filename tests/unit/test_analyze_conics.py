@@ -76,6 +76,10 @@ def test_the_items_are_the_devices_in_its_order() -> None:
         ("x^2/4+y^2/9=1", "eccentricity", ["e=√(5)/3"]),
         ("x^2/2.25-y^2=1", "asymptotes", ["y=0.667x", "y=-0.667x"]),
         ("y^2=8x", "directrix", ["x=-2"]),
+        # a whole number has a point if its terms were typed with one (check 6 run 15, CJ2)
+        ("(x-3)^2+(y+2)^2=6.25", "center", ["(3,-2)"]),
+        ("(x+4.5)^2+(y-2)^2=9", "center", ["(-4.5,2)"]),
+        ("x^2+y^2+9.*x+4.*y=-20", "center", ["(-4.5,-2.)"]),
         ("y^2=8x", "latus", ["length=8"]),
     ],
 )

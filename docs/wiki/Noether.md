@@ -293,4 +293,6 @@ Right-click for a menu of what you can do there (Ctrl then menu on the on-screen
 
 Choosing a maths template while the cursor is in text opens a Math Box for it.
 
-Math Boxes use the Problem's variables, and are worked out again each time the page is shown, so they follow changes made on other pages.
+Math Boxes use the Problem's variables. When you press Enter in one that changes a variable (`a:=5`), the others that use it change at once. They are also worked out again each time the page is shown, so they follow changes made on other pages.
+
+To type something else in a box that has an answer, press Ctrl+M in it: the answer goes and the whole input is selected. Delete in an answer takes the answer away and keeps the input.
