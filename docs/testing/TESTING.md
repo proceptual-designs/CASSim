@@ -20,6 +20,7 @@ uv run python -m tools.local_ci             # what the change needs (it says wha
                                             # records the pass
 uv run python -m tools.local_ci --full      # every check, whatever changed
 uv run python -m tools.local_ci --full-e2e  # the whole browser suite too
+uv run python -m tools.local_ci --thorough  # and the slow tests: before a stable release
 uv run python -m tools.local_ci --status    # has HEAD's tree passed, and was it a scoped pass?
 ```
 
