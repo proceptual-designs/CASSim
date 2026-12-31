@@ -21,7 +21,13 @@ from tests.devices.classpad.test_classpad_main import (
 
 from cassim.devices.classpad import document
 from cassim.devices.classpad.dialect import settings as basic_format
-from cassim.devices.classpad.graph_table import COLOURS, GRID_COLOUR, STYLES, GraphFormat
+from cassim.devices.classpad.graph_table import (
+    COLOURS,
+    GRID_COLOUR,
+    GRID_DOT_COLOUR,
+    STYLES,
+    GraphFormat,
+)
 from cassim.devices.classpad.ui.app import ClassPadApp, _graph_colours
 from cassim.graph.scene import Dots, Label, Marker, Polyline, Segments
 
@@ -233,13 +239,16 @@ def test_minus_one_has_no_number_and_the_origin_a_bold_o() -> None:
     (lines,) = [
         s for s in layer.shapes if isinstance(s, Segments) and s.stroke.colour == GRID_COLOUR
     ]
-    assert lines.stroke.width == 2
-    assert _graph_colours(app.theme)[GRID_COLOUR] == app.theme.graph_cyan
+    assert lines.stroke.width == 1
+    colours = _graph_colours(app.theme)
+    faint = colours[GRID_COLOUR]  # the lines' cyan is faint, the small dots' is not
+    assert faint.startswith(app.theme.graph_cyan)
+    assert faint != colours[GRID_DOT_COLOUR] == app.theme.graph_cyan
     look = GraphFormat(True, "number", "on")
     layer = app.graph.scene(308, 184, look=look).layer("axes")
     assert layer is not None
     (dots,) = [s for s in layer.shapes if isinstance(s, Dots)]
-    assert (dots.colour, dots.size, dots.marker) == (GRID_COLOUR, 2, Marker.SQUARE)
+    assert (dots.colour, dots.size, dots.marker) == (GRID_DOT_COLOUR, 2, Marker.SQUARE)
     assert len(dots.points) == 15 * 9  # x −7 to 7, y −4 to 4
 
 

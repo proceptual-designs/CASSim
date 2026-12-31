@@ -1459,6 +1459,8 @@ class AppState:
             and graphs.tools.grab is not None
         ):
             return False  # the centre key lets what the pointer holds go (a label too: TIN-G7)
+        elif binding == RETURN and program_of(self.document.current) is not None:
+            self._run(Binding("enter"))  # a new line of the program
         elif binding == RETURN and self.can_add_row():
             self._run(Binding("grid_add", "row"))  # the keypad's return, as alt+Enter
         else:

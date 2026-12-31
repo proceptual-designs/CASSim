@@ -201,6 +201,36 @@ def typed_here(app: ClassPadApp, expression: str) -> None:
     page.run_tasks()
 
 
+def test_a_line_drawn_before_the_engine_answers_appears_when_it_does() -> None:
+    """FR-CPD-003: the draw button straight after EXE left the graph empty for good, or with the
+    line's old curve (a phone-sized browser, 2026-12-31). A line that was not drawn stays so."""
+
+    def curves(app: ClassPadApp) -> dict[str, float]:
+        return {name: float(function(3)) for name, function in app.graph.shown()}
+
+    app = started()
+    page: Any = app.page
+    app.show_app("graph")
+    app.define_graph("y1", "x")
+    app.graph.draw()
+    assert curves(app) == {}
+    page.run_tasks()
+    assert curves(app) == {"y1": 3}
+    app.define_graph("y1", "x^2")
+    app.define_graph("y1", "x^2-4")  # entered again before the first answer
+    app.graph.draw()
+    page.run_tasks()
+    assert curves(app) == {"y1": 5}
+    app.define_graph("y1", "x+")  # no graph any more
+    app.graph.draw()
+    page.run_tasks()
+    assert curves(app) == {}
+    app.define_graph("y2", "2x")  # EXE alone draws nothing (check 3, O16)
+    page.run_tasks()
+    assert curves(app) == {}
+    assert not app.graph.waiting
+
+
 def test_a_parametric_line_gets_its_yt_row_after_the_first_exe() -> None:
     """Check 4, P12: xt= on y7 makes it `xt7:`; its first EXE adds `yt7:` below with the
     cursor in it; EXE there stores yt and moves to the next line, which is xt8; the two draw
@@ -226,6 +256,14 @@ def test_a_parametric_line_gets_its_yt_row_after_the_first_exe() -> None:
     assert any(abs(x - top[0]) < 1 and abs(y - top[1]) < 1 for x, y in ellipse.points)
     app.press(hard("▲"))  # from xt8 up to yt7, then to xt7
     assert (app.graph_line, app.graph_part2) == ("y7", True)
+    app.cassim_action("view:handheld")
+    for line_input in (False, True):  # with Line on, the outline stayed on xt7 (Pixel 6)
+        app.line_input = line_input
+        app.refresh()
+        edges = [holders["y7"].border for holders in (app.graph_holders, app.graph_holders2)]
+        shown = [e is not None and e.top.color == app.theme.screen_text for e in edges]
+        assert shown == [False, True]
+    app.line_input = False
     app.press(hard("▲"))
     assert (app.graph_line, app.graph_part2) == ("y7", False)
     app.press(hard("▼"))
@@ -472,3 +510,26 @@ def test_a_wide_window_draws_no_grid() -> None:
 
     assert grid_lines(Window(-7.7, 7.7, -4.6, 4.6))
     assert not grid_lines(Window(-20, 20, -4.6, 4.6))
+
+
+def test_a_late_answer_draws_only_what_was_there_when_the_graphs_were_drawn() -> None:
+    """FR-CPD-003: a line entered after the draw button waits for the next draw (check 3, O16),
+    and nothing comes back after Clear All or Open Graph Memory (review of PR 47)."""
+    app = started()
+    page: Any = app.page
+    app.show_app("graph")
+    app.define_graph("y1", "x")
+    app.graph.draw()
+    app.define_graph("y1", "x^2")  # EXE alone, before either answer
+    page.run_tasks()
+    assert [float(function(3)) for _, function in app.graph.shown()] == [3]
+    app.define_graph("y1", "x^3")
+    app.graph.draw()
+    app.clear_graph()
+    page.run_tasks()
+    assert app.graph.shown() == []
+    app.define_graph("y1", "x")
+    app.graph.draw()
+    asyncio.run(app.replace_graph_lines([]))
+    page.run_tasks()
+    assert app.graph.shown() == []

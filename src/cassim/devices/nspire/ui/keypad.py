@@ -9,6 +9,7 @@ import flet as ft
 import flet.canvas as cv
 
 from cassim.app import about
+from cassim.app.apart import ApartColumn
 from cassim.app.press import dim, pressable
 from cassim.app.theme import DARK, Theme, luminance
 from cassim.device.keys import Key
@@ -72,7 +73,7 @@ class Keypad:
         # A tutorial's next key, by its keymap name (`enter`, `ctrl+enter`): it is ringed, the
         # modifier first and then the key (SDD-17 section 5.3)
         self.glow = ""
-        self.control = ft.Column(spacing=KEY_GAP, tight=True)
+        self.control = ApartColumn(spacing=KEY_GAP, tight=True)  # `refresh` sends it
         self._look: tuple[object, ...] | None = None
         self._ringed = ""  # the glow as drawn
         self._boxes: list[tuple[Key, ft.Container]] = []  # the keys as drawn
@@ -108,6 +109,7 @@ class Keypad:
             # and quick typing in a lesson lost letters (`sove` for `solve`: Pixel 6)
             for key, box in self._boxes:
                 box.border = self._border(key)
+            self.control.send()
             return
         self._boxes = []
         gap = self.state.kpx(KEY_GAP)
@@ -121,6 +123,7 @@ class Keypad:
                 keys[-1] = self._cassim_key(row[-1])
             rows.append(ft.Row(keys, spacing=gap, tight=True))
         self.control.controls = rows
+        self.control.send()
 
     def _cassim_key(self, cell: Key) -> ft.Control:
         on_cassim = self.on_cassim

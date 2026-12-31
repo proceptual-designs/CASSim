@@ -10,11 +10,20 @@ import contextlib
 import time
 from collections.abc import Callable
 from dataclasses import replace
+from math import ceil
 from typing import Protocol
 
 import flet as ft
 
-from cassim.app.code_text import ProgramLines, caret_after_text, caret_over, code_style
+from cassim.app.code_text import (
+    CHARACTER,
+    LINE_HEIGHT,
+    ProgramLines,
+    caret_after_text,
+    caret_over,
+    code_style,
+)
+from cassim.app.follow import Follow
 from cassim.app.theme import Theme
 from cassim.device.code_typing import INDENT, indented, new_line
 from cassim.device.keys import Action
@@ -72,10 +81,18 @@ class ProgramView:
         # The program's name, and what its last check said
         self.heading = ft.Text(weight=ft.FontWeight.W_500, color=theme.screen_text, no_wrap=True)
         self.message = ft.Text(color=theme.screen_text, expand=True)
-        self.control = ft.Container(self.column, expand=True)
+        self.follow = Follow(self.column)
+        self.control = ft.Container(
+            self.column, expand=True, on_size_change=lambda event: self._sized(event.width)
+        )
+        self._width = 0.0  # px, once the browser has said
+        self._followed: tuple[int, int, float] | None = None  # the cursor's line last shown
         self.box = ft.TextField()
         self.lines = ProgramLines(words)  # the program's text in colour, over its box
         self.over = ft.Column([], spacing=0)
+        # The box's place among its layers, which stay: made again they would send every line again
+        self.typed = ft.Container()
+        self.layers = self._layers()
         self._shown: tuple[int, float, bool, str] | None = None  # the page and how it was drawn
         self._language = self._text = ""  # the page's
         self._at = 0  # the cursor, as the box last said
@@ -126,8 +143,8 @@ class ProgramView:
         cover = ft.Container(seen, left=0, right=0, top=0, bottom=0, ignore_interactions=True)
         # A computer's browser draws a box tighter than a phone's does, 4 px up from its colours
         even = ft.Theme(visual_density=ft.VisualDensity.STANDARD)
-        typed = ft.Container(self.box, theme=even, dark_theme=even)
-        both = ft.Stack([typed, cover], fit=ft.StackFit.PASS_THROUGH)  # as wide as the page
+        self.typed.theme = self.typed.dark_theme = even
+        both = ft.Stack([self.typed, cover], fit=ft.StackFit.PASS_THROUGH)  # as wide as the page
         # The box takes every click a `GestureDetector` round it would. Flet's own menu hears a
         # right-click all the same, and with no items only says so: the menu is the device's.
         clicks = ft.ContextMenu(both, on_dismiss=lambda _: self.on_action("context_menu", ""))
@@ -284,9 +301,9 @@ class ProgramView:
             return
         self._language, self._text, self._at = page.language, page.text, page.end
         self._new_lines, self._given = set(), set()
-        self.box = self._new_box()
+        self.box = self.typed.content = self._new_box()
         top = ft.Row([self.heading, self.message], spacing=12 * scale)
-        self.column.controls = [*([top] if self.titled else []), self._layers()]
+        self.column.controls = [*([top] if self.titled else []), self.layers]
         self._recolour(page.text)
         self.box.value = page.text
         self.box.selection = ft.TextSelection(base_offset=page.start, extent_offset=page.end)
@@ -295,7 +312,33 @@ class ProgramView:
             self._want_cursor(page.start, page.end)
         page.pushed = False
         self._shown = shown
+        self._follow_cursor(page)
         self._take_keyboard()
+
+    def _sized(self, width: float) -> None:
+        ft.context.disable_auto_update()  # kept for later: nothing shown changes
+        self._width = width
+
+    def _follow_cursor(self, page: ProgramText) -> None:
+        """With the device's keys nothing else brings the line being typed into view: a box with
+        the keyboard does that itself."""
+        shown = self._page()
+        size = 13 * self.scale()
+        across = (self._width - self.lines.left - 28 * self.scale()) / (size * CHARACTER)
+        if shown is None or not self.device_keys() or across < 1:
+            self.follow.wanted = None
+            return
+        *above, line = page.text[: page.end].split("\n")
+        rows = sum(max(1, ceil(len(other) / across)) for other in above)
+        rows += int(len(line) / across)
+        at = (id(page), rows, size)
+        if at == self._followed:
+            return
+        self._followed = at
+        tall = size * LINE_HEIGHT
+        top = (rows + self.titled) * tall  # the name and the message are the first line
+        # with a line to spare: words that wrap whole can take a row more than counted here
+        shown.run_task(self.follow.show, max(0.0, top - tall), top + 2.5 * tall)
 
     def _take_keyboard(self) -> None:
         """Give the box the focus once it is on the page: `autofocus` does nothing while

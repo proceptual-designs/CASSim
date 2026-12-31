@@ -274,6 +274,7 @@ class DiffEqView(BoxView):
             for choice in dict(self.bar)["Edit"]
         )
         self.menus[0].controls = self.host.menu_choices(choices, self.menu)
+        self.host.menus_changed = True
 
     def _condition_rows(self, words: Callable[[str], ft.Text]) -> list[ft.Control]:
         editor = self.editor

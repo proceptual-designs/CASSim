@@ -420,7 +420,7 @@ class CodeApp:
         self.editor_width = 0.0  # drawn width, reported by the box around the editor
         self.code_char_width = 0.0  # measured from the hidden samples once drawn
         # Typed since the typing aid last converted: (start, end) in the current text.
-        self.typed_region: tuple[int, int] | None = None
+        self.typed_regions: list[tuple[int, int]] = []  # in order of their places
         self.edit_generation = 0  # counts edits, so only the last one before a pause acts
         self.symbol_char_width = 0.0
         # Where the √π palette inserts: the field used last, at its last selection.
@@ -1299,7 +1299,8 @@ class CodeApp:
             run_task(field.focus)
 
     def note_typed(self, previous: str, text: str) -> None:
-        """Widen the region typed since the last conversion to cover this edit."""
+        """Add this edit to the regions typed since the last conversion. Edits on lines apart stay
+        apart: one region over both changed the lines between them, which were not typed."""
         shortest = min(len(previous), len(text))
         start = 0
         while start < shortest and previous[start] == text[start]:
@@ -1312,18 +1313,20 @@ class CodeApp:
         if span is None and end - start > TYPED_BURST:
             # A paste, or a long burst from a busy machine, is left as it is; what is typed after
             # it still converts, even before the pause
-            self.typed_region = None
+            self.typed_regions = []
             return
-        if self.typed_region is None:
-            self.typed_region = (start, end)
-            return
-        low, high = self.typed_region
         moved = len(text) - len(previous)
-        if low >= len(previous) - tail:
-            low += moved
-        if high > start:
-            high = max(start, high + moved)
-        self.typed_region = (max(0, min(low, start)), min(len(text), max(high, end)))
+        apart = []
+        for low, high in self.typed_regions:
+            if low >= len(previous) - tail:
+                low += moved  # noqa: PLW2901 (where the edit moved it)
+            if high > start:
+                high = max(start, high + moved)  # noqa: PLW2901
+            if "\n" in text[high:start] or "\n" in text[end:low]:
+                apart.append((low, high))
+            else:
+                start, end = min(low, start), max(high, end)
+        self.typed_regions = sorted([*apart, (max(0, start), min(len(text), end))])
 
     async def typing_aid_after_pause(self, generation: int) -> None:
         await asyncio.sleep(TYPING_AID_PAUSE)
@@ -1332,18 +1335,21 @@ class CodeApp:
 
     def apply_typing_aid(self) -> None:
         """Convert what was typed since the last conversion, then send the text back once."""
-        region, self.typed_region = self.typed_region, None
-        if region is None or not self.typing_aid_available():
+        regions, self.typed_regions = self.typed_regions, []
+        if not regions or not self.typing_aid_available():
             return
         text = self.current_source
-        converted = convert_region(text, *region)
+        # Setting the text puts the caret at the end; put it back where it was, moved by what each
+        # conversion changed before it. The regions typed since the last conversion are no guide:
+        # the caret may have moved between two edits (Simon, 2026-12-20).
+        converted, caret = text, self.editor_selection[1]
+        for region in reversed(regions):  # the last first: the places before it stay as they are
+            after = convert_region(converted, *region)
+            caret = moved_caret(converted, after, caret, region[1])
+            converted = after
         if converted == text:
             return
         self.typing_undo = (converted, text)
-        # Setting the text puts the caret at the end; put it back where it was, moved by what the
-        # conversion changed before it. The region typed since the last conversion is no guide:
-        # it can span two edits with a caret move between them (Simon, 2026-12-20).
-        caret = moved_caret(text, converted, self.editor_selection[1], region[1])
         self.editor_selection = (caret, caret)  # on_selection_change does not report this move
         self.current_source = converted
         # The browser puts the caret at the end when the new text arrives, after any caret sent
@@ -1829,7 +1835,7 @@ class CodeApp:
         return source
 
     def set_source(self, text: str, *, generated_python: bool = False) -> None:
-        self.typed_region = None  # nothing typed in the new text
+        self.typed_regions = []  # nothing typed in the new text
         if self.symbol_style == "ascii":
             text = convert_symbols(text, "ascii")
         self.generated_python = generated_python
@@ -2236,6 +2242,7 @@ window.CASSimTypingAids = function(editor, change) {
 
     def left_scrolled(self, event: ft.OnScrollEvent) -> None:
         """The left column scrolled: move the editor with it (no redraw, only its place)."""
+        ft.context.disable_auto_update()  # kept for later: nothing shown changes
         self.left_scroll = max(0.0, float(event.pixels))
         if self.cm is None:
             return

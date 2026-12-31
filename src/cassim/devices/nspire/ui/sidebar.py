@@ -5,6 +5,7 @@ from weakref import WeakKeyDictionary
 
 import flet as ft
 
+from cassim.app.kept import Kept
 from cassim.app.theme import DARK, Theme
 from cassim.core.results import VariableInfo
 from cassim.devices.nspire.ui.state import AppState
@@ -35,6 +36,9 @@ class Sidebar:
         self.pages_visible = True
         self.variables_visible = True
         self._document = state.document
+        self._kept = Kept[ft.Container]()  # the headings
+        self._pages_from: object = None  # what the two lists were drawn from
+        self._variables_from: object = None
         self._expanded: WeakKeyDictionary[object, dict[str, int]] = WeakKeyDictionary()
         self._collapsed_groups: WeakKeyDictionary[object, set[str]] = WeakKeyDictionary()
         self._collapsed_problems: WeakKeyDictionary[object, bool] = WeakKeyDictionary()
@@ -59,13 +63,22 @@ class Sidebar:
         document = self.state.document
         theme = self.theme
         here = (document.problem, document.page)
-        pages: list[ft.Control] = []
+        shown: list[tuple[int, int, str, bool, object, bool]] = []
         for problem, page, _ in document.sorter():
             problem_session = document.problems[problem].session
             collapsed = self._collapsed_problems.get(problem_session, False)
             if page and collapsed:
                 continue
             text = f"{problem + 1}.{page + 1}  {self.state.page_title(problem, page)}"
+            many = page == 0 and len(document.problems[problem].pages) > 1
+            shown.append((problem, page, text, collapsed, problem_session, many))
+        self.page_list.height = min(len(shown) * 27, max(27, self.height * 0.45))
+        self.page_list.visible = self.pages_visible
+        if self._pages_from == (drawn_from := (theme, here, shown)):
+            return  # the same rows: made again they would all be sent again (NFR-PERF-006)
+        self._pages_from = drawn_from
+        pages: list[ft.Control] = []
+        for problem, page, text, collapsed, problem_session, many in shown:
             title = ft.Container(
                 label_text(
                     text,
@@ -79,7 +92,7 @@ class Sidebar:
                 on_click=lambda _, p=problem, q=page: self._go(p, q),
             )
             parts: list[ft.Control] = [title]
-            if page == 0 and len(document.problems[problem].pages) > 1:
+            if many:
                 parts.append(
                     icon_chip(
                         ft.Icons.MORE_HORIZ if collapsed else ft.Icons.EXPAND_LESS,
@@ -91,8 +104,6 @@ class Sidebar:
                 )
             pages.append(ft.Row(parts, spacing=2))
         self.page_list.controls = pages
-        self.page_list.height = min(len(pages) * 27, max(27, self.height * 0.45))
-        self.page_list.visible = self.pages_visible
 
     def _variables(self) -> None:
         document = self.state.document
@@ -101,6 +112,18 @@ class Sidebar:
         variables = session.variables()
         expanded = self._expanded.setdefault(session, {})
         collapsed_groups = self._collapsed_groups.setdefault(session, set())
+        self.variable_list.visible = self.variables_visible
+        drawn_from = (
+            theme,
+            session,
+            tuple(variables),
+            dict(expanded),
+            set(collapsed_groups),
+            self.on_delete,
+        )
+        if self._variables_from == drawn_from:
+            return  # as the pages
+        self._variables_from = drawn_from
         groups: dict[str, list[VariableInfo]] = {}
         on_delete = self.on_delete
         for row in variables:
@@ -166,9 +189,13 @@ class Sidebar:
         if not variable_rows:
             variable_rows.append(ft.Text("none", color=theme.panel_text, size=12))
         self.variable_list.controls = variable_rows
-        self.variable_list.visible = self.variables_visible
 
     def _heading(self, title: str, visible: bool, toggle: Callable[[], None]) -> ft.Container:
+        return self._kept.get(
+            title, (self.theme, visible), lambda: self._new_heading(title, visible, toggle)
+        )
+
+    def _new_heading(self, title: str, visible: bool, toggle: Callable[[], None]) -> ft.Container:
         return ft.Container(
             ft.Row(
                 [

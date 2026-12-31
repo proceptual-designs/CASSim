@@ -54,6 +54,7 @@ import flet.canvas as cv
 from cassim import devices
 from cassim.app import about, cutout, fold, sizes
 from cassim.app import screen_form as form_view
+from cassim.app.apart import ApartMenuBar
 from cassim.app.appearance import (
     Appearance,
     AppearanceDialog,
@@ -117,6 +118,7 @@ from cassim.devices.classpad.graph_table import (
     EVERYWHERE,
     GREY_COLOURS,
     GRID_COLOUR,
+    GRID_DOT_COLOUR,
     INEQUALITIES,
     PARAMETRIC,
     SHADE,
@@ -566,7 +568,7 @@ class ClassPadApp:
             ft.Row(spacing=4, run_spacing=4, wrap=True) for _ in range(2)
         )
         # As last drawn: the history's rows by number, and the keypad and the soft keyboard
-        self.kept_pairs, self.kept_keys = Kept[ft.Control](), Kept[None]()
+        self.kept_pairs, self.kept_keys, self.kept_tabs = Kept(), Kept[None](), Kept[ft.Control]()
         self.keypad = ft.Column(spacing=4, tight=True)
         # Graph & Table's menus on the device's menu bar (the ⚙ menu is shared)
         self.zoom_menu = ft.SubmenuButton(content="Zoom", controls=self._zoom_items())
@@ -613,7 +615,11 @@ class ClassPadApp:
                     menu.on_close = lambda _: self._menu_shown(-1)
                 shown.append(menu)
             self.window_menus[window] = shown
-        self.computer_bar = ft.MenuBar(controls=[])  # Computer view's: CASSim's, then the app's
+        # Both bars are left out of the page's updates: `menus_changed` has them sent. Computer
+        # view's has CASSim's menus, then the app's; the screen's has the app's
+        self.computer_bar, self.device_bar = ApartMenuBar(controls=[]), ApartMenuBar(controls=[])
+        self.device_bar_row = ft.Row([self.device_bar])
+        self.menus_changed = True
         self.tool_page = 0  # the device's toolbar shows its first buttons, or (▶) the rest
 
     def _arrange(self) -> None:
@@ -1132,6 +1138,7 @@ class ClassPadApp:
         others = [menu for view in views if view is not None for menu in view.menus]
         own = (self.cassim_menu, self.doc_menu)  # CASSim's own look the same (Simon, 2026-12-26)
         style_menu_panels([*own, *self.device_menus, *others], self.theme)
+        self.menus_changed = True
         for menu, label in self.device_menus.items():
             if not self.device:
                 menu.style = None
@@ -1237,21 +1244,10 @@ class ClassPadApp:
         self.device_toolbar.visible = not on_menu
         if on_menu:  # the menu shows MENU and ⚙ only, as on the device
             self._draw_app_menu()
-            self.device_menu_row.content = ft.Row(
-                [
-                    ft.Text("MENU", size=px(12), color=theme.screen_text),
-                    ft.MenuBar(
-                        controls=[self.settings_menu],
-                        style=ft.MenuStyle(
-                            padding=0,
-                            bgcolor=theme.screen,
-                            elevation=0,
-                            shape=ft.RoundedRectangleBorder(radius=0),
-                        ),
-                    ),
-                ],
-                spacing=px(2),
-            )
+            title = ft.Text("MENU", size=px(12), color=theme.screen_text)
+            self._fill_device_bar([self.settings_menu], [title, self.device_bar])
+            self.device_bar_row.alignment = ft.MainAxisAlignment.START
+            self.device_bar_row.spacing = px(2)
             self.device_menu_row.padding = ft.Padding.only(left=px(6))
             return
         shown: list[ft.Control] = list(self._app_menus())
@@ -1271,22 +1267,9 @@ class ClassPadApp:
             tooltip=closes if closing else "Close: Main has one window here",
             on_click=(lambda _: closing()) if closing else None,
         )
-        self.device_menu_row.content = ft.Row(
-            [
-                ft.MenuBar(
-                    controls=shown,
-                    style=ft.MenuStyle(
-                        padding=0,
-                        bgcolor=theme.screen,
-                        elevation=0,
-                        shape=ft.RoundedRectangleBorder(radius=0),
-                    ),
-                ),
-                close,
-            ],
-            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-            spacing=0,
-        )
+        self._fill_device_bar(shown, [self.device_bar, close])
+        self.device_bar_row.alignment = ft.MainAxisAlignment.SPACE_BETWEEN
+        self.device_bar_row.spacing = 0
         self.device_menu_row.padding = ft.Padding.only(right=px(3))
         if (view := self._other_view()) is not None:
             tools = [
@@ -1455,6 +1438,25 @@ class ClassPadApp:
     def _draw_computer_bar(self) -> None:
         """Computer view's menu bar: CASSim's menus, then the device's."""
         self.computer_bar.controls = [self.cassim_menu, self.doc_menu, *self._app_menus()]
+
+    def _fill_device_bar(self, shown: list[ft.Control], row: list[ft.Control]) -> None:
+        """The menus on the screen's bar, and what is in the bar's row."""
+        self.device_bar.controls = shown
+        self.device_bar.style = ft.MenuStyle(
+            padding=0,
+            bgcolor=self.theme.screen,
+            elevation=0,
+            shape=ft.RoundedRectangleBorder(radius=0),
+        )
+        self.device_bar_row.controls = row
+        self.device_menu_row.content = self.device_bar_row
+
+    def _send_menus(self) -> None:
+        """Send the menus when something in one has changed."""
+        if self.menus_changed:
+            self.menus_changed = False
+            self.computer_bar.send()
+            self.device_bar.send()
 
     def _graph_tools(self) -> list[list[Tool]]:
         """The toolbar's buttons for the active window, page by page: the device's buttons in
@@ -1726,7 +1728,7 @@ class ClassPadApp:
         go, blank till the next draw; the Graph Editor keeps its lines (check 3, O11)."""
         self.analysis, self.shaded = None, []
         self.clear_sketches()
-        self.graph.picture, self.graph.points = {}, None
+        self.graph.blank()
         self.refresh()
 
     # ---- ◆ ▸ Dynamic Graph (`dynamic`): a bar for each letter ------------------------------------
@@ -2213,7 +2215,10 @@ class ClassPadApp:
                 style=ft.ButtonStyle(color=theme.ctrl_on if on else theme.panel_text),
             )
 
-        self.app_tabs.controls = [tab(name) for name in APP_LABELS]
+        self.app_tabs.controls = [
+            self.kept_tabs.get(name, (theme, name == self.app_name), lambda name=name: tab(name))
+            for name in APP_LABELS
+        ]
 
     def _build_graph_lines(self) -> None:
         """The front sheet's lines: one sheet's at a time, made as it comes to the front."""
@@ -2450,6 +2455,7 @@ class ClassPadApp:
             self.analysis.active = False
         if function.checked and expression != function.expression:
             self.clear_sketches()  # a drawn graph changes: the graph is drawn again
+        self.graph.expect(name)
         self.page.run_task(self._define_graph, name, expression, then_draw)
 
     def define_graph2(
@@ -2465,15 +2471,20 @@ class ClassPadApp:
             return
         if self.analysis is not None:
             self.analysis.active = False
+        self.graph.expect(name)
         self.page.run_task(self._define_graph2, name, expression, then_draw)
 
     async def _define_graph2(self, name: str, expression: str, then_draw: bool = False) -> None:
         function = self.graph.named(name)
         function.expression2 = expression
-        source, error = await self.calculator.define_graph(
-            function.label2, expression, function.variable
-        )
-        function.define2(source, error)
+        graph = self.graph
+        try:
+            source, error = await self.calculator.define_graph(
+                function.label2, expression, function.variable
+            )
+            function.define2(source, error)
+        finally:
+            graph.arrived(name)
         if then_draw:
             self.graph.draw()
         self.refresh()
@@ -2500,7 +2511,11 @@ class ClassPadApp:
     async def _define_graph(self, name: str, expression: str, then_draw: bool = False) -> None:
         function = self.graph.named(name)
         function.expression = expression
-        await self._compile_line(function)
+        graph = self.graph
+        try:
+            await self._compile_line(function)
+        finally:
+            graph.arrived(name)
         if then_draw:
             self.graph.draw()
         self.refresh()
@@ -2855,6 +2870,7 @@ class ClassPadApp:
         graphs are drawn (check 2, row I1)."""
         two = len(self._drawn_names()) >= 2  # noqa: PLR2004 (two graphs meet)
         for item in self.intersection_items:
+            self.menus_changed |= item.disabled == two
             item.disabled = not two
 
     # ---- Analysis ▸ Sketch (`sketch`) -----------------------------------------------------------
@@ -3507,7 +3523,7 @@ class ClassPadApp:
             key = ft.Container(
                 ft.Text(text, size=size, color=theme.screen_text),
                 height=tall if edge is None else px(22),
-                padding=ft.Padding.symmetric(horizontal=px(7 if edge is None else 2)),
+                padding=ft.Padding.symmetric(horizontal=px(7)),
                 alignment=ft.Alignment.CENTER,
                 border=None if edge is None else ft.Border.all(px(1.5), edge),
                 border_radius=3,
@@ -3523,6 +3539,7 @@ class ClassPadApp:
             chosen = at == edit.at
             tip = f"{shown}, the number to change" if chosen else f"Change {shown}"
             edge = theme.panel_accent if chosen else theme.screen
+            # as wide as a finger needs: a digit alone was 16 px, and easily missed (Pixel 6)
             return button(shown, tip, lambda: self._modify_pick(at), edge=edge)
 
         label = self.graph.named(analysis.name).label
@@ -5205,6 +5222,7 @@ class ClassPadApp:
             return
         self.refresh_cassim_menu()
         _safe_update(self.page)
+        self._send_menus()
 
     @property
     def offers(self) -> BrowserOffers:
@@ -5232,6 +5250,7 @@ class ClassPadApp:
             only_view=sizes.HANDHELD if self.tutorials.on else "",
         )
         fill_cassim_menu(self.cassim_menu, self.offers, facts, self.cassim_action, self.theme)
+        self.menus_changed = True
 
     def cassim_action(self, action: str) -> None:
         own: dict[str, Callable[[], object]] = {
@@ -5342,6 +5361,7 @@ class ClassPadApp:
         self.doc_label.color = theme.panel_text
         self._draw_screen_form()  # a lesson's ring on it follows the step
         _safe_update(self.root)
+        self._send_menus()
         self._autosave()
 
     def _kept_row(self, index: int, pair: Pair) -> ft.Control:
@@ -5474,6 +5494,7 @@ class ClassPadApp:
 
     def _entry_scrolled(self, event: ft.OnScrollEvent) -> None:
         """Where the 2D entry really is, when it is scrolled by hand."""
+        ft.context.disable_auto_update()  # kept for later: nothing shown changes
         self.entry_offset = float(event.pixels)
 
     async def _follow_entry(self, offset: float) -> None:
@@ -5990,6 +6011,10 @@ class ClassPadApp:
         field = self.graph_rows2[name] if second else self.graph_rows[name][1]
         if self.line_input:
             holder.content, holder.on_click = field, None
+            # the box that takes the keys is outlined, as with template input
+            here = name == self.graph_line and self.graph_part2 == second and self.editor_focused
+            edge = self.theme.screen_text if here else self.theme.screen  # unseen: nothing moves
+            holder.border = ft.Border.all(1, edge) if self.device else None
             return
         size = self.plan.px(15) if self.device else self.cs(16)
         editing = name == self.graph_line and self.graph_part2 == second
@@ -7323,8 +7348,8 @@ class ClassPadApp:
         gone += [f.label2 for f in self.graph.functions if f.expression2]
         for label in gone:
             await self.calculator.define_graph(label, "")
-        fresh = GraphTable(picture={})
-        self.graph.functions, self.graph.picture, self.graph.points = fresh.functions, {}, None
+        self.graph.functions = GraphTable().functions
+        self.graph.blank()
         self.sliders, self.graph_part2, self.graph_kind = [], False, Y_TYPE
         self.analysis, self.shaded = None, []
         self.clear_sketches()
@@ -7780,6 +7805,7 @@ _FORM_COMPUTER_KEYS: dict[str, Action] = {
     "End": "end",
     "ctrl+a": "select_all",
 }
+GRID_STRENGTH = 0.35  # of full colour: the grid lines'
 DEFAULT = "Default"  # View Window's third button, after OK and Cancel (check 2, I0)
 
 
@@ -7789,7 +7815,10 @@ def _graph_colours(theme: Theme) -> dict[str, str]:
     colours.update({f"curve{n}": getattr(theme, name) for n, name in enumerate(_CURVES, 1)})
     colours["curve6"], colours["curve7"] = theme.graph_cyan, theme.graph_yellow  # Line Color
     colours["screen"] = theme.screen  # the readout's strip
-    colours[GRID_COLOUR] = theme.graph_cyan  # the grid, cyan (check 4, P13)
+    # The grid is cyan as on the device (check 4, P13), but faint, so the graphs stand out (Simon,
+    # 2026-12-31)
+    colours[GRID_COLOUR] = ft.Colors.with_opacity(GRID_STRENGTH, theme.graph_cyan)
+    colours[GRID_DOT_COLOUR] = theme.graph_cyan
     colours["sketch"] = theme.graph_green  # Sketch's ink, green as on the device
     colours["fixed"] = theme.graph_red  # a point Trace's EXE leaves (check 3, N3)
     colours["pointer"] = theme.graph_magenta  # the pointer's cross and Zoom Box's rectangle

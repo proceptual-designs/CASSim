@@ -117,9 +117,9 @@ def trace_cauchy(app: ClassPadApp) -> None:
 def drawn_afresh(app: ClassPadApp) -> None:
     """What Cauchy keeps between redraws is what it draws with nothing kept, on the page or not."""
     app.refresh()
-    parts = (app.history, app.icon_row, app.hard_row, app.keypad, app.keyboard_panel)
+    parts = (app.history, app.icon_row, app.hard_row, app.keypad, app.keyboard_panel, app.app_tabs)
     kept = [shown_by(part) for part in parts]
-    app.kept_pairs, app.kept_keys = Kept(), Kept()
+    app.kept_pairs, app.kept_keys, app.kept_tabs = Kept(), Kept(), Kept()
     app.refresh()
     assert kept == [shown_by(part) for part in parts]
 
@@ -202,6 +202,12 @@ def test_noether_used_at_random(seed: int, monkeypatch: pytest.MonkeyPatch) -> N
         app.refresh()
         app.frame.update()
         client.check(app.frame)
+        bar = (app.toolbar, app.sidebar.control)
+        kept = [shown_by(part) for part in bar]
+        app.kept_toolbar, app.sidebar._kept = Kept(), Kept()
+        app.sidebar._pages_from = app.sidebar._variables_from = None
+        app.refresh()
+        assert kept == [shown_by(part) for part in bar]
     except Exception as error:
         error.add_note(f"after {done}")
         raise
@@ -230,7 +236,7 @@ def test_scientific_used_at_random(seed: int) -> None:
         app.refresh()
         client.check(app.root)
         kept = shown_by(app.root)
-        app.kept_log, app.keylog_drawn = Kept(), None
+        app.kept_log, app.keylog_drawn, app.kept_chooser = Kept(), None, Kept()
         app.refresh()
         assert kept == shown_by(app.root)
     except Exception as error:
@@ -391,3 +397,49 @@ def test_a_parametric_lines_second_box_is_drawn_as_its_first() -> None:
     assert first.keyboard_type is ft.KeyboardType.NONE
     for name in ("keyboard_type", "border", "content_padding", "text_size", "color"):
         assert getattr(second, name) == getattr(first, name), name
+
+
+def test_a_key_sends_only_its_line_of_a_program() -> None:
+    """With the device's keys the box is drawn again for each: not the lines over it."""
+    app, fake = handheld_app(412, 840)
+    page: Any = fake
+    client = Counting()
+    client.page.add(app.frame)
+    page.update = app.frame.update
+    app.state.run_action("add_page", "program")
+    fields = {"name": "p", "kind": "Prgm", "language": "python", "library": "none"}
+    app.state.finish_form(fields)
+    app.state.run_action("box_text", "\n".join(f"x{n} = {n} * 2  # line" for n in range(40)))
+    app.refresh()
+    app.press("a")
+    page.run_queued()
+    assert client.bytes_of(lambda: app.press("b")) < 12_000  # 40,000 before
+
+
+def test_noethers_toolbar_and_sidebar_are_sent_once() -> None:
+    app, fake = handheld_app(1200, 800)
+    page: Any = fake
+    client = Counting()
+    client.page.add(app.frame)
+    page.update = app.frame.update
+    app.state.mode = Mode.COMPUTER
+    app.arrange()
+    app.refresh()
+    toolbar = list(app.toolbar.controls)
+    pages = list(app.sidebar.page_list.controls)
+    app.press("1")
+    page.run_queued()
+    assert all(a is b for a, b in zip(toolbar, app.toolbar.controls, strict=True))
+    assert all(a is b for a, b in zip(pages, app.sidebar.page_list.controls, strict=True))
+
+
+def test_scientifics_list_of_lessons_is_not_sent_for_each_key() -> None:
+    app, _, _ = scientific.started()
+    client = Counting()
+    client.page.add(app.root)
+    app.on_key("1")
+    content = app.panel.content
+    assert client.bytes_of(lambda: app.on_key("1")) < 5_500  # 6,800 before
+    assert app.panel.content is content
+    app.start_lesson()
+    assert app.panel.content is not content
