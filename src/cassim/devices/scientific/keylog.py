@@ -47,6 +47,7 @@ class KeyLog:
     """The keys pressed, in lines: a line ends after `=`."""
 
     lines: list[list[Press]] = field(default_factory=lambda: [[]])
+    dropped: int = 0  # the lines no longer kept, so each line has a number of its own
     version: int = 0  # changes with every key and every clear, so a view redraws only then
 
     def press(self, face: str, name: str, *, ends_line: bool = False) -> None:
@@ -58,10 +59,16 @@ class KeyLog:
             self.lines.append([])
         while sum(len(line) for line in self.lines) > MAX_KEYS and len(self.lines) > 1:
             del self.lines[0]
+            self.dropped += 1
 
     def clear(self) -> None:
         self.version += 1
+        self.dropped += len(self.lines)
         self.lines = [[]]
+
+    def numbered(self) -> dict[int, list[Press]]:
+        """The lines with keys in them, by number: a line's number does not change."""
+        return {at: line for at, line in enumerate(self.lines, self.dropped) if line}
 
     @property
     def empty(self) -> bool:

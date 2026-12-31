@@ -4,6 +4,7 @@ import math
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field, fields, replace
+from functools import lru_cache
 
 
 @dataclass(frozen=True)
@@ -404,8 +405,15 @@ def worked_out(
 
 
 def themed(name: str, overrides: Mapping[str, str], *, match_screen: bool = False) -> Theme:
+    """The preset with the user's own colours. The apps read it many times in each redraw, so the
+    last few are kept."""
+    return _themed(name, tuple(overrides.items()), match_screen=match_screen)
+
+
+@lru_cache(maxsize=16)
+def _themed(name: str, overrides: tuple[tuple[str, str], ...], *, match_screen: bool) -> Theme:
     base = preset(name, match_screen=match_screen)
-    colours = worked_out(name, overrides, match_screen=match_screen)
+    colours = worked_out(name, dict(overrides), match_screen=match_screen)
     styles = {
         style: (colours[f"{style}.fill"], colours[f"{style}.text"]) for style in base.key_styles
     }

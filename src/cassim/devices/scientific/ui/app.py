@@ -14,6 +14,7 @@ import asyncio
 import contextlib
 import dataclasses
 import json
+from functools import partial
 from typing import TYPE_CHECKING
 
 import flet as ft
@@ -40,6 +41,7 @@ from cassim.app.cassim_menu import (
 )
 from cassim.app.cutout import avoiding
 from cassim.app.fit import Fitted, fits, reported
+from cassim.app.kept import Kept
 from cassim.app.keyboard import key_name
 from cassim.app.panes import TITLE_HEIGHT, BoxedPane, PaneOptions
 from cassim.app.saved import SavedDocuments
@@ -286,6 +288,8 @@ class Followed:
 class ScientificApp:
     """The mounted CASSim Scientific app."""
 
+    keylog_drawn: tuple[object, ...] | None = None  # what the key press history shows now
+
     reported: tuple[object, ...] = ()  # what the page last reported (`on_bridge`)
     steady: SteadyResize | None = None  # the page's resize handler (`start`)
 
@@ -342,7 +346,7 @@ class ScientificApp:
         self.pending: list[str] = []  # SHIFT or ALPHA pressed, waiting for the next key
         self.pressed_faces: list[str] = []  # the keys a lesson has seen, as labelled
         self.keylog = KeyLog()  # every key pressed, for the history in Computer view
-        self.keylog_drawn: tuple[int, object] | None = None  # what the history shows now
+        self.kept_log: Kept[ft.Control] = Kept()  # the history, as last drawn
         self.side_shown = False  # Computer view's second column: the larger display, the history
         self.big_scale = 1.0
         # the second column's panes: shown or hidden (saved, as other panels are), collapsed (for
@@ -1313,7 +1317,7 @@ class ScientificApp:
             self.keylog_drawn = None
             return
         skin, theme = self.skin, self.theme
-        drawn = (self.keylog.version, theme)
+        drawn = (self.keylog.version, theme, self.ts(1))  # the hint is at the text size
         if drawn == self.keylog_drawn:
             return  # refresh runs at every key: rebuild the keycaps only when they change
         self.keylog_drawn = drawn
@@ -1350,15 +1354,31 @@ class ScientificApp:
                 content=chip, label=key.name, container=True, exclude_semantics=True
             )
 
-        lines = [line for line in self.keylog.lines if line]
-        self.log_lines.controls = [
-            ft.Container(
-                ft.Row([cap(key) for key in line], spacing=6, run_spacing=6, wrap=True),
-                padding=ft.Padding.only(bottom=8),  # some space after each =
-                border=ft.Border.only(bottom=ft.BorderSide(1, theme.chip_edge)),
+        def drawn_line(at: int, line: list[Press]) -> ft.Control:
+            box = self.kept_log.get(
+                at,
+                theme,
+                lambda: ft.Container(
+                    ft.Row(spacing=6, run_spacing=6, wrap=True),
+                    padding=ft.Padding.only(bottom=8),  # some space after each =
+                    border=ft.Border.only(bottom=ft.BorderSide(1, theme.chip_edge)),
+                ),
             )
-            for line in lines
-        ] or [ft.Text("Keys you press appear here.", size=self.ts(13), color=skin.badge_sub)]
+            assert isinstance(box, ft.Container)
+            assert isinstance(box.content, ft.Row)
+            box.content.controls = [
+                self.kept_log.get((at, n), (key, theme), partial(cap, key))
+                for n, key in enumerate(line)
+            ]
+            return box
+
+        # Each keycap is kept while it is the same key: a press adds one to its line
+        lines = self.keylog.numbered()
+        caps = {(at, n) for at, line in lines.items() for n in range(len(line))}
+        self.kept_log.keep_only(caps | set(lines))
+        self.log_lines.controls = [drawn_line(at, line) for at, line in lines.items()] or [
+            ft.Text("Keys you press appear here.", size=self.ts(13), color=skin.badge_sub)
+        ]
         _safe_update(self.keylog_pane.container)
 
     def copy_keylog(self) -> None:

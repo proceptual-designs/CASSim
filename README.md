@@ -185,7 +185,8 @@ feature, a patch for fixes.
 
 1. Make the batch pull request's last commit `Release X.Y.Z`, and nothing else: it sets
    `version` in `pyproject.toml` (semver) and `uv.lock`, and moves what the release brings
-   from Next to Done in `docs/wiki/Roadmap.md`, under the version. Merge the pull request.
+   from Next to Done in `docs/wiki/Roadmap.md`, under the version. Before the push, run
+   `uv run python -m tools.local_ci --thorough` on it. Merge the pull request.
 2. Check <https://beta.cassim.app/>: it loads, evaluates, reloads offline, and Home shows the new
    version, build date and commit.
 3. Move the `release` branch up to `main`: `git push origin main:release` (fast-forward only).

@@ -20,6 +20,7 @@ uv run python -m tools.local_ci             # what the change needs (it says wha
                                             # records the pass
 uv run python -m tools.local_ci --full      # every check, whatever changed
 uv run python -m tools.local_ci --full-e2e  # the whole browser suite too
+uv run python -m tools.local_ci --thorough  # and the slow tests: before a stable release
 uv run python -m tools.local_ci --status    # has HEAD's tree passed, and was it a scoped pass?
 ```
 
@@ -48,6 +49,27 @@ On this machine `local_ci` runs the browser tests on two workers (pytest-xdist, 
 each at a time): the whole suite takes about 17 minutes rather than about 40 (2026-12-02). The
 site is built once and shared by the workers. GitHub Actions and machines with fewer than four
 cores keep one worker; `CASSIM_E2E_WORKERS=1` (or another number) overrides it.
+
+The other tests run side by side too (2026-12-30): one worker a processor on GitHub, and here
+four, or two when less than 6 GB of memory is free; `CASSIM_TEST_WORKERS` overrides it.
+
+**The thorough run** is for now and then, and before each stable release:
+`uv run python -m tools.local_ci --thorough`. It is every check, the whole browser suite, and the
+tests marked `slow`, which everyday runs and GitHub leave out: simulations of 10^5 to 10^6 passes
+(everyday runs have a copy of each with 2,000), and the routes of Cauchy's lessons in line input as
+well as 2D, for the lessons whose keys are the same in both (`SAME_KEYS_IN_LINE`; every lesson is
+still typed by its glowing keys in both every day). Mark a
+test `slow` only when a quicker one, run every day, covers the same behaviour.
+
+**Random use** (`tests/app/test_random_use.py`, 2026-12-31): each app is given random keys, views
+and applications, against a stand-in for the browser that applies every update as the real one
+does. It fails when something raises, when the browser would show something else than the app
+means, or when a part kept between redraws (`cassim.app.kept`) is not what a fresh drawing gives.
+A failure names what was done. Four sessions an app run every day, 60 in the thorough run. The same
+file holds the limits on what a redraw may send.
+
+A test that something is quick measures `time.process_time()`, its own time, not the clock on the
+wall: the other workers can hold it up.
 
 `tools.local_ci` holds the one list of browser tests CI runs; CI calls it for each job. The
 pre-push hook (`uv run pre-commit install`) refuses a push whose tree has not passed. Only one

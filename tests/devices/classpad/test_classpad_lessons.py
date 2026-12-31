@@ -62,6 +62,94 @@ def run_of(app: ClassPadApp) -> LessonRun:
     return run
 
 
+# The lessons whose keys in line input are those of 2D input (measured by what glows, 2026-12-30).
+# Each lesson's route runs in 2D; these run in line input as well only in the slow tests
+# (`tools.local_ci --thorough`). A new lesson is not here, so it runs in both every day, and every
+# lesson is typed by its glowing keys in both every day.
+SAME_KEYS_IN_LINE = {
+    "a-circle-from-its-equation",
+    "a-confidence-interval-for-a-proportion",
+    "a-definite-integral",
+    "a-discrete-distribution-with-an-unknown",
+    "a-first-program",
+    "a-graph-inside-a-worksheet",
+    "a-histogram-and-a-box-plot",
+    "a-hyperbola-and-its-asymptotes",
+    "a-least-squares-line",
+    "a-recurrence-relation-in-the-sequence-app",
+    "a-residual-plot",
+    "a-slope-field-and-a-solution-curve",
+    "a-table-of-values",
+    "a-volume-of-revolution",
+    "a-worksheet-that-works-in-eactivity",
+    "an-amortisation-table",
+    "area-between-two-curves",
+    "area-between-two-graphs",
+    "binomial-at-least-one",
+    "change-a-number-in-a-rule",
+    "check-your-algebra-with-verify",
+    "complex-solutions",
+    "conditional-normal-probability",
+    "define-a-function-and-use-it",
+    "differentiate-and-find-a-gradient",
+    "dot-product-and-angle-between-vectors",
+    "expand-and-factorise",
+    "expected-value-and-variance",
+    "explore-a-graph-with-sliders",
+    "exponential-and-logarithm-equations",
+    "factorise-a-polynomial-over-the-complex-numbers",
+    "find-a-turning-point-and-the-intercepts",
+    "find-an-unknown-mean",
+    "first-calculation",
+    "fit-an-exponential-model",
+    "fix-a-mistake",
+    "graph-a-function-and-set-the-window",
+    "inverse-normal",
+    "last-answer",
+    "loan-repayments-with-the-financial-app",
+    "normal-and-binomial-probabilities",
+    "one-program-three-languages",
+    "probabilities-from-the-distribution-wizard",
+    "right-angled-triangles",
+    "roots-of-a-complex-number",
+    "set-up-for-your-course",
+    "simple-interest-and-days-between-dates",
+    "solve-a-differential-equation",
+    "solve-an-equation",
+    "solve-an-equation-a-step-at-a-time",
+    "solve-from-the-menu",
+    "solve-numerically-with-numsolve",
+    "solve-simultaneous-equations",
+    "spreadsheet-formulas-and-a-graph",
+    "store-a-value",
+    "summary-statistics-in-the-stat-editor",
+    "summary-statistics-of-a-list",
+    "sums-of-a-sequence",
+    "tangent-and-normal-lines",
+    "the-long-run-with-a-cobweb-diagram",
+    "where-a-graph-rises-and-bends",
+    "where-two-graphs-meet",
+    "where-two-lines-meet-in-space",
+}
+IN_EACH_INPUT = pytest.mark.parametrize(
+    ("lesson", "line"),
+    [
+        pytest.param(
+            lesson,
+            line,
+            id=f"{lesson.id}-{'line' if line else '2d'}",
+            marks=[pytest.mark.slow] if line and lesson.id in SAME_KEYS_IN_LINE else [],
+        )
+        for lesson in C.LESSONS
+        for line in (False, True)
+    ],
+)
+
+
+def test_the_lessons_with_the_same_keys_are_lessons() -> None:
+    assert {lesson.id for lesson in C.LESSONS} >= SAME_KEYS_IN_LINE
+
+
 def do(app: ClassPadApp, act: L.Act) -> None:
     run_of(app).perform(act)
     page: Any = app.page
@@ -69,8 +157,7 @@ def do(app: ClassPadApp, act: L.Act) -> None:
     app.refresh()
 
 
-@pytest.mark.parametrize("line", [False, True], ids=["2d", "line"])
-@pytest.mark.parametrize("lesson", C.LESSONS, ids=lambda lesson: lesson.id)
+@IN_EACH_INPUT
 def test_every_lessons_route_runs_and_gives_what_it_says(lesson: L.Lesson, line: bool) -> None:
     """The lessons are true in both input modes: each step finishes on its route, and each
     stated screen is the engine's own answer."""

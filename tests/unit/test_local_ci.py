@@ -242,6 +242,36 @@ def test_browser_tests_use_two_workers_here_and_one_on_github(
     assert local_ci.browser_workers() == ()
 
 
+def test_the_other_tests_run_side_by_side(monkeypatch: pytest.MonkeyPatch) -> None:
+    """2026-12-30: on one worker GitHub's python job had grown to 27 minutes."""
+    monkeypatch.delenv("CASSIM_TEST_WORKERS", raising=False)
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setattr(local_ci.os, "cpu_count", lambda: 4)
+    assert local_ci.python_workers() == ("-n", "4")
+    monkeypatch.delenv("GITHUB_ACTIONS")
+    monkeypatch.setattr(local_ci.os, "cpu_count", lambda: 8)
+    monkeypatch.setattr(local_ci, "free_memory", lambda: 8 * 2**30)
+    assert local_ci.python_workers() == ("-n", "4")
+    monkeypatch.setattr(local_ci, "free_memory", lambda: 3 * 2**30)
+    assert local_ci.python_workers() == ("-n", "2")
+    monkeypatch.setenv("CASSIM_TEST_WORKERS", "1")
+    assert local_ci.python_workers() == ()
+
+
+def test_a_thorough_run_adds_the_slow_tests_and_the_whole_browser_suite(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ran: list[tuple[str, ...]] = []
+    monkeypatch.setattr(local_ci, "_run", lambda steps: ran.extend(steps) or True)
+    monkeypatch.setattr(local_ci, "wait_for_memory", lambda: None)
+    monkeypatch.setenv("CASSIM_TEST_WORKERS", "1")
+    assert local_ci.run_groups(local_ci.GROUPS, full_e2e=True, thorough=True)
+    assert ran[: len(local_ci.PYTHON_STEPS)] == list(local_ci.PYTHON_STEPS)
+    assert ran[len(local_ci.PYTHON_STEPS)] == ("uv", "run", "pytest", "-m", "slow")  # one worker
+    assert ran[-1][-1] == "tests/e2e"
+    assert local_ci.python_steps() == local_ci.PYTHON_STEPS
+
+
 # ---- scoped runs (2026-12-04): a branch inside one device runs that device's tests only --------
 
 
