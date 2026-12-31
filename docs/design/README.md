@@ -29,6 +29,7 @@ A note that belongs to one design document or feature, named `<topic>.md`, with 
 | `shortcuts.md` | The Nspire keyboard shortcuts CASSim supports (FR-CALC-004) | Nspire, SDD-04 |
 | `complete-square.md` | What `completeSquare` accepts and the form it returns | Nspire engine |
 | `tutorials-catalog-fx.md` | The planned and built tutorial lessons | Scientific, SDD-14 section 7 |
+| `flet-notes.md` | Using Flet well and making it fast, with a review of the code against it (draft) | all, SDD-05 |
 
 ## Mock-ups: `mockups/`
 
