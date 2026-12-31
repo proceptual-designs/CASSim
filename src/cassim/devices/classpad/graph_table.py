@@ -115,8 +115,10 @@ _MOST_NUMBERS = 16
 # and 9, ±20 −18 and 18, ±30 −27 and 28, and y ±20 −18 and 19 (check 5 P26, check 6 AP39)
 _ROOM_ACROSS = (0.04, 0.03)
 _ROOM_UP = (0.04, 0.02)
-_GRID_WIDTH = 2.0  # px: a grid line's width and a grid dot's side, about 2 dots (check 4, P13)
-GRID_COLOUR = "graph_grid"  # the scene colour of the grid: cyan, as the device draws it (P13)
+_GRID_WIDTH = 1.0  # px: a grid line's; the device's is about 2 dots (Simon, 2026-12-31)
+_GRID_DOT = 2.0  # px: a grid dot's side (check 4, P13)
+GRID_COLOUR = "graph_grid"  # the scene colour of the grid's lines: cyan (P13), but faint
+GRID_DOT_COLOUR = "graph_grid_dots"  # and of its dots: small, so in full colour
 
 
 @dataclass(frozen=True)
@@ -277,6 +279,10 @@ class GraphTable:
         default_factory=dict, repr=False, compare=False
     )  # each graph's type and a parametric one's yt, as last drawn
     picture_bounds: dict[str, Bounds] = field(default_factory=dict, repr=False, compare=False)
+    # The entries the engine has not answered for yet, with how many times each was sent, and
+    # those that were so when the graphs were last drawn
+    waiting: dict[str, int] = field(default_factory=dict, repr=False, compare=False)
+    due: set[str] = field(default_factory=set, repr=False, compare=False)
     # G-Plot's: a table's rows as points for each graph, shown till the graphs are drawn again
     points: dict[str, list[tuple[float, float]]] | None = field(
         default=None, repr=False, compare=False
@@ -313,6 +319,32 @@ class GraphTable:
         self.picture = {f.name: f.compiled for _, f in self.plotted() if f.compiled is not None}
         self.picture2 = {f.name: (f.kind, f.compiled2) for _, f in self.plotted()}
         self.picture_bounds = {f.name: f.bounds for _, f in self.plotted()}
+        self.due = set(self.waiting)
+
+    def expect(self, name: str) -> None:
+        """Entry `name` has gone to the engine."""
+        self.waiting[name] = self.waiting.get(name, 0) + 1
+
+    def arrived(self, name: str) -> None:
+        """The engine has answered for `name`. Graphs drawn meanwhile have it as it was before:
+        it is put in them now (drawn straight after EXE, a line never appeared, 2026-12-31)."""
+        left = self.waiting.pop(name, 0) - 1
+        if left > 0:  # entered again since
+            self.waiting[name] = left
+        elif name in self.due:
+            self.due.remove(name)
+            if self.picture is not None:
+                self._draw_again(self.picture, self.named(name))
+
+    def _draw_again(self, picture: dict[str, CompiledFunction], function: GraphFunction) -> None:
+        name = function.name
+        if function.compiled is None or all(f is not function for _, f in self.plotted()):
+            for drawn in (picture, self.picture2, self.picture_bounds):
+                drawn.pop(name, None)
+            return
+        picture[name] = function.compiled
+        self.picture2[name] = (function.kind, function.compiled2)
+        self.picture_bounds[name] = function.bounds
 
     def shown(self) -> list[tuple[str, CompiledFunction]]:
         """The graphs on the screen, in the editor's order: the picture last drawn."""
@@ -667,7 +699,7 @@ def axes(
 
 
 def _grid(viewport: Viewport, scales: Scales, grid: str) -> list[Shape]:
-    """Graph Format's Grid: a cyan line about 2 dots wide (Line) or a 2×2 square dot (On) at
+    """Graph Format's Grid: a thin cyan line (Line) or a 2×2 square dot (On) at
     every scale step (check 4, P13), none when the steps are too close (check 5 P26)."""
     if grid not in (GRID_LINE, GRID_DOTS):
         return []
@@ -689,7 +721,7 @@ def _grid(viewport: Viewport, scales: Scales, grid: str) -> list[Shape]:
         lines += [p for y in up for p in ((0.0, y), (width, y))]
         return [Segments(tuple(lines), Stroke(GRID_COLOUR, _GRID_WIDTH))] if lines else []
     dots = tuple((x, y) for x in across for y in up)
-    return [Dots(dots, GRID_COLOUR, _GRID_WIDTH, Marker.SQUARE)] if dots else []
+    return [Dots(dots, GRID_DOT_COLOUR, _GRID_DOT, Marker.SQUARE)] if dots else []
 
 
 def _axis_numbers(viewport: Viewport, scales: Scales, size: float) -> list[Shape]:

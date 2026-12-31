@@ -117,6 +117,7 @@ from cassim.devices.classpad.graph_table import (
     EVERYWHERE,
     GREY_COLOURS,
     GRID_COLOUR,
+    GRID_DOT_COLOUR,
     INEQUALITIES,
     PARAMETRIC,
     SHADE,
@@ -2450,6 +2451,7 @@ class ClassPadApp:
             self.analysis.active = False
         if function.checked and expression != function.expression:
             self.clear_sketches()  # a drawn graph changes: the graph is drawn again
+        self.graph.expect(name)
         self.page.run_task(self._define_graph, name, expression, then_draw)
 
     def define_graph2(
@@ -2465,15 +2467,20 @@ class ClassPadApp:
             return
         if self.analysis is not None:
             self.analysis.active = False
+        self.graph.expect(name)
         self.page.run_task(self._define_graph2, name, expression, then_draw)
 
     async def _define_graph2(self, name: str, expression: str, then_draw: bool = False) -> None:
         function = self.graph.named(name)
         function.expression2 = expression
-        source, error = await self.calculator.define_graph(
-            function.label2, expression, function.variable
-        )
-        function.define2(source, error)
+        graph = self.graph
+        try:
+            source, error = await self.calculator.define_graph(
+                function.label2, expression, function.variable
+            )
+            function.define2(source, error)
+        finally:
+            graph.arrived(name)
         if then_draw:
             self.graph.draw()
         self.refresh()
@@ -2500,7 +2507,11 @@ class ClassPadApp:
     async def _define_graph(self, name: str, expression: str, then_draw: bool = False) -> None:
         function = self.graph.named(name)
         function.expression = expression
-        await self._compile_line(function)
+        graph = self.graph
+        try:
+            await self._compile_line(function)
+        finally:
+            graph.arrived(name)
         if then_draw:
             self.graph.draw()
         self.refresh()
@@ -3507,7 +3518,7 @@ class ClassPadApp:
             key = ft.Container(
                 ft.Text(text, size=size, color=theme.screen_text),
                 height=tall if edge is None else px(22),
-                padding=ft.Padding.symmetric(horizontal=px(7 if edge is None else 2)),
+                padding=ft.Padding.symmetric(horizontal=px(7)),
                 alignment=ft.Alignment.CENTER,
                 border=None if edge is None else ft.Border.all(px(1.5), edge),
                 border_radius=3,
@@ -3523,6 +3534,7 @@ class ClassPadApp:
             chosen = at == edit.at
             tip = f"{shown}, the number to change" if chosen else f"Change {shown}"
             edge = theme.panel_accent if chosen else theme.screen
+            # as wide as a finger needs: a digit alone was 16 px, and easily missed (Pixel 6)
             return button(shown, tip, lambda: self._modify_pick(at), edge=edge)
 
         label = self.graph.named(analysis.name).label
@@ -5990,6 +6002,10 @@ class ClassPadApp:
         field = self.graph_rows2[name] if second else self.graph_rows[name][1]
         if self.line_input:
             holder.content, holder.on_click = field, None
+            # the box that takes the keys is outlined, as with template input
+            here = name == self.graph_line and self.graph_part2 == second and self.editor_focused
+            edge = self.theme.screen_text if here else self.theme.screen  # unseen: nothing moves
+            holder.border = ft.Border.all(1, edge) if self.device else None
             return
         size = self.plan.px(15) if self.device else self.cs(16)
         editing = name == self.graph_line and self.graph_part2 == second
@@ -7780,6 +7796,7 @@ _FORM_COMPUTER_KEYS: dict[str, Action] = {
     "End": "end",
     "ctrl+a": "select_all",
 }
+GRID_STRENGTH = 0.35  # of full colour: the grid lines'
 DEFAULT = "Default"  # View Window's third button, after OK and Cancel (check 2, I0)
 
 
@@ -7789,7 +7806,10 @@ def _graph_colours(theme: Theme) -> dict[str, str]:
     colours.update({f"curve{n}": getattr(theme, name) for n, name in enumerate(_CURVES, 1)})
     colours["curve6"], colours["curve7"] = theme.graph_cyan, theme.graph_yellow  # Line Color
     colours["screen"] = theme.screen  # the readout's strip
-    colours[GRID_COLOUR] = theme.graph_cyan  # the grid, cyan (check 4, P13)
+    # The grid is cyan as on the device (check 4, P13), but faint, so the graphs stand out (Simon,
+    # 2026-12-31)
+    colours[GRID_COLOUR] = ft.Colors.with_opacity(GRID_STRENGTH, theme.graph_cyan)
+    colours[GRID_DOT_COLOUR] = theme.graph_cyan
     colours["sketch"] = theme.graph_green  # Sketch's ink, green as on the device
     colours["fixed"] = theme.graph_red  # a point Trace's EXE leaves (check 3, N3)
     colours["pointer"] = theme.graph_magenta  # the pointer's cross and Zoom Box's rectangle

@@ -119,7 +119,7 @@ cassim/
                             extras.py (the tag on what a calculator has not, SDD-15 section 9.7); trace_view.py and trace_grid.py (a trace's controls and table: the Code view, Noether's programs); two_parts.py (code and its trace, side by side or stacked); program_view.py and program_trace_view.py (a page of a program and its trace, for any calculator); code_text.py (the code font and colours, and TI-Basic's lines with brackets beside the blocks);
                             scene_canvas.py (a graph scene drawn on a Flet canvas); warning.py (the warning
                             triangle, FR-CALC-007); press.py (taps that never take the focus);
-                            context_menu.py, repaint.py; kept.py (drawn parts kept until they change); flet_diff.py (mends Flet's update of a control
+                            context_menu.py, repaint.py; kept.py (drawn parts kept until they change); follow.py (a scrolling column that keeps the cursor or a cell in view); flet_diff.py (mends Flet's update of a control
                             that comes back to the page changed), flet_events.py (mends Flet event fields the
                             web client names differently); about.py, theme.py, keyboard.py, assets
   src/cassim/devices/        one plug-in package per calculator (decision 0032): the Device interface, the table of sites,

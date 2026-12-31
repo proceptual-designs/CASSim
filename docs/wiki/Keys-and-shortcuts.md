@@ -123,7 +123,7 @@ The keypad has the same keys as the handheld, with the second functions (the blu
 - ctrl then **Z** or **Y**: undo or redo; ctrl then **C**, **X** or **V**: copy, cut or paste
 - ctrl then **▲**: Page sorter; ctrl then **◀** or **▶**: previous or next page
 - shift then **◀** or **▶**: select part of an entry; in a matrix, the cell's text, then whole cells along the row. shift then **▲** or **▼** in a matrix: cells up or down a column. **del** on a whole selected row or column removes it, on other cells empties them. shift then **tab**: previous slot
-- **⏎** (return, beside the letters) in a matrix: add an empty row below; in a piecewise or system template, add a row; in a function or program on a Calculator page, start a new line. shift then **enter** in a matrix: add an empty column to the right. On a computer these are Alt+Enter and Shift+Enter
+- **⏎** (return, beside the letters) in a matrix: add an empty row below; in a piecewise or system template, add a row; in a function or program, on a Calculator page or in the Program Editor, start a new line. shift then **enter** in a matrix: add an empty column to the right. On a computer these are Alt+Enter and Shift+Enter
 - ctrl then **7** or **1**: first history row or back to the entry line; ctrl then **8** or **2**: start or end of the entry
 - **var**: variables menu; ctrl then **var**: store arrow `→`; ctrl then **del**: clear the entry
 - **templates**: template grid; ctrl then **templates**: `:=`

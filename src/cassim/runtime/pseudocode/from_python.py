@@ -151,6 +151,15 @@ def _builtin_import(node: ast.ImportFrom) -> bool:
     )
 
 
+# Python's words for lines that do not line up, for students
+_PLAINER = {
+    "unindent does not match any outer indentation level": (
+        "the spaces at the start do not line up with any line above"
+    ),
+    "unexpected indent": "more spaces at the start than the line above it",
+}
+
+
 class _Translator:
     def __init__(self, renames: dict[str, str], *, degree: bool = False) -> None:
         self.renames = renames
@@ -1118,7 +1127,7 @@ def _python_program(
         module = ast.parse(source)
     except SyntaxError as error:
         line = error.lineno or 1
-        raise TranslationError(line, "syntax", error.msg) from error
+        raise TranslationError(line, "syntax", _PLAINER.get(error.msg, error.msg)) from error
     translator = _Translator(renames, degree=degree)
     translator.prompts, translator.written = prompts, written
     translator.lines = source.splitlines()

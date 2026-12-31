@@ -10,6 +10,7 @@ from typing import Any
 import flet as ft
 import pytest
 
+from cassim.app.code_text import LINE_HEIGHT
 from cassim.app.program_view import ProgramView
 from cassim.app.theme import THEMES
 from cassim.core.builtin_names import is_function_name
@@ -33,7 +34,7 @@ from cassim.devices.nspire.pages.program import (
     program_menu,
     program_of,
 )
-from cassim.devices.nspire.ui.state import AppState, System
+from cassim.devices.nspire.ui.state import RETURN, AppState, System
 from cassim.doc.document import Document
 from cassim.doc.serialize import dumps
 
@@ -353,6 +354,71 @@ def test_the_arrows_move_between_the_lines() -> None:
         page.perform(Binding(key))
         places.append(page.text[: page.start].replace("\n", "/"))
     assert places == ["x = 10/y", "x = 10/y/p", "x = 10/y/print(x)", "x = 10/y", "x", ""]
+
+
+def test_the_return_key_starts_a_line_and_ctrl_a_selects_the_program() -> None:
+    """FR-XLT-002: the keypad's ⏎ and ctrl then a did nothing on a program (Pixel 6)."""
+    state = new("p", "Prgm")
+    page = editor(state)
+    page.show("for k in range(3):", 18)
+    state.run(RETURN)
+    assert page.text == "for k in range(3):\n  "
+    state.run_action("select_all")
+    assert page.selection() == page.text
+
+
+def test_del_in_the_spaces_at_the_start_goes_out_by_a_block() -> None:
+    """FR-XLT-002: `del` took one space and left the line lined up with nothing (Pixel 6)."""
+    page = editor(new("p", "Prgm"))
+    page.show("if a:\n    b", 10)
+    left = []
+    for _ in range(3):
+        page.perform(Binding("backspace"))
+        left.append(page.text)
+    assert left == ["if a:\n  b", "if a:\nb", "if a:b"]
+    page.show("if a:\n   b", 9)  # three: to the next place that lines up
+    page.perform(Binding("backspace"))
+    assert page.text == "if a:\n  b"
+    page.show("a  b", 3)  # spaces inside a line go one at a time
+    page.perform(Binding("backspace"))
+    assert page.text == "a b"
+
+
+def test_lines_that_do_not_line_up_are_told_in_plain_words() -> None:
+    """FR-XLT-002: Python's `unindent does not match any outer indentation level`."""
+    state = new("p", "Prgm")
+    state.run_action("box_text", "for k in range(3):\n    a = k\n   b = k\n")
+    state.run_action("program", "check")
+    assert "do not line up with any line above" in editor(state).message
+
+
+def test_the_page_scrolls_to_the_line_the_devices_keys_type_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """FR-XLT-002: typing with the keypad went on below the screen (Pixel 6, 2026-12-31)."""
+    view = ProgramView(THEMES["Dark"], lambda *_: None, lambda: 1.0, lambda: True)
+    shown: list[tuple[float, float]] = []
+    fake: Any = SimpleNamespace(
+        run_task=lambda act, *places: shown.append(places) if act == view.follow.show else None
+    )
+    monkeypatch.setattr(view, "_page", lambda: fake)
+    page = editor(new("p", "Prgm"))
+    page.show("x = 1\n" * 30, 0)
+    view.refresh(page)
+    assert shown == []  # its width is not known yet
+    view._sized(400)
+    page.perform(Binding("down"))
+    view.refresh(page)
+    first = shown[-1]
+    for _ in range(20):
+        page.perform(Binding("down"))
+    view.refresh(page)
+    tall = 13 * LINE_HEIGHT
+    assert shown[-1][0] - first[0] == pytest.approx(20 * tall - (tall - first[0]), abs=tall)
+    count = len(shown)
+    page.perform(Binding("right"))
+    view.refresh(page)
+    assert len(shown) == count  # the same line: the user may have scrolled away to read
 
 
 def test_the_cursor_is_drawn_when_the_devices_keys_type() -> None:

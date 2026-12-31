@@ -309,6 +309,10 @@ class ProgramPage(TextPage):
                 line = before.rpartition("\n")[2]
                 self.replace("\n" + next_indent(line, self.language, self.indent))
             return True
+        if self.language and binding.action == "backspace" and self.start == self.end:
+            line = self.text[: self.start].rpartition("\n")[2]
+            if line and not line.strip(" "):  # out by a block, as an editor of code does
+                self.start -= (len(line) - 1) % self.indent + 1
         if self.language and binding.action == "power":  # x²: a template on other pages
             binding = Binding("insert", f"^{binding.arg}")
         if self.language and binding.action in ("insert", "insert_linear"):

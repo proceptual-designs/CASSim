@@ -414,6 +414,33 @@ def test_the_handheld_view_draws_the_editor_and_the_result_box() -> None:
     assert app.stat.report is None
 
 
+def test_the_list_scrolls_to_the_cell_being_typed_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    """FR-STAT-001: after EXE down a list the next cell was out of sight (Pixel 6)."""
+    app = started()
+    app.cassim_action("view:handheld")
+    app.show_app(STAT_APP)
+    run(app)
+    offsets: list[float] = []
+
+    async def scroll_to(*, offset: float, duration: int) -> None:
+        offsets.append(offset)
+
+    follow = app.stat.follow
+    monkeypatch.setattr(app.stat.grid, "scroll_to", scroll_to)
+    row: Any = app.stat.grid.controls[0]
+    height = row.controls[0].height
+    follow.room = 4 * height
+    for n in range(6):
+        type_cell(app, str(n))
+    run(app)
+    assert app.stat.editor.row == 6
+    assert offsets[-1] == pytest.approx(3 * height)  # rows 4 to 7 of the list
+    follow.at, offsets[:] = 0.0, []  # scrolled away to read: a redraw leaves it there
+    app.refresh()
+    run(app)
+    assert offsets == []
+
+
 def app_key(action: str) -> Any:
     from cassim.devices.classpad import keyboards as kb  # noqa: PLC0415
 

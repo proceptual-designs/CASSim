@@ -7,6 +7,7 @@ CASSim aims to be close enough not to confuse a student or teacher (decision 002
 | What | The device | CASSim, and why | Evidence |
 |---|---|---|---|
 | Inequality shading | A 50% checkerboard of the line's full colour; an overlap shows the later line's dots | A pale blend of the line's colour, where overlaps mix and stand out; Graph Format's Inequality Plot ▸ Intersection shows the overlap alone, as on the device (Simon, 2026-12-13) | check 4, Q10 |
+| The graph's grid lines | Cyan in full colour, about 2 dots wide | 1 px and faint, so the graphs and the numbers on the axes stand out (Simon, 2026-12-31) | check 4, P13 |
 | An eActivity strip | Opens in the lower half of the screen | Fills the page under its title, with ✕ to go back, since half a phone's screen is too small to work in | check 6, AY2 |
 | Modify's number | Another number is chosen by a drag over it and EXE | A tap on the number, or EXE for the one before: a drag that small is hard on a touch screen | check 6, AV11 |
 | Modify's step | A box asks for it first | Always 1: fewer taps to start | check 7, BA5 |
@@ -35,6 +36,7 @@ CASSim aims to be close enough not to confuse a student or teacher (decision 002
 
 | What | The device | CASSim, and why | Evidence |
 |---|---|---|---|
+| ⏎ in the Program Editor | To check on the emulator (CT1) | A new line, as **enter** gives: the key did nothing here (Simon's Pixel, 2026-12-31) | simulator-todo CT1 |
 | Dragging an axis | Scales both axes | Scales the dragged axis alone, so one axis can be stretched without the other | run 11 L4 (also runs 6, 8) |
 | Tick spacing typed on an axis | Kept however many ticks it draws (160, or none in view) | Automatic again while it would draw fewer than 2 or more than 60 ticks, so the axis stays readable | run 11 L7 |
 | Long press on a touch screen | No menu (mouse; touch not seen) | A long press opens the context menu, since a touch screen has no right-click | run 11 L9 |
