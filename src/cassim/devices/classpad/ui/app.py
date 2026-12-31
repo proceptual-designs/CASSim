@@ -567,7 +567,7 @@ class ClassPadApp:
             ft.Row(spacing=4, run_spacing=4, wrap=True) for _ in range(2)
         )
         # As last drawn: the history's rows by number, and the keypad and the soft keyboard
-        self.kept_pairs, self.kept_keys = Kept[ft.Control](), Kept[None]()
+        self.kept_pairs, self.kept_keys, self.kept_tabs = Kept(), Kept[None](), Kept[ft.Control]()
         self.keypad = ft.Column(spacing=4, tight=True)
         # Graph & Table's menus on the device's menu bar (the ⚙ menu is shared)
         self.zoom_menu = ft.SubmenuButton(content="Zoom", controls=self._zoom_items())
@@ -2214,7 +2214,10 @@ class ClassPadApp:
                 style=ft.ButtonStyle(color=theme.ctrl_on if on else theme.panel_text),
             )
 
-        self.app_tabs.controls = [tab(name) for name in APP_LABELS]
+        self.app_tabs.controls = [
+            self.kept_tabs.get(name, (theme, name == self.app_name), lambda name=name: tab(name))
+            for name in APP_LABELS
+        ]
 
     def _build_graph_lines(self) -> None:
         """The front sheet's lines: one sheet's at a time, made as it comes to the front."""
@@ -5486,6 +5489,7 @@ class ClassPadApp:
 
     def _entry_scrolled(self, event: ft.OnScrollEvent) -> None:
         """Where the 2D entry really is, when it is scrolled by hand."""
+        ft.context.disable_auto_update()  # kept for later: nothing shown changes
         self.entry_offset = float(event.pixels)
 
     async def _follow_entry(self, offset: float) -> None:

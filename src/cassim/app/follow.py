@@ -25,9 +25,11 @@ class Follow:
         column.on_size_change = self._sized
 
     def _scrolled(self, event: ft.OnScrollEvent) -> None:
+        ft.context.disable_auto_update()  # kept for later: nothing shown changes
         self.at, self.room = event.pixels, event.viewport_dimension
 
     def _sized(self, event: ft.LayoutSizeChangeEvent) -> None:
+        ft.context.disable_auto_update()  # kept for later: nothing shown changes
         self.room = event.height
 
     async def show(self, top: float, bottom: float) -> None:
