@@ -292,7 +292,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-TUT-010 | Should | `tests/device/test_lesson_file.py`, `tests/device/test_tutorial_check.py`, `tests/devices/classpad/test_classpad_lessons.py` and 1 more |
 | FR-TUT-011 | Should | `tests/app/test_my_tutorials.py`, `tests/device/test_lesson_file.py`, `tests/device/test_tutorial_check.py` and 2 more |
 | FR-TUT-012 | Should | `tests/app/test_my_tutorials.py`, `tests/device/test_lesson_file.py`, `tests/device/test_tutorial_check.py` and 3 more |
-| NFR-PERF-006 | Should | `tests/app/test_random_use.py`, `tests/device/test_sheet_scene.py`, `tests/devices/nspire/test_key_time.py` and 1 more |
+| NFR-PERF-006 | Should | `tests/app/test_apart.py`, `tests/app/test_random_use.py`, `tests/device/test_sheet_scene.py` and 2 more |
 | NFR-PERF-007 | Could | `tests/app/test_home.py`, `tests/e2e/test_home_browser.py` |
 | NFR-PERF-004 | Must | `tests/app/test_spare_engine.py`, `tests/devices/classpad/test_classpad_spare_setting.py`, `tests/devices/nspire/test_spare_engine_setting.py` and 2 more |
 | NFR-REL-001 | Must | `tests/device/test_serialize.py` |

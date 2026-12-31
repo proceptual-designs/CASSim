@@ -54,6 +54,7 @@ import flet.canvas as cv
 from cassim import devices
 from cassim.app import about, cutout, fold, sizes
 from cassim.app import screen_form as form_view
+from cassim.app.apart import ApartMenuBar
 from cassim.app.appearance import (
     Appearance,
     AppearanceDialog,
@@ -614,7 +615,11 @@ class ClassPadApp:
                     menu.on_close = lambda _: self._menu_shown(-1)
                 shown.append(menu)
             self.window_menus[window] = shown
-        self.computer_bar = ft.MenuBar(controls=[])  # Computer view's: CASSim's, then the app's
+        # Both bars are left out of the page's updates: `menus_changed` has them sent. Computer
+        # view's has CASSim's menus, then the app's; the screen's has the app's
+        self.computer_bar, self.device_bar = ApartMenuBar(controls=[]), ApartMenuBar(controls=[])
+        self.device_bar_row = ft.Row([self.device_bar])
+        self.menus_changed = True
         self.tool_page = 0  # the device's toolbar shows its first buttons, or (▶) the rest
 
     def _arrange(self) -> None:
@@ -1133,6 +1138,7 @@ class ClassPadApp:
         others = [menu for view in views if view is not None for menu in view.menus]
         own = (self.cassim_menu, self.doc_menu)  # CASSim's own look the same (Simon, 2026-12-26)
         style_menu_panels([*own, *self.device_menus, *others], self.theme)
+        self.menus_changed = True
         for menu, label in self.device_menus.items():
             if not self.device:
                 menu.style = None
@@ -1238,21 +1244,10 @@ class ClassPadApp:
         self.device_toolbar.visible = not on_menu
         if on_menu:  # the menu shows MENU and ⚙ only, as on the device
             self._draw_app_menu()
-            self.device_menu_row.content = ft.Row(
-                [
-                    ft.Text("MENU", size=px(12), color=theme.screen_text),
-                    ft.MenuBar(
-                        controls=[self.settings_menu],
-                        style=ft.MenuStyle(
-                            padding=0,
-                            bgcolor=theme.screen,
-                            elevation=0,
-                            shape=ft.RoundedRectangleBorder(radius=0),
-                        ),
-                    ),
-                ],
-                spacing=px(2),
-            )
+            title = ft.Text("MENU", size=px(12), color=theme.screen_text)
+            self._fill_device_bar([self.settings_menu], [title, self.device_bar])
+            self.device_bar_row.alignment = ft.MainAxisAlignment.START
+            self.device_bar_row.spacing = px(2)
             self.device_menu_row.padding = ft.Padding.only(left=px(6))
             return
         shown: list[ft.Control] = list(self._app_menus())
@@ -1272,22 +1267,9 @@ class ClassPadApp:
             tooltip=closes if closing else "Close: Main has one window here",
             on_click=(lambda _: closing()) if closing else None,
         )
-        self.device_menu_row.content = ft.Row(
-            [
-                ft.MenuBar(
-                    controls=shown,
-                    style=ft.MenuStyle(
-                        padding=0,
-                        bgcolor=theme.screen,
-                        elevation=0,
-                        shape=ft.RoundedRectangleBorder(radius=0),
-                    ),
-                ),
-                close,
-            ],
-            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-            spacing=0,
-        )
+        self._fill_device_bar(shown, [self.device_bar, close])
+        self.device_bar_row.alignment = ft.MainAxisAlignment.SPACE_BETWEEN
+        self.device_bar_row.spacing = 0
         self.device_menu_row.padding = ft.Padding.only(right=px(3))
         if (view := self._other_view()) is not None:
             tools = [
@@ -1456,6 +1438,25 @@ class ClassPadApp:
     def _draw_computer_bar(self) -> None:
         """Computer view's menu bar: CASSim's menus, then the device's."""
         self.computer_bar.controls = [self.cassim_menu, self.doc_menu, *self._app_menus()]
+
+    def _fill_device_bar(self, shown: list[ft.Control], row: list[ft.Control]) -> None:
+        """The menus on the screen's bar, and what is in the bar's row."""
+        self.device_bar.controls = shown
+        self.device_bar.style = ft.MenuStyle(
+            padding=0,
+            bgcolor=self.theme.screen,
+            elevation=0,
+            shape=ft.RoundedRectangleBorder(radius=0),
+        )
+        self.device_bar_row.controls = row
+        self.device_menu_row.content = self.device_bar_row
+
+    def _send_menus(self) -> None:
+        """Send the menus when something in one has changed."""
+        if self.menus_changed:
+            self.menus_changed = False
+            self.computer_bar.send()
+            self.device_bar.send()
 
     def _graph_tools(self) -> list[list[Tool]]:
         """The toolbar's buttons for the active window, page by page: the device's buttons in
@@ -2869,6 +2870,7 @@ class ClassPadApp:
         graphs are drawn (check 2, row I1)."""
         two = len(self._drawn_names()) >= 2  # noqa: PLR2004 (two graphs meet)
         for item in self.intersection_items:
+            self.menus_changed |= item.disabled == two
             item.disabled = not two
 
     # ---- Analysis ▸ Sketch (`sketch`) -----------------------------------------------------------
@@ -5220,6 +5222,7 @@ class ClassPadApp:
             return
         self.refresh_cassim_menu()
         _safe_update(self.page)
+        self._send_menus()
 
     @property
     def offers(self) -> BrowserOffers:
@@ -5247,6 +5250,7 @@ class ClassPadApp:
             only_view=sizes.HANDHELD if self.tutorials.on else "",
         )
         fill_cassim_menu(self.cassim_menu, self.offers, facts, self.cassim_action, self.theme)
+        self.menus_changed = True
 
     def cassim_action(self, action: str) -> None:
         own: dict[str, Callable[[], object]] = {
@@ -5357,6 +5361,7 @@ class ClassPadApp:
         self.doc_label.color = theme.panel_text
         self._draw_screen_form()  # a lesson's ring on it follows the step
         _safe_update(self.root)
+        self._send_menus()
         self._autosave()
 
     def _kept_row(self, index: int, pair: Pair) -> ft.Control:

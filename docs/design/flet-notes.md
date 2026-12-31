@@ -63,7 +63,13 @@ class Alone(ft.Container):
     """Updated only by its own update()."""
 ```
 
-With 500 items inside, an update of the page took 0.2 ms in place of 14.6. The risk is plain: a change inside is not shown until someone calls the part's own `update()`. Use it where one method draws the part, and end that method with the update. CASSim does not use it yet.
+With 500 items inside, an update of the page took 0.2 ms in place of 14.6. The risk is plain: a change inside is not shown until someone calls the part's own `update()`. Use it where one method draws the part, and end that method with the update. Three more things to know:
+
+- **After a handler inside the part, Flet updates the part and not the page**, as it stops at the nearest isolated control. A button there that changes something elsewhere seems to do nothing. Give the class an `update()` that updates the page too, and another method (`send()`) for the part alone.
+- The part's own list of children is still compared with the page; what is inside each child is not.
+- Anything that reaches in from outside (a new `key`, an `on_open` handler) must send the part too.
+
+`cassim.app.apart` has all three. It took a pass over Noether's page with nothing changed from 13.5 to 0.6 ms, and Cauchy's from 28 to 7 (measured, bench).
 
 ## 4. Events, drags and the event loop
 
@@ -105,7 +111,7 @@ Most lost letters and jumping cursors came from here.
 
 ## 7. Starting up
 
-- **Import late.** Python's imports were the largest part of the wait: leaving a maths library out of the UI's worker took 3.3 s off, and precompiled packages with no `micropip` most of the rest. The first screen went from 6.2 to 2.6 s on a warm start, 9.1 to 4.9 cold (measured). Have a test that imports the UI in a new process and lists what it must not load.
+- **Import late.** Python's imports were the largest part of the wait: leaving a maths library out of the UI's worker took 3.3 s off, and precompiled packages with no `micropip` most of the rest. The first screen went from 6.2 to 2.6 s on a warm start, 9.1 to 4.9 cold (measured). Have a test that imports the UI in a new process and lists what it must not load. Once the heavy ones are out, stop: leaving out any one of an app's own modules saved 16 ms at most of an import of 160 to 270 ms (measured, on a computer), and each would add a pause at its first use. Measure by putting an empty module in its place.
 - **Show the first screen before reading saved work**, and start spare workers some seconds after.
 - **Host everything yourself** (fonts, Pyodide, packages) if it must work offline or behind a filter. Flutter's service worker no longer caches; write one.
 
@@ -153,10 +159,10 @@ Give each a test that fails when Flet has mended it, so the workaround can go.
 | Scientific | The tutorials' list of lessons was made again | 6,763 to 2,345 (Handheld), 10,234 to 5,283 (Computer) |
 | Cauchy, Computer view | The row of apps was made again | 3,344 to 2,365 (Program) |
 | Scrolling and size reports, all apps | Each set off a walk of the page to store one number (3.2) | nothing sent before or after; one walk less for each |
+| Noether's keypad and Cauchy's menus | Looked through at each update though they seldom change; now isolated (3.3) | the same bytes; a pass over the page 13.5 to 0.6 ms, and 28 to 7 |
 | Scientific's title row | Flet's own 10 px between its two parts did not scale (6) | |
 
 **Left, best first:**
 
-1. **Isolate the parts that seldom change (3.3).** With little changed, most of a key's time is now the walk. Noether's keypad is about four fifths of it in Handheld view, and Cauchy's menus about a third to a half. Each needs one method that draws it and ends with its own `update()`.
-2. **Cauchy's Statistics grid** is made again for each key: 16 KB, 44 containers. `Kept` for each cell or row would do.
-3. **Dragging over cells in Cauchy's Spreadsheet** draws the whole app for each report, with none dropped (4.1).
+1. **Cauchy's Statistics grid** is made again for each key: 16 KB, 44 containers. `Kept` for each cell or row would do.
+2. **Dragging over cells in Cauchy's Spreadsheet** draws the whole app for each report, with none dropped (4.1).

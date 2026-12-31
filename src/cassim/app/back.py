@@ -47,6 +47,7 @@ from typing import TYPE_CHECKING, Any
 import flet as ft
 
 from cassim.app import about
+from cassim.app.apart import send_parts_with
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -145,6 +146,7 @@ class OpenMenus:
         self._closing = False  # Back is closing one (`close`)
 
     def watch(self, root: object) -> None:
+        wrapped: list[ft.Control] = []
         for menu, holder in _submenus(root):
             if holder is not None:
                 self._holders[id(menu)] = weakref.ref(holder)
@@ -153,6 +155,8 @@ class OpenMenus:
                 continue
             self._watched[id(menu)] = weakref.ref(menu)
             self._wrap(menu)
+            wrapped.append(menu)
+        send_parts_with(wrapped)  # the browser reports a menu opened only once it is asked to
 
     def _wrap(self, menu: ft.SubmenuButton) -> None:
         opened_before, closed_before = menu.on_open, menu.on_close

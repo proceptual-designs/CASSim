@@ -276,6 +276,7 @@ class StatisticsView:
             for choice in model.SETGRAPH_MENU
         )
         self.setgraph_menu.controls = self.host.menu_choices(choices, self.menu)
+        self.host.menus_changed = True
 
     def _draw_graph(self) -> None:
         """The stat graph under the editor, in its own window, when one is drawn."""
