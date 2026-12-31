@@ -282,7 +282,7 @@ class GraphTable:
     # The entries the engine has not answered for yet, with how many times each was sent, and
     # those that were so when the graphs were last drawn
     waiting: dict[str, int] = field(default_factory=dict, repr=False, compare=False)
-    due: set[str] = field(default_factory=set, repr=False, compare=False)
+    due: dict[str, int] = field(default_factory=dict, repr=False, compare=False)
     # G-Plot's: a table's rows as points for each graph, shown till the graphs are drawn again
     points: dict[str, list[tuple[float, float]]] | None = field(
         default=None, repr=False, compare=False
@@ -319,7 +319,12 @@ class GraphTable:
         self.picture = {f.name: f.compiled for _, f in self.plotted() if f.compiled is not None}
         self.picture2 = {f.name: (f.kind, f.compiled2) for _, f in self.plotted()}
         self.picture_bounds = {f.name: f.bounds for _, f in self.plotted()}
-        self.due = set(self.waiting)
+        self.due = dict(self.waiting)  # an entry sent after this waits for the next draw
+
+    def blank(self) -> None:
+        """Nothing drawn until the next draw, whatever the engine still has to answer."""
+        self.picture, self.points = {}, None
+        self.due.clear()
 
     def expect(self, name: str) -> None:
         """Entry `name` has gone to the engine."""
@@ -331,8 +336,11 @@ class GraphTable:
         left = self.waiting.pop(name, 0) - 1
         if left > 0:  # entered again since
             self.waiting[name] = left
-        elif name in self.due:
-            self.due.remove(name)
+        if name not in self.due:
+            return
+        self.due[name] -= 1
+        if self.due[name] <= 0:  # the last of those sent before the graphs were drawn
+            del self.due[name]
             if self.picture is not None:
                 self._draw_again(self.picture, self.named(name))
 

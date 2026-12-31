@@ -6,12 +6,19 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+import flet as ft
 import pytest
 from tests.app.flet_client import FletClient
 from tests.devices.classpad.test_classpad_main import started
 
 import cassim.app.flet_diff  # noqa: F401  (as the shell has it)
 from cassim.devices.classpad.ui.app import APP_LABELS, EACT_APP, GRAPH_APP, MAIN_APP, ClassPadApp
+
+
+@pytest.fixture(autouse=True)
+def _no_event_loop(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The stand-in browser has none for `page.run_task` (a column put back on the page)."""
+    monkeypatch.setattr(ft.Page, "run_task", lambda *_: None)
 
 
 def shown(view: str) -> tuple[ClassPadApp, FletClient]:

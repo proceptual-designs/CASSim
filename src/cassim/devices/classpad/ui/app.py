@@ -1728,7 +1728,7 @@ class ClassPadApp:
         go, blank till the next draw; the Graph Editor keeps its lines (check 3, O11)."""
         self.analysis, self.shaded = None, []
         self.clear_sketches()
-        self.graph.picture, self.graph.points = {}, None
+        self.graph.blank()
         self.refresh()
 
     # ---- ◆ ▸ Dynamic Graph (`dynamic`): a bar for each letter ------------------------------------
@@ -7348,8 +7348,8 @@ class ClassPadApp:
         gone += [f.label2 for f in self.graph.functions if f.expression2]
         for label in gone:
             await self.calculator.define_graph(label, "")
-        fresh = GraphTable(picture={})
-        self.graph.functions, self.graph.picture, self.graph.points = fresh.functions, {}, None
+        self.graph.functions = GraphTable().functions
+        self.graph.blank()
         self.sliders, self.graph_part2, self.graph_kind = [], False, Y_TYPE
         self.analysis, self.shaded = None, []
         self.clear_sketches()
