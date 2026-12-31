@@ -13,9 +13,8 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 import flet as ft
-import flet.canvas as cv
 
-from cassim.app.scene_canvas import layer_shapes
+from cassim.app.scene_canvas import KeptScene
 from cassim.core.compat.math_source import ARGUMENTS, compile_many_source
 from cassim.device.wizard import Field
 from cassim.devices.classpad import conics as model
@@ -113,7 +112,8 @@ class ConicsView(BoxView):
         self.focus = EQUATION
         self.drawn: Drawn | None = None
         self.finger: tuple[float, float] | None = None
-        self.stack = ft.Stack()
+        self.graph_drawing = KeptScene()
+        self.stack = self.graph_drawing.stack
         self.graph_box = ft.Container(
             ft.GestureDetector(
                 content=self.stack,
@@ -231,11 +231,7 @@ class ConicsView(BoxView):
             width, height = self._size()
             scene = self.scene(drawn, host.plan.px(12) if host.device else 13)
             colours = host.graph_colours()
-            self.stack.controls = [
-                cv.Canvas(shapes=layer_shapes(layer, colours), width=width, height=height)
-                for layer in scene.layers
-            ]
-            self.stack.width, self.stack.height = width, height
+            self.graph_drawing.draw(scene, width, height, colours)
 
     def _size(self) -> tuple[float, float]:
         return self.host.graph_size()

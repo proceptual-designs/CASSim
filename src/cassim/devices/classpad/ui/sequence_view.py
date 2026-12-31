@@ -17,10 +17,9 @@ import contextlib
 from typing import TYPE_CHECKING
 
 import flet as ft
-import flet.canvas as cv
 
 from cassim.app.code_text import keep_cursor
-from cassim.app.scene_canvas import layer_shapes
+from cassim.app.scene_canvas import KeptScene
 from cassim.core.compat.math_source import compile_many_source
 from cassim.device import engine
 from cassim.device.wizard import Field
@@ -104,8 +103,10 @@ class SequenceView:
                     box.value = "" if part == FORMULA else "0"
         self.tabs = ft.Row(spacing=0)
         self.lines = ft.Column(spacing=0, scroll=ft.ScrollMode.AUTO, expand=True)
-        self.graph_stack = ft.Stack()
-        self.table_stack = ft.Stack()
+        self.graph_drawing = KeptScene()
+        self.graph_stack = self.graph_drawing.stack
+        self.table_drawing = KeptScene()
+        self.table_stack = self.table_drawing.stack
         self.table_box = ft.Container(
             ft.GestureDetector(content=self.table_stack, on_tap_down=self._table_tap)
         )
@@ -302,11 +303,7 @@ class SequenceView:
             table, self.cursor, width, height, scale, function=function
         )
         colours = self.host.graph_colours()
-        self.table_stack.controls = [
-            cv.Canvas(shapes=layer_shapes(layer, colours), width=width, height=height)
-            for layer in scene.layers
-        ]
-        self.table_stack.width, self.table_stack.height = width, height
+        self.table_drawing.draw(scene, width, height, colours)
 
     def _draw_graph(self, width: float, height: float) -> None:
         size = self.host.plan.px(12) if self.host.device else 13
@@ -318,11 +315,7 @@ class SequenceView:
             points = self.editor.points(sigma=self.graph_sigma)
             scene = self.graph.scene(points, width, height, label_size=size)
         colours = self.host.graph_colours()
-        self.graph_stack.controls = [
-            cv.Canvas(shapes=layer_shapes(layer, colours), width=width, height=height)
-            for layer in scene.layers
-        ]
-        self.graph_stack.width, self.graph_stack.height = width, height
+        self.graph_drawing.draw(scene, width, height, colours)
 
     # ---- the editor -----------------------------------------------------------------------------
 

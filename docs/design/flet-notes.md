@@ -160,9 +160,9 @@ Give each a test that fails when Flet has mended it, so the workaround can go.
 | Cauchy, Computer view | The row of apps was made again | 3,344 to 2,365 (Program) |
 | Scrolling and size reports, all apps | Each set off a walk of the page to store one number (3.2) | nothing sent before or after; one walk less for each |
 | Noether's keypad and Cauchy's menus | Looked through at each update though they seldom change; now isolated (3.3) | the same bytes; a pass over the page 13.5 to 0.6 ms, and 28 to 7 |
+| Cauchy's Statistics | Every cell was made again; now each is kept until it changes | 48,879 to 2,242 (30 values, Handheld), 43,883 to 150 (Computer) |
+| Cauchy's Spreadsheet | A drag drew the whole app for each report, even over the same cell; now only its own part, when the cell changes (4.1) | 9,286 to 563 for a new cell, none for the same one; 18 to 1.4 ms |
+| Cauchy's other graphs and tables (Sequence, Conics, DiffEq-Graph, stat graphs) | Every layer was made again; `KeptScene` keeps those that have not changed | not measured |
 | Scientific's title row | Flet's own 10 px between its two parts did not scale (6) | |
 
-**Left, best first:**
-
-1. **Cauchy's Statistics grid** is made again for each key: 16 KB, 44 containers. `Kept` for each cell or row would do.
-2. **Dragging over cells in Cauchy's Spreadsheet** draws the whole app for each report, with none dropped (4.1).
+**Left:** nothing found that is worth a slice of its own. A digit in Cauchy's Statistics on the device's screen still takes about 20 ms, nearly all of it the app's drawing and Flet's pass over the page.
