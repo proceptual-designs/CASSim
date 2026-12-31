@@ -575,7 +575,9 @@ class SpreadsheetView:
     def _redraw(self) -> None:
         """This application's part alone, during a drag or a scroll: the whole app drawn for each
         of its reports fell behind the finger (NFR-PERF-006)."""
+        tools_shown = self.toolbar.visible  # hidden in a strip: its heading has them
         self.draw()
+        self.toolbar.visible = tools_shown
         with contextlib.suppress(RuntimeError, AssertionError):  # not on a page (a test)
             self.part.update()
 

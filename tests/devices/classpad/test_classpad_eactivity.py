@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import replace
+from types import SimpleNamespace
 from typing import Any
 
+import flet as ft
 import pytest
 from tests.devices.classpad.test_classpad_main import started
 
@@ -13,6 +15,7 @@ from cassim.core.settings import Angle
 from cassim.devices.classpad import document
 from cassim.devices.classpad import eactivity as model
 from cassim.devices.classpad import keyboards as kb
+from cassim.devices.classpad import spreadsheet as sheet
 from cassim.devices.classpad.graph_table import DEFAULT_WINDOW, PARAMETRIC, POLAR
 from cassim.devices.classpad.ui.app import APP_LABELS, EACT_APP, GRAPH_APP, ClassPadApp
 from cassim.devices.classpad.ui.financial_view import FinancialView
@@ -478,6 +481,32 @@ def test_a_spreadsheet_strip_shows_nothing_of_another() -> None:
     second = app.eact.strip
     assert isinstance(second, SpreadsheetView)
     assert (second.plot, second.report, second.by_row) == (None, None, False)
+
+
+@pytest.mark.parametrize("handheld", [True, False])
+def test_a_drag_or_a_scroll_in_a_spreadsheet_strip_leaves_its_buttons_away(handheld: bool) -> None:
+    """They are in the strip's heading: a drag brought up a second set and moved the grid down
+    under the pointer (review of PR 48)."""
+    app = opened({"kind": "strip", "app": "spreadsheet"}, handheld=handheld)
+    asyncio.run(app.eact.open_strip(0))
+    app.refresh()
+    view = app.eact.strip
+    assert isinstance(view, SpreadsheetView)
+    _, _, scale = view._size()
+
+    def finger(row: int) -> Any:
+        x, y = sheet.HEAD_W + sheet.COLUMN_W / 2, sheet.ROW_H * (row + 1.5)
+        return SimpleNamespace(local_position=ft.Offset(x * scale, y * scale))
+
+    view._pan_down(finger(0))
+    view._drag_start(finger(0))
+    view._drag(finger(3))
+    assert view.cursor.selection() == ((0, 0), (0, 3))
+    assert not view.toolbar.visible
+    view.drop()
+    wheel: Any = SimpleNamespace(scroll_delta=SimpleNamespace(y=1))
+    view._wheel(wheel)
+    assert not view.toolbar.visible
 
 
 def test_financial_format_is_the_strips_while_one_is_open(monkeypatch: pytest.MonkeyPatch) -> None:
