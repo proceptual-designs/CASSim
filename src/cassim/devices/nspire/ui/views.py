@@ -1111,17 +1111,20 @@ class CalculatorView:
         key = id(control)
 
         def store(event: ft.LayoutSizeChangeEvent) -> None:
+            ft.context.disable_auto_update()  # kept for later: nothing shown changes
             self._heights[key] = event.height
 
         return store
 
     def _line_sized(self, spec: str) -> Callable[[ft.LayoutSizeChangeEvent], None]:
         def store(event: ft.LayoutSizeChangeEvent) -> None:
+            ft.context.disable_auto_update()  # kept for later: nothing shown changes
             self._line_sizes[spec] = (event.width, event.height)
 
         return store
 
     def _scrolled(self, event: ft.OnScrollEvent) -> None:
+        ft.context.disable_auto_update()  # kept for later: nothing shown changes
         self._scroll = event.pixels
 
     def history_click(self, x: float, y: float) -> bool:

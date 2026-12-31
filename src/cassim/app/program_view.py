@@ -90,6 +90,9 @@ class ProgramView:
         self.box = ft.TextField()
         self.lines = ProgramLines(words)  # the program's text in colour, over its box
         self.over = ft.Column([], spacing=0)
+        # The box's place among its layers, which stay: made again they would send every line again
+        self.typed = ft.Container()
+        self.layers = self._layers()
         self._shown: tuple[int, float, bool, str] | None = None  # the page and how it was drawn
         self._language = self._text = ""  # the page's
         self._at = 0  # the cursor, as the box last said
@@ -140,8 +143,8 @@ class ProgramView:
         cover = ft.Container(seen, left=0, right=0, top=0, bottom=0, ignore_interactions=True)
         # A computer's browser draws a box tighter than a phone's does, 4 px up from its colours
         even = ft.Theme(visual_density=ft.VisualDensity.STANDARD)
-        typed = ft.Container(self.box, theme=even, dark_theme=even)
-        both = ft.Stack([typed, cover], fit=ft.StackFit.PASS_THROUGH)  # as wide as the page
+        self.typed.theme = self.typed.dark_theme = even
+        both = ft.Stack([self.typed, cover], fit=ft.StackFit.PASS_THROUGH)  # as wide as the page
         # The box takes every click a `GestureDetector` round it would. Flet's own menu hears a
         # right-click all the same, and with no items only says so: the menu is the device's.
         clicks = ft.ContextMenu(both, on_dismiss=lambda _: self.on_action("context_menu", ""))
@@ -298,9 +301,9 @@ class ProgramView:
             return
         self._language, self._text, self._at = page.language, page.text, page.end
         self._new_lines, self._given = set(), set()
-        self.box = self._new_box()
+        self.box = self.typed.content = self._new_box()
         top = ft.Row([self.heading, self.message], spacing=12 * scale)
-        self.column.controls = [*([top] if self.titled else []), self._layers()]
+        self.column.controls = [*([top] if self.titled else []), self.layers]
         self._recolour(page.text)
         self.box.value = page.text
         self.box.selection = ft.TextSelection(base_offset=page.start, extent_offset=page.end)
@@ -313,6 +316,7 @@ class ProgramView:
         self._take_keyboard()
 
     def _sized(self, width: float) -> None:
+        ft.context.disable_auto_update()  # kept for later: nothing shown changes
         self._width = width
 
     def _follow_cursor(self, page: ProgramText) -> None:

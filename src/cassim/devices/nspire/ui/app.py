@@ -31,6 +31,7 @@ from cassim.app.cassim_menu import (
 )
 from cassim.app.cutout import avoiding
 from cassim.app.fit import Fitted, fits, reported
+from cassim.app.kept import Kept
 from cassim.app.keyboard import (
     ARROW_KEYS,
     REPEAT_DELAY,
@@ -265,6 +266,7 @@ class App:
     opener_down = False  # an arrow that opens something is down (Ctrl+▲), as far as we know
     trace_shown = False  # a program's trace is laid out, not the screen and the keys
     called = False  # the engine has been called for the pending entry (`kick`)
+    mode_control: ft.SegmentedButton | None = None  # the toolbar's
 
     def __init__(self, shell: Shell, state: AppState, runner: Runner | None = None) -> None:
         page = shell.page
@@ -311,7 +313,7 @@ class App:
             self.theme,
             on_delete=self.delete_variables,
         )
-        self.toolbar = ft.Column(spacing=4)
+        self.toolbar, self.kept_toolbar = ft.Column(spacing=4), Kept[list[ft.Control]]()
         self.layout = ft.Container(expand=True)
         self.tutorials = tutorials.Tutorials(self)
         self.computer_panels: dict[str, ft.Container] = {}
@@ -1539,9 +1541,23 @@ class App:
         self.refresh()
 
     def toolbar_controls(self) -> list[ft.Control]:
-        theme, mode = self.theme, self.state.mode
+        mode, offers = self.state.mode, self.shell.offers
         if mode.device:
             return []  # the keypad has the Doc, Menu and CASSim keys
+        drawn_from = (
+            self.theme,
+            mode,
+            self.state.system.computer_keypad,
+            offers.needs_attention,
+            needs_attention_tooltip(offers),
+        )
+        rows = self.kept_toolbar.get("toolbar", drawn_from, self._new_toolbar)
+        if self.mode_control is not None:  # a tap moves it even where the view cannot change
+            self.mode_control.selected = [mode.value]
+        return rows
+
+    def _new_toolbar(self) -> list[ft.Control]:
+        theme, mode = self.theme, self.state.mode
 
         def button(text: str, action: Callable[[], None], fill: str, colour: str) -> ft.Container:
             return ft.Container(
@@ -1555,7 +1571,7 @@ class App:
                 on_click=lambda _: action(),
             )
 
-        mode_control = ft.SegmentedButton(
+        mode_control = self.mode_control = ft.SegmentedButton(
             segments=[
                 ft.Segment(value=Mode.HANDHELD.value, label="Handheld"),
                 ft.Segment(value=Mode.TABLET.value, label="Tablet"),

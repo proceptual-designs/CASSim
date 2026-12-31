@@ -2242,6 +2242,7 @@ window.CASSimTypingAids = function(editor, change) {
 
     def left_scrolled(self, event: ft.OnScrollEvent) -> None:
         """The left column scrolled: move the editor with it (no redraw, only its place)."""
+        ft.context.disable_auto_update()  # kept for later: nothing shown changes
         self.left_scroll = max(0.0, float(event.pixels))
         if self.cm is None:
             return

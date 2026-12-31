@@ -287,6 +287,7 @@ class NotesView:
     # ---- scrolling --------------------------------------------------------------------------
 
     def _scrolled(self, event: ft.OnScrollEvent) -> None:
+        ft.context.disable_auto_update()  # kept for later: nothing shown changes
         self._scroll = event.pixels
 
     def _follow(self, notes: Notes) -> None:

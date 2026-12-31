@@ -347,6 +347,7 @@ class ScientificApp:
         self.pressed_faces: list[str] = []  # the keys a lesson has seen, as labelled
         self.keylog = KeyLog()  # every key pressed, for the history in Computer view
         self.kept_log: Kept[ft.Control] = Kept()  # the history, as last drawn
+        self.kept_chooser: Kept[ft.Control] = Kept()  # the tutorials, with no lesson on
         self.side_shown = False  # Computer view's second column: the larger display, the history
         self.big_scale = 1.0
         # the second column's panes: shown or hidden (saved, as other panels are), collapsed (for
@@ -694,6 +695,7 @@ class ScientificApp:
             ],
             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            spacing=0,  # Flet's own 10 px does not scale with the calculator
             width=inner,
         )
         self.calculator.content = ft.Column(
@@ -2278,6 +2280,50 @@ class ScientificApp:
             return
         lesson = self._lesson_listed()
         picker_width = self.panel.width - 32 if self.panel.width else PANEL_WIDTH - 32
+        look = self._chooser_look(picker_width)
+        self.panel.content = self._kept_chooser(
+            look, lambda: self._panel_content(lesson, picker_width)
+        )
+        fills = self.side_shown and not self.tutorials_collapsed
+        # beside or under the calculator it is as tall as the lesson
+        self.panel.height = self._tutorials_height() if fills else None
+        self.panel.padding = 16
+        self.panel.bgcolor = skin.panel
+        self.panel.border = ft.Border.all(1, skin.panel_edge)
+        self.panel.border_radius = 12
+        _safe_update(self.panel)
+
+    def _kept_chooser(self, look: object, draw: Callable[[], ft.Control]) -> ft.Control:
+        """The panel's or the box's content. With no lesson on it is only choices, which a key
+        does not change: made again, the list of lessons was sent for every key (NFR-PERF-006)."""
+        if self.session is None:
+            return self.kept_chooser.get("chooser", look, draw)
+        self.kept_chooser.keep_only(set())
+        return draw()
+
+    def _chooser_look(self, width: float) -> object:
+        """All that the choices are drawn from."""
+        return (
+            self.theme,
+            self.skin,
+            self.appearance.calculator_text_scale,
+            width,
+            self.over,
+            self.layout.id,
+            self.extra_table,
+            self.lesson.key if self.lessons else "",
+            tuple(item.key for item in self.listed),
+            frozenset(self.completed),
+            self.tutorial_topic,
+            self.tutorial_mode,
+            self.speed,
+            self.feedback,
+            self.side_shown,
+            self.tutorials_collapsed,
+        )
+
+    def _panel_content(self, lesson: Lesson, picker_width: float) -> ft.Control:
+        skin = self.skin
         controls: list[ft.Control] = [
             ft.Row(
                 [
@@ -2313,22 +2359,14 @@ class ScientificApp:
             del controls[1:]  # collapsed: the title row only
         if self.side_shown and not self.tutorials_collapsed:
             self.tutorials_grip_icon.color = skin.panel_muted
-            self.panel.height = self._tutorials_height()
-            self.panel.content = ft.Stack(
+            return ft.Stack(
                 [
                     ft.Column(controls, spacing=10, scroll=ft.ScrollMode.AUTO, expand=True),
                     self.tutorials_grip,
                 ],
                 expand=True,
             )
-        else:
-            self.panel.height = None  # beside or under the calculator: as tall as the lesson
-            self.panel.content = ft.Column(controls, spacing=10, tight=True)
-        self.panel.padding = 16
-        self.panel.bgcolor = skin.panel
-        self.panel.border = ft.Border.all(1, skin.panel_edge)
-        self.panel.border_radius = 12
-        _safe_update(self.panel)
+        return ft.Column(controls, spacing=10, tight=True)
 
     def _draw_box(self) -> None:
         """Handheld view on a phone: the lesson in the shared box over the calculator, as the
@@ -2345,6 +2383,22 @@ class ScientificApp:
         if not self.panel_open:
             return
         inner = frame.width - 32
+        content = self._kept_chooser(self._chooser_look(inner), lambda: self._box_content(inner))
+        frame.fill(content, self.theme, self._box_strip())
+        # The tab at the top of the calculator, over the right of its title (NATURAL DISPLAY),
+        # a little over the menu bar's edge so it clears the display's top line on a small
+        # phone: at the box's foot, where the shared box puts it, it hid log and ln (a 412 by
+        # 915 window, 2026-12-17); every key and the display's answer line stay in view
+        frame.tab.top = max(0.0, frame.inset[0] - TAB_RISE)
+        # In the Scientific app's own colours, as its panel elsewhere, the tab edged in the glow's
+        frame.box.bgcolor = frame.tab.bgcolor = skin.panel
+        frame.box.border = ft.Border.all(1, skin.panel_edge)
+        frame.tab.border = ft.Border.all(1.5, skin.target)
+        _safe_update(frame.box)
+        _safe_update(frame.tab)
+
+    def _box_content(self, inner: float) -> ft.Control:
+        frame, session, skin = self.lesson_box, self.session, self.skin
         tuck = ft.IconButton(
             ft.Icons.CHEVRON_RIGHT,
             icon_size=20,
@@ -2388,7 +2442,7 @@ class ScientificApp:
                     pinned = [next_row]
         if self.feedback:
             body.append(self._feedback())
-        content = ft.Column(
+        return ft.Column(
             [
                 title,
                 ft.Column(body, spacing=10, scroll=ft.ScrollMode.AUTO, expand=True, data="words"),
@@ -2398,18 +2452,6 @@ class ScientificApp:
             spacing=10,
             expand=True,
         )
-        frame.fill(content, self.theme, self._box_strip())
-        # The tab at the top of the calculator, over the right of its title (NATURAL DISPLAY),
-        # a little over the menu bar's edge so it clears the display's top line on a small
-        # phone: at the box's foot, where the shared box puts it, it hid log and ln (a 412 by
-        # 915 window, 2026-12-17); every key and the display's answer line stay in view
-        frame.tab.top = max(0.0, frame.inset[0] - TAB_RISE)
-        # In the Scientific app's own colours, as its panel elsewhere, the tab edged in the glow's
-        frame.box.bgcolor = frame.tab.bgcolor = skin.panel
-        frame.box.border = ft.Border.all(1, skin.panel_edge)
-        frame.tab.border = ft.Border.all(1.5, skin.target)
-        _safe_update(frame.box)
-        _safe_update(frame.tab)
 
     def _box_strip(self) -> list[ft.Control]:
         """What the tab says while the box over the calculator is tucked: the step and the next
