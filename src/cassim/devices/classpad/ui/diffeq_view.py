@@ -17,9 +17,8 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 import flet as ft
-import flet.canvas as cv
 
-from cassim.app.scene_canvas import layer_shapes
+from cassim.app.scene_canvas import KeptScene
 from cassim.core.compat.math_source import compile_many_source
 from cassim.device.wizard import Field
 from cassim.devices.classpad import diffeq_graph as model
@@ -121,7 +120,8 @@ class DiffEqView(BoxView):
         self.original = self.editor.window  # as last set in View Window
         self.previous: tuple[float, float, float, float] | None = None  # before the last zoom
         self.ticks: tuple[bool, bool] | None = None  # Edit's, as last drawn
-        self.stack = ft.Stack()
+        self.graph_drawing = KeptScene()
+        self.stack = self.graph_drawing.stack
         self.graph_box = ft.Container(
             ft.GestureDetector(
                 content=self.stack,
@@ -307,11 +307,7 @@ class DiffEqView(BoxView):
         width, height = self._size()
         scene = self.scene(drawn, self.host.plan.px(12) if self.host.device else 13)
         colours = self.host.graph_colours()
-        self.stack.controls = [
-            cv.Canvas(shapes=layer_shapes(layer, colours), width=width, height=height)
-            for layer in scene.layers
-        ]
-        self.stack.width, self.stack.height = width, height
+        self.graph_drawing.draw(scene, width, height, colours)
 
     def scene(self, drawn: Drawn, size: float) -> Scene:
         """The field, the axes, the functions, the curves and their start points."""

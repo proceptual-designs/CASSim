@@ -12,6 +12,7 @@ from collections.abc import Mapping, Sequence
 import flet as ft
 import flet.canvas as cv
 
+from cassim.app.kept import Kept
 from cassim.app.theme import DARK, Theme
 from cassim.graph.scene import (
     Align,
@@ -141,6 +142,29 @@ def layer_shapes(
     layer: Layer, colours: Mapping[str, str] = COLOURS, text_scale: float = 1.0
 ) -> list[cv.Shape]:
     return [shape(item, colours, text_scale) for item in layer.shapes if _drawable(item)]
+
+
+class KeptScene:
+    """A scene on a stack, one canvas to a layer. A layer that has not changed keeps its canvas,
+    so a key or a drag sends only the layers it changes (NFR-PERF-006)."""
+
+    def __init__(self) -> None:
+        self.stack = ft.Stack()
+        self._layers: Kept[cv.Canvas] = Kept()
+
+    def draw(self, scene: Scene, width: float, height: float, colours: Mapping[str, str]) -> None:
+        look = (width, height, dict(colours))
+        self.stack.controls = [
+            self._layers.get(
+                at,
+                (layer, look),
+                lambda layer=layer: cv.Canvas(
+                    shapes=layer_shapes(layer, colours), width=width, height=height
+                ),
+            )
+            for at, layer in enumerate(scene.layers)
+        ]
+        self.stack.width, self.stack.height = width, height
 
 
 def _drawable(item: Shape) -> bool:

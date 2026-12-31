@@ -24,10 +24,10 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 import flet as ft
-import flet.canvas as cv
 
 from cassim.app.follow import Follow
-from cassim.app.scene_canvas import layer_shapes
+from cassim.app.kept import Kept
+from cassim.app.scene_canvas import KeptScene
 from cassim.device.screen_form import OK
 from cassim.devices.classpad import anova, gsolve, stat_trace
 from cassim.devices.classpad import distribution as dist
@@ -90,7 +90,8 @@ class StatisticsView:
         self.wizard_typed: tuple[tuple[str, str, str], dict[str, str]] | None = None
         self.wizard_back: Callable[[], object] | None = None
         self.borrowed: Borrowed | None = None
-        self.graph_stack = ft.Stack()
+        self.graph_drawing = KeptScene()
+        self.graph_stack = self.graph_drawing.stack
         self.graph_box = ft.Container(
             self.graph_stack, visible=False, on_click=lambda _: self._activate(graph=True)
         )
@@ -98,6 +99,9 @@ class StatisticsView:
         self.trace: stat_trace.Trace | None = None  # Analysis ▸ Trace
         self.previous_view: tuple[Window, Scales] | None = None  # Zoom ▸ Previous
         self._ticks: tuple[bool, ...] = ()  # SetGraph's ticks as last drawn
+        self.kept_cells: Kept[ft.Control] = Kept()  # made again only when a cell changes
+        self.kept_rows: Kept[ft.Row] = Kept()
+        self.kept_tools: Kept[ft.Control] = Kept()
         self.names = ft.Row(spacing=0)  # above the rows, which scroll under it
         self.grid = ft.Column(spacing=0, scroll=ft.ScrollMode.AUTO, expand=True)
         self.follow = Follow(self.grid)
@@ -190,8 +194,19 @@ class StatisticsView:
         shown = range(editor.first, min(editor.first + SHOWN, len(editor.names)))
         longest = max((len(editor.column_items(editor.names[c])) for c in shown), default=0)
 
+        look = (theme, width, height, size)
+        kept, places = self.kept_cells, set()
+
         def cell(text: str, column: int, row: int, *, head: bool = False) -> ft.Control:
             chosen = column == editor.column and row == editor.row
+            places.add((column, row))
+            return kept.get(
+                (column, row),
+                (text, chosen, look),
+                lambda: draw_cell(text, column, row, chosen=chosen, head=head),
+            )
+
+        def draw_cell(text: str, column: int, row: int, *, chosen: bool, head: bool) -> ft.Control:
             return ft.Container(
                 ft.Text(
                     text,
@@ -206,10 +221,14 @@ class StatisticsView:
                 padding=ft.Padding.symmetric(horizontal=3),
                 bgcolor=theme.ctrl_on if chosen else (theme.sheet_header if head else None),
                 border=ft.Border.all(0.5, theme.chip_edge),
-                on_click=lambda _, c=column, r=row: self.tap(c, r),
+                on_click=lambda _: self.tap(column, row),
             )
 
         def number(text: str) -> ft.Control:
+            places.add(("number", text))
+            return kept.get(("number", text), look, lambda: draw_number(text))
+
+        def draw_number(text: str) -> ft.Control:
             return ft.Container(
                 ft.Text(text, size=px(11), color=theme.screen_text),
                 width=px(NUMBER_WIDTH),
@@ -223,15 +242,20 @@ class StatisticsView:
             *(cell(editor.names[c], c, NAME, head=True) for c in shown),
         ]
         rows: list[ft.Control] = []
+        across = tuple(shown)
         for row in range(max(ROWS, longest + 1)):
             items = [cell(_short(_item(editor, editor.names[c], row)), c, row) for c in shown]
-            rows.append(ft.Row([number(str(row + 1)), *items], spacing=0))
+            line = self.kept_rows.get(row, across, lambda: ft.Row(spacing=0))
+            line.controls = [number(str(row + 1)), *items]
+            rows.append(line)
         self.grid.controls = rows
         self._follow_cell(height)
         self.cal_row.controls = [
             number(""),
             *(cell(_cal_text(editor, editor.names[c]), c, CAL) for c in shown),
         ]
+        kept.keep_only(places)
+        self.kept_rows.keep_only(set(range(len(rows))))
         self.prompt.value = editor.prompt()
         self.prompt.size = size
         self.prompt.color = theme.screen_text if host.device else theme.panel_text
@@ -240,14 +264,7 @@ class StatisticsView:
         self.line.hint_style = ft.TextStyle(size=size, color=ft.Colors.with_opacity(0.6, ink))
         self.toolbar.visible = not host.device
         if not host.device:
-            self.toolbar.controls = [
-                ft.OutlinedButton(
-                    tool.label,
-                    on_click=lambda _, t=tool: t.act and t.act(),
-                    disabled=tool.act is None,
-                )
-                for tool in self.tools()
-            ]
+            self.toolbar.controls = tool_buttons(self.tools(), self.kept_tools)
         self._draw_report()
         self._draw_graph()
         self._draw_setgraph_menu()
@@ -293,11 +310,7 @@ class StatisticsView:
         if self.trace is not None:
             scene = self.trace.drawn(scene, size)
         colours = host.graph_colours()
-        self.graph_stack.controls = [
-            cv.Canvas(shapes=layer_shapes(layer, colours), width=width, height=height)
-            for layer in scene.layers
-        ]
-        self.graph_stack.width, self.graph_stack.height = width, height
+        self.graph_drawing.draw(scene, width, height, colours)
         box.height = height
         box.bgcolor = host.theme.screen
         box.border = ft.Border.all(1, host.theme.chip_edge)
@@ -1296,6 +1309,23 @@ def _toggled(action: str) -> int:
     """The StatGraph a SetGraph item turns on or off (1 to 9), or 0 for another item."""
     prefix, _, number = action.partition(":")
     return int(number) if prefix == "graph_toggle" else 0
+
+
+def tool_buttons(tools: list[Tool], kept: Kept[ft.Control]) -> list[ft.Control]:
+    """Computer view's buttons for an application's tools, kept while they stay the same: a
+    label always does the same thing."""
+    return [
+        kept.get(
+            tool.label,
+            tool.act is None,
+            lambda tool=tool: ft.OutlinedButton(
+                tool.label,
+                on_click=lambda _: tool.act and tool.act(),
+                disabled=tool.act is None,
+            ),
+        )
+        for tool in tools
+    ]
 
 
 def _item(editor: model.StatEditor, name: str, row: int) -> str:

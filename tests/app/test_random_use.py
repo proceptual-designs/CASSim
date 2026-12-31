@@ -32,6 +32,7 @@ from cassim.app.shell import BrowserOffers
 from cassim.app.theme import THEME_NAMES, themed
 from cassim.devices.classpad import keyboards as kb
 from cassim.devices.classpad import programs as model
+from cassim.devices.classpad import spreadsheet as sheet
 from cassim.devices.classpad.ui.app import APP_LABELS, ClassPadApp
 from cassim.devices.classpad.ui.tutorials import find_key
 from cassim.devices.nspire.ui import app as nspire
@@ -443,3 +444,73 @@ def test_scientifics_list_of_lessons_is_not_sent_for_each_key() -> None:
     assert app.panel.content is content
     app.start_lesson()
     assert app.panel.content is not content
+
+
+@pytest.mark.parametrize("view", ["handheld", "computer"])
+def test_cauchys_statistics_sends_only_the_cells_that_change(view: str) -> None:
+    app = classpad.started(line=False)
+    client = Counting()
+    client.page.add(app.root)
+    app.cassim_action(f"view:{view}")
+    app.show_app("statistics")
+    tasks_of(app)
+    stat: Any = app.stat
+    stat.editor.items["list1"] = [str(n) for n in range(30)]
+    app.refresh()
+    one = kb.Key("1", "1", 1)
+    app.press(one)
+    assert client.bytes_of(lambda: app.press(one)) < 4_000  # 49,000 before
+    assert client.bytes_of(lambda: stat.move(down=1)) < 5_000
+    client.check(app.root)
+
+    def texts() -> list[list[str]]:
+        return [[box.content.value for box in row.controls] for row in stat.grid.controls]
+
+    assert texts()[1][:2] == ["2", "1"]
+    stat.editor.items["list1"] = ["7", "8"]
+    app.refresh()
+    assert texts()[1][:2] == ["2", "8"]
+    assert texts()[2][:2] == ["3", ""]
+    assert len(texts()) == 8
+    stat.grid.controls[1].controls[1].on_click(None)  # a kept cell still selects its own place
+    assert (stat.editor.column, stat.editor.row) == (0, 1)
+    before = stat.names.controls[1]
+    app.apply_theme(Appearance(theme_name="Light"))
+    assert stat.names.controls[1] is not before
+    client.check(app.root)
+
+
+def test_a_drag_over_cauchys_spreadsheet_sends_only_the_selection() -> None:
+    """FR-SHEET-006: each report of a drag drew the whole app, and fell behind the finger."""
+    app = classpad.started(line=False)
+    client = Counting()
+    client.page.add(app.root)
+    app.cassim_action("view:handheld")
+    app.show_app("spreadsheet")
+    tasks_of(app)
+    view = app.sheet
+    for row in range(8):
+        view.sheet.put((0, row), str(row))
+        view.sheet.cell((0, row)).settle()
+    app.refresh()
+    _, _, scale = view._size()
+
+    def finger(row: int) -> Any:
+        x, y = sheet.HEAD_W + sheet.COLUMN_W / 2, sheet.ROW_H * (row + 1.5)
+        return SimpleNamespace(local_position=ft.Offset(x * scale, y * scale))
+
+    drawn: list[int] = []
+    draw = app._draw_keyboard
+    app._draw_keyboard = lambda: (drawn.append(1), draw())  # ty: ignore[invalid-assignment]
+    view._pan_down(finger(0))
+    view._drag_start(finger(0))
+    drawn.clear()
+    assert 0 < client.bytes_of(lambda: view._drag(finger(3))) < 1_500  # 9,300 before
+    assert client.bytes_of(lambda: view._drag(finger(3))) == 0  # the same cell
+    assert view.cursor.selection() == ((0, 0), (0, 3))
+    assert view.status.value == "A1:A4"
+    client.check(app.root)
+    assert drawn == []
+    view.drop()
+    assert drawn == [1]  # the rest of the page, once
+    client.check(app.root)

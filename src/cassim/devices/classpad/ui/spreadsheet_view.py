@@ -17,10 +17,10 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import flet as ft
-import flet.canvas as cv
 
 from cassim.app.code_text import keep_cursor
-from cassim.app.scene_canvas import layer_shapes
+from cassim.app.kept import Kept
+from cassim.app.scene_canvas import KeptScene
 from cassim.core.errors import SYNTAX as SYNTAX_CODE
 from cassim.device.wizard import Field
 from cassim.devices.classpad import distribution as dist
@@ -38,6 +38,7 @@ from cassim.devices.classpad.ui.statistics_view import (
     computer_dialog,
     report_card,
     report_dialog,
+    tool_buttons,
 )
 from cassim.sheet.fileio import write_csv
 
@@ -188,6 +189,7 @@ class SpreadsheetView:
         self.touched: tuple[float, float] | None = None  # where the finger went down
         # a drag from inside a selected range: the cell it began on, and the one it is over
         self.carrying: tuple[model.Key, model.Key] | None = None
+        self.dragged: model.Key | None = None  # the cell a drag last drew the selection to
         # where in the box a tap typed a cell's name, and the cell: a drag from that cell then
         # makes it a range rather than typing the name again
         self.tapped_reference: tuple[int, model.Key] | None = None
@@ -200,7 +202,8 @@ class SpreadsheetView:
         self.by_row = False  # Graph ▸ Row Series (Column Series is the default, p. 229)
         self.report: stats.Report | None = None  # Calc's results, open on the screen
         self.report_data: list[list[Fraction]] = []  # the columns they came from
-        self.graph_stack = ft.Stack()
+        self.graph_drawing = KeptScene()
+        self.graph_stack = self.graph_drawing.stack
         self.graph_box = ft.Container(self.graph_stack, visible=False)
         self.report_box = ft.Container(visible=False, expand=True)
         self.line = ft.TextField(
@@ -215,7 +218,8 @@ class SpreadsheetView:
         self.cancel = ft.IconButton(ft.Icons.CLOSE, on_click=lambda _: self.undo_line(),
                                     tooltip="Put the cell's entry back")  # fmt: skip
         self.status = ft.Text("", no_wrap=True)
-        self.grid = ft.Stack()
+        self.grid_drawing = KeptScene()
+        self.grid = self.grid_drawing.stack
         self.grid_box = ft.Container(
             ft.GestureDetector(
                 content=self.grid,
@@ -229,6 +233,7 @@ class SpreadsheetView:
             expand=True,
         )
         self.toolbar = ft.Row(spacing=6, wrap=True)  # Computer view's buttons
+        self.kept_tools: Kept[ft.Control] = Kept()
         self.part = ft.Column(
             [
                 self.toolbar,
@@ -303,11 +308,7 @@ class SpreadsheetView:
         self.line.keyboard_type = host.keyboard_type()  # none on a touch screen
         scene = model.sheet_scene(self.sheet, self.cursor, width, height, scale)
         colours = host.graph_colours()
-        self.grid.controls = [
-            cv.Canvas(shapes=layer_shapes(layer, colours), width=width, height=height)
-            for layer in scene.layers
-        ]
-        self.grid.width, self.grid.height = width, height
+        self.grid_drawing.draw(scene, width, height, colours)
         self.grid_box.bgcolor = theme.screen
         self.grid_box.border = ft.Border.all(1, theme.chip_edge)
         self.line.text_size, self.line.color = px(13), theme.screen_text
@@ -319,10 +320,7 @@ class SpreadsheetView:
         self.status.size, self.status.color = px(12), theme.screen_text
         self.toolbar.visible = not host.device
         if not host.device:
-            self.toolbar.controls = [
-                ft.OutlinedButton(t.label, on_click=lambda _, act=t.act: act and act())
-                for t in self.tools()
-            ]
+            self.toolbar.controls = tool_buttons(self.tools(), self.kept_tools)
         self._draw_graph(width, height)
         self.report_box.visible = self.report is not None and host.device
         if self.report is not None and host.device:
@@ -343,11 +341,7 @@ class SpreadsheetView:
         else:
             scene = charts.numbered(plot, width, height, label_size=size)
         colours = host.graph_colours()
-        self.graph_stack.controls = [
-            cv.Canvas(shapes=layer_shapes(layer, colours), width=width, height=height)
-            for layer in scene.layers
-        ]
-        self.graph_stack.width, self.graph_stack.height = width, height
+        self.graph_drawing.draw(scene, width, height, colours)
         box.height = height
         box.bgcolor = host.theme.screen
         box.border = ft.Border.all(1, host.theme.chip_edge)
@@ -518,6 +512,7 @@ class SpreadsheetView:
     def drag_from(self, x: float, y: float) -> None:
         """A drag began at (x, y) on the grid: select from that cell, or start a reference
         in a formula."""
+        self.dragged = None
         key = self._key_at(x, y)
         if key is None:
             return
@@ -552,6 +547,9 @@ class SpreadsheetView:
         the cell the drag began on lands where it ended, references moved as in a paste (check
         5 AL5), and the copy selected."""
         carrying, self.carrying = self.carrying, None
+        if self.dragged is not None:  # the rest of the page, which the drag left as it was
+            self.dragged = None
+            self.host.refresh()
         if carrying is None or carrying[0] == carrying[1]:
             return
         (from_c, from_r), (to_c, to_r) = carrying
@@ -574,7 +572,15 @@ class SpreadsheetView:
         self._select(moved_start, moved_end)
         self.recalculate()
 
+    def _redraw(self) -> None:
+        """This application's part alone, during a drag or a scroll: the whole app drawn for each
+        of its reports fell behind the finger (NFR-PERF-006)."""
+        self.draw()
+        with contextlib.suppress(RuntimeError, AssertionError):  # not on a page (a test)
+            self.part.update()
+
     def _drag(self, event: ft.DragUpdateEvent) -> None:
+        ft.context.disable_auto_update()  # `_redraw` sends what changes
         if event.local_position is None:
             return
         key = self._key_at(event.local_position.x, event.local_position.y)
@@ -583,6 +589,9 @@ class SpreadsheetView:
         if self.carrying is not None:
             self.carrying = (self.carrying[0], key)
             return
+        if key == self.dragged:
+            return  # still over the same cell
+        self.dragged = key
         if self.dragging_reference is not None:
             at = self.dragging_reference[0]
             text = (self.line.value or "")[:at]
@@ -592,12 +601,12 @@ class SpreadsheetView:
         else:  # the selected cell stays where the drag began, as `_select` leaves it, so the
             # box (that cell's entry) and EXE stay with it; the range reaches the finger
             self.cursor.anchor = None if key == self.cursor.key else key
-        self.host.refresh()
+        self._redraw()
 
     def _wheel(self, event: ft.ScrollEvent) -> None:
         rows = 1 if event.scroll_delta.y > 0 else -1
         self.cursor.top = max(0, min(model.ROWS - 1, self.cursor.top + rows))
-        self.host.refresh()
+        self._redraw()
 
     # ---- working the sheet out -----------------------------------------------------------------
 
