@@ -86,7 +86,7 @@ class ProgramView:
             self.column, expand=True, on_size_change=lambda event: self._sized(event.width)
         )
         self._width = 0.0  # px, once the browser has said
-        self._followed: tuple[int, int] | None = None  # the cursor's line last brought into view
+        self._followed: tuple[int, int, float] | None = None  # the cursor's line last shown
         self.box = ft.TextField()
         self.lines = ProgramLines(words)  # the program's text in colour, over its box
         self.over = ft.Column([], spacing=0)
@@ -326,11 +326,12 @@ class ProgramView:
         size = 13 * self.scale()
         across = (self._width - self.lines.left - 28 * self.scale()) / (size * CHARACTER)
         if shown is None or not self.device_keys() or across < 1:
+            self.follow.wanted = None
             return
         *above, line = page.text[: page.end].split("\n")
         rows = sum(max(1, ceil(len(other) / across)) for other in above)
         rows += int(len(line) / across)
-        at = (id(page), rows)
+        at = (id(page), rows, size)
         if at == self._followed:
             return
         self._followed = at

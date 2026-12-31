@@ -510,3 +510,26 @@ def test_a_wide_window_draws_no_grid() -> None:
 
     assert grid_lines(Window(-7.7, 7.7, -4.6, 4.6))
     assert not grid_lines(Window(-20, 20, -4.6, 4.6))
+
+
+def test_a_late_answer_draws_only_what_was_there_when_the_graphs_were_drawn() -> None:
+    """FR-CPD-003: a line entered after the draw button waits for the next draw (check 3, O16),
+    and nothing comes back after Clear All or Open Graph Memory (review of PR 47)."""
+    app = started()
+    page: Any = app.page
+    app.show_app("graph")
+    app.define_graph("y1", "x")
+    app.graph.draw()
+    app.define_graph("y1", "x^2")  # EXE alone, before either answer
+    page.run_tasks()
+    assert [float(function(3)) for _, function in app.graph.shown()] == [3]
+    app.define_graph("y1", "x^3")
+    app.graph.draw()
+    app.clear_graph()
+    page.run_tasks()
+    assert app.graph.shown() == []
+    app.define_graph("y1", "x")
+    app.graph.draw()
+    asyncio.run(app.replace_graph_lines([]))
+    page.run_tasks()
+    assert app.graph.shown() == []

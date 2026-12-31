@@ -101,7 +101,7 @@ class StatisticsView:
         self.names = ft.Row(spacing=0)  # above the rows, which scroll under it
         self.grid = ft.Column(spacing=0, scroll=ft.ScrollMode.AUTO, expand=True)
         self.follow = Follow(self.grid)
-        self._followed: tuple[int, int] | None = None  # the cell last brought into view
+        self._followed: tuple[int, int, float] | None = None  # the cell last brought into view
         self.cal_row = ft.Row(spacing=0)
         self.prompt = ft.Text("", width=56, no_wrap=True)
         self.line = ft.TextField(
@@ -255,11 +255,13 @@ class StatisticsView:
     def _follow_cell(self, height: float) -> None:
         """Scroll to the selected cell when it is another one than before: after EXE down a long
         list the next row was out of sight (Pixel 6, 2026-12-31)."""
-        at = (self.editor.column, self.editor.row)
+        at = (self.editor.column, self.editor.row, height)
         if at == self._followed:
             return  # the user may have scrolled away to read
         self._followed = at
-        if at[1] >= 0:
+        if at[1] < 0:
+            self.follow.wanted = None  # the names, always in view
+        else:
             self.host.page.run_task(self.follow.show, at[1] * height, (at[1] + 1) * height)
 
     def _draw_setgraph_menu(self) -> None:
