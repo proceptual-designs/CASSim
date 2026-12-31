@@ -50,6 +50,12 @@ The first screen arrives about 3.5 s sooner and the engine about 6 s sooner. The
 - **Fewer Flet controls in the keypad and entry line.** Responsiveness after start-up is bounded by Flet's diff-and-send per key press; profile it on the phone before changing anything.
 - **Not verified on a phone.** The figures above are desktop Chromium. Run the site on the Pixel 6 and record the numbers here; NFR-PERF-001 and 002 ask only that they are measured.
 
+## Note, 2026-12-31: lazy imports in the UI, measured and not done
+
+Simon asked whether importing lazily would start the apps sooner. Each app already loads only when it is opened (`cassim.app.main`), and a test keeps SymPy, mpmath and PyYAML out of the start. In headless Chrome on the laptop, from Python's first line to an app's first screen took 0.27 s in Noether, 0.76 s in Scientific and 1.04 s in Cauchy (the last two to `READY`, a little later than the first screen); the rest of a start, over 2 s, is the browser loading Python and Flutter. Leaving out one module at a time on the desktop, of an import of 160 to 270 ms, saved 16 ms at most (Cauchy's lessons, its Financial view), 14 ms for the Pseudocode tutorials, and 10 ms or less for the others tried. Deferring them would add code, and a pause the first time each is used, for little. The desktop figures are the best of six; none was taken on a phone.
+
+Python 3.15 has a `lazy import` statement (PEP 810), which would need none of that code. Look again when Pyodide moves to 3.15: the engine, whose import of SymPy and the catalog takes about 0.65 s on the laptop, has the most to gain.
+
 ## Note, 2026-12-16: the spare follows the device's memory
 
 The spare engine is now kept only where the browser reports at least 6 GB of memory, or on a computer that reports nothing, and a **Spare engine** choice at the bottom of CASSim's Settings (Automatic, On, Off) overrides that. Decision 0053 has the rule; `cassim.app.spare_engine` the code. `SPARE_DELAY` moved there from `app/web.py`.

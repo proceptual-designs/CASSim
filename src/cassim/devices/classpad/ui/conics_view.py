@@ -214,6 +214,7 @@ class ConicsView(BoxView):
             ]
         has = frozenset() if drawn is None else model.COMMANDS[drawn.shape.kind]
         for command, item in self.feature_items.items():
+            host.menus_changed |= item.disabled == (command in has)
             item.disabled = command not in has
         self.draw_boxes()
         rows: list[ft.Control] = [ft.Row([self.boxes[EQUATION]])]

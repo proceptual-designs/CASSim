@@ -546,6 +546,7 @@ class SequenceView:
     def _remake_menus(self) -> None:
         for menu, (_, choices) in zip(self.menus, menu_bar(self.editor.kind), strict=True):
             menu.controls = self.host.menu_choices(choices, self.menu)
+            self.host.menus_changed = True
 
     # ---- the table -----------------------------------------------------------------------------
 
