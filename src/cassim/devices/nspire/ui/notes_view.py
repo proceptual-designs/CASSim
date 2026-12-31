@@ -19,6 +19,7 @@ from dataclasses import replace
 import flet as ft
 import flet.canvas as cv
 
+from cassim.app.follow import offset_for
 from cassim.app.math_canvas import CURSOR_WIDTH, DEFAULT_STYLE, HIT, content_shapes
 from cassim.app.theme import Theme
 from cassim.device import math_layout as ml
@@ -249,7 +250,11 @@ class NotesView:
         """What is selected, and the dotted frame of the box with the cursor and of any that is
         empty (CD9)."""
         size = self.size
-        shade = ft.Paint(color=DEFAULT_STYLE.selection, style=ft.PaintingStyle.FILL)
+        # half as strong as on the entry line, whose maths turns dark: this keeps its colours
+        shade = ft.Paint(
+            color=ft.Colors.with_opacity(0.4, DEFAULT_STYLE.selection),
+            style=ft.PaintingStyle.FILL,
+        )
         low, high = notes.span
         boxes = self.flow.selection(notes.place, low, high) if low < high else []
         shapes: list[cv.Shape] = [
@@ -292,13 +297,9 @@ class NotesView:
         if place == self._followed:
             return  # the user may have scrolled away to read
         self._followed = place
-        if top < self._scroll:
-            target = top
-        elif bottom > self._scroll + self._room:
-            target = bottom - self._room
-        else:
-            return
-        self._scroll = self._scroll_due = target
+        target = offset_for(top, bottom, self._scroll, self._room)
+        if target is not None:
+            self._scroll = self._scroll_due = target
 
     def settle(self) -> None:
         """What can only be asked for once the page has been sent: the keyboard for the hidden

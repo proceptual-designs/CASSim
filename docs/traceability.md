@@ -128,7 +128,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-SHEET-006 | Must | `tests/devices/classpad/test_classpad_sheet_edit.py`, `tests/devices/classpad/test_classpad_spreadsheet.py`, `tests/devices/nspire/test_sheet_view.py` |
 | FR-SHEET-007 | Must | `tests/device/test_spreadsheet_page.py`, `tests/devices/nspire/test_sheet_view.py` |
 | FR-SHEET-008 | Must | `tests/device/test_spreadsheet_page.py`, `tests/devices/classpad/test_classpad_spreadsheet.py` |
-| FR-STAT-001 | Must | `tests/device/test_spreadsheet_page.py`, `tests/device/test_statistics_lists_and_axes.py`, `tests/device/test_statistics_page.py` and 8 more |
+| FR-STAT-001 | Must | `tests/app/test_follow.py`, `tests/device/test_spreadsheet_page.py`, `tests/device/test_statistics_lists_and_axes.py` and 9 more |
 | FR-STAT-005 | Must | `tests/device/test_statistics_lists_and_axes.py`, `tests/device/test_statistics_page.py`, `tests/devices/classpad/test_classpad_statgraph.py` and 4 more |
 | FR-STAT-006 | Should | `tests/device/test_statistics_lists_and_axes.py`, `tests/unit/test_stats_axes_and_lists.py` |
 | FR-STAT-007 | Should | `tests/device/test_statistics_lists_and_axes.py`, `tests/unit/test_stats_axes_and_lists.py` |
@@ -302,7 +302,7 @@ CI runs `--check` (NFR-MAINT-006).
 | NFR-SEC-002 | Must | `tests/device/test_code_functions.py`, `tests/devices/classpad/test_classpad_code.py`, `tests/devices/classpad/test_classpad_program_app.py` and 4 more |
 | NFR-SEC-003 | Must | `tests/runtime/test_pseudocode_syntax.py` |
 | NFR-SEC-004 | Should | `tests/device/test_code_algebra.py`, `tests/device/test_code_functions.py`, `tests/devices/classpad/test_classpad_basic.py` |
-| NFR-USE-001 | Must | `tests/devices/nspire/test_graphs_view.py`, `tests/devices/nspire/test_typeahead.py`, `tests/flows/test_exam_flows.py` and 1 more |
+| NFR-USE-001 | Must | `tests/app/test_follow.py`, `tests/devices/nspire/test_graphs_view.py`, `tests/devices/nspire/test_typeahead.py` and 2 more |
 | NFR-USE-002 | Should | `tests/app/test_pseudocode_view.py`, `tests/devices/scientific/test_scientific_key_history.py`, `tests/e2e/test_scientific_browser.py` and 2 more |
 | NFR-USE-003 | Should | `tests/app/test_appearance.py`, `tests/app/test_calculator_screen.py`, `tests/app/test_screen_form_drawing.py` and 1 more |
 | NFR-PORT-002 | Must | `tests/app/test_back.py`, `tests/app/test_fit.py`, `tests/app/test_math_canvas.py` and 5 more |

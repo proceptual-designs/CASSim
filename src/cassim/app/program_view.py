@@ -10,11 +10,20 @@ import contextlib
 import time
 from collections.abc import Callable
 from dataclasses import replace
+from math import ceil
 from typing import Protocol
 
 import flet as ft
 
-from cassim.app.code_text import ProgramLines, caret_after_text, caret_over, code_style
+from cassim.app.code_text import (
+    CHARACTER,
+    LINE_HEIGHT,
+    ProgramLines,
+    caret_after_text,
+    caret_over,
+    code_style,
+)
+from cassim.app.follow import Follow
 from cassim.app.theme import Theme
 from cassim.device.code_typing import INDENT, indented, new_line
 from cassim.device.keys import Action
@@ -72,7 +81,12 @@ class ProgramView:
         # The program's name, and what its last check said
         self.heading = ft.Text(weight=ft.FontWeight.W_500, color=theme.screen_text, no_wrap=True)
         self.message = ft.Text(color=theme.screen_text, expand=True)
-        self.control = ft.Container(self.column, expand=True)
+        self.follow = Follow(self.column)
+        self.control = ft.Container(
+            self.column, expand=True, on_size_change=lambda event: self._sized(event.width)
+        )
+        self._width = 0.0  # px, once the browser has said
+        self._followed: tuple[int, int] | None = None  # the cursor's line last brought into view
         self.box = ft.TextField()
         self.lines = ProgramLines(words)  # the program's text in colour, over its box
         self.over = ft.Column([], spacing=0)
@@ -295,7 +309,31 @@ class ProgramView:
             self._want_cursor(page.start, page.end)
         page.pushed = False
         self._shown = shown
+        self._follow_cursor(page)
         self._take_keyboard()
+
+    def _sized(self, width: float) -> None:
+        self._width = width
+
+    def _follow_cursor(self, page: ProgramText) -> None:
+        """With the device's keys nothing else brings the line being typed into view: a box with
+        the keyboard does that itself."""
+        shown = self._page()
+        size = 13 * self.scale()
+        across = (self._width - self.lines.left - 28 * self.scale()) / (size * CHARACTER)
+        if shown is None or not self.device_keys() or across < 1:
+            return
+        *above, line = page.text[: page.end].split("\n")
+        rows = sum(max(1, ceil(len(other) / across)) for other in above)
+        rows += int(len(line) / across)
+        at = (id(page), rows)
+        if at == self._followed:
+            return
+        self._followed = at
+        tall = size * LINE_HEIGHT
+        top = (rows + self.titled) * tall  # the name and the message are the first line
+        # with a line to spare: words that wrap whole can take a row more than counted here
+        shown.run_task(self.follow.show, max(0.0, top - tall), top + 2.5 * tall)
 
     def _take_keyboard(self) -> None:
         """Give the box the focus once it is on the page: `autofocus` does nothing while

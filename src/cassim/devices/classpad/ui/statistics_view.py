@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING
 import flet as ft
 import flet.canvas as cv
 
+from cassim.app.follow import Follow
 from cassim.app.scene_canvas import layer_shapes
 from cassim.device.screen_form import OK
 from cassim.devices.classpad import anova, gsolve, stat_trace
@@ -97,7 +98,10 @@ class StatisticsView:
         self.trace: stat_trace.Trace | None = None  # Analysis ▸ Trace
         self.previous_view: tuple[Window, Scales] | None = None  # Zoom ▸ Previous
         self._ticks: tuple[bool, ...] = ()  # SetGraph's ticks as last drawn
+        self.names = ft.Row(spacing=0)  # above the rows, which scroll under it
         self.grid = ft.Column(spacing=0, scroll=ft.ScrollMode.AUTO, expand=True)
+        self.follow = Follow(self.grid)
+        self._followed: tuple[int, int] | None = None  # the cell last brought into view
         self.cal_row = ft.Row(spacing=0)
         self.prompt = ft.Text("", width=56, no_wrap=True)
         self.line = ft.TextField(
@@ -120,7 +124,7 @@ class StatisticsView:
                 ft.Stack(
                     [
                         ft.Column(
-                            [self.grid, self.cal_row, self.edit_row, self.graph_box],
+                            [self.names, self.grid, self.cal_row, self.edit_row, self.graph_box],
                             spacing=2,
                             expand=True,
                         ),
@@ -214,16 +218,16 @@ class StatisticsView:
                 padding=ft.Padding.only(right=3),
             )
 
-        rows: list[ft.Control] = [
-            ft.Row(
-                [number(""), *(cell(editor.names[c], c, NAME, head=True) for c in shown)],
-                spacing=0,
-            )
+        self.names.controls = [
+            number(""),
+            *(cell(editor.names[c], c, NAME, head=True) for c in shown),
         ]
+        rows: list[ft.Control] = []
         for row in range(max(ROWS, longest + 1)):
             items = [cell(_short(_item(editor, editor.names[c], row)), c, row) for c in shown]
             rows.append(ft.Row([number(str(row + 1)), *items], spacing=0))
         self.grid.controls = rows
+        self._follow_cell(height)
         self.cal_row.controls = [
             number(""),
             *(cell(_cal_text(editor, editor.names[c]), c, CAL) for c in shown),
@@ -247,6 +251,16 @@ class StatisticsView:
         self._draw_report()
         self._draw_graph()
         self._draw_setgraph_menu()
+
+    def _follow_cell(self, height: float) -> None:
+        """Scroll to the selected cell when it is another one than before: after EXE down a long
+        list the next row was out of sight (Pixel 6, 2026-12-31)."""
+        at = (self.editor.column, self.editor.row)
+        if at == self._followed:
+            return  # the user may have scrolled away to read
+        self._followed = at
+        if at[1] >= 0:
+            self.host.page.run_task(self.follow.show, at[1] * height, (at[1] + 1) * height)
 
     def _draw_setgraph_menu(self) -> None:
         """SetGraph's StatGraph items, each ticked while its Draw is On (How Do I p. 146);

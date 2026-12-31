@@ -188,7 +188,8 @@ Simon chose to follow the emulator on each of these.
 
 Emulator check 4 (`classpad-check4-results.md`, Part P, in the evidence repository); Simon chose to follow the emulator.
 
-- **Axis numbers and grid** (P13): the first mark below 0 (−1 in the default window) has no number on either axis, and the origin's `O` is bold; 0 is not written. The grid is cyan: lines about 2 dots wide (Line), or 2×2 square dots at each lattice point (On) (`graph_table.GRID_COLOUR`).
+- **Axis numbers and grid** (P13): the first mark below 0 (−1 in the default window) has no number on either axis, and the origin's `O` is bold; 0 is not written. The grid is cyan: lines (Line), or 2×2 square dots at each lattice point (On) (`graph_table.GRID_COLOUR`, `GRID_DOT_COLOUR`). The device's lines are about 2 dots wide in full colour; CASSim's are 1 px and faint (Simon, 2026-12-31).
+- **Drawing before the engine answers** (2026-12-31): the draw button straight after EXE draws the line when its answer comes (`GraphTable.expect` and `arrived`).
 - **Trace with Grid off** (P3): a dotted horizontal line from the y axis to the traced point; none down to the x axis (a guess, check 4 Part Q).
 - **Line styles** (P4): Broken Thick's dashes repeat every 9 dots (6 drawn, 3 not); Dot Plot Type is 3×3 squares every 6 dots (`Stroke.pattern`). CASSim measures them along the line; the device counts screen dots, so a steep line's period differs (a guess, Part Q).
 - **Catalog's All** (P1): it leaves out the 30 symbol-led names Func, Cmd and Sys list (`catalog_list.NOT_IN_ALL`); the operators stay. No name is in two Forms.

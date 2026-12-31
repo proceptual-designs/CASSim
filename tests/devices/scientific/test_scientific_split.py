@@ -13,6 +13,7 @@ from tests.devices.scientific.test_scientific_ui import FakePage, started
 
 from cassim.app.shell import BrowserOffers
 from cassim.app.sizes import COMPUTER, HANDHELD, TABLET
+from cassim.devices.scientific import layouts
 from cassim.devices.scientific.ui import app as ui
 from cassim.devices.scientific.ui.app import ALWAYS, AUTOMATIC, NEVER, display_beside
 
@@ -180,4 +181,21 @@ def test_settings_offers_display_beside_the_keys() -> None:
     assert found
     assert [o.text for o in found[0].options or []] == ["Automatic", "Always", "Never"]
     assert found[0].value == AUTOMATIC
+    page.drop_tasks()
+
+
+@pytest.mark.parametrize("scale", [0.4, 0.58, 1.0, 1.4])
+def test_the_keys_round_the_arrows_fit_their_width_at_every_size(scale: float) -> None:
+    """SDD-15 section 8.7: on a phone on its side `ON` and `x!` were cut off (Pixel 6,
+    2026-12-31), as a row's own gaps, 10 px each, did not shrink with the keys."""
+    app, _, page = opened((863, 360))
+    app.scale = scale
+    for layout in layouts.LAYOUTS:
+        app.shown_layout = layout
+        inner = (ui.BASE_WIDTH - 28) * scale
+        top = app._top_block(inner)
+        dpad = (2 * 40 + 14 + 2 * 2) * scale
+        sides = [c.controls[0].width for c in top.controls if isinstance(c.controls[0], ft.Row)]
+        assert sides
+        assert sum(sides) + dpad + top.spacing * (len(top.controls) - 1) <= inner + 0.01
     page.drop_tasks()

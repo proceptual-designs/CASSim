@@ -930,6 +930,7 @@ class ScientificApp:
             return ft.Row(
                 [block, self._dpad()],
                 width=inner,
+                spacing=0,  # a row's own 10 px does not shrink with the keys
                 alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
             )
@@ -946,6 +947,7 @@ class ScientificApp:
                 ft.Column(right_rows, spacing=6 * s, tight=True),
             ],
             width=inner,
+            spacing=0,  # a row's own 10 px does not shrink: the right keys were cut off
             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
         )

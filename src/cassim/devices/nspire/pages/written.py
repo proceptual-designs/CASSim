@@ -196,6 +196,8 @@ class TextPage(WrittenPage):
             at = self.start if action == "up" else self.end
             self.start = self.end = line_away(self.text, at, -1 if action == "up" else 1)
             self.pushed = True
+        elif action == "select_all":
+            self.start, self.end, self.pushed = 0, len(self.text), True
         elif action == "clear":
             self.text, self.start, self.end, self.pushed = "", 0, 0, True
         else:

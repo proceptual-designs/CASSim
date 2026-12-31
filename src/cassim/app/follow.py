@@ -1,0 +1,39 @@
+"""Keep a place in a scrolling column in view: the cursor, or the cell being typed in."""
+
+from __future__ import annotations
+
+import contextlib
+
+import flet as ft
+
+
+def offset_for(top: float, bottom: float, at: float, room: float) -> float | None:
+    """How far to scroll a column that is scrolled to `at`, with `room` px showing, for the part
+    from `top` to `bottom` to be seen: None when it is seen already, so that nothing jumps."""
+    if top < at:
+        return top
+    return bottom - room if bottom > at + room else None
+
+
+class Follow:
+    """A column's place and room, as the browser reports them, and `show` to scroll it."""
+
+    def __init__(self, column: ft.Column) -> None:
+        self.column = column
+        self.at = self.room = 0.0  # px; no room until the browser has said
+        column.on_scroll = self._scrolled
+        column.on_size_change = self._sized
+
+    def _scrolled(self, event: ft.OnScrollEvent) -> None:
+        self.at, self.room = event.pixels, event.viewport_dimension
+
+    def _sized(self, event: ft.LayoutSizeChangeEvent) -> None:
+        self.room = event.height
+
+    async def show(self, top: float, bottom: float) -> None:
+        target = offset_for(top, bottom, self.at, self.room) if self.room else None
+        if target is None:
+            return
+        self.at = target
+        with contextlib.suppress(RuntimeError, TimeoutError):  # drawn again meanwhile
+            await self.column.scroll_to(offset=target, duration=0)

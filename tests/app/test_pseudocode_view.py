@@ -1152,6 +1152,27 @@ def test_typing_aid_leaves_a_paste_and_strings_alone(monkeypatch: pytest.MonkeyP
     assert app.current_source.endswith('print "<-"')
 
 
+def test_typing_aid_leaves_the_lines_between_two_edits_alone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """FR-SYN-013: typing on the last line, then on the first before the pause, turned the `^2`
+    of a pasted line between them into `²` (Pixel 6, 2026-12-31)."""
+    app, page = paused_app(monkeypatch)
+    app.current_source = "a\nb <- x^2 + 1\nc"
+    for text, caret in (
+        ("a\nb <- x^2 + 1\nc@", 17),
+        ("a\nb <- x^2 + 1\nc@e", 18),
+        ("a@\nb <- x^2 + 1\nc@e", 2),
+        ("a@e\nb <- x^2 + 1\nc@e", 3),
+    ):
+        app.editor_selection = (caret, caret)
+        control = SimpleNamespace(value=text, selection=None, update=lambda: None)
+        app.on_fallback_source(SimpleNamespace(control=control))  # ty: ignore[invalid-argument-type]
+    pause(page)
+    assert app.current_source == "aⅇ\nb <- x^2 + 1\ncⅇ"
+    assert app.editor_selection == (2, 2)  # with the edit it was in, not after the other
+
+
 def test_typing_aid_converts_what_is_typed_straight_after_a_burst(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
