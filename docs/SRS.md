@@ -510,7 +510,7 @@ The IDs before the merge, so that older references resolve:
 - NFR-USE-004 (C) Localisation-ready strings (English first).
 
 ### 5.5 Portability and compatibility
-- NFR-PORT-001 (M) **Primary** test targets: Chromebooks (ChromeOS), Chrome, Safari (macOS, iOS, iPadOS). Every release is tested on these. **Secondary** (best effort, smoke-tested): Edge, Firefox.
+- NFR-PORT-001 (M) **Primary** test targets: Chromebooks (ChromeOS), Chrome, Safari (macOS, iOS, iPadOS; not iOS or iPadOS 18.0 to 18.5, which Pyodide 314.0.8 does not run on). Every release is tested on these. **Secondary** (best effort, smoke-tested): Edge, Firefox.
 - NFR-PORT-002 (M) Touch, mouse and hardware keyboard.
 - NFR-PORT-003 (S) Handheld mode usable at 360 px wide and in both orientations. On a phone the installed app stays upright unless Turn with the phone is on (decision 0054); a phone on its side and a foldable show the screen and the keys side by side (SDD-15 section 8.7).
 - NFR-PORT-004 (W) Native builds of the same app with `flet build`: Windows, macOS and Linux desktop, and Android (APK, AAB) and iOS. The static web site is the only release target until M7 is done; see PLAN.md section 13 for what each build needs.

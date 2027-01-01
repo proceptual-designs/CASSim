@@ -2,8 +2,8 @@
 
     python -m tools.loadtime [--dist DIR] [--runs 3] [--build]
 
-Serves the site below /CASSim/ as GitHub Pages would, opens it in Chromium and times the console
-markers the app prints. The first visit is cold (nothing cached); the rest are warm reloads served
+Serves the site at the root, as its own address does, opens Noether in Chromium and times the
+console markers the app prints. The first visit is cold (nothing cached); the rest are warm, served
 by the service worker, which is what an installed app does. Times are seconds from navigation.
 
 Milestones, in the order they normally happen:
@@ -31,7 +31,8 @@ from playwright.sync_api import Browser, ConsoleMessage, Error, Page, Playwright
 
 from tools import publish
 
-BASE = "CASSim"
+BASE = "/"
+APP = "#/nspire/"  # Home has no engine to time
 TYPES = {
     ".mjs": "text/javascript",
     ".js": "text/javascript",
@@ -51,10 +52,7 @@ MARKERS = [
 
 class _Handler(http.server.SimpleHTTPRequestHandler):
     def translate_path(self, path: str) -> str:
-        p = urlparse(path).path
-        if not p.startswith(f"/{BASE}/") and p != f"/{BASE}":
-            return str(Path(self.directory) / "__missing__")
-        return super().translate_path("/" + p.removeprefix(f"/{BASE}").lstrip("/"))
+        return super().translate_path(urlparse(path).path)
 
     def guess_type(self, path: str | os.PathLike[str]) -> str:
         return TYPES.get(Path(path).suffix, super().guess_type(path))
@@ -72,8 +70,10 @@ def launch(playwright: Playwright) -> Browser:
     raise SystemExit("no Chromium-family browser available")
 
 
-def one_visit(page: Page, url: str, *, reload: bool, timeout: float) -> dict[str, float]:
-    """Load (or reload) the page; return each milestone's time in seconds from navigation."""
+def one_visit(page: Page, url: str, *, timeout: float) -> dict[str, float]:
+    """Open the page afresh (a reload would go to Home); return each milestone's time in
+    seconds from navigation."""
+    page.goto("about:blank")
     seen: list[tuple[float, str]] = []
 
     def on_console(message: ConsoleMessage) -> None:
@@ -81,10 +81,7 @@ def one_visit(page: Page, url: str, *, reload: bool, timeout: float) -> dict[str
 
     page.on("console", on_console)
     start = time.perf_counter()
-    if reload:
-        page.reload(wait_until="commit")
-    else:
-        page.goto(url, wait_until="commit")
+    page.goto(url, wait_until="commit")
     found: dict[str, float] = {}
     while time.perf_counter() - start < timeout and len(found) < len(MARKERS):
         page.wait_for_timeout(100)
@@ -102,19 +99,19 @@ def measure(
     handler = functools.partial(_Handler, directory=str(dist))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{server.server_address[1]}/{BASE}/"
+    url = f"http://127.0.0.1:{server.server_address[1]}{BASE}{APP}"
     try:
         with sync_playwright() as p:
             browser = launch(p)
             page = browser.new_context().new_page()
-            cold = one_visit(page, url, reload=False, timeout=timeout)
+            cold = one_visit(page, url, timeout=timeout)
             # let the service worker finish precaching before the warm runs
             page.wait_for_function(
                 "navigator.serviceWorker.getRegistration().then(r => !!(r && r.active))",
                 timeout=timeout * 1000,
             )
             page.wait_for_timeout(3000)
-            warm = [one_visit(page, url, reload=True, timeout=timeout) for _ in range(runs)]
+            warm = [one_visit(page, url, timeout=timeout) for _ in range(runs)]
             browser.close()
     finally:
         server.shutdown()
@@ -134,7 +131,7 @@ def report(cold: dict[str, float], warm: list[dict[str, float]]) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", maxsplit=1)[0])
     parser.add_argument("--dist", type=Path, default=publish.DEFAULT_DIST)
-    parser.add_argument("--runs", type=int, default=3, help="warm reloads to take the median of")
+    parser.add_argument("--runs", type=int, default=3, help="warm visits to take the median of")
     parser.add_argument("--build", action="store_true", help="run tools.publish first")
     args = parser.parse_args()
     if args.build:
