@@ -45,7 +45,7 @@ class GraphSheets:
         text = ft.Text(
             name,
             size=px(11),
-            color=readable(colour, fill),
+            color=readable(colour, fill, 7.0),
             weight=ft.FontWeight.W_600 if front else None,
             max_lines=1,
             overflow=ft.TextOverflow.ELLIPSIS,

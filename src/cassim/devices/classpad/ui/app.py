@@ -227,6 +227,7 @@ DEVICE_APPS = (
     ("Communication", "USB"),
     ("System", "SETTINGS_APPLICATIONS"),
 )
+FIRM = 12.0  # the contrast of a key that works, which is not to look like a greyed one
 APP_LABELS = {
     MAIN_APP: "Main",
     GRAPH_APP: "Graph & Table",
@@ -4702,7 +4703,9 @@ class ClassPadApp:
         def arrow(action: str, size: tuple[float, float]) -> ft.Control:
             key = hard[action]
             return ft.Container(
-                ft.Text(key.label, size=px(11), color=readable(theme.key_text, theme.key_edge)),
+                ft.Text(
+                    key.label, size=px(11), color=readable(theme.key_text, theme.key_edge, FIRM)
+                ),
                 width=px(size[0]),
                 height=px(size[1]),
                 alignment=ft.Alignment.CENTER,
@@ -4841,7 +4844,8 @@ class ClassPadApp:
         }
         names = {kb.SETTINGS: "Settings"}
         # the glass it is on follows the keys' edge, white in High contrast
-        colour = readable(theme.panel_text, theme.key_edge) if key.enabled else theme.menu_disabled
+        firm = readable(theme.panel_text, theme.key_edge, FIRM)
+        colour = firm if key.enabled else theme.menu_disabled
         picture = ft.Icon(icons[key.action], size=px(18), color=colour)
         return ft.Container(
             ft.Column(

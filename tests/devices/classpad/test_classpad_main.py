@@ -2848,6 +2848,10 @@ def test_the_skins_keys_icons_and_sheet_tabs_read_in_every_theme(name: str, scre
             if isinstance(child, ft.Control):
                 look(child, ground)
 
+    for key in app.icon_row.controls:  # those that work are not like the greyed ones beside them
+        label = cast("Any", key).content.controls[0]
+        if label.color != app.theme.menu_disabled:
+            assert contrast(label.color, app.theme.key_edge) >= 12
     look(app.icon_row, app.theme.key_edge)
     look(app.hard_row, app.theme.key_edge)
     look(app.keypad, app.theme.background)
