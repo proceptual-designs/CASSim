@@ -26,6 +26,7 @@ class Follow:
         self.column = column
         self.at = self.room = 0.0  # px; no room until the browser has said
         self.wanted: tuple[float, float] | None = None  # the part last asked for
+        self._looking = 0  # the last `redrawn`
         self._placing = 0  # columns just put on the page, not laid out yet
         column.did_mount = self._placed
         column.on_scroll = self._scrolled
@@ -53,15 +54,19 @@ class Follow:
             await self.show(*self.wanted)
 
     def redrawn(self) -> None:
-        """What the column holds was made again, as when a phone is turned: while the browser lays
-        it out it is shorter, and the browser scrolls it back by itself, and says so, after
-        `show` had found the place in view (a Pixel 6, 2027-01-01)."""
+        """What the column holds was made again at another size, as when a phone is turned:
+        while the browser lays it out it is shorter, and the browser scrolls it back by itself,
+        and says so, after `show` had found the place in view (a Pixel 6, 2027-01-01)."""
         with contextlib.suppress(RuntimeError):  # not on the page yet: `_placed` does it then
             self.column.page.run_task(self._look_again)
 
     async def _look_again(self) -> None:
+        self._looking += 1
+        looking = self._looking
         for wait in LOOKS:
             await asyncio.sleep(wait)
+            if looking != self._looking:
+                return  # drawn again since, and so looked at again after that
             if self.wanted is not None:
                 await self.show(*self.wanted)
 

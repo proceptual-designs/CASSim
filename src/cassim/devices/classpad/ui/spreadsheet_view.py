@@ -511,7 +511,9 @@ class SpreadsheetView:
         start = self.touched or (None if at is None else (at.x, at.y))
         self.touched = None
         held, self.held_range = self.held_range, None
-        if held is not None:  # a finger that rests before it moves is a tap first, on one cell
+        if held is not None and held != (self.cursor.key, self.cursor.anchor):
+            # a finger that rested before it moved was a tap first, on one cell. With no tap the
+            # box is left as it is: something may be typed in it
             (self.cursor.column, self.cursor.row), self.cursor.anchor = held
             self._load_line()
         if start is not None:

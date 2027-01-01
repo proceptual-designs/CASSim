@@ -282,9 +282,13 @@ def test_the_enter_that_closes_the_sorter_does_not_press_page_manager_too(
     """The button keeps the browser's focus with a screen reader on, so the same Enter opened the
     sorter again (FR-DOC-001)."""
     app, page = handheld_app()
-    monkeypatch.setattr(app, "refresh", lambda: None)
     clock = [100.0]
     monkeypatch.setattr(app_module.time, "monotonic", lambda: clock[0])
+
+    def slow() -> None:  # a full page on a slow phone
+        clock[0] += 0.8
+
+    monkeypatch.setattr(app, "refresh", slow)
     app.page_manager()
     assert app.state.sorting
     clock[0] += 1

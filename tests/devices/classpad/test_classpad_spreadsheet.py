@@ -183,6 +183,11 @@ def test_a_finger_that_rests_in_a_selection_before_it_drags_copies_it() -> None:
         return SimpleNamespace(local_position=ft.Offset(x, model.ROW_H * (row + 1.5) * scale))
 
     view._select((0, 0), (0, 1))  # A1:A2
+    view.line.value = "5"  # typed, no EXE yet
+    view._pan_down(finger(0, 0))
+    view._drag_start(finger(0, 0))  # at once, and no further than its own cell
+    view.drop()
+    assert view.line.value == "5"
     view._pan_down(finger(0, 0))
     view._tap(finger(0, 0))
     view._drag_start(finger(0, 0))
