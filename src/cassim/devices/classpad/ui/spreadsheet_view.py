@@ -187,6 +187,7 @@ class SpreadsheetView:
         self.dragging_reference: tuple[int, int] | None = None  # the box's text and caret
         self.reference_start: model.Key = (0, 0)  # where a dragged reference began
         self.touched: tuple[float, float] | None = None  # where the finger went down
+        self.held_range: tuple[model.Key, model.Key | None] | None = None  # the finger is in it
         # a drag from inside a selected range: the cell it began on, and the one it is over
         self.carrying: tuple[model.Key, model.Key] | None = None
         self.dragged: model.Key | None = None  # the cell a drag last drew the selection to
@@ -498,6 +499,9 @@ class SpreadsheetView:
     def _pan_down(self, event: ft.DragDownEvent) -> None:
         at = event.local_position
         self.touched = None if at is None else (at.x, at.y)
+        key = None if at is None else self._key_at(at.x, at.y)
+        held = key is not None and not self._referring() and self._inside_range(key)
+        self.held_range = (self.cursor.key, self.cursor.anchor) if held else None
 
     def _drag_start(self, event: ft.DragStartEvent) -> None:
         """A drag selects from the cell the finger went down on: the start event comes only
@@ -506,6 +510,10 @@ class SpreadsheetView:
         at = event.local_position
         start = self.touched or (None if at is None else (at.x, at.y))
         self.touched = None
+        held, self.held_range = self.held_range, None
+        if held is not None:  # a finger that rests before it moves is a tap first, on one cell
+            (self.cursor.column, self.cursor.row), self.cursor.anchor = held
+            self._load_line()
         if start is not None:
             self.drag_from(*start)
 

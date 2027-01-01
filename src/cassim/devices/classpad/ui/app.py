@@ -309,6 +309,8 @@ class ClassPadApp:
     tracing: ProgramTrace | None = None  # a program's trace, in place of all the rest
     entry_offset = 0.0  # where the 2D entry's scrolling row is scrolled to, in pixels
 
+    menus_watched: tuple[int, ...] = ()  # the menus on the bars that Back has been told of
+
     def __init__(self, shell: Shell) -> None:
         self.shell = shell
         self.page = shell.page
@@ -1452,7 +1454,15 @@ class ClassPadApp:
         self.device_menu_row.content = self.device_bar_row
 
     def _send_menus(self) -> None:
-        """Send the menus when something in one has changed."""
+        """Send the menus when something in one has changed. An application's own are made when it
+        is first opened, and Back must know of a menu before it opens: else it closed what was
+        under the menu, or went Home (a Pixel 6, 2027-01-01)."""
+        bars = (self.computer_bar, self.device_bar)
+        shown = tuple(id(menu) for bar in bars for menu in bar.controls)
+        if shown != self.menus_watched:
+            self.menus_watched, self.menus_changed = shown, True
+            for bar in bars:
+                self.shell.watch_menus(bar)
         if self.menus_changed:
             self.menus_changed = False
             self.computer_bar.send()

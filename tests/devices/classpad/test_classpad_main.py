@@ -20,6 +20,7 @@ import pytest
 from cassim import bundle
 from cassim.app import sizes
 from cassim.app.appearance import Appearance
+from cassim.app.back import OpenMenus
 from cassim.app.home import home_choices
 from cassim.app.shell import BrowserOffers
 from cassim.core.settings import PRESETS
@@ -43,6 +44,7 @@ from cassim.devices.classpad.main import LIMIT, Calculator, MainArea
 from cassim.devices.classpad.number_table import TableInput
 from cassim.devices.classpad.ui import skin
 from cassim.devices.classpad.ui.app import (
+    GRAPH_APP,
     SEQ_APP,
     SHEET_APP,
     STAT_APP,
@@ -2803,3 +2805,21 @@ def test_caps_lock_gives_capitals_in_the_entry() -> None:
         app._entry_key(cast("ft.KeyboardEvent", event))
     assert app.line2d is not None
     assert app.line2d.editor.linear() == "AaaAa"
+
+
+@pytest.mark.parametrize("view", ["computer", "handheld"])
+@pytest.mark.parametrize("name", [STAT_APP, SHEET_APP, SEQ_APP, GRAPH_APP])
+def test_back_knows_an_applications_menus_as_soon_as_it_shows(name: str, view: str) -> None:
+    """FR-DEV-003: they are made when it is first opened. Back with Spreadsheet's Edit menu open
+    went Home (a Pixel 6, 2027-01-01)."""
+    app = started()
+    shell: Any = app.shell
+    known = OpenMenus()
+    shell.watch_menus = known.watch
+    app.cassim_action(f"view:{view}")
+    assert app.view == view
+    app.show_app(name)
+    bar = app.computer_bar if view == "computer" else app.device_bar
+    assert len(bar.controls) > 2
+    missed = [menu for menu in bar.controls if id(menu) not in known._watched]
+    assert missed == []
