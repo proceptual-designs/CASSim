@@ -105,7 +105,7 @@ def test_the_queue_refuses_keys_when_full_rather_than_losing_the_first() -> None
 def test_the_on_screen_keyboards_enter_is_kept_after_its_characters() -> None:
     app, page = handheld_app()
     app.starting = True
-    report: Any = SimpleNamespace(data=app.sink.value + "1\n")
+    report: Any = SimpleNamespace(data=(app.sink.value or "") + "1\n")
     app.on_sink(report)
     assert [k.action for k in app.typeahead if not isinstance(k, str)][-1:] == ["enter"]
     for task in page.tasks:

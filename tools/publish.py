@@ -1097,6 +1097,7 @@ def write_app_archive(dist: Path, bundle: Bundle) -> None:
 
 # Fonts Flutter fetches for glyphs the bundled ones lack. They are committed under
 # `tools/fallback_fonts/`, in the path Google's server uses, so a build needs no network for them.
+# Each is served under the version this Flutter asks for (`vendor_fallback_fonts`).
 # The offline e2e test fails on any other 404: if it names a new font, download it from
 # https://fonts.gstatic.com/s/<path> into that folder. All are Noto fonts, SIL OFL 1.1.
 FALLBACK_FONTS = ROOT / "tools" / "fallback_fonts"
@@ -1115,7 +1116,18 @@ def write_licence(dist: Path) -> None:
 
 
 def vendor_fallback_fonts(dist: Path) -> None:
-    shutil.copytree(FALLBACK_FONTS, dist / "assets" / "fonts", dirs_exist_ok=True)
+    """Put each fallback font where the build's Flutter asks for it: a new Flutter names a later
+    version of the same file (`notosans/v37/...` became `v42` in Flutter 3.50), and a font it
+    does not find is drawn as boxes."""
+    engine = (dist / "main.dart.js").read_text(encoding="utf-8")
+    for font in sorted(FALLBACK_FONTS.rglob("*.woff2")):
+        family, _, name = font.relative_to(FALLBACK_FONTS).parts
+        asked = re.search(rf'"({family}/v\d+/{re.escape(name)})"', engine)
+        if asked is None:
+            raise SystemExit(f"Flutter no longer asks for {family}/{name}; see FALLBACK_FONTS")
+        target = dist / "assets" / "fonts" / asked[1]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(font, target)
 
 
 def write_engine_zip(dist: Path, bundle: Bundle) -> None:
@@ -1512,6 +1524,9 @@ UNUSED_FOLDERS = (  # removed with all they hold
     # Flet's shadcn components, which CASSim has none of: fonts fetched only when one is shown
     "assets/packages/lucide_icons_flutter",
     "assets/packages/shadcn_ui",
+    # The same for its Windows-style icons and its Rive animations (Flet 1.2, 7.3 MB)
+    "assets/packages/flet_fluent_ui",
+    "rive_native",
 )
 SKWASM_BUILD = (
     '{"compileTarget":"dart2wasm","renderer":"skwasm","mainWasmPath":"main.dart.wasm",'

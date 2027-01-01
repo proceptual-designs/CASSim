@@ -64,7 +64,7 @@ def test_a_customised_screen_colour_still_wins():
 def test_the_dialog_previews_and_saves_the_choice():
     seen: list[str] = []
     dialog, _page, saved = open_dialog(on_preview=lambda a: seen.append(a.calculator_screen))
-    assert dialog.screen_choice.selected == [MATCH_THEME]
+    assert dialog.screen_choice.selected == {MATCH_THEME}
     assert not dialog.screen_choice.disabled
     dialog.choose_screen(LIKE_CALCULATOR)
     assert seen == [LIKE_CALCULATOR]

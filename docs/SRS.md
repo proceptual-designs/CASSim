@@ -70,7 +70,7 @@ Calculator page with TI syntax; Graphs and Table; Lists & Spreadsheet; Data & St
 6. **Student or teacher on another CAS calculator** (from M8): wants the Casio or HP workflow rather than the Nspire's.
 
 ### 2.4 Operating environment
-Evergreen desktop and mobile browsers. Primary: Chromebooks, Chrome, Safari. Secondary: Edge, Firefox. Python 3.14 / Pyodide 314.0.7. Static hosting on Cloudflare Pages or any other free or cheap static host, with correct MIME types (`.mjs`) and no server-side code. Share links must stay within typical URL limits (about 2,000 characters is safe across browsers). Dev: Windows 11, uv, Ruff, Ty, pytest, Hypothesis, Playwright.
+Evergreen desktop and mobile browsers. Primary: Chromebooks, Chrome, Safari. Secondary: Edge, Firefox. Python 3.14 / Pyodide 314.0.8. Static hosting on Cloudflare Pages or any other free or cheap static host, with correct MIME types (`.mjs`) and no server-side code. Share links must stay within typical URL limits (about 2,000 characters is safe across browsers). Dev: Windows 11, uv, Ruff, Ty, pytest, Hypothesis, Playwright.
 
 ### 2.5 Constraints
 - C-1 Core is pure Python, fully typed, Ty strict; SymPy is touched only in `core/compat/sympy_adapter.py`.
@@ -540,7 +540,7 @@ The IDs before the merge, so that older references resolve:
 - **User interface**: three display modes (4.9); own-branded skin; reference screenshots in `docs/design/reference/<device>/`.
 - **Files**: Open and Save work on documents kept by name in the browser; files on disk are the native `.cassim` (versioned), through Import and Export (decisions 0033 and 0049). CSV and optionally xlsx come in and go out through Import and Export, which is the general home for foreign formats; `.tns` is deferred and, if built, goes there too (FR-DOC-006).
 - **Browser APIs**: IndexedDB, Service Worker, Web Workers, Clipboard, File System / download, fullscreen, Web App Manifest.
-- **Software**: Pyodide 314.0.7, SymPy 1.14, mpmath, Flet 1.0.x, and openpyxl for xlsx (SciPy and NumPy are not shipped; SciPy only checks the statistics in tests, decision 0031); the 2D editor is CASSim's own template editor drawn from Flet controls (decisions 0015, 0018, 0019); MathLive and MathQuill are not used.
+- **Software**: Pyodide 314.0.8, SymPy 1.14, mpmath, Flet 1.0.x, and openpyxl for xlsx (SciPy and NumPy are not shipped; SciPy only checks the statistics in tests, decision 0031); the 2D editor is CASSim's own template editor drawn from Flet controls (decisions 0015, 0018, 0019); MathLive and MathQuill are not used.
 - **Internal**: engine worker protocol (request/response/cancel/restore); device-model API consumed by Flet; scene format for graphs.
 
 ## 7. Data requirements

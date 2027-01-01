@@ -31,6 +31,7 @@ from cassim.app.cassim_menu import (
     label_width,
     with_key,
 )
+from cassim.app.choice import chosen
 from cassim.app.code_text import (
     CODE_FONT,
     CODE_FONT_FILE,
@@ -584,7 +585,7 @@ class CodeApp:
             tight=True,
         )
         self.language_switch = ft.SegmentedButton(
-            selected=["pseudocode"],
+            selected={"pseudocode"},
             segments=[
                 ft.Segment(value="pseudocode", label="Pseudocode"),
                 ft.Segment(value="python", label="Python"),
@@ -597,7 +598,7 @@ class CodeApp:
         # Vertical | Horizontal, as Pseudocode | Python; collapsing the Trace Table is the old
         # Trace: None (Simon, 2026-12-20)
         self.trace_layout = ft.SegmentedButton(
-            selected=["vertical"],
+            selected={"vertical"},
             segments=[
                 ft.Segment(value="vertical", label="Vertical"),
                 ft.Segment(value="horizontal", label="Horizontal"),
@@ -1378,8 +1379,7 @@ class CodeApp:
         _safe_update(self.fallback_editor)
 
     def toggle_language(self, event: ft.Event[ft.SegmentedButton]) -> None:
-        selected = event.control.selected
-        self.change_language(selected[0] if selected else "pseudocode")
+        self.change_language(chosen(event.control, "pseudocode"))
 
     def change_language(self, target: str) -> None:
         """Show the program in `target`, translated (the Pseudocode | Python switch, Alt+P)."""
@@ -1387,7 +1387,7 @@ class CodeApp:
         if target == self.language:
             return
         if not self.tutorials.tapped(target.title()):
-            control.selected = [self.language]
+            control.selected = {self.language}
             _safe_update(control)
             return
         try:
@@ -1413,7 +1413,7 @@ class CodeApp:
             )
             return
         self.language = target
-        control.selected = [target]
+        control.selected = {target}
         if target == "python":
             self.set_generated_python(translated)
         else:
@@ -1587,8 +1587,7 @@ class CodeApp:
         self.tutorials.ran()
 
     def choose_trace_layout(self, event: ft.Event[ft.SegmentedButton]) -> None:
-        selected = event.control.selected
-        wanted = selected[0] if selected else self.trace_mode
+        wanted = chosen(event.control, self.trace_mode)
         if wanted == self.trace_mode:
             return
         if not self.tutorials.tapped("Trace"):
@@ -1604,7 +1603,7 @@ class CodeApp:
         self.update_trace()
 
     def show_trace_layout(self) -> None:
-        self.trace_layout.selected = [self.trace_mode]
+        self.trace_layout.selected = {self.trace_mode}
         _safe_update(self.trace_layout)
 
     # Open, Save and Save as keep programs by name in this app's storage (`self.saved`,
@@ -1723,7 +1722,7 @@ class CodeApp:
         """Show `target` as the language without translating the text (a saved program names
         its own)."""
         self.language = target
-        self.language_switch.selected = [target]
+        self.language_switch.selected = {target}
         if self.cm is not None:
             self.cm.setOption("mode", "pseudocode" if target == "pseudocode" else "python")
         _safe_update(self.language_switch)
@@ -2650,12 +2649,10 @@ window.CASSimTypingAids = function(editor, change) {
                             ft.Segment(value=value, label=_mode_text(label))
                             for value, label in options
                         ],
-                        selected=[getattr(self, attribute)],
+                        selected={getattr(self, attribute)},
                         show_selected_icon=False,
                         style=_control_style(self.theme),
-                        on_change=lambda e, a=attribute: self.choose_mode(
-                            a, str(e.control.selected[0])
-                        ),
+                        on_change=lambda e, a=attribute: self.choose_mode(a, chosen(e.control)),
                     ),
                 ],
                 spacing=8,

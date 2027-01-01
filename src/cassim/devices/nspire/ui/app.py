@@ -29,6 +29,7 @@ from cassim.app.cassim_menu import (
     cassim_sections,
     needs_attention_tooltip,
 )
+from cassim.app.choice import chosen
 from cassim.app.cutout import avoiding
 from cassim.app.fit import Fitted, fits, reported
 from cassim.app.kept import Kept
@@ -1558,7 +1559,7 @@ class App:
         )
         rows = self.kept_toolbar.get("toolbar", drawn_from, self._new_toolbar)
         if self.mode_control is not None:  # a tap moves it even where the view cannot change
-            self.mode_control.selected = [mode.value]
+            self.mode_control.selected = {mode.value}
         return rows
 
     def _new_toolbar(self) -> list[ft.Control]:
@@ -1582,7 +1583,7 @@ class App:
                 ft.Segment(value=Mode.TABLET.value, label="Tablet"),
                 ft.Segment(value=Mode.COMPUTER.value, label="Computer"),
             ],
-            selected=[mode.value],
+            selected={mode.value},
             show_selected_icon=False,
             expand=True,
             style=ft.ButtonStyle(
@@ -1597,7 +1598,7 @@ class App:
                 padding=ft.Padding.symmetric(horizontal=4, vertical=5),
                 text_style=ft.TextStyle(size=12),
             ),
-            on_change=lambda e: self.set_mode(Mode(e.control.selected[0])),
+            on_change=lambda e: self.set_mode(Mode(chosen(e.control))),
         )
         keypad = button(
             "Keypad",

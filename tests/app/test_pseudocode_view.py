@@ -257,7 +257,7 @@ def test_line_numbers_and_language_toggle_update_codemirror() -> None:
 
     event = cast(
         ft.Event[ft.SegmentedButton],
-        SimpleNamespace(control=SimpleNamespace(selected=["python"], update=lambda: None)),
+        SimpleNamespace(control=SimpleNamespace(selected={"python"}, update=lambda: None)),
     )
     app.toggle_language(event)
     assert app.language == "python"
@@ -270,11 +270,11 @@ def test_loaded_example_uses_current_language_and_can_switch_back() -> None:
     app = CodeApp(DummyShell())  # ty: ignore[invalid-argument-type]
     python = cast(
         ft.Event[ft.SegmentedButton],
-        SimpleNamespace(control=SimpleNamespace(selected=["python"], update=lambda: None)),
+        SimpleNamespace(control=SimpleNamespace(selected={"python"}, update=lambda: None)),
     )
     pseudocode = cast(
         ft.Event[ft.SegmentedButton],
-        SimpleNamespace(control=SimpleNamespace(selected=["pseudocode"], update=lambda: None)),
+        SimpleNamespace(control=SimpleNamespace(selected={"pseudocode"}, update=lambda: None)),
     )
 
     app.toggle_language(python)
@@ -312,7 +312,7 @@ def test_a_failed_translation_puts_the_switch_back_when_the_notice_closes() -> N
     object.__setattr__(switch, "update", lambda: sent.append(list(switch.selected or [])))
     tapped = cast(
         ft.Event[ft.SegmentedButton],
-        SimpleNamespace(control=SimpleNamespace(selected=["python"], update=lambda: None)),
+        SimpleNamespace(control=SimpleNamespace(selected={"python"}, update=lambda: None)),
     )
 
     app.toggle_language(tapped)
@@ -328,7 +328,7 @@ def test_a_failed_translation_puts_the_switch_back_when_the_notice_closes() -> N
     assert shell.closed is not None
     shell.closed()
     assert sent == [["python"], ["pseudocode"]]  # a change the browser cannot skip
-    assert switch.selected == ["pseudocode"]
+    assert switch.selected == {"pseudocode"}
 
 
 def test_console_pane_starts_collapsed_and_keeps_editor_layout_state() -> None:
@@ -524,11 +524,11 @@ def test_trace_layout_cycles() -> None:
 
     app.cycle_trace_layout()
     assert app.trace_mode == "horizontal"
-    assert app.trace_layout.selected == ["horizontal"]
+    assert app.trace_layout.selected == {"horizontal"}
     app.cycle_trace_layout()  # Vertical | Horizontal only: collapsing the pane is the old None
     assert app.trace_mode == "vertical"
-    assert app.trace_layout.selected == ["vertical"]
-    app.choose_trace_layout(SimpleNamespace(control=SimpleNamespace(selected=["horizontal"])))
+    assert app.trace_layout.selected == {"vertical"}
+    app.choose_trace_layout(SimpleNamespace(control=SimpleNamespace(selected={"horizontal"})))
     assert app.trace_mode == "horizontal"
 
 
@@ -766,7 +766,7 @@ def test_a_call_without_one_loop_falls_back_to_vertical_with_a_notice() -> None:
     view = window_view(app)
     view.set_layout("horizontal")
     assert view.layout == "vertical"
-    assert view.switch.selected == ["vertical"]
+    assert view.switch.selected == {"vertical"}
     title, message = cast(DummyShell, app.shell).notices[-1]
     assert title == "Horizontal trace needs one loop"
     assert "the function runs one loop" in message
@@ -1518,7 +1518,7 @@ def test_appearance_is_saved_for_every_app() -> None:
     (shown,) = shell.dialogs
     assert shown.title.value == "Appearance"  # ty: ignore[missing-attribute]
     choice = next(c for c in shown.content.controls if isinstance(c, ft.SegmentedButton))  # ty: ignore[missing-attribute]
-    choice.selected = ["Light"]
+    choice.selected = {"Light"}
     choice.on_change(None)
     assert shell.page.theme_mode == ft.ThemeMode.LIGHT  # previewed
     save = shown.actions[-1].controls[-1]  # ty: ignore[missing-attribute]
@@ -1578,9 +1578,9 @@ def test_the_modes_panel_offers_every_mode_and_each_choice_holds_at_once() -> No
         ["Radian", "Degree"],
         ["ℝ Real", "ℂ Complex"],
     ]
-    assert [switch.selected for switch in switches] == [["approx"], ["degree"], ["real"]]
+    assert [switch.selected for switch in switches] == [{"approx"}, {"degree"}, {"real"}]
     for switch, value in zip(switches, ("exact", "radian", "complex"), strict=True):
-        switch.selected = [value]
+        switch.selected = {value}
         cast("Any", switch.on_change)(SimpleNamespace(control=switch))
     assert (app.number_mode, app.angle_mode, app.domain_mode) == ("exact", "radian", "complex")
     assert mode_words(app) == ("Exact  Rad  ℂ", "Modes: Exact, Radian, Complex")
@@ -2340,7 +2340,7 @@ def _controls_in(control: object) -> list[object]:
 
 
 def _language(app: CodeApp, target: str) -> None:
-    event = SimpleNamespace(control=SimpleNamespace(selected=[target], update=lambda: None))
+    event = SimpleNamespace(control=SimpleNamespace(selected={target}, update=lambda: None))
     app.toggle_language(cast(ft.Event[ft.SegmentedButton], event))
 
 

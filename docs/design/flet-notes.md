@@ -128,8 +128,8 @@ Most lost letters and jumping cursors came from here.
 
 | Fault | Seen in | What to do |
 |---|---|---|
-| A control that comes back to the page changed is sent whole and then patched too: errors, or items twice | 1.1.4 | Skip the second comparison (`cassim.app.flet_diff`) |
-| A long press that moves fails to build its event and ends the app | 1.0.5 to 1.1.4 | Point the field at the client's key (`cassim.app.flet_events`) |
+| A control that comes back to the page changed is sent whole and then patched too: errors, or items twice | 1.1.4 to 1.2.3 | Skip the second comparison (`cassim.app.flet_diff`) |
+| A long press that moves fails to build its event and ends the app | 1.0.5 to 1.2.3 | Point the field at the client's key (`cassim.app.flet_events`) |
 | A control cannot be taken out of the Tab order | 1.0.5; check later versions | `GestureDetector`, or a Dart extension |
 
 Give each a test that fails when Flet has mended it, so the workaround can go.
