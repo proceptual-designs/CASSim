@@ -79,6 +79,7 @@ from cassim.app.saved import SavedDocuments
 from cassim.app.scene_canvas import layer_shapes, scene_colours
 from cassim.app.shell import BrowserOffers
 from cassim.app.system_bars import steady_resize
+from cassim.app.theme import readable
 from cassim.core.compat.math_source import compile_math_source
 from cassim.core.settings import variable_key
 from cassim.device.editor import MARK
@@ -4701,7 +4702,7 @@ class ClassPadApp:
         def arrow(action: str, size: tuple[float, float]) -> ft.Control:
             key = hard[action]
             return ft.Container(
-                ft.Text(key.label, size=px(11), color=theme.key_text),
+                ft.Text(key.label, size=px(11), color=readable(theme.key_text, theme.key_edge)),
                 width=px(size[0]),
                 height=px(size[1]),
                 alignment=ft.Alignment.CENTER,
@@ -4785,7 +4786,7 @@ class ClassPadApp:
         if key.action == kb.EXE:
             fill, text = theme.accent, theme.accent_text
         elif key.action == kb.SHIFT:
-            text = theme.modifier_on if self.shift else theme.panel_accent
+            text = readable(theme.modifier_on if self.shift else theme.panel_accent, fill)
         elif key.action == kb.KEYBOARD and self.keyboard_panel.visible:
             fill, text = theme.ctrl_on, theme.ctrl_on_text  # open: lit, as a toggle
         label = {kb.BACKSPACE: "←"}.get(key.action, key.label)
@@ -4839,7 +4840,8 @@ class ClassPadApp:
             kb.ESC: ft.Icons.UNDO,
         }
         names = {kb.SETTINGS: "Settings"}
-        colour = theme.panel_text if key.enabled else theme.menu_disabled
+        # the glass it is on follows the keys' edge, white in High contrast
+        colour = readable(theme.panel_text, theme.key_edge) if key.enabled else theme.menu_disabled
         picture = ft.Icon(icons[key.action], size=px(18), color=colour)
         return ft.Container(
             ft.Column(

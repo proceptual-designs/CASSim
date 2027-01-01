@@ -155,7 +155,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-DEV-003 | Should | `tests/app/test_fold.py`, `tests/app/test_orientation.py`, `tests/app/test_screen_form_drawing.py` and 10 more |
 | FR-DEV-004 | Must | `tests/app/test_cassim_menu.py`, `tests/app/test_cutout.py`, `tests/app/test_orientation.py` and 16 more |
 | FR-DEV-005 | Should | `tests/device/test_accents.py`, `tests/device/test_pointer.py`, `tests/device/test_screen.py` and 7 more |
-| FR-THEME-001 | Must | `tests/app/test_appearance.py`, `tests/app/test_calculator_screen.py`, `tests/app/test_pseudocode_theme.py` and 2 more |
+| FR-THEME-001 | Must | `tests/app/test_appearance.py`, `tests/app/test_calculator_screen.py`, `tests/app/test_pseudocode_theme.py` and 3 more |
 | FR-THEME-002 | Should | `tests/app/test_appearance.py`, `tests/app/test_calculator_screen.py`, `tests/app/test_pseudocode_theme.py` and 2 more |
 | FR-DEV-006 | Must | `tests/devices/nspire/test_computer_columns.py`, `tests/devices/nspire/test_state.py` |
 | FR-DEV-007 | Should | `tests/device/test_calculator.py`, `tests/device/test_screen_form.py`, `tests/devices/nspire/test_matrix_keypad.py` and 5 more |

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 import flet as ft
 
+from cassim.app.theme import readable
 from cassim.device.wizard import Field
 from cassim.devices.classpad import graph_table
 from cassim.devices.classpad.ui.statistics_view import computer_dialog
@@ -40,10 +41,11 @@ class GraphSheets:
         self, sheet: int, name: str, front: bool, px: Callable[[float], float], colour: str
     ) -> ft.Control:
         theme = self.host.theme
+        fill = theme.screen if front else theme.chip_edge
         text = ft.Text(
             name,
             size=px(11),
-            color=colour,
+            color=readable(colour, fill),
             weight=ft.FontWeight.W_600 if front else None,
             max_lines=1,
             overflow=ft.TextOverflow.ELLIPSIS,
@@ -55,7 +57,7 @@ class GraphSheets:
             expand=True,
             height=px(20),
             alignment=ft.Alignment.CENTER,
-            bgcolor=theme.screen if front else theme.chip_edge,
+            bgcolor=fill,
             border=ft.Border.all(1, theme.chip_edge),
             tooltip=tip,
             on_click=lambda _: self.tap(sheet),
