@@ -20,7 +20,7 @@ Each app also has its own site that opens straight into it: [[Which site to use]
 CASSim does its maths on your device, so it needs a reasonably recent one:
 
 - **At least about 4 GB of memory** (RAM) and a 64-bit processor: a phone or Chromebook from 2020 or later, or any recent laptop or desktop. More memory is better, most of all with other tabs open.
-- **Android 10 or later with a current Chrome**, or an **iPhone or iPad with iOS 16 or later**.
+- **Android 10 or later with a current Chrome**, or an **iPhone or iPad with iOS 16 or later, but not iOS 18.0 to 18.5**: a fault in those versions of Safari stops CASSim from starting. Update to iOS 18.6 or later in **Settings ▸ General ▸ Software Update**.
 - **The first visit downloads about 63 MB** and takes about a minute or more, longer on a slow connection. Later starts are quick and work offline.
 
 Older phones, and phones with 1 or 2 GB of memory, cannot run it: the browser runs out of memory while the app loads. Install it once on school Wi-Fi (below) so later starts do not need the download.
