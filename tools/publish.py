@@ -242,6 +242,8 @@ async function downloadFiles(cache, missingOnly) {{
 }}
 self.addEventListener("install", (event) => {{
   event.waitUntil((async () => {{
+    // Keep the version that works on an iPhone this one cannot run on (OLD_IOS_SCRIPT).
+    if (/OS 18_[0-5][^0-9]/.test(navigator.userAgent)) throw new Error("Needs iOS 18.6");
     const cache = await caches.open(CACHE);
     try {{
       await downloadFiles(cache, false);
@@ -312,7 +314,21 @@ self.addEventListener("fetch", (event) => {{
 
 # overscroll-behavior-x: a sideways swipe on a touchpad with nothing left to scroll, such as past
 # the start of the horizontal trace, went back in the browser's history and so left the app.
-HEAD_TAGS = f"""<link rel="manifest" href="manifest.webmanifest">
+# Pyodide 314.0.8 does not start on iOS and iPadOS 18.0 to 18.5 (agreed 2027-01-01): say so, rather
+# than load for ever. An iPad's Safari says it is a Mac, and its touch points tell it apart.
+OLD_IOS_SCRIPT = """<script>
+(function () {
+  var ua = navigator.userAgent || "";
+  var ipad = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+  if (!/OS 18_[0-5][^0-9]/.test(ua) && !(ipad && /Version[/]18[.][0-5][^0-9]/.test(ua))) return;
+  window.stop();
+  document.documentElement.innerHTML = '<body style="font: 18px sans-serif; margin: 15vh 24px">' +
+    "<h1>Update to iOS 18.6 or later</h1><p>A fault in iOS and iPadOS 18.0 to 18.5 stops CASSim " +
+    "from starting. Update in Settings, General, Software Update, then open CASSim again.</p>";
+})();
+</script>"""
+HEAD_TAGS = f"""{OLD_IOS_SCRIPT}
+<link rel="manifest" href="manifest.webmanifest">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="{THEME}">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -419,22 +435,27 @@ KEYS_SCRIPT = """(function () {
 # reads it. Heard first, before Flutter's own listeners. Keys a phone's keyboard composes (229) are
 # left alone: they arrive as text.
 CODE_SCRIPT = r"""(function () {
-  var places = {" ": "Space", "-": "Minus", "_": "Minus", "=": "Equal", "+": "Equal",
-    "[": "BracketLeft", "{": "BracketLeft", "]": "BracketRight", "}": "BracketRight",
-    "\\": "Backslash", "|": "Backslash", ";": "Semicolon", ":": "Semicolon",
-    "'": "Quote", "\"": "Quote", "`": "Backquote", "~": "Backquote",
-    ",": "Comma", "<": "Comma", ".": "Period", ">": "Period", "/": "Slash", "?": "Slash"};
-  ")!@#$%^&*(".split("").forEach(function (c, digit) { places[c] = "Digit" + digit; });
-  function place(key) {
+  var plain = {" ": "Space", "-": "Minus", "=": "Equal", "[": "BracketLeft", "]": "BracketRight",
+    "\\": "Backslash", ";": "Semicolon", "'": "Quote", "`": "Backquote", ",": "Comma",
+    ".": "Period", "/": "Slash"};
+  var shifted = {"_": "Minus", "+": "Equal", "{": "BracketLeft", "}": "BracketRight",
+    "|": "Backslash", ":": "Semicolon", "\"": "Quote", "~": "Backquote", "<": "Comma",
+    ">": "Period", "?": "Slash"};
+  ")!@#$%^&*(".split("").forEach(function (c, digit) { shifted[c] = "Digit" + digit; });
+  var named = /^(Arrow|Page|F[0-9])|^(Enter|Tab|Escape|Backspace|Delete|Insert|Home|End)$/;
+  function place(key, shift) {
     if (/^[a-z]$/i.test(key)) return "Key" + key.toUpperCase();
     if (/^[0-9]$/.test(key)) return "Digit" + key;
     if (/^(Shift|Control|Alt|Meta)$/.test(key)) return key + "Left";
-    if (/^(Arrow|Page|F[0-9])|^(Enter|Tab|Escape|Backspace|Delete|Home|End)$/.test(key)) return key;
-    return places[key] || "";
+    if (named.test(key) || key === "ContextMenu" || key === "CapsLock") return key;
+    if (Array.from(key).length !== 1) return "";
+    // A character sent without the Shift it needs, or not on that keyboard: the extra key
+    // of a European keyboard, whose character Flutter takes as it is (Digit8 would type 8 for *).
+    return (shift ? shifted : plain)[key] || "IntlBackslash";
   }
   function name(e) {
     if (e.code || !e.key || e.isComposing || e.keyCode === 229) return;
-    var code = place(e.key);
+    var code = place(e.key, e.shiftKey);
     if (code) Object.defineProperty(e, "code", {value: code});
   }
   window.addEventListener("keydown", name, true);
