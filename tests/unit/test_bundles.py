@@ -251,6 +251,19 @@ def test_files_a_canvaskit_build_never_loads_are_removed(tmp_path: Path) -> None
         publish.remove_unused_files(tmp_path)
 
 
+def test_the_pages_scripts_are_written_as_they_are(tmp_path: Path) -> None:
+    """NFR-PORT-002: one lost backslash stopped every script beside it (2027-01-01)."""
+    index = tmp_path / "index.html"
+    index.write_text("<html><head></head><body></body></html>", encoding="utf-8")
+    bootstrap = tmp_path / "flutter_bootstrap.js"
+    bootstrap.write_text("load({serviceWorkerSettings: {a: 1}, b: 2})", encoding="utf-8")
+    publish.patch_index(tmp_path, publish.bundles()["all"], cdn=False)
+    page = index.read_text(encoding="utf-8")
+    for script in (publish.ORIENTATION_SCRIPT, publish.KEYS_SCRIPT, publish.CODE_SCRIPT):
+        assert script in page
+    assert publish.COVER_SCRIPT in page
+
+
 def test_fallback_fonts_are_served_at_the_version_flutter_asks_for(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
