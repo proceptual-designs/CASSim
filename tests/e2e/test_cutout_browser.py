@@ -67,3 +67,22 @@ def test_nothing_is_asked_when_it_was_not_lost_or_there_is_none(page: Page) -> N
 def test_a_browser_tab_is_left_alone(page: Page) -> None:
     page.evaluate("test.installed = false")
     assert switch(page, 49, 0) == []
+
+
+def swipe(page: Page) -> list[str]:
+    """Another app and back by the gesture: the strip goes before the page is hidden."""
+    page.evaluate("strip(0); window.dispatchEvent(new Event('resize')); away(); back()")
+    page.clock.run_for(6000)
+    return page.evaluate("test.asked")
+
+
+def test_a_swipe_soon_after_the_start_is_mended_too(page: Page) -> None:
+    """NFR-PORT-002: nothing had resized the page yet, so the strip was never noticed."""
+    page.evaluate("strip(49)")
+    page.clock.run_for(1500)
+    assert swipe(page) == ["auto", "cover"]
+
+
+def test_a_touch_notices_the_strip_at_once(page: Page) -> None:
+    page.evaluate("strip(49); window.dispatchEvent(new Event('pointerdown'))")
+    assert swipe(page) == ["auto", "cover"]

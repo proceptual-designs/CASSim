@@ -476,10 +476,16 @@ COVER_SCRIPT = """(function () {
     timers.forEach(clearTimeout);
     timers = [300, 1200, 4000].map(function (ms) { return setTimeout(look, ms); });
   }
-  window.addEventListener("resize", function () { if (strip()) seen = true; });
+  // Noted early: the switching gesture takes the strip away before the page is hidden, and a page
+  // that starts at its full size is never resized.
+  function note() { if (strip()) seen = true; }
+  ["resize", "pointerdown", "keydown"].forEach(function (kind) {
+    window.addEventListener(kind, note, true);
+  });
+  [1000, 4000, 12000].forEach(function (ms) { setTimeout(note, ms); });
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "visible") later();
-    else if (strip()) seen = true;
+    else note();
   });
 })();"""
 
