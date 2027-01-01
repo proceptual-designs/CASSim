@@ -111,7 +111,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-CALC-005 | Must | `tests/device/test_history_run5.py`, `tests/device/test_math_layout.py`, `tests/device/test_templates.py` and 6 more |
 | FR-CALC-006 | Should | `tests/device/test_calculator.py`, `tests/device/test_history_run5.py` |
 | FR-CALC-007 | Should | `corpus/seed/034_real_complex_setting.yaml`, `tests/device/test_calculator.py`, `tests/device/test_warning_triangle.py` and 12 more |
-| FR-DOC-001 | Must | `tests/device/test_document.py`, `tests/device/test_spreadsheet_page.py`, `tests/devices/classpad/test_classpad_graph_memory.py` and 11 more |
+| FR-DOC-001 | Must | `tests/app/test_keyboard.py`, `tests/device/test_document.py`, `tests/device/test_spreadsheet_page.py` and 12 more |
 | FR-DOC-002 | Must | `tests/device/test_document.py`, `tests/devices/nspire/test_documents.py`, `tests/devices/nspire/test_entry_run8.py` and 1 more |
 | FR-DOC-003 | Must | `tests/device/test_serialize.py`, `tests/device/test_spreadsheet_page.py`, `tests/devices/classpad/test_classpad_check8.py` and 14 more |
 | FR-DOC-004 | Must | `tests/device/test_serialize.py` |
