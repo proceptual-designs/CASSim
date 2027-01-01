@@ -111,7 +111,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-CALC-005 | Must | `tests/device/test_history_run5.py`, `tests/device/test_math_layout.py`, `tests/device/test_templates.py` and 6 more |
 | FR-CALC-006 | Should | `tests/device/test_calculator.py`, `tests/device/test_history_run5.py` |
 | FR-CALC-007 | Should | `corpus/seed/034_real_complex_setting.yaml`, `tests/device/test_calculator.py`, `tests/device/test_warning_triangle.py` and 12 more |
-| FR-DOC-001 | Must | `tests/device/test_document.py`, `tests/device/test_spreadsheet_page.py`, `tests/devices/classpad/test_classpad_graph_memory.py` and 11 more |
+| FR-DOC-001 | Must | `tests/app/test_keyboard.py`, `tests/device/test_document.py`, `tests/device/test_spreadsheet_page.py` and 12 more |
 | FR-DOC-002 | Must | `tests/device/test_document.py`, `tests/devices/nspire/test_documents.py`, `tests/devices/nspire/test_entry_run8.py` and 1 more |
 | FR-DOC-003 | Must | `tests/device/test_serialize.py`, `tests/device/test_spreadsheet_page.py`, `tests/devices/classpad/test_classpad_check8.py` and 14 more |
 | FR-DOC-004 | Must | `tests/device/test_serialize.py` |
@@ -152,10 +152,10 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-PY-001 | Could | `tests/device/test_code_algebra.py`, `tests/device/test_code_functions.py`, `tests/device/test_code_other_calculators.py` and 3 more |
 | FR-DEV-001 | Must | `tests/app/test_keyboard.py`, `tests/device/test_calculator.py`, `tests/device/test_editor.py` and 9 more |
 | FR-DEV-002 | Must | `tests/app/test_flet_diff.py`, `tests/app/test_random_use.py`, `tests/devices/classpad/test_classpad_client.py` and 2 more |
-| FR-DEV-003 | Should | `tests/app/test_fold.py`, `tests/app/test_orientation.py`, `tests/app/test_screen_form_drawing.py` and 9 more |
-| FR-DEV-004 | Must | `tests/app/test_cassim_menu.py`, `tests/app/test_cutout.py`, `tests/app/test_orientation.py` and 16 more |
+| FR-DEV-003 | Should | `tests/app/test_fold.py`, `tests/app/test_orientation.py`, `tests/app/test_screen_form_drawing.py` and 10 more |
+| FR-DEV-004 | Must | `tests/app/test_cassim_menu.py`, `tests/app/test_cutout.py`, `tests/app/test_orientation.py` and 17 more |
 | FR-DEV-005 | Should | `tests/device/test_accents.py`, `tests/device/test_pointer.py`, `tests/device/test_screen.py` and 7 more |
-| FR-THEME-001 | Must | `tests/app/test_appearance.py`, `tests/app/test_calculator_screen.py`, `tests/app/test_pseudocode_theme.py` and 2 more |
+| FR-THEME-001 | Must | `tests/app/test_appearance.py`, `tests/app/test_calculator_screen.py`, `tests/app/test_pseudocode_theme.py` and 3 more |
 | FR-THEME-002 | Should | `tests/app/test_appearance.py`, `tests/app/test_calculator_screen.py`, `tests/app/test_pseudocode_theme.py` and 2 more |
 | FR-DEV-006 | Must | `tests/devices/nspire/test_computer_columns.py`, `tests/devices/nspire/test_state.py` |
 | FR-DEV-007 | Should | `tests/device/test_calculator.py`, `tests/device/test_screen_form.py`, `tests/devices/nspire/test_matrix_keypad.py` and 5 more |

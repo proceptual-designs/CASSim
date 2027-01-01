@@ -73,3 +73,36 @@ def test_a_column_put_back_on_the_page_is_scrolled_to_its_place_again(
     assert asked == [420]
     run()
     assert asked == [420, 420]
+
+
+def test_a_place_the_browser_scrolls_away_while_it_draws_again_is_brought_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A phone turned on its side: the program went back to its top, with the line being typed
+    out of sight (a Pixel 6, 2027-01-01)."""
+    monkeypatch.setattr("cassim.app.follow.PLACED", 0.0)
+    monkeypatch.setattr("cassim.app.follow.LOOKS", (0.0, 0.0))
+    tasks: list[Any] = []
+    monkeypatch.setattr(ft.Page, "run_task", lambda _, task, *args: tasks.append(task(*args)))
+    client, column = FletClient(), ft.Column()
+    follow, asked = Follow(column), []
+
+    async def scroll_to(**place: Any) -> None:
+        asked.append(place["offset"])
+
+    def run() -> None:
+        while tasks:
+            asyncio.run(tasks.pop(0))
+
+    monkeypatch.setattr(column, "scroll_to", scroll_to)
+    follow.redrawn()  # before it is on a page: nothing
+    client.page.controls = [column]
+    client.page.update()
+    run()
+    follow.room = 100
+    asyncio.run(follow.show(500, 520))
+    follow.redrawn()
+    asyncio.run(follow.show(500, 520))  # in view still
+    follow.at = 0  # as `_scrolled` is told
+    run()
+    assert asked == [420, 420]
