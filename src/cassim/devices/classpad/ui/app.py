@@ -79,6 +79,7 @@ from cassim.app.saved import SavedDocuments
 from cassim.app.scene_canvas import layer_shapes, scene_colours
 from cassim.app.shell import BrowserOffers
 from cassim.app.system_bars import steady_resize
+from cassim.app.theme import readable
 from cassim.core.compat.math_source import compile_math_source
 from cassim.core.settings import variable_key
 from cassim.device.editor import MARK
@@ -226,6 +227,7 @@ DEVICE_APPS = (
     ("Communication", "USB"),
     ("System", "SETTINGS_APPLICATIONS"),
 )
+FIRM = 12.0  # the contrast of a key that works, which is not to look like a greyed one
 APP_LABELS = {
     MAIN_APP: "Main",
     GRAPH_APP: "Graph & Table",
@@ -308,6 +310,8 @@ class ClassPadApp:
     typed_at: tuple[object, ...] = ()  # where the last key left the cursor
     tracing: ProgramTrace | None = None  # a program's trace, in place of all the rest
     entry_offset = 0.0  # where the 2D entry's scrolling row is scrolled to, in pixels
+
+    menus_watched: tuple[int, ...] = ()  # the menus on the bars that Back has been told of
 
     def __init__(self, shell: Shell) -> None:
         self.shell = shell
@@ -1452,7 +1456,15 @@ class ClassPadApp:
         self.device_menu_row.content = self.device_bar_row
 
     def _send_menus(self) -> None:
-        """Send the menus when something in one has changed."""
+        """Send the menus when something in one has changed. An application's own are made when it
+        is first opened, and Back must know of a menu before it opens: else it closed what was
+        under the menu, or went Home (a Pixel 6, 2027-01-01)."""
+        bars = (self.computer_bar, self.device_bar)
+        shown = tuple(id(menu) for bar in bars for menu in bar.controls)
+        if shown != self.menus_watched:
+            self.menus_watched, self.menus_changed = shown, True
+            for bar in bars:
+                self.shell.watch_menus(bar)
         if self.menus_changed:
             self.menus_changed = False
             self.computer_bar.send()
@@ -4691,7 +4703,9 @@ class ClassPadApp:
         def arrow(action: str, size: tuple[float, float]) -> ft.Control:
             key = hard[action]
             return ft.Container(
-                ft.Text(key.label, size=px(11), color=theme.key_text),
+                ft.Text(
+                    key.label, size=px(11), color=readable(theme.key_text, theme.key_edge, FIRM)
+                ),
                 width=px(size[0]),
                 height=px(size[1]),
                 alignment=ft.Alignment.CENTER,
@@ -4775,7 +4789,7 @@ class ClassPadApp:
         if key.action == kb.EXE:
             fill, text = theme.accent, theme.accent_text
         elif key.action == kb.SHIFT:
-            text = theme.modifier_on if self.shift else theme.panel_accent
+            text = readable(theme.modifier_on if self.shift else theme.panel_accent, fill)
         elif key.action == kb.KEYBOARD and self.keyboard_panel.visible:
             fill, text = theme.ctrl_on, theme.ctrl_on_text  # open: lit, as a toggle
         label = {kb.BACKSPACE: "←"}.get(key.action, key.label)
@@ -4829,7 +4843,9 @@ class ClassPadApp:
             kb.ESC: ft.Icons.UNDO,
         }
         names = {kb.SETTINGS: "Settings"}
-        colour = theme.panel_text if key.enabled else theme.menu_disabled
+        # the glass it is on follows the keys' edge, white in High contrast
+        firm = readable(theme.panel_text, theme.key_edge, FIRM)
+        colour = firm if key.enabled else theme.menu_disabled
         picture = ft.Icon(icons[key.action], size=px(18), color=colour)
         return ft.Container(
             ft.Column(

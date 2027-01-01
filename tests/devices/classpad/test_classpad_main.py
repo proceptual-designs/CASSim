@@ -19,9 +19,11 @@ import pytest
 
 from cassim import bundle
 from cassim.app import sizes
-from cassim.app.appearance import Appearance
+from cassim.app.appearance import LIKE_CALCULATOR, MATCH_THEME, Appearance
+from cassim.app.back import OpenMenus
 from cassim.app.home import home_choices
 from cassim.app.shell import BrowserOffers
+from cassim.app.theme import THEMES, contrast
 from cassim.core.settings import PRESETS
 from cassim.device.editor import Template
 from cassim.device.editor_ast import result_row
@@ -43,6 +45,7 @@ from cassim.devices.classpad.main import LIMIT, Calculator, MainArea
 from cassim.devices.classpad.number_table import TableInput
 from cassim.devices.classpad.ui import skin
 from cassim.devices.classpad.ui.app import (
+    GRAPH_APP,
     SEQ_APP,
     SHEET_APP,
     STAT_APP,
@@ -2803,3 +2806,54 @@ def test_caps_lock_gives_capitals_in_the_entry() -> None:
         app._entry_key(cast("ft.KeyboardEvent", event))
     assert app.line2d is not None
     assert app.line2d.editor.linear() == "AaaAa"
+
+
+@pytest.mark.parametrize("view", ["computer", "handheld"])
+@pytest.mark.parametrize("name", [STAT_APP, SHEET_APP, SEQ_APP, GRAPH_APP])
+def test_back_knows_an_applications_menus_as_soon_as_it_shows(name: str, view: str) -> None:
+    """FR-DEV-003: they are made when it is first opened. Back with Spreadsheet's Edit menu open
+    went Home (a Pixel 6, 2027-01-01)."""
+    app = started()
+    shell: Any = app.shell
+    known = OpenMenus()
+    shell.watch_menus = known.watch
+    app.cassim_action(f"view:{view}")
+    assert app.view == view
+    app.show_app(name)
+    bar = app.computer_bar if view == "computer" else app.device_bar
+    assert len(bar.controls) > 2
+    missed = [menu for menu in bar.controls if id(menu) not in known._watched]
+    assert missed == []
+
+
+@pytest.mark.parametrize("screen", [MATCH_THEME, LIKE_CALCULATOR])
+@pytest.mark.parametrize("name", THEMES)
+def test_the_skins_keys_icons_and_sheet_tabs_read_in_every_theme(name: str, screen: str) -> None:
+    """FR-THEME-001: in High contrast Settings, Menu, Main, Esc, the arrows and the sheets at the
+    back were white on white, and Light's Shift was dark on dark (a Pixel 6, 2027-01-01)."""
+    app = started()
+    app.cassim_action("view:handheld")
+    app.show_app(GRAPH_APP)
+    app.apply_theme(Appearance(theme_name=name, calculator_screen=screen))
+    poor: list[tuple[str, float]] = []
+
+    def look(control: Any, ground: str) -> None:
+        ground = getattr(control, "bgcolor", None) or ground
+        if isinstance(control, ft.Text | ft.Icon) and control.color != app.theme.menu_disabled:
+            ratio = contrast(str(control.color), ground)
+            if ratio < 4.5:
+                poor.append((str(getattr(control, "value", control)), round(ratio, 1)))
+        inside = getattr(control, "content", None)
+        for child in [*(getattr(control, "controls", None) or []), inside]:
+            if isinstance(child, ft.Control):
+                look(child, ground)
+
+    for key in app.icon_row.controls:  # those that work are not like the greyed ones beside them
+        label = cast("Any", key).content.controls[0]
+        if label.color != app.theme.menu_disabled:
+            assert contrast(label.color, app.theme.key_edge) >= 12
+    look(app.icon_row, app.theme.key_edge)
+    look(app.hard_row, app.theme.key_edge)
+    look(app.keypad, app.theme.background)
+    look(app.sheets.control, app.theme.screen)
+    assert poor == []

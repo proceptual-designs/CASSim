@@ -276,6 +276,34 @@ def test_ctrl_up_acts_once_however_long_it_is_held(monkeypatch: pytest.MonkeyPat
     assert not press(0.3)
 
 
+def test_the_enter_that_closes_the_sorter_does_not_press_page_manager_too(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The button keeps the browser's focus with a screen reader on, so the same Enter opened the
+    sorter again (FR-DOC-001)."""
+    app, page = handheld_app()
+    clock = [100.0]
+    monkeypatch.setattr(app_module.time, "monotonic", lambda: clock[0])
+
+    def slow() -> None:  # a full page on a slow phone
+        clock[0] += 0.8
+
+    monkeypatch.setattr(app, "refresh", slow)
+    app.page_manager()
+    assert app.state.sorting
+    clock[0] += 1
+    event = ft.KeyboardEvent(
+        "keyboard_event", cast("ft.Page", page), "Enter", False, False, False, False
+    )
+    asyncio.run(app.on_key(event))
+    clock[0] += 0.02
+    app.page_manager()
+    assert not app.state.sorting
+    clock[0] += 0.05
+    app.page_manager()  # a press of its own, however soon
+    assert app.state.sorting
+
+
 def test_caps_lock_swaps_the_case_of_a_typed_letter_only() -> None:
     assert in_case("a", caps=True) == "A"
     assert in_case("A", caps=True) == "a"  # Shift with the lock on

@@ -169,6 +169,35 @@ def test_pasted_references_move_as_in_excel() -> None:
     assert shown(app, "D1") == "Small"
 
 
+def test_a_finger_that_rests_in_a_selection_before_it_drags_copies_it() -> None:
+    """Flutter reports a tap once a finger has rested 0.1 s, before the drag: the selection it
+    went down in is still the one that is copied (a Pixel 6, 2027-01-01; FR-SHEET-006)."""
+    app = opened()
+    view = app.sheet
+    for name, entry in (("A1", "1"), ("A2", "2")):
+        type_cell(app, name, entry)
+    _, _, scale = view._size()
+
+    def finger(column: int, row: int) -> Any:
+        x = (model.HEAD_W + model.COLUMN_W * (column + 0.5)) * scale
+        return SimpleNamespace(local_position=ft.Offset(x, model.ROW_H * (row + 1.5) * scale))
+
+    view._select((0, 0), (0, 1))  # A1:A2
+    view.line.value = "5"  # typed, no EXE yet
+    view._pan_down(finger(0, 0))
+    view._drag_start(finger(0, 0))  # at once, and no further than its own cell
+    view.drop()
+    assert view.line.value == "5"
+    view._pan_down(finger(0, 0))
+    view._tap(finger(0, 0))
+    view._drag_start(finger(0, 0))
+    view._drag(finger(1, 3))  # to B4
+    view.drop()
+    run(app)
+    assert [view.sheet.cell((1, r)).entry for r in (3, 4)] == ["1", "2"]
+    assert view.cursor.selection() == ((1, 3), (1, 4))
+
+
 def test_a_drag_from_inside_a_selection_copies_it() -> None:
     """ClassPad check 5 AL5: a drag from an unselected cell selects; one that starts inside
     the selected range copies its cells where it ends, references moved as in a paste

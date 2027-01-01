@@ -299,6 +299,7 @@ class ProgramView:
         shown = (id(page), scale, self.device_keys(), page.language)
         if shown == self._shown and not page.pushed:
             return
+        resized = self._shown is not None and self._shown[1:3] != shown[1:3]
         self._language, self._text, self._at = page.language, page.text, page.end
         self._new_lines, self._given = set(), set()
         self.box = self.typed.content = self._new_box()
@@ -313,6 +314,8 @@ class ProgramView:
         page.pushed = False
         self._shown = shown
         self._follow_cursor(page)
+        if resized:  # not for a key typed: the user may scroll away after it
+            self.follow.redrawn()
         self._take_keyboard()
 
     def _sized(self, width: float) -> None:

@@ -162,6 +162,7 @@ SYSTEM_KEY = "system"
 # The document is saved this long after the last change, not on every key (decision 0031): saving
 # writes the whole document, and with sheet data that is too slow to do per key.
 AUTOSAVE_DELAY = 0.5  # seconds
+SAME_KEY = 0.3  # seconds in which the browser may press the button in focus for a key as well
 SETTLE_DELAY = 0.25  # seconds after the last gesture or resize step, graphs are drawn in full
 # Keys the hidden text box takes itself while it has the focus. ctrl with Backspace or Delete
 # is the box's too: run here as well, the word went and then one more character.
@@ -262,6 +263,7 @@ class App:
     landscape: bool | None = None  # the window's shape at the last resize
     key_last: tuple[str | None, float] = (None, 0.0)  # the last key the page reported, and when
     key_since = 0.0  # when the first of its repeats came
+    sorter_closed = -1.0  # when a key last closed the page sorter
     settle_at = 0.0  # graphs are drawn rough until this time (`rough_for_now`)
     opener_down = False  # an arrow that opens something is down (Ctrl+▲), as far as we know
     trace_shown = False  # a program's trace is laid out, not the screen and the keys
@@ -1136,7 +1138,10 @@ class App:
         elif self.arrow_event is not None:
             self.arrow_event = None
         self.state.held = now - self.key_since  # the keyboard's own repeats
+        sorting = self.state.sorting
         await self._handle_key(e)
+        if sorting and not self.state.sorting:
+            self.sorter_closed = time.monotonic()  # the page's drawing took its own time
         self.state.held = 0.0
         if self.arrow_event is e:
             self.page.run_task(self.repeat_arrow, e)
@@ -1673,7 +1678,7 @@ class App:
                 [
                     button(
                         "Page manager",
-                        lambda: self.act("dialog", SORTER),
+                        self.page_manager,
                         theme.key,
                         theme.key_text,
                     ),
@@ -1683,6 +1688,14 @@ class App:
                 spacing=4,
             ),
         ]
+
+    def page_manager(self) -> None:
+        """The button opens the page sorter and closes it. With a screen reader on it keeps the
+        browser's focus, so the Enter that closes the sorter presses it too: that one is not
+        counted, or the sorter opened again at once (2027-01-01)."""
+        closed, self.sorter_closed = self.sorter_closed, -1.0  # one press only
+        if time.monotonic() - closed > SAME_KEY:
+            self.act("dialog", SORTER)
 
     def delete_variables(self, variables: tuple[VariableInfo, ...]) -> None:
         if not variables or self.busy:

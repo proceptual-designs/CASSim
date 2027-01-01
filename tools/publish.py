@@ -413,6 +413,48 @@ KEYS_SCRIPT = """(function () {
   apply();
 })();"""
 
+# The installed app is drawn under a phone's camera cutout (`viewport-fit=cover`). Coming back to
+# it from another app, Chrome on Android can forget that, though the page still asks: the page
+# stays shorter by the cutout's strip, under a black band, until it is closed (Pixel 6, Chrome
+# 159, 2027-01-01: each time with the gesture along the bottom edge, now and then from the icon).
+# Asking for `auto` and then `cover` again brings it back. Looked at a few times, as the system
+# bars show for about 3 s on the way back; only where a strip was seen before, so a phone with no
+# cutout is left alone.
+COVER_SCRIPT = """(function () {
+  var seen = false;
+  var timers = [];
+  function strip() {
+    var area = document.getElementById("cassim-safe-area");
+    if (!area) return false;
+    var s = getComputedStyle(area);
+    return [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft].some(function (p) {
+      return parseFloat(p) > 0;
+    });
+  }
+  function ask(from, to) {
+    document.querySelectorAll('meta[name="viewport"]').forEach(function (m) {
+      m.content = m.content.replace("viewport-fit=" + from, "viewport-fit=" + to);
+    });
+  }
+  function look() {
+    if (document.visibilityState !== "visible" || document.fullscreenElement ||
+        !window.matchMedia("(display-mode: fullscreen)").matches) return;
+    if (strip()) { seen = true; return; }
+    if (!seen) return;
+    ask("cover", "auto");
+    setTimeout(function () { ask("auto", "cover"); }, 100);
+  }
+  function later() {
+    timers.forEach(clearTimeout);
+    timers = [300, 1200, 4000].map(function (ms) { return setTimeout(look, ms); });
+  }
+  window.addEventListener("resize", function () { if (strip()) seen = true; });
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") later();
+    else if (strip()) seen = true;
+  });
+})();"""
+
 BODY_TAGS = """<div id="cassim-safe-area" aria-hidden="true"></div>
 <div id="cassim-splash" role="status">
 <div>CASSim <span id="cassim-version"></span></div>
@@ -1292,7 +1334,8 @@ def patch_index(dist: Path, bundle: Bundle, *, cdn: bool) -> None:
     (dist / "manifest.json").unlink(missing_ok=True)
     text = re.sub(r"</head>", HEAD_TAGS + "\n</head>", text, count=1)
     body = BODY_TAGS.replace("/*CASSIM_OFFLINE_SUPPORTED*/", "false" if cdn else "true")
-    body = body.replace("/*CASSIM_ORIENTATION*/", ORIENTATION_SCRIPT + "\n" + KEYS_SCRIPT)
+    scripts = ORIENTATION_SCRIPT + "\n" + KEYS_SCRIPT + "\n" + COVER_SCRIPT
+    body = body.replace("/*CASSIM_ORIENTATION*/", scripts)
     body = body.replace(
         "/*CASSIM_APP_SHORTCUTS*/", json.dumps(computer_shortcuts(bundle), separators=(",", ":"))
     )
