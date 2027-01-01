@@ -1141,7 +1141,7 @@ class App:
         sorting = self.state.sorting
         await self._handle_key(e)
         if sorting and not self.state.sorting:
-            self.sorter_closed = now
+            self.sorter_closed = time.monotonic()  # the page's drawing took its own time
         self.state.held = 0.0
         if self.arrow_event is e:
             self.page.run_task(self.repeat_arrow, e)

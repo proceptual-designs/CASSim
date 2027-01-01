@@ -421,6 +421,24 @@ def test_the_page_scrolls_to_the_line_the_devices_keys_type_on(
     assert len(shown) == count  # the same line: the user may have scrolled away to read
 
 
+def test_only_a_new_size_has_the_page_looked_at_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    """FR-XLT-002: the later looks bring the cursor's line back after the phone is turned. After
+    a key they would pull the page from under a user who scrolled away to read."""
+    scale = [1.0]
+    view = ProgramView(THEMES["Dark"], lambda *_: None, lambda: scale[0], lambda: True)
+    looks: list[float] = []
+    monkeypatch.setattr(view.follow, "redrawn", lambda: looks.append(scale[0]))
+    page = editor(new("p", "Prgm"))
+    page.show("x = 1\n" * 30, 0)
+    view.refresh(page)
+    page.perform(Binding("insert", "7"))
+    view.refresh(page)
+    assert looks == []
+    scale[0] = 0.8  # turned on its side
+    view.refresh(page)
+    assert looks == [0.8]
+
+
 def test_the_cursor_is_drawn_when_the_devices_keys_type() -> None:
     """FR-XLT-002: with the keypad the box shows no cursor, so the page draws one, over the
     character after it and without moving the text."""

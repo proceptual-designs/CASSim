@@ -75,7 +75,7 @@ def test_a_column_put_back_on_the_page_is_scrolled_to_its_place_again(
     assert asked == [420, 420]
 
 
-def test_a_place_the_browser_scrolls_away_while_it_draws_again_is_brought_back(
+def test_a_column_drawn_at_another_size_is_sent_to_its_place_whatever_it_said(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A phone turned on its side: the program went back to its top, with the line being typed
@@ -101,8 +101,11 @@ def test_a_place_the_browser_scrolls_away_while_it_draws_again_is_brought_back(
     run()
     follow.room = 100
     asyncio.run(follow.show(500, 520))
-    follow.redrawn()
-    asyncio.run(follow.show(500, 520))  # in view still
-    follow.at = 0  # as `_scrolled` is told
+    follow.redrawn()  # the browser did nothing with that scroll, and said nothing
+    assert follow.at == 420
     run()
-    assert asked == [420, 420]
+    assert asked == [420, 420, 420]
+    follow.wanted = (20, 40)  # a place at the top
+    follow.redrawn()
+    run()
+    assert asked[3:] == [0, 0]
