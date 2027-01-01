@@ -28,8 +28,11 @@ def test_keys_with_no_place_on_a_keyboard_type(browser: Browser, site: tuple[Pat
         event = {"type": kind, "key": key, "code": "", "windowsVirtualKeyCode": number}
         keys.send("Input.dispatchKeyEvent", {**event, "modifiers": modifiers})
 
-    for key in [*"2*(a+3)-4.57", "Backspace", "Enter"]:
-        shifted = key in "()+*"
+    def type_keys(*names: str, shift: bool) -> None:
+        for key in names:
+            press(key, shift and key in "()+*")
+
+    def press(key: str, shifted: bool) -> None:
         if shifted:  # pressed first, as Android does
             send("rawKeyDown", "Shift", SHIFT)
         send("rawKeyDown", key, SHIFT if shifted else 0)
@@ -37,6 +40,12 @@ def test_keys_with_no_place_on_a_keyboard_type(browser: Browser, site: tuple[Pat
         if shifted:
             send("keyUp", "Shift")
         app.page.wait_for_timeout(60)
+
+    type_keys(*"2*(a+3)-4.57", "Backspace", "Enter", shift=True)
     app.wait(lambda: bool(app.results), "a result", seconds=40)
     assert app.results[-1].replace(" ", "") == "2.*a+1.5"
+    # the characters alone, and one that no US keyboard has
+    type_keys(*"2*(b+3)-π", "Enter", shift=False)
+    app.wait(lambda: "b" in app.results[-1], "a second result", seconds=15)
+    assert app.results[-1].replace(" ", "") == "2*b-π+6"
     app.page.close()

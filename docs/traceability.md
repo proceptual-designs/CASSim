@@ -164,7 +164,7 @@ CI runs `--check` (NFR-MAINT-006).
 | FR-PWA-001 | Must | `tests/app/test_home.py`, `tests/app/test_install_steps.py`, `tests/devices/nspire/test_full_screen.py` and 2 more |
 | FR-PWA-002 | Must | `tests/devices/nspire/test_full_screen.py`, `tests/devices/nspire/test_symbol_fonts.py`, `tests/e2e/conftest.py` and 4 more |
 | FR-PWA-003 | Must | `tests/e2e/test_pwa.py` |
-| FR-PWA-004 | Should | `tests/app/test_cassim_menu.py`, `tests/devices/nspire/test_full_screen.py`, `tests/e2e/test_pwa.py` |
+| FR-PWA-004 | Should | `tests/app/test_cassim_menu.py`, `tests/devices/nspire/test_full_screen.py`, `tests/e2e/test_old_ios_browser.py` and 1 more |
 | FR-PROF-001 | Could | `tests/device/test_devices.py`, `tests/unit/test_classpad_dialect.py`, `tests/unit/test_dialect.py` |
 | FR-PROF-002 | Must | `tests/device/test_devices.py`, `tests/unit/test_dialect.py` |
 | FR-PROF-006 | Should | `tests/device/test_serialize.py` |
@@ -305,7 +305,7 @@ CI runs `--check` (NFR-MAINT-006).
 | NFR-USE-001 | Must | `tests/app/test_follow.py`, `tests/devices/nspire/test_graphs_view.py`, `tests/devices/nspire/test_typeahead.py` and 2 more |
 | NFR-USE-002 | Should | `tests/app/test_pseudocode_view.py`, `tests/devices/scientific/test_scientific_key_history.py`, `tests/e2e/test_scientific_browser.py` and 2 more |
 | NFR-USE-003 | Should | `tests/app/test_appearance.py`, `tests/app/test_calculator_screen.py`, `tests/app/test_screen_form_drawing.py` and 1 more |
-| NFR-PORT-002 | Must | `tests/app/test_back.py`, `tests/app/test_fit.py`, `tests/app/test_math_canvas.py` and 7 more |
+| NFR-PORT-002 | Must | `tests/app/test_back.py`, `tests/app/test_fit.py`, `tests/app/test_math_canvas.py` and 8 more |
 | NFR-PORT-003 | Should | `tests/app/test_cutout.py`, `tests/app/test_fit.py`, `tests/app/test_fold.py` and 15 more |
 | NFR-MAINT-002 | Must | `tests/test_architecture.py` |
 | NFR-MAINT-004 | Should | `tests/unit/test_coverage_check.py` |

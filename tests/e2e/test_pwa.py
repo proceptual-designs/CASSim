@@ -633,19 +633,19 @@ def test_install_and_fullscreen_go_through_the_page(
 
 SAFARI_MAC = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) "
-    "Version/18.2 Safari/605.1.15"
+    "Version/18.6 Safari/605.1.15"
 )
 APPLE_BROWSERS = [
     (SAFARI_MAC, 5, "ipad"),  # an iPad's Safari says it is a Mac; its touch points tell
     (SAFARI_MAC, 0, "mac-safari"),
     (
-        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 "
-        "(KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1",
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 "
+        "(KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1",
         5,
         "iphone",
     ),
     (
-        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 "
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 "
         "(KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1",
         5,
         "ios-other",
