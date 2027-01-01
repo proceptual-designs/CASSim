@@ -1,6 +1,6 @@
 """Mends Flet's update of a control that was off the page and comes back changed.
 
-Flet (1.1.4, and still 1.2.0) sends such a control whole, and then also the differences from when
+Flet (1.1.4, and still 1.2.3) sends such a control whole, and then also the differences from when
 it was last on the page, which the browser applies on top. A list that had got shorter raised an
 error there and the rest of the update was lost: Cauchy's Graph & Table came back from Main with
 no toolbar in Computer view (2026-12-25). One that had got longer had its new items twice.

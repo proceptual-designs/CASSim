@@ -16,6 +16,7 @@ from typing import Protocol
 
 import flet as ft
 
+from cassim.app.choice import chosen
 from cassim.app.theme import Theme
 from cassim.app.trace_grid import Column, TraceGrid
 
@@ -57,7 +58,7 @@ def layout_switch(
 ) -> ft.SegmentedButton:
     """Vertical | Horizontal, styled as Pseudocode | Python."""
     return ft.SegmentedButton(
-        selected=["vertical"],
+        selected={"vertical"},
         segments=[
             ft.Segment(value="vertical", label="Vertical"),
             ft.Segment(value="horizontal", label="Horizontal"),
@@ -73,7 +74,7 @@ def spring_back(switch: ft.SegmentedButton, tapped: str, real: str) -> None:
     the browser but never changed here, so setting the same value sends nothing: send the tapped
     choice, then the real one (Simon, 2026-12-21)."""
     for value in (tapped, real):
-        switch.selected = [value]
+        switch.selected = {value}
         safe_update(switch)
 
 
@@ -144,7 +145,7 @@ class TraceView:
             on_change_end=self.scrubbed,
         )
         self.switch = layout_switch(theme, self.choose_layout)
-        self.switch.selected = [layout]
+        self.switch.selected = {layout}
         self.host = ft.Column([], expand=True, spacing=4)
         choices = [self.switch] if layouts else []
         self.button_row = ft.Row([*self.buttons, *choices], spacing=6, wrap=True, run_spacing=6)
@@ -196,8 +197,7 @@ class TraceView:
     # ---- layout -------------------------------------------------------------------------------
 
     def choose_layout(self, event: ft.Event[ft.SegmentedButton]) -> None:
-        selected = event.control.selected
-        self.set_layout(selected[0] if selected else self.layout)
+        self.set_layout(chosen(event.control, self.layout))
 
     def set_layout(self, layout: str) -> None:
         self.layout = layout if layout in ("vertical", "horizontal") else "vertical"
@@ -213,7 +213,7 @@ class TraceView:
             drawn = self.source.table(self.cursor, self.layout)
             spring_back(self.switch, "horizontal", self.layout)
         else:
-            self.switch.selected = [self.layout]
+            self.switch.selected = {self.layout}
             safe_update(self.switch)
         drawn = drawn or Drawn([], [])
         if drawn.frozen:

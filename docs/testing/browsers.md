@@ -28,6 +28,7 @@ Last updated 2026-11-29.
 
 - Offline behaviour of the Cloudflare Pages site on a real device. A headless Chromium run loaded <https://cassim-calc.pages.dev/>, evaluated, and reloaded and evaluated offline (2026-11-13).
 - Safari, iOS, iPadOS and Chromebook: no devices are available (2026-11-12).
+- iOS and iPadOS 18.0 to 18.5 are not supported from Flet 1.2.3 (Pyodide 314.0.8; agreed 2027-01-01). The page says so there, and the new version's worker does not install on such an iPhone, so the version it has keeps working; an iPad's worker cannot tell it from a Mac. Pyodide's next release says it will need iOS 18.6, Safari 18.4, Chrome 132 and Firefox 131 or later: check its change log before taking it.
 - Non-US keyboard layouts: typed characters come from a US/AU table (decision 0024).
 - Screen readers (`docs/accessibility.md`).
 - Engine start time: decision 0016 measured about 68 s to a ready engine on a first load and 61 s on an offline reload in headless Edge (one engine plus its spare). The current site has not been re-timed. NFR-PERF-001 asks for it to be measured and reported.

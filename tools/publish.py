@@ -242,6 +242,8 @@ async function downloadFiles(cache, missingOnly) {{
 }}
 self.addEventListener("install", (event) => {{
   event.waitUntil((async () => {{
+    // Keep the version that works on an iPhone this one cannot run on (OLD_IOS_SCRIPT).
+    if (/OS 18_[0-5][^0-9]/.test(navigator.userAgent)) throw new Error("Needs iOS 18.6");
     const cache = await caches.open(CACHE);
     try {{
       await downloadFiles(cache, false);
@@ -312,7 +314,21 @@ self.addEventListener("fetch", (event) => {{
 
 # overscroll-behavior-x: a sideways swipe on a touchpad with nothing left to scroll, such as past
 # the start of the horizontal trace, went back in the browser's history and so left the app.
-HEAD_TAGS = f"""<link rel="manifest" href="manifest.webmanifest">
+# Pyodide 314.0.8 does not start on iOS and iPadOS 18.0 to 18.5 (agreed 2027-01-01): say so, rather
+# than load for ever. An iPad's Safari says it is a Mac, and its touch points tell it apart.
+OLD_IOS_SCRIPT = """<script>
+(function () {
+  var ua = navigator.userAgent || "";
+  var ipad = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+  if (!/OS 18_[0-5][^0-9]/.test(ua) && !(ipad && /Version[/]18[.][0-5][^0-9]/.test(ua))) return;
+  window.stop();
+  document.documentElement.innerHTML = '<body style="font: 18px sans-serif; margin: 15vh 24px">' +
+    "<h1>Update to iOS 18.6 or later</h1><p>A fault in iOS and iPadOS 18.0 to 18.5 stops CASSim " +
+    "from starting. Update in Settings, General, Software Update, then open CASSim again.</p>";
+})();
+</script>"""
+HEAD_TAGS = f"""{OLD_IOS_SCRIPT}
+<link rel="manifest" href="manifest.webmanifest">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="{THEME}">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -413,6 +429,39 @@ KEYS_SCRIPT = """(function () {
   apply();
 })();"""
 
+# A key pressed by software (a remote-control app, Android's own `input`) has no place on a
+# keyboard: its `code` is empty. Flutter 3.50 drops such a key (Pixel 6,
+# 2027-01-01), so the page names the place the key has on a US keyboard, as `cassim.app.keyboard`
+# reads it. Heard first, before Flutter's own listeners. Keys a phone's keyboard composes (229) are
+# left alone: they arrive as text.
+CODE_SCRIPT = r"""(function () {
+  var plain = {" ": "Space", "-": "Minus", "=": "Equal", "[": "BracketLeft", "]": "BracketRight",
+    "\\": "Backslash", ";": "Semicolon", "'": "Quote", "`": "Backquote", ",": "Comma",
+    ".": "Period", "/": "Slash"};
+  var shifted = {"_": "Minus", "+": "Equal", "{": "BracketLeft", "}": "BracketRight",
+    "|": "Backslash", ":": "Semicolon", "\"": "Quote", "~": "Backquote", "<": "Comma",
+    ">": "Period", "?": "Slash"};
+  ")!@#$%^&*(".split("").forEach(function (c, digit) { shifted[c] = "Digit" + digit; });
+  var named = /^(Arrow|Page|F[0-9])|^(Enter|Tab|Escape|Backspace|Delete|Insert|Home|End)$/;
+  function place(key, shift) {
+    if (/^[a-z]$/i.test(key)) return "Key" + key.toUpperCase();
+    if (/^[0-9]$/.test(key)) return "Digit" + key;
+    if (/^(Shift|Control|Alt|Meta)$/.test(key)) return key + "Left";
+    if (named.test(key) || key === "ContextMenu" || key === "CapsLock") return key;
+    if (Array.from(key).length !== 1) return "";
+    // A character sent without the Shift it needs, or not on that keyboard: the extra key
+    // of a European keyboard, whose character Flutter takes as it is (Digit8 would type 8 for *).
+    return (shift ? shifted : plain)[key] || "IntlBackslash";
+  }
+  function name(e) {
+    if (e.code || !e.key || e.isComposing || e.keyCode === 229) return;
+    var code = place(e.key, e.shiftKey);
+    if (code) Object.defineProperty(e, "code", {value: code});
+  }
+  window.addEventListener("keydown", name, true);
+  window.addEventListener("keyup", name, true);
+})();"""
+
 # The installed app is drawn under a phone's camera cutout (`viewport-fit=cover`). Coming back to
 # it from another app, Chrome on Android can forget that, though the page still asks: the page
 # stays shorter by the cutout's strip, under a black band, until it is closed (Pixel 6, Chrome
@@ -448,10 +497,16 @@ COVER_SCRIPT = """(function () {
     timers.forEach(clearTimeout);
     timers = [300, 1200, 4000].map(function (ms) { return setTimeout(look, ms); });
   }
-  window.addEventListener("resize", function () { if (strip()) seen = true; });
+  // Noted early: the switching gesture takes the strip away before the page is hidden, and a page
+  // that starts at its full size is never resized.
+  function note() { if (strip()) seen = true; }
+  ["resize", "pointerdown", "keydown"].forEach(function (kind) {
+    window.addEventListener(kind, note, true);
+  });
+  [1000, 4000, 12000].forEach(function (ms) { setTimeout(note, ms); });
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "visible") later();
-    else if (strip()) seen = true;
+    else note();
   });
 })();"""
 
@@ -1097,6 +1152,7 @@ def write_app_archive(dist: Path, bundle: Bundle) -> None:
 
 # Fonts Flutter fetches for glyphs the bundled ones lack. They are committed under
 # `tools/fallback_fonts/`, in the path Google's server uses, so a build needs no network for them.
+# Each is served under the version this Flutter asks for (`vendor_fallback_fonts`).
 # The offline e2e test fails on any other 404: if it names a new font, download it from
 # https://fonts.gstatic.com/s/<path> into that folder. All are Noto fonts, SIL OFL 1.1.
 FALLBACK_FONTS = ROOT / "tools" / "fallback_fonts"
@@ -1115,7 +1171,18 @@ def write_licence(dist: Path) -> None:
 
 
 def vendor_fallback_fonts(dist: Path) -> None:
-    shutil.copytree(FALLBACK_FONTS, dist / "assets" / "fonts", dirs_exist_ok=True)
+    """Put each fallback font where the build's Flutter asks for it: a new Flutter names a later
+    version of the same file (`notosans/v37/...` became `v42` in Flutter 3.50), and a font it
+    does not find is drawn as boxes."""
+    engine = (dist / "main.dart.js").read_text(encoding="utf-8")
+    for font in sorted(FALLBACK_FONTS.rglob("*.woff2")):
+        family, _, name = font.relative_to(FALLBACK_FONTS).parts
+        asked = re.search(rf'"({family}/v\d+/{re.escape(name)})"', engine)
+        if asked is None:
+            raise SystemExit(f"Flutter no longer asks for {family}/{name}; see FALLBACK_FONTS")
+        target = dist / "assets" / "fonts" / asked[1]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(font, target)
 
 
 def write_engine_zip(dist: Path, bundle: Bundle) -> None:
@@ -1332,9 +1399,10 @@ def patch_index(dist: Path, bundle: Bundle, *, cdn: bool) -> None:
         count=1,
     )
     (dist / "manifest.json").unlink(missing_ok=True)
-    text = re.sub(r"</head>", HEAD_TAGS + "\n</head>", text, count=1)
+    # `replace`, not `re.sub`, which takes the backslashes of a script for its own
+    text = text.replace("</head>", HEAD_TAGS + "\n</head>", 1)
     body = BODY_TAGS.replace("/*CASSIM_OFFLINE_SUPPORTED*/", "false" if cdn else "true")
-    scripts = ORIENTATION_SCRIPT + "\n" + KEYS_SCRIPT + "\n" + COVER_SCRIPT
+    scripts = ORIENTATION_SCRIPT + "\n" + KEYS_SCRIPT + "\n" + CODE_SCRIPT + "\n" + COVER_SCRIPT
     body = body.replace("/*CASSIM_ORIENTATION*/", scripts)
     body = body.replace(
         "/*CASSIM_APP_SHORTCUTS*/", json.dumps(computer_shortcuts(bundle), separators=(",", ":"))
@@ -1343,7 +1411,7 @@ def patch_index(dist: Path, bundle: Bundle, *, cdn: bool) -> None:
         "/*CASSIM_BROWSER_SHORTCUTS*/",
         json.dumps(sorted(ALWAYS_BLOCK_BROWSER_SHORTCUTS), separators=(",", ":")),
     )
-    text = re.sub(r"</body>", body + "\n</body>", text, count=1)
+    text = text.replace("</body>", body + "\n</body>", 1)
     # Flutter's loader would register `flutter_service_worker.js?v=...` as well, which the browser
     # treats as a new version of ours; the registration in BODY_TAGS is the only one.
     bootstrap = dist / "flutter_bootstrap.js"
@@ -1512,6 +1580,9 @@ UNUSED_FOLDERS = (  # removed with all they hold
     # Flet's shadcn components, which CASSim has none of: fonts fetched only when one is shown
     "assets/packages/lucide_icons_flutter",
     "assets/packages/shadcn_ui",
+    # The same for its Windows-style icons and its Rive animations (Flet 1.2, 7.3 MB)
+    "assets/packages/flet_fluent_ui",
+    "rive_native",
 )
 SKWASM_BUILD = (
     '{"compileTarget":"dart2wasm","renderer":"skwasm","mainWasmPath":"main.dart.wasm",'

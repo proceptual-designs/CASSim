@@ -234,6 +234,8 @@ def test_files_a_canvaskit_build_never_loads_are_removed(tmp_path: Path) -> None
         "pyodide/python.exe",
         "pyodide/python",
         "pyodide/pyodide.d.ts",
+        "rive_native/wasm/rive_native.wasm",
+        "assets/packages/flet_fluent_ui/fonts/FluentSystemIcons-Resizable.ttf",
     ]
     for name in keep + drop:
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
@@ -247,6 +249,40 @@ def test_files_a_canvaskit_build_never_loads_are_removed(tmp_path: Path) -> None
     assert boot.read_text(encoding="utf-8") == f'{{"builds":[{canvaskit}]}}'
     with pytest.raises(SystemExit, match="build list changed"):
         publish.remove_unused_files(tmp_path)
+
+
+def test_the_pages_scripts_are_written_as_they_are(tmp_path: Path) -> None:
+    """NFR-PORT-002: one lost backslash stopped every script beside it (2027-01-01)."""
+    index = tmp_path / "index.html"
+    index.write_text("<html><head></head><body></body></html>", encoding="utf-8")
+    bootstrap = tmp_path / "flutter_bootstrap.js"
+    bootstrap.write_text("load({serviceWorkerSettings: {a: 1}, b: 2})", encoding="utf-8")
+    publish.patch_index(tmp_path, publish.bundles()["all"], cdn=False)
+    page = index.read_text(encoding="utf-8")
+    for script in (publish.ORIENTATION_SCRIPT, publish.KEYS_SCRIPT, publish.CODE_SCRIPT):
+        assert script in page
+    assert publish.COVER_SCRIPT in page
+
+
+def test_fallback_fonts_are_served_at_the_version_flutter_asks_for(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FR-PWA-002: Flutter 3.50 asked for later versions of the same files, and the keypad's
+    raised x was drawn as a box."""
+    font = tmp_path / "fonts" / "notosans" / "v37" / "a-b_c.118.woff2"
+    font.parent.mkdir(parents=True)
+    font.write_bytes(b"font")
+    monkeypatch.setattr(publish, "FALLBACK_FONTS", tmp_path / "fonts")
+    engine = tmp_path / "main.dart.js"
+    engine.write_text('x=["notosans/v42/a-b_c.118.woff2","notosans/v42/other.woff2"]', "utf-8")
+    publish.vendor_fallback_fonts(tmp_path)
+    served = tmp_path / "assets" / "fonts" / "notosans"
+    assert [f.relative_to(served).as_posix() for f in served.rglob("*.woff2")] == [
+        "v42/a-b_c.118.woff2"
+    ]
+    engine.write_text('x=["notosans/v43/renamed.woff2"]', "utf-8")
+    with pytest.raises(SystemExit, match="no longer asks"):
+        publish.vendor_fallback_fonts(tmp_path)
 
 
 def test_a_bundle_copies_only_its_devices_and_writes_its_own_list(tmp_path: Path) -> None:

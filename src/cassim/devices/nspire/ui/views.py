@@ -2284,7 +2284,7 @@ def wizard_dialog(
             return None
 
         def copy(event: ft.Event[ft.TextField]) -> None:
-            _set_wizard_value(boxes[target], event.control.value, update=True)
+            _set_wizard_value(boxes[target], event.control.value or "", update=True)
 
         return copy
 

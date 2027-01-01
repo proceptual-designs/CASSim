@@ -2,10 +2,10 @@
 
     python -m tools.switchtime [--dist DIR] [--build] [--switches 20] [--entries 15] [--slow 4]
 
-Opens the site in Chromium with `#/debug`, fills two Calculator pages and a spreadsheet with a
-30-value column and a dependent formula column, and adds a Data & Statistics page. It measures
-each page switch to the app's `CASSIM: PAGE p.q` line, and each recalculation from Enter to the
-updated dependent cell's debug line. These are observed times, not pass/fail thresholds.
+Opens the site in Chromium with `#/debug/computer`, fills two Calculator pages and a spreadsheet
+with a 30-value column and a dependent formula column, and adds a Data & Statistics page. It
+measures each page switch to the app's `CASSIM: PAGE p.q` line, and each recalculation from Enter
+to the updated dependent cell's debug line. These are observed times, not pass/fail thresholds.
 
 `--slow N` applies Chromium's CPU throttle as a rough stand-in for a phone. Whether it also slows
 the Python worker is not known (spike A), so a real phone run is still needed.
@@ -138,7 +138,7 @@ def measure(
         browser = launch(p)
         page = browser.new_context(viewport={"width": 1100, "height": 700}).new_page()
         console = Console(page)
-        page.goto(url + "#/debug", wait_until="load")
+        page.goto(url + "#/debug/computer", wait_until="load")
         console.wait(page, lambda: console.count(READY) > 0, "the app")
         console.wait(page, lambda: console.count("ENGINE READY") > 0, "the engine")
         page.mouse.click(600, 150)  # focus the calculator
@@ -199,7 +199,7 @@ def main() -> None:
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        url = f"http://127.0.0.1:{server.server_address[1]}/{BASE}/"
+        url = f"http://127.0.0.1:{server.server_address[1]}{BASE}"
         times, recalc_times = measure(
             url,
             switches=args.switches,

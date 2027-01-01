@@ -70,7 +70,7 @@ Calculator page with TI syntax; Graphs and Table; Lists & Spreadsheet; Data & St
 6. **Student or teacher on another CAS calculator** (from M8): wants the Casio or HP workflow rather than the Nspire's.
 
 ### 2.4 Operating environment
-Evergreen desktop and mobile browsers. Primary: Chromebooks, Chrome, Safari. Secondary: Edge, Firefox. Python 3.14 / Pyodide 314.0.7. Static hosting on Cloudflare Pages or any other free or cheap static host, with correct MIME types (`.mjs`) and no server-side code. Share links must stay within typical URL limits (about 2,000 characters is safe across browsers). Dev: Windows 11, uv, Ruff, Ty, pytest, Hypothesis, Playwright.
+Evergreen desktop and mobile browsers. Primary: Chromebooks, Chrome, Safari. Secondary: Edge, Firefox. Python 3.14 / Pyodide 314.0.8. Static hosting on Cloudflare Pages or any other free or cheap static host, with correct MIME types (`.mjs`) and no server-side code. Share links must stay within typical URL limits (about 2,000 characters is safe across browsers). Dev: Windows 11, uv, Ruff, Ty, pytest, Hypothesis, Playwright.
 
 ### 2.5 Constraints
 - C-1 Core is pure Python, fully typed, Ty strict; SymPy is touched only in `core/compat/sympy_adapter.py`.
@@ -510,7 +510,7 @@ The IDs before the merge, so that older references resolve:
 - NFR-USE-004 (C) Localisation-ready strings (English first).
 
 ### 5.5 Portability and compatibility
-- NFR-PORT-001 (M) **Primary** test targets: Chromebooks (ChromeOS), Chrome, Safari (macOS, iOS, iPadOS). Every release is tested on these. **Secondary** (best effort, smoke-tested): Edge, Firefox.
+- NFR-PORT-001 (M) **Primary** test targets: Chromebooks (ChromeOS), Chrome, Safari (macOS, iOS, iPadOS; not iOS or iPadOS 18.0 to 18.5, which Pyodide 314.0.8 does not run on). Every release is tested on these. **Secondary** (best effort, smoke-tested): Edge, Firefox.
 - NFR-PORT-002 (M) Touch, mouse and hardware keyboard.
 - NFR-PORT-003 (S) Handheld mode usable at 360 px wide and in both orientations. On a phone the installed app stays upright unless Turn with the phone is on (decision 0054); a phone on its side and a foldable show the screen and the keys side by side (SDD-15 section 8.7).
 - NFR-PORT-004 (W) Native builds of the same app with `flet build`: Windows, macOS and Linux desktop, and Android (APK, AAB) and iOS. The static web site is the only release target until M7 is done; see PLAN.md section 13 for what each build needs.
@@ -540,7 +540,7 @@ The IDs before the merge, so that older references resolve:
 - **User interface**: three display modes (4.9); own-branded skin; reference screenshots in `docs/design/reference/<device>/`.
 - **Files**: Open and Save work on documents kept by name in the browser; files on disk are the native `.cassim` (versioned), through Import and Export (decisions 0033 and 0049). CSV and optionally xlsx come in and go out through Import and Export, which is the general home for foreign formats; `.tns` is deferred and, if built, goes there too (FR-DOC-006).
 - **Browser APIs**: IndexedDB, Service Worker, Web Workers, Clipboard, File System / download, fullscreen, Web App Manifest.
-- **Software**: Pyodide 314.0.7, SymPy 1.14, mpmath, Flet 1.0.x, and openpyxl for xlsx (SciPy and NumPy are not shipped; SciPy only checks the statistics in tests, decision 0031); the 2D editor is CASSim's own template editor drawn from Flet controls (decisions 0015, 0018, 0019); MathLive and MathQuill are not used.
+- **Software**: Pyodide 314.0.8, SymPy 1.14, mpmath, Flet 1.0.x, and openpyxl for xlsx (SciPy and NumPy are not shipped; SciPy only checks the statistics in tests, decision 0031); the 2D editor is CASSim's own template editor drawn from Flet controls (decisions 0015, 0018, 0019); MathLive and MathQuill are not used.
 - **Internal**: engine worker protocol (request/response/cancel/restore); device-model API consumed by Flet; scene format for graphs.
 
 ## 7. Data requirements
