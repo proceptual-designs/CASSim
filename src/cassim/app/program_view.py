@@ -313,6 +313,7 @@ class ProgramView:
         page.pushed = False
         self._shown = shown
         self._follow_cursor(page)
+        self.follow.redrawn()
         self._take_keyboard()
 
     def _sized(self, width: float) -> None:

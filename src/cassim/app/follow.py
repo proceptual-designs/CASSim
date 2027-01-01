@@ -8,6 +8,7 @@ import contextlib
 import flet as ft
 
 PLACED = 0.1  # seconds for the browser to lay out a column put on the page
+LOOKS = (0.4, 1.0)  # seconds after which a column drawn again is looked at again
 
 
 def offset_for(top: float, bottom: float, at: float, room: float) -> float | None:
@@ -50,6 +51,19 @@ class Follow:
         self._placing -= 1
         if self.wanted is not None:
             await self.show(*self.wanted)
+
+    def redrawn(self) -> None:
+        """What the column holds was made again, as when a phone is turned: while the browser lays
+        it out it is shorter, and the browser scrolls it back by itself, and says so, after
+        `show` had found the place in view (a Pixel 6, 2027-01-01)."""
+        with contextlib.suppress(RuntimeError):  # not on the page yet: `_placed` does it then
+            self.column.page.run_task(self._look_again)
+
+    async def _look_again(self) -> None:
+        for wait in LOOKS:
+            await asyncio.sleep(wait)
+            if self.wanted is not None:
+                await self.show(*self.wanted)
 
     async def show(self, top: float, bottom: float) -> None:
         self.wanted = (top, bottom)
