@@ -252,6 +252,8 @@ def test_pseudocode_typing_aid_is_on_token_aware_undoable_and_a_setting(
         expect(editor).to_have_value("y <-")
 
         page.goto(site[1] + "#/app/pseudocode", wait_until="load")  # remembered when reopened
+        # Flutter 3.50 adds it after the page's load event
+        expect(page.locator("flt-semantics-placeholder")).to_be_attached(timeout=60_000)
         enable_semantics(page)
         editor = page.get_by_role("textbox", name="Code")
         expect(editor).to_be_attached(timeout=60_000)
