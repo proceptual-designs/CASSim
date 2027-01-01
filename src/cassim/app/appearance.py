@@ -11,6 +11,7 @@ from typing import NamedTuple
 
 import flet as ft
 
+from cassim.app.choice import chosen
 from cassim.app.sizes import dialog_width
 from cassim.app.theme import (
     DEFAULT_THEME,
@@ -289,7 +290,7 @@ class AppearanceDialog:
             EVERY_TITLE, icon=ft.Icons.EXPAND_MORE, on_click=self._fold_every
         )
         self.choice = ft.SegmentedButton(
-            selected=[self.selected],
+            selected={self.selected},
             segments=[ft.Segment(value=name, label=name) for name in THEME_NAMES],
             show_selected_icon=False,
             on_change=self._choose,
@@ -328,7 +329,7 @@ class AppearanceDialog:
         size_note = [ft.Text(CALCULATOR_CAP_NOTE, size=12)] if largest < MAX_TEXT_SIZE else []
         # The calculators' screens: greyed in an app that has none (Pseudocode & Python)
         self.screen_choice = ft.SegmentedButton(
-            selected=[self.calculator_screen],
+            selected={self.calculator_screen},
             segments=[ft.Segment(value=key, label=label) for key, label in SCREEN_CHOICES.items()],
             show_selected_icon=False,
             disabled=not calculators,
@@ -372,13 +373,13 @@ class AppearanceDialog:
 
     def select(self, name: str) -> None:
         """Choose a preset, as a tap on its segment does."""
-        self.choice.selected = [name]
+        self.choice.selected = {name}
         self._choose(None)
 
     def _choose(self, _: object) -> None:
-        name = self.choice.selected[0] if self.choice.selected else self.selected
+        name = chosen(self.choice, self.selected)
         if name not in THEMES or not self._collect():
-            self.choice.selected = [self.selected]
+            self.choice.selected = {self.selected}
             self.page.update()
             return
         self.selected = name
@@ -388,16 +389,16 @@ class AppearanceDialog:
 
     def choose_screen(self, choice: str) -> None:
         """Choose how the calculators' screens look, as a tap on its segment does."""
-        self.screen_choice.selected = [choice]
+        self.screen_choice.selected = {choice}
         self._screen_chosen(None)
 
     def _screen_chosen(self, _: object) -> None:
-        chosen = self.screen_choice.selected[0] if self.screen_choice.selected else ""
-        if chosen not in SCREEN_CHOICES or not self._collect():
-            self.screen_choice.selected = [self.calculator_screen]
+        screen = chosen(self.screen_choice)
+        if screen not in SCREEN_CHOICES or not self._collect():
+            self.screen_choice.selected = {self.calculator_screen}
             self.page.update()
             return
-        self.calculator_screen = chosen
+        self.calculator_screen = screen
         self._show(self.selected)  # the screen colours' defaults change with it
         self._preview()
         self.page.update()

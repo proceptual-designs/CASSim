@@ -140,7 +140,7 @@ def test_alt_p_switches_the_language_and_the_switch_follows() -> None:
     del shell.page.update  # the editor is not on a page here: nothing to redraw
     press(app, "language")
     assert app.language == "python"
-    assert app.language_switch.selected == ["python"]
+    assert app.language_switch.selected == {"python"}
     press(app, "language")
     assert app.language == "pseudocode"
 

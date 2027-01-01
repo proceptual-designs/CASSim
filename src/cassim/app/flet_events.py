@@ -1,6 +1,6 @@
 """Mends Flet event classes whose fields the web client sends under another name.
 
-Flet's `LongPressMoveUpdateEvent` (1.0.5, and still 1.1.4) reads the global offset from the
+Flet's `LongPressMoveUpdateEvent` (1.0.5, and still 1.2.3) reads the global offset from the
 origin as `of`, but its own client sends `ofo` (with `lofo` for the local one), so every
 long-press move, a finger held for half a second and then moved, failed to build its event and
 Flet replaced the whole app with
