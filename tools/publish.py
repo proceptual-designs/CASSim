@@ -413,6 +413,34 @@ KEYS_SCRIPT = """(function () {
   apply();
 })();"""
 
+# A key pressed by software (a remote-control app, Android's own `input`) has no place on a
+# keyboard: its `code` is empty. Flutter 3.50 drops such a key (Pixel 6,
+# 2027-01-01), so the page names the place the key has on a US keyboard, as `cassim.app.keyboard`
+# reads it. Heard first, before Flutter's own listeners. Keys a phone's keyboard composes (229) are
+# left alone: they arrive as text.
+CODE_SCRIPT = r"""(function () {
+  var places = {" ": "Space", "-": "Minus", "_": "Minus", "=": "Equal", "+": "Equal",
+    "[": "BracketLeft", "{": "BracketLeft", "]": "BracketRight", "}": "BracketRight",
+    "\\": "Backslash", "|": "Backslash", ";": "Semicolon", ":": "Semicolon",
+    "'": "Quote", "\"": "Quote", "`": "Backquote", "~": "Backquote",
+    ",": "Comma", "<": "Comma", ".": "Period", ">": "Period", "/": "Slash", "?": "Slash"};
+  ")!@#$%^&*(".split("").forEach(function (c, digit) { places[c] = "Digit" + digit; });
+  function place(key) {
+    if (/^[a-z]$/i.test(key)) return "Key" + key.toUpperCase();
+    if (/^[0-9]$/.test(key)) return "Digit" + key;
+    if (/^(Shift|Control|Alt|Meta)$/.test(key)) return key + "Left";
+    if (/^(Arrow|Page|F[0-9])|^(Enter|Tab|Escape|Backspace|Delete|Home|End)$/.test(key)) return key;
+    return places[key] || "";
+  }
+  function name(e) {
+    if (e.code || !e.key || e.isComposing || e.keyCode === 229) return;
+    var code = place(e.key);
+    if (code) Object.defineProperty(e, "code", {value: code});
+  }
+  window.addEventListener("keydown", name, true);
+  window.addEventListener("keyup", name, true);
+})();"""
+
 # The installed app is drawn under a phone's camera cutout (`viewport-fit=cover`). Coming back to
 # it from another app, Chrome on Android can forget that, though the page still asks: the page
 # stays shorter by the cutout's strip, under a black band, until it is closed (Pixel 6, Chrome
@@ -1344,9 +1372,10 @@ def patch_index(dist: Path, bundle: Bundle, *, cdn: bool) -> None:
         count=1,
     )
     (dist / "manifest.json").unlink(missing_ok=True)
-    text = re.sub(r"</head>", HEAD_TAGS + "\n</head>", text, count=1)
+    # `replace`, not `re.sub`, which takes the backslashes of a script for its own
+    text = text.replace("</head>", HEAD_TAGS + "\n</head>", 1)
     body = BODY_TAGS.replace("/*CASSIM_OFFLINE_SUPPORTED*/", "false" if cdn else "true")
-    scripts = ORIENTATION_SCRIPT + "\n" + KEYS_SCRIPT + "\n" + COVER_SCRIPT
+    scripts = ORIENTATION_SCRIPT + "\n" + KEYS_SCRIPT + "\n" + CODE_SCRIPT + "\n" + COVER_SCRIPT
     body = body.replace("/*CASSIM_ORIENTATION*/", scripts)
     body = body.replace(
         "/*CASSIM_APP_SHORTCUTS*/", json.dumps(computer_shortcuts(bundle), separators=(",", ":"))
@@ -1355,7 +1384,7 @@ def patch_index(dist: Path, bundle: Bundle, *, cdn: bool) -> None:
         "/*CASSIM_BROWSER_SHORTCUTS*/",
         json.dumps(sorted(ALWAYS_BLOCK_BROWSER_SHORTCUTS), separators=(",", ":")),
     )
-    text = re.sub(r"</body>", body + "\n</body>", text, count=1)
+    text = text.replace("</body>", body + "\n</body>", 1)
     # Flutter's loader would register `flutter_service_worker.js?v=...` as well, which the browser
     # treats as a new version of ours; the registration in BODY_TAGS is the only one.
     bootstrap = dist / "flutter_bootstrap.js"
